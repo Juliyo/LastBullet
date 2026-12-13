@@ -754,6 +754,53 @@ void Application::renderShots()
         std::string name = "soldier" + std::to_string(shot++) + ".png";
         capture(name.c_str(), cam, false);
     }
+    // A soldier dying, at a few points of the animation.
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        auto &f = world.fighters[size_t(i)];
+        if (i == me || !f.alive())
+        {
+            continue;
+        }
+        // Put it in front of the local player, where the view is clear.
+        f.motor.position = self.motor.position + forwardFrom(self.yaw) * 6.f;
+        f.yaw = self.yaw + 2.4f;
+        Vec3 at = f.motor.position + Vec3{0, 1.2f, 0};
+        Vec3 from = self.motor.position + Vec3{0, 3.2f, 0} + rightFrom(self.yaw) * 1.5f;
+        Camera3D cam{rv(from), rv(at), {0, 1, 0}, 50, CAMERA_PERSPECTIVE};
+        f.protection = 0;
+        // Every clip of the soldier: idle, run and jump with both weapon poses.
+        for (Weapon w : {Weapon::Assault, Weapon::Rocket})
+        {
+            f.arsenal.give(w);
+            f.arsenal.select(w);
+            f.arsenal.switching = 0;
+            const char *states[] = {"idle", "run", "jump"};
+            for (int k = 0; k < 3; k++)
+            {
+                f.motor.grounded = k < 2;
+                f.motor.velocity = k == 1 ? forwardFrom(f.yaw) * tuning::runSpeed : Vec3{0, k == 2 ? 2.f : 0, 0};
+                std::string name =
+                    std::string("clip_") + (w == Weapon::Rocket ? "rocket_" : "rifle_") + states[k] + ".png";
+                capture(name.c_str(), cam, false);
+            }
+        }
+        f.motor.grounded = true;
+        f.motor.velocity = {};
+        capture("dying0.png", cam, false);
+        f.health = 0;
+        f.respawn = 5;
+        float start = time;
+        const char *names[] = {"dying1.png", "dying2.png", "dying3.png"};
+        for (int k = 0; k < 3; k++)
+        {
+            time = start + .05f + .45f * float(k);
+            capture(names[k], cam, false);
+        }
+        time = start;
+        f.health = 100;
+        break;
+    }
     // Pickups.
     for (size_t i = 0; i < map->pickups.size(); i++)
     {

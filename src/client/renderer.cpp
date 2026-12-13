@@ -1,7 +1,6 @@
 #include "client/renderer.hpp"
 #include "client/shaders.hpp"
 #include <algorithm>
-#include <cstring>
 #include <raymath.h>
 #include <rlgl.h>
 #include <stdexcept>
@@ -11,11 +10,9 @@ namespace lb::gfx
 namespace
 {
 constexpr float kSoldierScale = .023f;
-constexpr int kMaterialMaps = 12;  // MAX_MATERIAL_MAPS in raylib rmodels.c
 constexpr float kViewShrink = .1f; // keeps the first person weapon out of walls
 // Original blue, then orange, yellow and green teams, then extra colours.
 constexpr float kTeamHues[8] = {-1, .075f, .14f, .33f, 0, .8f, .5f, .92f};
-const char *kTeams[4] = {"azul", "naranja", "amarillo", "verde"};
 
 Vector3 rv(Vec3 v)
 {
@@ -92,26 +89,25 @@ void blit(Texture t, int w, int h)
     DrawTexturePro(t, {0, 0, float(t.width), -float(t.height)}, {0, 0, float(w), float(h)}, {0, 0}, 0, WHITE);
 }
 
-struct Clip
-{
-    int first, last;
-};
-// Frame ranges inside the baked sets (see scripts/import-media.ps1).
-constexpr Clip kRun{0, 16}, kIdle{17, 47}, kJumpRifle{48, 71}, kJumpRocket{48, 70}, kDeath{0, 45};
+// Each clip of the 2017 soldier is its own mesh (see scripts/import-media.ps1).
+constexpr const char *kClipFiles[] = {"characters/soldier_rifle_run.lbanim",   "characters/soldier_rifle_idle.lbanim",
+                                      "characters/soldier_rifle_jump.lbanim",  "characters/soldier_rocket_run.lbanim",
+                                      "characters/soldier_rocket_idle.lbanim", "characters/soldier_rocket_jump.lbanim",
+                                      "characters/soldier_death.lbanim"};
 
-void looped(const Clip &c, float phase, int &a, int &b, float &t)
+void looped(int frames, float phase, int &a, int &b, float &t)
 {
-    int n = c.last - c.first + 1;
+    int n = std::max(1, frames);
     float p = std::fmod(std::max(0.f, phase), float(n));
-    a = c.first + int(p);
-    b = c.first + (int(p) + 1) % n;
+    a = int(p);
+    b = (a + 1) % n;
     t = p - std::floor(p);
 }
-void clamped(const Clip &c, float progress, int &a, int &b, float &t)
+void clamped(int frames, float progress, int &a, int &b, float &t)
 {
-    float p = std::clamp(progress, 0.f, 1.f) * float(c.last - c.first);
-    a = c.first + int(p);
-    b = std::min(c.last, a + 1);
+    float p = std::clamp(progress, 0.f, 1.f) * float(std::max(0, frames - 1));
+    a = int(p);
+    b = std::min(frames - 1, a + 1);
     t = p - std::floor(p);
 }
 } // namespace
@@ -142,14 +138,14 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     textures = std::make_unique<TextureCache>(root);
     catalog = std::make_unique<MaterialCatalog>(root / "models.json");
     models = std::make_unique<ModelLibrary>(root, *textures, *catalog, lit);
-    loadSkinned(rifle, "characters/soldier_rifle.lbanim");
-    loadSkinned(rocketSet, "characters/soldier_rocket.lbanim");
-    loadSkinned(death, "characters/soldier_death.lbanim");
-    for (auto &a : actors)
+    for (size_t c = 0; c < kClipCount; c++)
     {
-        a.rifle = rifle.animation->instantiate();
-        a.rocket = rocketSet.animation->instantiate();
-        a.death = death.animation->instantiate();
+        clips[c] =
+            std::make_unique<VertexAnimation>(root / kClipFiles[c], catalog->find(kClipFiles[c]), *textures, lit);
+        for (auto &a : actors)
+        {
+            a.poses[c] = clips[c]->instantiate();
+        }
     }
     nebula = textures->get("ui/LastBulletBackground.png", textures->black());
     SetTextureWrap(nebula, TEXTURE_WRAP_MIRROR_REPEAT);
@@ -160,18 +156,9 @@ Renderer::~Renderer()
 {
     for (auto &a : actors)
     {
-        a.rifle.reset();
-        a.rocket.reset();
-        a.death.reset();
-    }
-    for (Skinned *s : {&rifle, &rocketSet, &death})
-    {
-        for (auto &skin : s->skins)
+        for (auto &p : a.poses)
         {
-            for (auto &m : skin)
-            {
-                MemFree(m.maps);
-            }
+            p.reset();
         }
     }
     if (shadowFbo)
@@ -192,56 +179,6 @@ Renderer::~Renderer()
     for (Shader s : {lit, depth, sprite, skyShader, down, up, composite})
     {
         UnloadShader(s);
-    }
-}
-
-void Renderer::loadSkinned(Skinned &s, const char *file)
-{
-    const auto *infos = catalog->find(file);
-    s.animation = std::make_unique<VertexAnimation>(root / file, infos, *textures, lit);
-    const auto &base = s.animation->materials();
-    const auto &names = s.animation->materialNames();
-    for (int team = 0; team < 1; team++) // team colours are a shader hue shift
-    {
-        for (size_t i = 0; i < base.size(); i++)
-        {
-            Material m = base[i];
-            m.maps = static_cast<MaterialMap *>(MemAlloc(sizeof(MaterialMap) * kMaterialMaps));
-            std::memcpy(m.maps, base[i].maps, sizeof(MaterialMap) * kMaterialMaps);
-            std::string albedo;
-            if (infos)
-            {
-                for (const auto &info : *infos)
-                {
-                    if (info.name == names[i])
-                    {
-                        albedo = info.albedo;
-                    }
-                }
-            }
-            if (team > 0)
-            {
-                std::string replacement;
-                if (albedo.find("casco") != std::string::npos)
-                {
-                    replacement = "casco";
-                }
-                else if (albedo.find("piernas") != std::string::npos)
-                {
-                    replacement = "piernas";
-                }
-                else if (albedo.find("cuerpo") != std::string::npos)
-                {
-                    replacement = "traje";
-                }
-                if (!replacement.empty())
-                {
-                    auto path = std::string("textures/") + kTeams[team] + "_" + replacement + ".png";
-                    m.maps[MATERIAL_MAP_DIFFUSE].texture = textures->get(path, m.maps[MATERIAL_MAP_DIFFUSE].texture);
-                }
-            }
-            s.skins[size_t(team)].push_back(m);
-        }
     }
 }
 
@@ -317,11 +254,10 @@ void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader 
     }
 }
 
-void Renderer::drawSkinned(const Skinned &s, const VertexAnimation::Instance &inst, int skin, const Matrix &transform,
+void Renderer::drawSkinned(const VertexAnimation &clip, const VertexAnimation::Instance &inst, const Matrix &transform,
                            Shader shader)
 {
-    (void)skin;
-    const auto &mats = s.skins[0];
+    const auto &mats = clip.materials();
     for (size_t i = 0; i < inst.meshes.size() && i < mats.size(); i++)
     {
         Material mat = mats[i];
@@ -377,36 +313,35 @@ void Renderer::poseActors(const Frame &f)
         float t;
         if (!alive)
         {
-            clamped(kDeath, (f.time - a.deathTime) / (float(kDeath.last) * .025f), fa, fb, t);
-            death.animation->pose(*a.death, fa, fb, t);
+            a.clip = Death;
+            int n = clips[Death]->frames();
+            clamped(n, (f.time - a.deathTime) / (float(n) * .025f), fa, fb, t);
+            clips[Death]->pose(*a.poses[Death], fa, fb, t);
             continue;
         }
         bool rocket = fighter.arsenal.current == Weapon::Rocket;
         const auto &motor = fighter.motor;
         float speed = motor.velocity.flat().length();
+        int set = rocket ? RocketRun : RifleRun;
         if (!motor.grounded)
         {
+            a.clip = set + 2;
             float progress = .5f - motor.velocity.y / (2 * tuning::jumpSpeed);
-            clamped(rocket ? kJumpRocket : kJumpRifle, progress, fa, fb, t);
+            clamped(clips[size_t(a.clip)]->frames(), progress, fa, fb, t);
         }
         else if (speed > 1.5f)
         {
+            a.clip = set;
             a.runPhase += f.dt * speed / tuning::runSpeed / .022f;
-            looped(kRun, a.runPhase, fa, fb, t);
+            looped(clips[size_t(a.clip)]->frames(), a.runPhase, fa, fb, t);
         }
         else
         {
+            a.clip = set + 1;
             a.idlePhase += f.dt / .035f;
-            looped(kIdle, a.idlePhase, fa, fb, t);
+            looped(clips[size_t(a.clip)]->frames(), a.idlePhase, fa, fb, t);
         }
-        if (rocket)
-        {
-            rocketSet.animation->pose(*a.rocket, fa, fb, t);
-        }
-        else
-        {
-            rifle.animation->pose(*a.rifle, fa, fb, t);
-        }
+        clips[size_t(a.clip)]->pose(*a.poses[size_t(a.clip)], fa, fb, t);
     }
 }
 
@@ -439,18 +374,7 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
             }
             SetShaderValue(shader, tintLoc, tint, SHADER_UNIFORM_VEC4);
         }
-        if (!fighter.alive())
-        {
-            drawSkinned(death, *a.death, fighter.skin, m, shader);
-        }
-        else if (fighter.arsenal.current == Weapon::Rocket)
-        {
-            drawSkinned(rocketSet, *a.rocket, fighter.skin, m, shader);
-        }
-        else
-        {
-            drawSkinned(rifle, *a.rifle, fighter.skin, m, shader);
-        }
+        drawSkinned(*clips[size_t(a.clip)], *a.poses[size_t(a.clip)], m, shader);
     }
     if (tintLoc >= 0)
     {

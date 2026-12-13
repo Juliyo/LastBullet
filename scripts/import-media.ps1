@@ -186,25 +186,24 @@ foreach ($entry in $models.GetEnumerator()) {
 # The soldier is a 191 frame vertex animation (one OBJ per frame). Its
 # materials are imported here, the frames are baked by LastBulletBake.
 $soldier = "$Media\personaje1"
-# Each animation set has its own mesh topology and its own material list.
+# Each clip is a different mesh (topology, UVs and material list change
+# between run, idle and jump), so each one is baked on its own.
 $animations = [ordered]@{
-    rifle  = @('00', '0-47,94-117')
-    death  = @('048', '48-93')
-    rocket = @('0118', '118-134,136-166,168-190')
+    rifle_run   = @('00', '0-16')
+    rifle_idle  = @('017', '17-47')
+    rifle_jump  = @('094', '94-117', 'inplace')
+    rocket_run  = @('0118', '118-134')
+    rocket_idle = @('0136', '136-166')
+    rocket_jump = @('0168', '168-190', 'inplace')
+    death       = @('048', '48-93')
 }
 foreach ($a in $animations.GetEnumerator()) {
     Import-Model "$soldier\$($a.Value[0]).obj" "characters/soldier_$($a.Key).lbanim" -CatalogOnly
 }
-foreach ($team in 'azul', 'naranja', 'amarillo', 'verde') {
-    foreach ($part in 'casco', 'piernas', 'traje', 'brazos') {
-        $file = Find-Texture "Personaje/${team}_$part.png" "$Media\Personaje"
-        if ($file) { [void](Convert-Texture $file 'albedo') }
-    }
-}
 $baker = Get-ChildItem "$root\build*\LastBulletBake.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($baker) {
     foreach ($a in $animations.GetEnumerator()) {
-        & $baker.FullName $soldier "$out\characters\soldier_$($a.Key).lbanim" $a.Value[1]
+        & $baker.FullName $soldier "$out\characters\soldier_$($a.Key).lbanim" $a.Value[1] $a.Value[2]
         if ($LASTEXITCODE) { throw "Baking $($a.Key) failed" }
     }
 } else {

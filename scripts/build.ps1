@@ -14,7 +14,7 @@ try {
     if ($LASTEXITCODE) { throw 'CMake failed' }
     cmake --build build --parallel 8
     if ($LASTEXITCODE) { throw 'Build failed' }
-    if (!(Test-Path assets\characters\soldier_rocket.lbanim) -or !(Test-Path assets\ui\LastBulletHUD2.png)) {
+    if (!(Test-Path assets\characters\soldier_rocket_jump.lbanim) -or !(Test-Path assets\ui\LastBulletHUD2.png)) {
         if ($Media) { & "$PSScriptRoot\import-media.ps1" -Media $Media } else { & "$PSScriptRoot\import-media.ps1" }
     }
     ctest --test-dir build --output-on-failure

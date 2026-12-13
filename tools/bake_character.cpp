@@ -1,7 +1,10 @@
 // Bakes the original vertex animation of the soldier (media/personaje1, one
 // OBJ per frame, 191 frames) into assets/characters/soldier.lbanim.
 //
-//   LastBulletBake <personaje1 folder> <output.lbanim> [frames, e.g. 0-47,94-117]
+//   LastBulletBake <personaje1 folder> <output.lbanim> [frames, e.g. 0-47,94-117] [inplace]
+//
+// "inplace" removes the vertical root motion of the jump clips (the physics
+// already lifts the soldier): every frame keeps the vertical centre of the first.
 //
 // Frames that share a topology go in one file; the death and the rocket
 // launcher animations use other meshes and are baked separately.
@@ -130,7 +133,7 @@ int main(int argc, char **argv)
 {
     if (argc < 3)
     {
-        std::fprintf(stderr, "usage: LastBulletBake <personaje1 folder> <output.lbanim> [0-47,94-117]\n");
+        std::fprintf(stderr, "usage: LastBulletBake <personaje1 folder> <output.lbanim> [0-47,94-117] [inplace]\n");
         return 2;
     }
     try
@@ -138,6 +141,8 @@ int main(int argc, char **argv)
         fs::path folder = argv[1];
         std::vector<fs::path> frames;
         std::string spec = argc > 3 ? argv[3] : "0-9999";
+        bool inPlace = argc > 4 && std::string(argv[4]) == "inplace";
+        float baseCentre = 0;
         std::istringstream ranges(spec);
         for (std::string range; std::getline(ranges, range, ',');)
         {
@@ -201,6 +206,27 @@ int main(int argc, char **argv)
         {
             data.push_back(f == 0 ? first : parse(frames[f], false));
             auto &o = data.back();
+            if (inPlace)
+            {
+                float low = 1e30f, high = -1e30f;
+                for (auto &c : corners)
+                {
+                    if (size_t(c[0]) < o.v.size())
+                    {
+                        low = std::min(low, o.v[size_t(c[0])][1]);
+                        high = std::max(high, o.v[size_t(c[0])][1]);
+                    }
+                }
+                float centre = (low + high) * .5f;
+                if (f == 0)
+                {
+                    baseCentre = centre;
+                }
+                for (auto &p : o.v)
+                {
+                    p[1] += baseCentre - centre;
+                }
+            }
             for (auto &c : corners)
             {
                 if (size_t(c[0]) >= o.v.size())

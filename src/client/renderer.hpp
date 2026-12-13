@@ -47,17 +47,27 @@ class Renderer
     }
 
   private:
+    // The soldier clips: run, idle and jump with each weapon pose, and death.
+    enum Clip
+    {
+        RifleRun,
+        RifleIdle,
+        RifleJump,
+        RocketRun,
+        RocketIdle,
+        RocketJump,
+        Death,
+        kClipCount
+    };
+    using Pose = std::unique_ptr<VertexAnimation::Instance, void (*)(VertexAnimation::Instance *)>;
     struct Actor
     {
-        std::unique_ptr<VertexAnimation::Instance, void (*)(VertexAnimation::Instance *)> rifle{nullptr, nullptr},
-            rocket{nullptr, nullptr}, death{nullptr, nullptr};
+        std::array<Pose, kClipCount> poses{Pose{nullptr, nullptr}, Pose{nullptr, nullptr}, Pose{nullptr, nullptr},
+                                           Pose{nullptr, nullptr}, Pose{nullptr, nullptr}, Pose{nullptr, nullptr},
+                                           Pose{nullptr, nullptr}};
+        int clip = RifleIdle;
         float runPhase = 0, idlePhase = 0, deathTime = -1, yaw = 0;
         bool wasAlive = false;
-    };
-    struct Skinned
-    {
-        std::unique_ptr<VertexAnimation> animation;
-        std::array<std::vector<Material>, 4> skins; // material copies per team colour
     };
 
     std::filesystem::path root;
@@ -65,7 +75,7 @@ class Renderer
     std::unique_ptr<TextureCache> textures;
     std::unique_ptr<MaterialCatalog> catalog;
     std::unique_ptr<ModelLibrary> models;
-    Skinned rifle, rocketSet, death;
+    std::array<std::unique_ptr<VertexAnimation>, kClipCount> clips;
     std::array<Actor, kMaxPlayers> actors;
     Texture nebula{};
     unsigned shadowFbo = 0;
@@ -85,9 +95,8 @@ class Renderer
     } loc{};
 
     void resize();
-    void loadSkinned(Skinned &s, const char *file);
     void drawStatic(const StaticModel *m, const Matrix &transform, Shader shader);
-    void drawSkinned(const Skinned &s, const VertexAnimation::Instance &inst, int skin, const Matrix &transform,
+    void drawSkinned(const VertexAnimation &clip, const VertexAnimation::Instance &inst, const Matrix &transform,
                      Shader shader);
     void drawScene(const Frame &f, Shader shader, bool shadowPass);
     void drawActors(const Frame &f, Shader shader, bool shadowPass);

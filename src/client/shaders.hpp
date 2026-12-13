@@ -153,7 +153,11 @@ void main() {
     }
 
     vec3 emission = texture(emissionMap, fragTexCoord).rgb;
-    color += pow(emission, vec3(2.2)) * emissiveGain;
+    if (teamHue >= 0.0) {
+        vec3 e = rgb2hsv(emission);
+        emission = mix(emission, hsv2rgb(vec3(teamHue, e.y, e.z)), smoothstep(0.1, 0.3, e.y));
+    }
+    color +=pow(emission, vec3(2.2)) * emissiveGain;
 
     float dist = length(viewPos - fragPosition);
     float fog = 1.0 - exp(-pow(dist * fogDensity, 1.6));
