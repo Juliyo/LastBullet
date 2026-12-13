@@ -1,0 +1,819 @@
+#include "client/renderer.hpp"
+#include "client/shaders.hpp"
+#include <algorithm>
+#include <cstring>
+#include <raymath.h>
+#include <rlgl.h>
+#include <stdexcept>
+
+namespace lb::gfx
+{
+namespace
+{
+constexpr float kSoldierScale = .023f;
+constexpr int kMaterialMaps = 12;  // MAX_MATERIAL_MAPS in raylib rmodels.c
+constexpr float kViewShrink = .1f; // keeps the first person weapon out of walls
+const char *kTeams[4] = {"azul", "naranja", "amarillo", "verde"};
+
+Vector3 rv(Vec3 v)
+{
+    return {v.x, v.y, v.z};
+}
+Vec3 vv(Vector3 v)
+{
+    return {v.x, v.y, v.z};
+}
+
+// world = t + r * (s * v)
+Matrix compose(Vec3 t, const Mat3 &r, Vec3 s)
+{
+    Matrix m{};
+    m.m0 = r.m[0][0] * s.x;
+    m.m4 = r.m[0][1] * s.y;
+    m.m8 = r.m[0][2] * s.z;
+    m.m1 = r.m[1][0] * s.x;
+    m.m5 = r.m[1][1] * s.y;
+    m.m9 = r.m[1][2] * s.z;
+    m.m2 = r.m[2][0] * s.x;
+    m.m6 = r.m[2][1] * s.y;
+    m.m10 = r.m[2][2] * s.z;
+    m.m12 = t.x;
+    m.m13 = t.y;
+    m.m14 = t.z;
+    m.m15 = 1;
+    return m;
+}
+Mat3 fromColumns(Vec3 a, Vec3 b, Vec3 c)
+{
+    return {{{a.x, b.x, c.x}, {a.y, b.y, c.y}, {a.z, b.z, c.z}}};
+}
+Vec3 center(const BoundingBox &b)
+{
+    return (vv(b.min) + vv(b.max)) * .5f;
+}
+float extent(const BoundingBox &b)
+{
+    Vec3 e = vv(b.max) - vv(b.min);
+    return std::max({e.x, e.y, e.z, 1e-3f});
+}
+// Places a model so its bounding box centre sits at `at`, uniformly scaled.
+Matrix fitted(const StaticModel *m, Vec3 at, const Mat3 &r, float scale)
+{
+    Vec3 c = center(m->bounds) * scale;
+    return compose(at - r * c, r, {scale, scale, scale});
+}
+
+RenderTexture floatTarget(int w, int h, bool withDepth)
+{
+    RenderTexture rt{};
+    rt.id = rlLoadFramebuffer();
+    rlEnableFramebuffer(rt.id);
+    rt.texture = {rlLoadTexture(nullptr, w, h, RL_PIXELFORMAT_UNCOMPRESSED_R16G16B16A16, 1), w, h, 1,
+                  PIXELFORMAT_UNCOMPRESSED_R16G16B16A16};
+    rlFramebufferAttach(rt.id, rt.texture.id, RL_ATTACHMENT_COLOR_CHANNEL0, RL_ATTACHMENT_TEXTURE2D, 0);
+    if (withDepth)
+    {
+        rt.depth = {rlLoadTextureDepth(w, h, true), w, h, 1, 19};
+        rlFramebufferAttach(rt.id, rt.depth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_RENDERBUFFER, 0);
+    }
+    if (!rlFramebufferComplete(rt.id))
+    {
+        throw std::runtime_error("El driver no admite render targets HDR (OpenGL 3.3)");
+    }
+    rlDisableFramebuffer();
+    SetTextureFilter(rt.texture, TEXTURE_FILTER_BILINEAR);
+    SetTextureWrap(rt.texture, TEXTURE_WRAP_CLAMP);
+    return rt;
+}
+void blit(Texture t, int w, int h)
+{
+    DrawTexturePro(t, {0, 0, float(t.width), -float(t.height)}, {0, 0, float(w), float(h)}, {0, 0}, 0, WHITE);
+}
+
+struct Clip
+{
+    int first, last;
+};
+// Frame ranges inside the baked sets (see scripts/import-media.ps1).
+constexpr Clip kRun{0, 16}, kIdle{17, 47}, kJumpRifle{48, 71}, kJumpRocket{48, 70}, kDeath{0, 45};
+
+void looped(const Clip &c, float phase, int &a, int &b, float &t)
+{
+    int n = c.last - c.first + 1;
+    float p = std::fmod(std::max(0.f, phase), float(n));
+    a = c.first + int(p);
+    b = c.first + (int(p) + 1) % n;
+    t = p - std::floor(p);
+}
+void clamped(const Clip &c, float progress, int &a, int &b, float &t)
+{
+    float p = std::clamp(progress, 0.f, 1.f) * float(c.last - c.first);
+    a = c.first + int(p);
+    b = std::min(c.last, a + 1);
+    t = p - std::floor(p);
+}
+} // namespace
+
+Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
+{
+    lit = LoadShaderFromMemory(gl::litVertex, gl::litFragment);
+    depth = LoadShaderFromMemory(gl::depthVertex, gl::depthFragment);
+    sprite = LoadShaderFromMemory(nullptr, gl::spriteFragment);
+    skyShader = LoadShaderFromMemory(nullptr, gl::sky);
+    down = LoadShaderFromMemory(nullptr, gl::downsample);
+    up = LoadShaderFromMemory(nullptr, gl::upsample);
+    composite = LoadShaderFromMemory(nullptr, gl::composite);
+    for (Shader s : {lit, depth, sprite, skyShader, down, up, composite})
+    {
+        if (!IsShaderValid(s) || s.id == rlGetShaderIdDefault())
+        {
+            throw std::runtime_error("No se pudieron compilar los shaders (se necesita OpenGL 3.3)");
+        }
+    }
+    lit.locs[SHADER_LOC_MAP_EMISSION] = GetShaderLocation(lit, "emissionMap");
+    lit.locs[SHADER_LOC_MAP_BRDF] = GetShaderLocation(lit, "shadowMap");
+    auto L = [&](const char *n) { return GetShaderLocation(lit, n); };
+    loc = {L("viewPos"),  L("sunDir"),     L("sunColor"),     L("skyAmbient"),  L("groundAmbient"),
+           L("fogColor"), L("fogDensity"), L("emissiveGain"), L("shadowTexel"), L("lightCount"),
+           L("lightPos"), L("lightColor"), L("lightDir"),     L("tint"),        L("lightVP")};
+
+    textures = std::make_unique<TextureCache>(root);
+    catalog = std::make_unique<MaterialCatalog>(root / "models.json");
+    models = std::make_unique<ModelLibrary>(root, *textures, *catalog, lit);
+    loadSkinned(rifle, "characters/soldier_rifle.lbanim");
+    loadSkinned(rocketSet, "characters/soldier_rocket.lbanim");
+    loadSkinned(death, "characters/soldier_death.lbanim");
+    for (auto &a : actors)
+    {
+        a.rifle = rifle.animation->instantiate();
+        a.rocket = rocketSet.animation->instantiate();
+        a.death = death.animation->instantiate();
+    }
+    nebula = textures->get("ui/LastBulletBackground.png", textures->black());
+    SetTextureWrap(nebula, TEXTURE_WRAP_MIRROR_REPEAT);
+    setQuality(2);
+}
+
+Renderer::~Renderer()
+{
+    for (auto &a : actors)
+    {
+        a.rifle.reset();
+        a.rocket.reset();
+        a.death.reset();
+    }
+    for (Skinned *s : {&rifle, &rocketSet, &death})
+    {
+        for (auto &skin : s->skins)
+        {
+            for (auto &m : skin)
+            {
+                MemFree(m.maps);
+            }
+        }
+    }
+    if (shadowFbo)
+    {
+        rlUnloadFramebuffer(shadowFbo);
+        rlUnloadTexture(shadowColor.id);
+        rlUnloadTexture(shadowDepth.id);
+    }
+    if (hdr.id)
+    {
+        UnloadRenderTexture(hdr);
+    }
+    for (auto &b : bloom)
+    {
+        UnloadRenderTexture(b);
+    }
+    models.reset();
+    for (Shader s : {lit, depth, sprite, skyShader, down, up, composite})
+    {
+        UnloadShader(s);
+    }
+}
+
+void Renderer::loadSkinned(Skinned &s, const char *file)
+{
+    const auto *infos = catalog->find(file);
+    s.animation = std::make_unique<VertexAnimation>(root / file, infos, *textures, lit);
+    const auto &base = s.animation->materials();
+    const auto &names = s.animation->materialNames();
+    for (int team = 0; team < 4; team++)
+    {
+        for (size_t i = 0; i < base.size(); i++)
+        {
+            Material m = base[i];
+            m.maps = static_cast<MaterialMap *>(MemAlloc(sizeof(MaterialMap) * kMaterialMaps));
+            std::memcpy(m.maps, base[i].maps, sizeof(MaterialMap) * kMaterialMaps);
+            std::string albedo;
+            if (infos)
+            {
+                for (const auto &info : *infos)
+                {
+                    if (info.name == names[i])
+                    {
+                        albedo = info.albedo;
+                    }
+                }
+            }
+            if (team > 0)
+            {
+                std::string replacement;
+                if (albedo.find("casco") != std::string::npos)
+                {
+                    replacement = "casco";
+                }
+                else if (albedo.find("piernas") != std::string::npos)
+                {
+                    replacement = "piernas";
+                }
+                else if (albedo.find("cuerpo") != std::string::npos)
+                {
+                    replacement = "traje";
+                }
+                if (!replacement.empty())
+                {
+                    auto path = std::string("textures/") + kTeams[team] + "_" + replacement + ".png";
+                    m.maps[MATERIAL_MAP_DIFFUSE].texture = textures->get(path, m.maps[MATERIAL_MAP_DIFFUSE].texture);
+                }
+            }
+            s.skins[size_t(team)].push_back(m);
+        }
+    }
+}
+
+void Renderer::setQuality(int q)
+{
+    quality = std::clamp(q, 0, 2);
+    int size = quality == 0 ? 1024 : quality == 1 ? 2048 : 4096;
+    if (shadowFbo && size == shadowSize)
+    {
+        return;
+    }
+    if (shadowFbo)
+    {
+        rlUnloadFramebuffer(shadowFbo);
+        rlUnloadTexture(shadowColor.id);
+        rlUnloadTexture(shadowDepth.id);
+    }
+    shadowSize = size;
+    shadowFbo = rlLoadFramebuffer();
+    rlEnableFramebuffer(shadowFbo);
+    shadowColor = {rlLoadTexture(nullptr, size, size, RL_PIXELFORMAT_UNCOMPRESSED_GRAYSCALE, 1), size, size, 1,
+                   PIXELFORMAT_UNCOMPRESSED_GRAYSCALE};
+    shadowDepth = {rlLoadTextureDepth(size, size, false), size, size, 1, 19};
+    rlFramebufferAttach(shadowFbo, shadowColor.id, RL_ATTACHMENT_COLOR_CHANNEL0, RL_ATTACHMENT_TEXTURE2D, 0);
+    rlFramebufferAttach(shadowFbo, shadowDepth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
+    if (!rlFramebufferComplete(shadowFbo))
+    {
+        throw std::runtime_error("No se pudo crear el mapa de sombras");
+    }
+    rlDisableFramebuffer();
+    float texel = 1.f / float(size);
+    SetShaderValue(lit, loc.shadowTexel, &texel, SHADER_UNIFORM_FLOAT);
+}
+
+void Renderer::resize()
+{
+    int w = std::max(1, GetRenderWidth()), h = std::max(1, GetRenderHeight());
+    if (w == width && h == height && hdr.id)
+    {
+        return;
+    }
+    width = w;
+    height = h;
+    if (hdr.id)
+    {
+        UnloadRenderTexture(hdr);
+    }
+    for (auto &b : bloom)
+    {
+        UnloadRenderTexture(b);
+    }
+    bloom.clear();
+    hdr = floatTarget(w, h, true);
+    int bw = w / 2, bh = h / 2;
+    for (int i = 0; i < 6 && bw >= 8 && bh >= 8; i++, bw /= 2, bh /= 2)
+    {
+        bloom.push_back(floatTarget(bw, bh, false));
+    }
+}
+
+void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader shader)
+{
+    if (!m)
+    {
+        return;
+    }
+    for (int i = 0; i < m->model.meshCount; i++)
+    {
+        Material mat = m->model.materials[m->model.meshMaterial[i]];
+        mat.shader = shader;
+        mat.maps[MATERIAL_MAP_BRDF].texture.id = shadowBinding;
+        DrawMesh(m->model.meshes[i], mat, transform);
+    }
+}
+
+void Renderer::drawSkinned(const Skinned &s, const VertexAnimation::Instance &inst, int skin, const Matrix &transform,
+                           Shader shader)
+{
+    const auto &mats = s.skins[size_t(skin & 3)];
+    for (size_t i = 0; i < inst.meshes.size() && i < mats.size(); i++)
+    {
+        Material mat = mats[i];
+        mat.shader = shader;
+        mat.maps[MATERIAL_MAP_BRDF].texture.id = shadowBinding;
+        DrawMesh(inst.meshes[i], mat, transform);
+    }
+}
+
+void Renderer::drawScene(const Frame &f, Shader shader, bool shadowPass)
+{
+    rlDisableBackfaceCulling();
+    for (const auto &p : f.map->props)
+    {
+        drawStatic(models->get("props/" + p.mesh + ".obj"), compose(p.position, p.basis, p.scale), shader);
+    }
+    if (f.state)
+    {
+        drawActors(f, shader, shadowPass);
+        drawPickups(f, shader);
+        drawProjectiles(f, shader);
+    }
+    rlEnableBackfaceCulling();
+}
+
+void Renderer::poseActors(const Frame &f)
+{
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        const auto &fighter = f.state->fighters[size_t(i)];
+        auto &a = actors[size_t(i)];
+        if (!fighter.active)
+        {
+            a.wasAlive = false;
+            a.deathTime = -1;
+            continue;
+        }
+        bool alive = fighter.alive();
+        if (!alive && a.wasAlive)
+        {
+            a.deathTime = f.time;
+        }
+        else if (!alive && a.deathTime < 0)
+        {
+            a.deathTime = f.time - 10;
+        }
+        else if (alive)
+        {
+            a.deathTime = -1;
+        }
+        a.wasAlive = alive;
+        int fa, fb;
+        float t;
+        if (!alive)
+        {
+            clamped(kDeath, (f.time - a.deathTime) / (float(kDeath.last) * .025f), fa, fb, t);
+            death.animation->pose(*a.death, fa, fb, t);
+            continue;
+        }
+        bool rocket = fighter.arsenal.current == Weapon::Rocket;
+        const auto &motor = fighter.motor;
+        float speed = motor.velocity.flat().length();
+        if (!motor.grounded)
+        {
+            float progress = .5f - motor.velocity.y / (2 * tuning::jumpSpeed);
+            clamped(rocket ? kJumpRocket : kJumpRifle, progress, fa, fb, t);
+        }
+        else if (speed > 1.5f)
+        {
+            a.runPhase += f.dt * speed / tuning::runSpeed / .022f;
+            looped(kRun, a.runPhase, fa, fb, t);
+        }
+        else
+        {
+            a.idlePhase += f.dt / .035f;
+            looped(kIdle, a.idlePhase, fa, fb, t);
+        }
+        if (rocket)
+        {
+            rocketSet.animation->pose(*a.rocket, fa, fb, t);
+        }
+        else
+        {
+            rifle.animation->pose(*a.rifle, fa, fb, t);
+        }
+    }
+}
+
+void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
+{
+    int tintLoc = shadowPass ? -1 : loc.tint;
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        const auto &fighter = f.state->fighters[size_t(i)];
+        if (!fighter.active || (i == f.local && fighter.alive()))
+        {
+            continue;
+        }
+        const auto &a = actors[size_t(i)];
+        if (!fighter.alive() && fighter.respawn < .15f)
+        {
+            continue; // about to respawn: the body vanishes
+        }
+        Matrix m = compose(fighter.motor.position, Mat3::rotationY(-fighter.yaw),
+                           {kSoldierScale, kSoldierScale, kSoldierScale});
+        if (tintLoc >= 0)
+        {
+            // Players beyond the four original team colours get a subtle shift.
+            float tint[4] = {1, 1, 1, 0};
+            if (fighter.skin >= 4)
+            {
+                tint[0] = .7f + .3f * float(fighter.skin & 1);
+                tint[1] = .9f;
+                tint[2] = 1.1f - .3f * float(fighter.skin & 1);
+                tint[3] = .35f;
+            }
+            if (fighter.protection > 0)
+            {
+                tint[0] = .6f, tint[1] = .9f, tint[2] = 1.4f;
+                tint[3] = .5f + .3f * std::sin(f.time * 18);
+            }
+            SetShaderValue(shader, tintLoc, tint, SHADER_UNIFORM_VEC4);
+        }
+        if (!fighter.alive())
+        {
+            drawSkinned(death, *a.death, fighter.skin, m, shader);
+        }
+        else if (fighter.arsenal.current == Weapon::Rocket)
+        {
+            drawSkinned(rocketSet, *a.rocket, fighter.skin, m, shader);
+        }
+        else
+        {
+            drawSkinned(rifle, *a.rifle, fighter.skin, m, shader);
+        }
+    }
+    if (tintLoc >= 0)
+    {
+        float none[4] = {1, 1, 1, 0};
+        SetShaderValue(shader, tintLoc, none, SHADER_UNIFORM_VEC4);
+    }
+}
+
+const StaticModel *Renderer::weaponModel(Weapon w)
+{
+    static const char *files[] = {"weapons/pistol.obj", "weapons/assault.obj", "weapons/sniper.obj",
+                                  "weapons/rocket.obj"};
+    return models->get(files[size_t(w)]);
+}
+
+void Renderer::drawPickups(const Frame &f, Shader shader)
+{
+    const auto *platform = models->get("items/platform.obj");
+    for (size_t i = 0; i < f.map->pickups.size(); i++)
+    {
+        const auto &spot = f.map->pickups[i];
+        float floor = f.physics ? f.physics->floorBelow(spot.position + Vec3{0, 1, 0}, 6) : spot.position.y;
+        if (!std::isfinite(floor) || floor < spot.position.y - 6)
+        {
+            floor = spot.position.y;
+        }
+        Vec3 base{spot.position.x, floor, spot.position.z};
+        if (platform)
+        {
+            float s = 1.5f / std::max(platform->bounds.max.x - platform->bounds.min.x,
+                                      platform->bounds.max.z - platform->bounds.min.z);
+            Vec3 c = center(platform->bounds) * s;
+            float h = (platform->bounds.max.y - platform->bounds.min.y) * s;
+            drawStatic(platform, compose(base - c + Vec3{0, h * .5f, 0}, {}, {s, s, s}), shader);
+        }
+        bool available = i < f.state->pickups.size() && f.state->pickups[i].available();
+        if (!available)
+        {
+            continue;
+        }
+        const StaticModel *item = nullptr;
+        float size = 1.1f;
+        switch (spot.kind)
+        {
+        case PickupKind::Health:
+            item = models->get("items/medkit.obj");
+            size = .8f;
+            break;
+        case PickupKind::Assault:
+            item = weaponModel(Weapon::Assault);
+            break;
+        case PickupKind::Sniper:
+            item = weaponModel(Weapon::Sniper);
+            size = 1.4f;
+            break;
+        case PickupKind::Rocket:
+            item = weaponModel(Weapon::Rocket);
+            size = 1.3f;
+            break;
+        }
+        if (item)
+        {
+            float spin = f.time * 1.4f + float(i);
+            Vec3 at = base + Vec3{0, 1.f + .12f * std::sin(f.time * 2.2f + float(i)), 0};
+            drawStatic(item, fitted(item, at, Mat3::rotationY(spin), size / extent(item->bounds)), shader);
+        }
+    }
+}
+
+void Renderer::drawProjectiles(const Frame &f, Shader shader)
+{
+    const auto *shell = models->get("items/rocket_shell.obj");
+    if (!shell)
+    {
+        return;
+    }
+    Vec3 e = vv(shell->bounds.max) - vv(shell->bounds.min);
+    int axis = e.x >= e.y && e.x >= e.z ? 0 : e.y >= e.z ? 1 : 2;
+    for (const auto &p : f.state->projectiles)
+    {
+        Vec3 fwd = p.velocity.normalized();
+        if (fwd.lengthSq() < .5f)
+        {
+            continue;
+        }
+        Vec3 side = std::abs(fwd.y) > .95f ? Vec3{1, 0, 0} : Vec3{0, 1, 0}.cross(fwd).normalized();
+        Vec3 upv = fwd.cross(side);
+        Vec3 cols[3];
+        cols[axis] = fwd;
+        cols[(axis + 1) % 3] = side;
+        cols[(axis + 2) % 3] = upv;
+        drawStatic(shell,
+                   fitted(shell, p.position, fromColumns(cols[0], cols[1], cols[2]), .9f / extent(shell->bounds)),
+                   shader);
+    }
+}
+
+void Renderer::drawViewModel(const Frame &f)
+{
+    if (f.local < 0 || !f.viewModel || f.scoped)
+    {
+        return;
+    }
+    const auto &me = f.state->fighters[size_t(f.local)];
+    if (!me.alive())
+    {
+        return;
+    }
+    const auto &arsenal = me.arsenal;
+    Weapon w = arsenal.current;
+    if (w != shownWeapon)
+    {
+        shownWeapon = w;
+        lower = 1;
+    }
+    const auto *model = weaponModel(w);
+    if (!model)
+    {
+        return;
+    }
+    // Procedural motion: walk bob, idle sway, recoil, reload and switch dips.
+    float speed = me.motor.grounded ? me.motor.velocity.flat().length() / tuning::runSpeed : 0;
+    bob += f.dt * (2 + 9 * speed);
+    sway += f.dt;
+    recoil = std::max(0.f, recoil - f.dt * 6);
+    lower = std::max(0.f, lower - f.dt * 4);
+    float reload = 0;
+    if (arsenal.reloading > 0)
+    {
+        float k = 1 - arsenal.reloading / spec(w).reloadTime;
+        reload = std::sin(std::clamp(k, 0.f, 1.f) * kPi);
+    }
+    float aimK = me.aiming ? 1.f : 0.f;
+    // The 2017 view models face +Z with -X to the right. Each one is fitted
+    // to a length and placed by its centre in camera space (right, up, ahead).
+    static const float lengths[] = {.34f, .82f, 1.f, 1.05f};
+    static const Vec3 hip[] = {{.16f, -.15f, .33f}, {.18f, -.17f, .5f}, {.18f, -.165f, .58f}, {.22f, -.18f, .36f}};
+    static const Vec3 aimed[] = {{0, -.115f, .3f}, {.05f, -.14f, .46f}, {.05f, -.13f, .5f}, {.16f, -.17f, .34f}};
+    float zExtent = std::max(.01f, model->bounds.max.z - model->bounds.min.z);
+    float s0 = lengths[size_t(w)] / zExtent;
+    Vec3 c = center(model->bounds) * s0;
+    Vec3 off = lerp(hip[size_t(w)], aimed[size_t(w)], aimK);
+    float bobAmount = (1 - aimK * .8f) * speed;
+    off.x += std::sin(bob) * .012f * bobAmount + std::sin(sway * .9f) * .002f;
+    off.y += -std::abs(std::cos(bob)) * .014f * bobAmount + std::sin(sway * 1.3f) * .002f;
+    off.y -= (reload * .1f + lower * .15f);
+    off.z -= recoil * .06f;
+
+    Vec3 eye = vv(f.camera.position);
+    Vec3 fwd = (vv(f.camera.target) - eye).normalized();
+    Vec3 right = fwd.cross({0, 1, 0}).normalized();
+    Vec3 upv = right.cross(fwd);
+    float tilt = recoil * .08f - reload * .3f - lower * .4f;
+    Vec3 fwd2 = fwd * std::cos(tilt) + upv * std::sin(tilt);
+    Vec3 up2 = upv * std::cos(tilt) - fwd * std::sin(tilt);
+    Mat3 basis = fromColumns(right * -1.f, up2, fwd2);
+    float s = s0 * kViewShrink;
+    Vec3 anchor = eye + (right * off.x + upv * off.y + fwd * off.z - basis * c) * kViewShrink;
+    drawStatic(model, compose(anchor, basis, {s, s, s}), lit);
+}
+
+void Renderer::shadowPass(const Frame &f)
+{
+    Vec3 sun = Vec3{-71, 47, 31}.normalized();
+    Vec3 mid = (f.map->bounds.min + f.map->bounds.max) * .5f;
+    float span = std::max(f.map->bounds.max.x - f.map->bounds.min.x, f.map->bounds.max.z - f.map->bounds.min.z);
+    Camera3D light{};
+    light.position = rv(mid + sun * 160);
+    light.target = rv(mid);
+    light.up = {0, 1, 0};
+    light.fovy = span * 1.15f;
+    light.projection = CAMERA_ORTHOGRAPHIC;
+    RenderTexture target{shadowFbo, shadowColor, shadowDepth};
+    shadowBinding = 0;
+    rlSetClipPlanes(1, 400);
+    BeginTextureMode(target);
+    ClearBackground(WHITE);
+    BeginMode3D(light);
+    lightVP = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+    drawScene(f, depth, true);
+    EndMode3D();
+    EndTextureMode();
+    SetShaderValueMatrix(lit, loc.lightVP, lightVP);
+    shadowBinding = shadowDepth.id;
+}
+
+void Renderer::setLights(const Frame &f, const Effects &effects)
+{
+    Vec3 eye = vv(f.camera.position);
+    Vec3 sun = Vec3{-71, 47, 31}.normalized();
+    float sunColor[3] = {.42f, .5f, .78f};
+    float skyAmbient[3] = {.11f, .13f, .22f}, groundAmbient[3] = {.05f, .045f, .045f};
+    float fogColor[3] = {.018f, .024f, .06f};
+    float fogDensity = .0065f, emissive = 3.f;
+    SetShaderValue(lit, loc.viewPos, &eye, SHADER_UNIFORM_VEC3);
+    SetShaderValue(lit, loc.sunDir, &sun, SHADER_UNIFORM_VEC3);
+    SetShaderValue(lit, loc.sunColor, sunColor, SHADER_UNIFORM_VEC3);
+    SetShaderValue(lit, loc.skyAmbient, skyAmbient, SHADER_UNIFORM_VEC3);
+    SetShaderValue(lit, loc.groundAmbient, groundAmbient, SHADER_UNIFORM_VEC3);
+    SetShaderValue(lit, loc.fogColor, fogColor, SHADER_UNIFORM_VEC3);
+    SetShaderValue(lit, loc.fogDensity, &fogDensity, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(lit, loc.emissiveGain, &emissive, SHADER_UNIFORM_FLOAT);
+
+    std::vector<Vector4> pos, color, dir;
+    for (const auto &l : f.map->lights)
+    {
+        pos.push_back({l.position.x, l.position.y, l.position.z, 30});
+        Vec3 c = l.color * 26.f;
+        color.push_back({c.x, c.y, c.z, 0});
+        dir.push_back({l.direction.x, l.direction.y, l.direction.z, std::cos(radians(58))});
+    }
+    // Pickups glow softly so they read from afar, as in the original.
+    if (f.state)
+    {
+        for (size_t i = 0; i < f.map->pickups.size() && i < f.state->pickups.size(); i++)
+        {
+            if (!f.state->pickups[i].available())
+            {
+                continue;
+            }
+            Vec3 p = f.map->pickups[i].position + Vec3{0, 1.6f, 0};
+            Vec3 c = f.map->pickups[i].kind == PickupKind::Health ? Vec3{.3f, 2.4f, .6f} : Vec3{.5f, 1.4f, 2.6f};
+            pos.push_back({p.x, p.y, p.z, 5});
+            color.push_back({c.x, c.y, c.z, 0});
+            dir.push_back({0, -1, 0, -2});
+        }
+    }
+    std::vector<DynamicLight> dynamic;
+    effects.collectLights(dynamic);
+    std::sort(dynamic.begin(), dynamic.end(), [&](const DynamicLight &a, const DynamicLight &b) {
+        return (a.position - eye).lengthSq() < (b.position - eye).lengthSq();
+    });
+    for (const auto &l : dynamic)
+    {
+        if (pos.size() >= size_t(gl::kMaxLights))
+        {
+            break;
+        }
+        pos.push_back({l.position.x, l.position.y, l.position.z, l.range});
+        color.push_back({l.color.x, l.color.y, l.color.z, 0});
+        dir.push_back({0, -1, 0, -2});
+    }
+    int count = int(std::min(pos.size(), size_t(gl::kMaxLights)));
+    SetShaderValue(lit, loc.lightCount, &count, SHADER_UNIFORM_INT);
+    if (count > 0)
+    {
+        SetShaderValueV(lit, loc.lightPos, pos.data(), SHADER_UNIFORM_VEC4, count);
+        SetShaderValueV(lit, loc.lightColor, color.data(), SHADER_UNIFORM_VEC4, count);
+        SetShaderValueV(lit, loc.lightDir, dir.data(), SHADER_UNIFORM_VEC4, count);
+    }
+}
+
+void Renderer::drawSky(const Frame &f)
+{
+    Vec3 eye = vv(f.camera.position);
+    Vec3 fwd = (vv(f.camera.target) - eye).normalized();
+    float scale = std::tan(f.camera.fovy * DEG2RAD * .5f);
+    Vec3 right = fwd.cross({0, 1, 0}).normalized();
+    Vec3 upv = right.cross(fwd) * scale;
+    right = right * (scale * float(width) / float(height));
+    SetShaderValue(skyShader, GetShaderLocation(skyShader, "forwardDir"), &fwd, SHADER_UNIFORM_VEC3);
+    SetShaderValue(skyShader, GetShaderLocation(skyShader, "side"), &right, SHADER_UNIFORM_VEC3);
+    SetShaderValue(skyShader, GetShaderLocation(skyShader, "vertical"), &upv, SHADER_UNIFORM_VEC3);
+    SetShaderValue(skyShader, GetShaderLocation(skyShader, "time"), &f.time, SHADER_UNIFORM_FLOAT);
+    BeginShaderMode(skyShader);
+    DrawTexturePro(nebula, {0, 0, float(nebula.width), float(nebula.height)}, {0, 0, float(width), float(height)},
+                   {0, 0}, 0, WHITE);
+    EndShaderMode();
+}
+
+void Renderer::postProcess(const Frame &f)
+{
+    // Bloom pyramid.
+    Texture source = hdr.texture;
+    for (size_t i = 0; i < bloom.size(); i++)
+    {
+        float texel[2] = {1.f / float(source.width), 1.f / float(source.height)};
+        float threshold = i == 0 ? 1.2f : 0.f;
+        SetShaderValue(down, GetShaderLocation(down, "texel"), texel, SHADER_UNIFORM_VEC2);
+        SetShaderValue(down, GetShaderLocation(down, "threshold"), &threshold, SHADER_UNIFORM_FLOAT);
+        BeginTextureMode(bloom[i]);
+        ClearBackground(BLACK);
+        BeginShaderMode(down);
+        blit(source, bloom[i].texture.width, bloom[i].texture.height);
+        EndShaderMode();
+        EndTextureMode();
+        source = bloom[i].texture;
+    }
+    for (size_t i = bloom.size() - 1; i > 0; i--)
+    {
+        Texture small = bloom[i].texture;
+        float texel[2] = {1.f / float(small.width), 1.f / float(small.height)};
+        SetShaderValue(up, GetShaderLocation(up, "texel"), texel, SHADER_UNIFORM_VEC2);
+        BeginTextureMode(bloom[i - 1]);
+        BeginBlendMode(BLEND_ADDITIVE);
+        BeginShaderMode(up);
+        blit(small, bloom[i - 1].texture.width, bloom[i - 1].texture.height);
+        EndShaderMode();
+        EndBlendMode();
+        EndTextureMode();
+    }
+    float texel[2] = {1.f / float(width), 1.f / float(height)};
+    float exposure = 1.15f, strength = .08f;
+    SetShaderValue(composite, GetShaderLocation(composite, "texel"), texel, SHADER_UNIFORM_VEC2);
+    SetShaderValue(composite, GetShaderLocation(composite, "exposure"), &exposure, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(composite, GetShaderLocation(composite, "bloomStrength"), &strength, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(composite, GetShaderLocation(composite, "damage"), &f.damage, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(composite, GetShaderLocation(composite, "time"), &f.time, SHADER_UNIFORM_FLOAT);
+    BeginShaderMode(composite);
+    if (!bloom.empty())
+    {
+        SetShaderValueTexture(composite, GetShaderLocation(composite, "bloomMap"), bloom[0].texture);
+    }
+    blit(hdr.texture, GetScreenWidth(), GetScreenHeight());
+    EndShaderMode();
+}
+
+void Renderer::render(const Frame &f, Effects &effects)
+{
+    resize();
+    if (f.state)
+    {
+        poseActors(f);
+        for (const auto &p : f.state->projectiles)
+        {
+            effects.rocketTrail(p.position, p.velocity, f.dt);
+        }
+    }
+    shadowPass(f);
+    setLights(f, effects);
+
+    BeginTextureMode(hdr);
+    ClearBackground(BLACK);
+    drawSky(f);
+    rlSetClipPlanes(.02, 600);
+    BeginMode3D(f.camera);
+    drawScene(f, lit, false);
+    if (f.colliders)
+    {
+        for (const auto &p : f.map->props)
+        {
+            rlPushMatrix();
+            Matrix m = compose(p.colliderCenter, p.basis, {1, 1, 1});
+            rlMultMatrixf(MatrixToFloat(m));
+            DrawCubeWires({0, 0, 0}, p.colliderHalf.x * 2, p.colliderHalf.y * 2, p.colliderHalf.z * 2, LIME);
+            rlPopMatrix();
+        }
+        for (const auto &n : f.map->nav)
+        {
+            DrawSphere(rv(n.position), .2f, ORANGE);
+        }
+    }
+    effects.draw(f.camera, sprite);
+    if (f.state)
+    {
+        drawViewModel(f);
+    }
+    EndMode3D();
+    EndTextureMode();
+    shadowBinding = 0;
+    postProcess(f);
+}
+} // namespace lb::gfx

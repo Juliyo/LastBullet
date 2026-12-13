@@ -1,0 +1,117 @@
+cmake_minimum_required(VERSION 3.28)
+project(LastBullet VERSION 3.0.0 LANGUAGES C CXX)
+include(FetchContent)
+include(CTest)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+set(BUILD_SHARED_LIBS OFF)
+set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+option(LB_CLIENT "Build the graphical game" ON)
+
+# ----------------------------------------------------------- dependencies --
+FetchContent_Declare(enet
+    URL https://codeload.github.com/lsalzman/enet/tar.gz/refs/tags/v1.3.18
+    URL_HASH SHA256=28603C895F9ED24A846478180EE72C7376B39B4BB1287B73877E5EAE7D96B0DD
+    EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(enet)
+target_include_directories(enet PUBLIC ${enet_SOURCE_DIR}/include)
+
+FetchContent_Declare(json
+    URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+    URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
+    EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(json)
+
+# Bullet's collision library only: the game uses a kinematic character
+# controller and static level geometry, no rigid body dynamics.
+FetchContent_Declare(bullet
+    URL https://codeload.github.com/bulletphysics/bullet3/tar.gz/refs/tags/3.25
+    URL_HASH SHA256=C45AFB6399E3F68036DDB641C6BF6F552BF332D5AB6BE62F7E6C54EDA05CEB77
+    SOURCE_SUBDIR no-top-level-project)
+FetchContent_MakeAvailable(bullet)
+set(BULLET_PHYSICS_SOURCE_DIR ${bullet_SOURCE_DIR})
+set(BULLET_VERSION 3.25)
+foreach(lib LinearMath BulletCollision)
+    add_subdirectory(${bullet_SOURCE_DIR}/src/${lib} ${bullet_BINARY_DIR}/${lib} EXCLUDE_FROM_ALL)
+endforeach()
+
+function(lb_warnings target)
+    if(NOT MSVC)
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    if(MINGW)
+        target_link_options(${target} PRIVATE -static)
+    endif()
+endfunction()
+
+# --------------------------------------------------------------- modules --
+# sim: map, physics, weapons, match rules. Headless and deterministic.
+add_library(lb_sim STATIC src/sim/map.cpp src/sim/physics.cpp src/sim/world.cpp)
+target_include_directories(lb_sim PUBLIC src)
+target_include_directories(lb_sim SYSTEM PRIVATE ${bullet_SOURCE_DIR}/src)
+target_link_libraries(lb_sim PRIVATE BulletCollision LinearMath nlohmann_json::nlohmann_json)
+lb_warnings(lb_sim)
+
+# ai: fuzzy logic, navigation and the bots' state machine.
+add_library(lb_ai STATIC src/ai/fuzzy.cpp src/ai/navigation.cpp src/ai/bot.cpp)
+target_link_libraries(lb_ai PUBLIC lb_sim)
+lb_warnings(lb_ai)
+
+# net: wire protocol and ENet transport.
+add_library(lb_net STATIC src/net/protocol.cpp src/net/transport.cpp)
+target_link_libraries(lb_net PUBLIC lb_sim PRIVATE enet)
+lb_warnings(lb_net)
+
+# game: sessions (local host with bots, remote client with prediction).
+add_library(lb_game STATIC src/game/session.cpp)
+target_link_libraries(lb_game PUBLIC lb_ai lb_net)
+lb_warnings(lb_game)
+
+add_executable(LastBulletServer src/server/main.cpp)
+target_link_libraries(LastBulletServer PRIVATE lb_game)
+lb_warnings(LastBulletServer)
+install(TARGETS LastBulletServer DESTINATION .)
+
+if(LB_CLIENT)
+    FetchContent_Declare(raylib
+        URL https://codeload.github.com/raysan5/raylib/tar.gz/refs/tags/6.2
+        URL_HASH SHA256=DF7A13129B1BEC9E73A6962EFFF170BEBA310EE6EAB8F94CD000B7316B4DB5EE
+        EXCLUDE_FROM_ALL)
+    FetchContent_MakeAvailable(raylib)
+    target_compile_definitions(raylib PRIVATE SUPPORT_FILEFORMAT_JPG=1 SUPPORT_FILEFORMAT_MP3=1)
+
+    file(GLOB client_sources CONFIGURE_DEPENDS src/client/*.cpp)
+    add_executable(LastBullet WIN32 ${client_sources})
+    target_link_libraries(LastBullet PRIVATE lb_game raylib nlohmann_json::nlohmann_json)
+    target_include_directories(LastBullet SYSTEM PRIVATE ${raylib_SOURCE_DIR}/src)
+    lb_warnings(LastBullet)
+    install(TARGETS LastBullet DESTINATION .)
+    install(FILES ${raylib_SOURCE_DIR}/LICENSE DESTINATION licenses RENAME raylib.txt)
+    install(FILES ${raylib_SOURCE_DIR}/src/external/glfw/LICENSE.md DESTINATION licenses RENAME glfw.txt)
+endif()
+
+# Bakes the 191 OBJ frames of the original soldier into one binary file.
+add_executable(LastBulletBake tools/bake_character.cpp)
+target_link_libraries(LastBulletBake PRIVATE nlohmann_json::nlohmann_json)
+lb_warnings(LastBulletBake)
+
+if(BUILD_TESTING)
+    add_executable(LastBulletTests tests/tests.cpp)
+    target_link_libraries(LastBulletTests PRIVATE lb_game)
+    lb_warnings(LastBulletTests)
+    add_test(NAME simulation COMMAND LastBulletTests WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    add_test(NAME dedicated-server COMMAND LastBulletServer --ticks 600 --port 39611
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    if(LB_CLIENT)
+        add_test(NAME graphics COMMAND LastBullet --smoke WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+        set_tests_properties(graphics PROPERTIES TIMEOUT 60)
+    endif()
+endif()
+
+install(DIRECTORY assets/ DESTINATION assets PATTERN "characters/frames.txt" EXCLUDE)
+install(FILES ${bullet_SOURCE_DIR}/LICENSE.txt DESTINATION licenses RENAME bullet.txt)
+install(FILES ${enet_SOURCE_DIR}/LICENSE DESTINATION licenses RENAME enet.txt)
+install(FILES README.md DESTINATION .)

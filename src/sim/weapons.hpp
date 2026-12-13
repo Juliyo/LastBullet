@@ -1,0 +1,167 @@
+#pragma once
+// Weapon definitions. Values come from the 2017 sources (Pistola.cpp,
+// Asalto.cpp, Sniper.cpp, RocketLauncher.cpp, RocketBullet.cpp) unless noted.
+#include <algorithm>
+#include <array>
+#include <cstdint>
+
+namespace lb
+{
+enum class Weapon : uint8_t
+{
+    Pistol,
+    Assault,
+    Sniper,
+    Rocket
+};
+inline constexpr int kWeaponCount = 4;
+
+struct WeaponSpec
+{
+    const char *name;
+    int damage; // per hit; rockets use the splash fields
+    int magazine;
+    int magazines;      // spare magazines given by a pickup ("numCargadores")
+    float fireInterval; // seconds ("cadencia")
+    float reloadTime;   // seconds ("recarga")
+    float spread;       // radians, hip fire
+    float aimedSpread;
+    float range;
+    float recoil;  // view kick in radians
+    float aimZoom; // field of view multiplier while aiming
+};
+
+inline constexpr std::array<WeaponSpec, kWeaponCount> kWeapons{{
+    {"PISTOLA", 20, 12, 6, .18f, .5f, .012f, .004f, 120, .018f, .8f},
+    // The original assault rifle dealt 30 per bullet every 80 ms, which killed
+    // in a third of a second once hitscan became reliable. Damage is lowered.
+    {"ASALTO", 17, 30, 4, .08f, 1.45f, .03f, .012f, 120, .012f, .75f},
+    {"SNIPER", 100, 5, 2, 1.5f, 1.f, .05f, 0, 400, .06f, .3f},
+    {"LANZACOHETES", 0, 5, 2, .35f, 1.5f, 0, 0, 0, .05f, .85f},
+}};
+
+namespace rocket
+{
+inline constexpr float speed = 80;       // RocketBullet::m_velocity
+inline constexpr float lifetime = 3;     // seconds
+inline constexpr float radius = 8;       // radioExplosion
+inline constexpr float fullDamage = 120; // inside a third of the radius
+inline constexpr float knockback = 26;   // m/s at the centre (rocket jumps)
+inline constexpr float selfDamageScale = .35f;
+inline constexpr float collisionRadius = .35f;
+} // namespace rocket
+
+inline const WeaponSpec &spec(Weapon w)
+{
+    return kWeapons[size_t(w)];
+}
+
+// Ammunition and timers carried by one fighter.
+struct Arsenal
+{
+    std::array<int16_t, kWeaponCount> clip{};
+    std::array<int16_t, kWeaponCount> reserve{};
+    uint8_t owned = 1; // bit per weapon; everyone keeps the pistol
+    Weapon current = Weapon::Pistol;
+    Weapon pending = Weapon::Pistol;
+    float cooldown = 0;  // until the next shot
+    float reloading = 0; // remaining reload time, 0 when idle
+    float switching = 0; // weapon raise time
+
+    bool has(Weapon w) const
+    {
+        return owned & (1u << unsigned(w));
+    }
+    int ammo(Weapon w) const
+    {
+        return clip[size_t(w)] + reserve[size_t(w)];
+    }
+    int loaded() const
+    {
+        return clip[size_t(current)];
+    }
+
+    void reset()
+    {
+        *this = {};
+        give(Weapon::Pistol);
+    }
+    // Picking up a weapon refills it, as WeaponSystem::setWeapon did.
+    void give(Weapon w)
+    {
+        auto &s = spec(w);
+        owned |= uint8_t(1u << unsigned(w));
+        clip[size_t(w)] = int16_t(s.magazine);
+        reserve[size_t(w)] = int16_t(s.magazine * s.magazines);
+    }
+    bool full(Weapon w) const
+    {
+        auto &s = spec(w);
+        return has(w) && clip[size_t(w)] == s.magazine && reserve[size_t(w)] == s.magazine * s.magazines;
+    }
+    bool select(Weapon w)
+    {
+        if (!has(w) || w == current)
+        {
+            return false;
+        }
+        current = pending = w;
+        reloading = 0;
+        switching = .25f;
+        cooldown = std::max(cooldown, .25f);
+        return true;
+    }
+    Weapon next(int step) const
+    {
+        for (int i = 1; i <= kWeaponCount; i++)
+        {
+            auto w = Weapon((int(current) + step * i + kWeaponCount * 4) % kWeaponCount);
+            if (has(w) && ammo(w) > 0)
+            {
+                return w;
+            }
+        }
+        return current;
+    }
+    bool startReload()
+    {
+        auto &s = spec(current);
+        size_t i = size_t(current);
+        if (reloading > 0 || clip[i] >= s.magazine || reserve[i] <= 0)
+        {
+            return false;
+        }
+        reloading = s.reloadTime;
+        return true;
+    }
+    // Advances timers; returns true when a reload completed this tick.
+    bool tick(float dt)
+    {
+        cooldown = std::max(0.f, cooldown - dt);
+        switching = std::max(0.f, switching - dt);
+        if (reloading > 0)
+        {
+            reloading -= dt;
+            if (reloading <= 0)
+            {
+                reloading = 0;
+                size_t i = size_t(current);
+                int add = std::min<int>(reserve[i], spec(current).magazine - clip[i]);
+                clip[i] = int16_t(clip[i] + add);
+                reserve[i] = int16_t(reserve[i] - add);
+                return true;
+            }
+        }
+        return false;
+    }
+    bool ready() const
+    {
+        return cooldown <= 0 && reloading <= 0 && switching <= 0 && loaded() > 0;
+    }
+    void consume()
+    {
+        clip[size_t(current)]--;
+        cooldown = spec(current).fireInterval;
+    }
+};
+} // namespace lb

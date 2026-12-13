@@ -1,0 +1,408 @@
+// Headless tests for the simulation, the AI and the network protocol.
+// Run from the repository root (they read assets/maps/landing.json).
+#include "game/session.hpp"
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <thread>
+
+using namespace lb;
+
+namespace
+{
+int failures = 0;
+#define CHECK(cond)                                                                                                    \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        if (!(cond))                                                                                                   \
+        {                                                                                                              \
+            std::fprintf(stderr, "%s:%d: CHECK(%s) failed\n", __FILE__, __LINE__, #cond);                              \
+            failures++;                                                                                                \
+        }                                                                                                              \
+    } while (0)
+
+std::shared_ptr<const MapData> landing()
+{
+    static auto map = std::make_shared<const MapData>(MapData::load(findAssets() / "maps/landing.json"));
+    return map;
+}
+
+void fuzzyMatchesOriginalRules()
+{
+    // Recreates the assault rifle rule block from Enemy_Bot::crearFuzzyRules.
+    ai::FuzzyModule fm;
+    auto &dist = fm.createVariable("Dist");
+    auto close = dist.addLeftShoulderSet("Close", 0, 15, 25);
+    auto medium = dist.addTriangularSet("Medium", 15, 25, 30);
+    auto far = dist.addRightShoulderSet("Far", 25, 30, 8000);
+    auto &ammo = fm.createVariable("Ammo");
+    auto low = ammo.addLeftShoulderSet("Low", 0, 30, 45);
+    auto okay = ammo.addTriangularSet("Okay", 30, 45, 70);
+    auto loads = ammo.addRightShoulderSet("Loads", 45, 70, 150);
+    auto &out = fm.createVariable("Desirability");
+    auto bad = out.addLeftShoulderSet("Undesirable", 0, 25, 50);
+    auto good = out.addTriangularSet("Desirable", 25, 50, 75);
+    auto great = out.addRightShoulderSet("VeryDesirable", 50, 75, 100);
+    fm.addRule(ai::FzAND(close, low), good);
+    fm.addRule(ai::FzAND(close, okay), great);
+    fm.addRule(ai::FzAND(close, loads), great);
+    fm.addRule(ai::FzAND(medium, low), bad);
+    fm.addRule(ai::FzAND(medium, okay), good);
+    fm.addRule(ai::FzAND(medium, loads), good);
+    fm.addRule(ai::FzAND(far, ai::FzOR(low, okay, loads)), bad);
+
+    fm.fuzzify("Dist", 5);
+    fm.fuzzify("Ammo", 120);
+    double near = fm.defuzzify("Desirability");
+    fm.fuzzify("Dist", 200);
+    double distant = fm.defuzzify("Desirability");
+    CHECK(near > 75);    // max-average of "very desirable" is 87.5
+    CHECK(distant < 20); // "undesirable" alone is 12.5
+    CHECK(std::abs(near - 87.5) < 1e-6);
+    fm.fuzzify("Dist", 20); // half close, half medium
+    double mid = fm.defuzzify("Desirability", ai::FuzzyModule::Method::Centroid);
+    CHECK(mid > 40 && mid < 90);
+    CHECK(std::abs(ai::FzVery(close).dom() - close.dom() * close.dom()) < 1e-9);
+}
+
+void mapIsTheOriginal()
+{
+    auto map = landing();
+    CHECK(map->props.size() == 162);
+    CHECK(map->spawns.size() == 7);
+    CHECK(map->nav.size() == 87);
+    CHECK(map->lights.size() == 22);
+    int counts[4] = {};
+    for (const auto &p : map->pickups)
+    {
+        counts[int(p.kind)]++;
+    }
+    CHECK(counts[int(PickupKind::Health)] == 4);
+    CHECK(counts[int(PickupKind::Assault)] == 3);
+    CHECK(counts[int(PickupKind::Sniper)] == 2);
+    CHECK(counts[int(PickupKind::Rocket)] == 1);
+    // Unity's Z axis is flipped: the arena lies on negative Z.
+    CHECK(map->bounds.max.z <= 5 && map->bounds.min.z < -90);
+}
+
+void everySpawnHasFloor()
+{
+    auto map = landing();
+    PhysicsWorld physics(*map);
+    for (const auto &s : map->spawns)
+    {
+        MotorState m;
+        m.position = s.position + Vec3{0, .5f, 0};
+        for (int i = 0; i < 120; i++)
+        {
+            physics.move(m, {}, kTickDt);
+        }
+        CHECK(m.grounded);
+        CHECK(std::abs(m.position.y - s.position.y) < 3);
+    }
+}
+
+void movementIsDeterministicAndBlocked()
+{
+    auto map = landing();
+    PhysicsWorld physics(*map);
+    Fighter a, b;
+    a.active = b.active = true;
+    a.motor.position = b.motor.position = map->spawns[0].position;
+    Random rng(5);
+    std::vector<Command> commands(400);
+    for (size_t i = 0; i < commands.size(); i++)
+    {
+        auto &c = commands[i];
+        c.sequence = uint32_t(i + 1);
+        c.yaw = rng.range(-3, 3);
+        c.forward = int8_t(rng.below(3) - 1);
+        c.strafe = int8_t(rng.below(3) - 1);
+        c.jump = rng.below(30) == 0;
+    }
+    for (const auto &c : commands)
+    {
+        World::simulateMovement(physics, a, c);
+    }
+    for (const auto &c : commands)
+    {
+        World::simulateMovement(physics, b, c);
+    }
+    CHECK(a.motor.position == b.motor.position);
+    // Running into the map for 10 seconds never leaves the arena.
+    Fighter runner;
+    runner.motor.position = map->spawns[3].position;
+    for (int i = 0; i < 600; i++)
+    {
+        Command c;
+        c.yaw = 1.2f;
+        c.forward = 1;
+        World::simulateMovement(physics, runner, c);
+    }
+    CHECK(map->bounds.contains(runner.motor.position + Vec3{0, 1, 0}));
+}
+
+void navigationReachesEveryPickup()
+{
+    auto map = landing();
+    PhysicsWorld physics(*map);
+    ai::NavGraph graph(*map);
+    int start = graph.closestNode(physics, map->spawns[0].position);
+    auto costs = graph.costsFrom(start);
+    for (const auto &p : map->pickups)
+    {
+        CHECK(costs[size_t(p.node)] < 1e20f);
+    }
+    auto route = graph.search(start, map->pickups[0].node);
+    CHECK(!route.empty());
+}
+
+void weaponsAndRockets()
+{
+    auto map = landing();
+    World world(map, {.fragLimit = 5, .countdown = 0});
+    int a = world.join("Alpha", false), b = world.join("Bravo", false);
+    CHECK(a == 0 && b == 1);
+    world.step(); // leaves the countdown
+    auto &s = world.state();
+    // Put both on the first spawn facing each other.
+    float yaw = s.fighters[size_t(a)].yaw;
+    s.fighters[size_t(b)].motor = s.fighters[size_t(a)].motor;
+    s.fighters[size_t(b)].motor.position += forwardFrom(yaw) * 6;
+    s.fighters[size_t(a)].protection = s.fighters[size_t(b)].protection = 0;
+    s.fighters[size_t(a)].arsenal.give(Weapon::Rocket);
+    Command c;
+    c.yaw = yaw;
+    c.pitch = -.12f;
+    c.select = int8_t(Weapon::Rocket);
+    world.submit(a, c);
+    world.step();
+    c.select = -1;
+    c.fire = true;
+    for (int i = 0; i < 30; i++)
+    {
+        c.sequence++;
+        world.submit(a, c);
+        world.step();
+    }
+    bool exploded = false, hurt = false;
+    for (const auto &e : world.takeEvents())
+    {
+        exploded |= e.type == EventType::Explosion;
+        hurt |= e.type == EventType::Hit && e.target == b;
+    }
+    CHECK(exploded);
+    CHECK(hurt);
+    CHECK(s.fighters[size_t(b)].health < 100);
+    CHECK(s.fighters[size_t(a)].arsenal.clip[size_t(Weapon::Rocket)] < 5);
+}
+
+void botsPlayAWholeMatch()
+{
+    auto map = landing();
+    for (int difficulty = 0; difficulty < 4; difficulty += 3)
+    {
+        GameSettings settings;
+        settings.bots = 6;
+        settings.fragLimit = 8;
+        settings.difficulty = ai::Difficulty(difficulty);
+        HostSession session(map, settings, "", false);
+        int kills = 0, pickups = 0, winner = -1;
+        std::array<float, kMaxPlayers> travelled{};
+        std::array<Vec3, kMaxPlayers> last{};
+        for (int t = 0; t < kTickRate * 60 * 6 && winner < 0; t++)
+        {
+            session.tick({});
+            for (const auto &e : session.takeEvents())
+            {
+                kills += e.type == EventType::Kill;
+                pickups += e.type == EventType::Pickup;
+            }
+            for (int i = 0; i < kMaxPlayers; i++)
+            {
+                const auto &f = session.state().fighters[size_t(i)];
+                if (f.alive())
+                {
+                    float d = distance(last[size_t(i)], f.motor.position);
+                    travelled[size_t(i)] += d < 2 ? d : 0;
+                    last[size_t(i)] = f.motor.position;
+                }
+            }
+            winner = session.state().match.winner;
+        }
+        std::printf("difficulty %d: %d kills, %d pickups, winner %d, travelled", difficulty, kills, pickups, winner);
+        for (int i = 0; i < 6; i++)
+        {
+            std::printf(" %.0f", travelled[size_t(i)]);
+            CHECK(travelled[size_t(i)] > 150); // bots roam instead of standing still
+        }
+        std::printf("\n");
+        CHECK(kills >= 8);
+        CHECK(pickups > 3);
+        CHECK(winner >= 0);
+    }
+}
+
+void protocolRoundTrip()
+{
+    auto map = landing();
+    World world(map, {.countdown = 0});
+    world.join("Alpha", false);
+    world.join("Bot", true);
+    for (int i = 0; i < 5; i++)
+    {
+        world.step();
+    }
+    auto bytes = net::encodeSnapshot(world.state());
+    net::Reader r(bytes);
+    CHECK(net::Message(r.u8()) == net::Message::Snapshot);
+    WorldState copy;
+    CHECK(net::decodeSnapshot(r, map->pickups.size(), copy));
+    CHECK(copy.tick == world.state().tick);
+    CHECK(copy.fighters[0].name == "Alpha");
+    CHECK(copy.fighters[1].bot);
+    CHECK(copy.fighters[0].motor.position == world.state().fighters[0].motor.position);
+    CHECK(bytes.size() < 1200);
+    // Corrupt input is rejected.
+    bytes.resize(bytes.size() - 3);
+    net::Reader bad(bytes);
+    bad.u8();
+    CHECK(!net::decodeSnapshot(bad, map->pickups.size(), copy));
+
+    Command c;
+    c.sequence = 7;
+    c.yaw = 1;
+    c.fire = c.aim = true;
+    c.select = 3;
+    auto cb = net::encodeCommands({&c, 1});
+    net::Reader cr(cb);
+    cr.u8();
+    auto decoded = net::decodeCommands(cr);
+    CHECK(decoded && decoded->size() == 1 && (*decoded)[0].fire && (*decoded)[0].select == 3);
+    net::Endpoint ep;
+    CHECK(net::parseEndpoint("192.168.1.5:3000", ep) && ep.port == 3000);
+    CHECK(net::parseEndpoint("amigo-pc", ep) && ep.port == net::kDefaultPort);
+    CHECK(!net::parseEndpoint("bad host!", ep));
+}
+
+void networkLoopback()
+{
+    net::NetworkSystem network;
+    GameSettings settings;
+    settings.bots = 2;
+    settings.port = 39612;
+    HostSession host(landing(), settings, "Host", true);
+    RemoteSession guest({"127.0.0.1", 39612}, "Guest");
+    bool joined = false;
+    float distanceMoved = 0;
+    Vec3 start;
+    for (int t = 0; t < kTickRate * 8; t++)
+    {
+        Command forward;
+        forward.forward = 1;
+        forward.yaw = .5f;
+        host.tick({});
+        guest.tick(forward);
+        if (guest.ready() && !joined)
+        {
+            joined = true;
+            start = guest.state().fighters[size_t(guest.localSlot())].motor.position;
+        }
+        if (joined)
+        {
+            distanceMoved = distance(start, guest.state().fighters[size_t(guest.localSlot())].motor.position);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    CHECK(guest.error().empty());
+    CHECK(joined);
+    CHECK(host.players() == 2);
+    CHECK(distanceMoved > 5);
+    // Prediction agrees with the server once the commands are acknowledged.
+    for (int t = 0; t < 30; t++)
+    {
+        host.tick({});
+        guest.tick({});
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    int slot = guest.localSlot();
+    CHECK(distance(guest.state().fighters[size_t(slot)].motor.position,
+                   host.state().fighters[size_t(slot)].motor.position) < .05f);
+}
+// Plays as a networked client until the round ends; used by
+// scripts/test-network.ps1 to check the dedicated server with real peers.
+int peer(const char *name, const char *address)
+{
+    net::NetworkSystem network;
+    net::Endpoint endpoint;
+    if (!net::parseEndpoint(address, endpoint))
+    {
+        std::fprintf(stderr, "bad address %s\n", address);
+        return 2;
+    }
+    RemoteSession session(endpoint, name);
+    auto t0 = std::chrono::steady_clock::now();
+    float yaw = 0;
+    while (std::chrono::steady_clock::now() - t0 < std::chrono::seconds(50))
+    {
+        session.pump();
+        if (!session.error().empty())
+        {
+            std::fprintf(stderr, "%s\n", session.error().c_str());
+            return 1;
+        }
+        Command c;
+        c.forward = 1;
+        c.fire = true;
+        c.yaw = yaw += .01f;
+        session.tick(c);
+        if (session.ready() && session.state().match.phase == Phase::Intermission)
+        {
+            const auto &s = session.state();
+            std::printf("winner %s\n", s.fighters[size_t(s.match.winner)].name.c_str());
+            std::printf("%s played as slot %d, ping %d ms\n", name, session.localSlot(), session.ping());
+            return 0;
+        }
+        std::this_thread::sleep_for(std::chrono::microseconds(16667));
+    }
+    std::fprintf(stderr, "%s: the round did not end\n", name);
+    return 1;
+}
+} // namespace
+
+int main(int argc, char **argv)
+{
+    if (argc == 4 && !std::strcmp(argv[1], "--peer"))
+    {
+        return peer(argv[2], argv[3]);
+    }
+    std::pair<const char *, std::function<void()>> tests[] = {
+        {"fuzzy", fuzzyMatchesOriginalRules},
+        {"map", mapIsTheOriginal},
+        {"spawns", everySpawnHasFloor},
+        {"movement", movementIsDeterministicAndBlocked},
+        {"navigation", navigationReachesEveryPickup},
+        {"weapons", weaponsAndRockets},
+        {"protocol", protocolRoundTrip},
+        {"network", networkLoopback},
+        {"bots", botsPlayAWholeMatch},
+    };
+    for (auto &[name, test] : tests)
+    {
+        auto t0 = std::chrono::steady_clock::now();
+        int before = failures;
+        try
+        {
+            test();
+        }
+        catch (const std::exception &e)
+        {
+            std::fprintf(stderr, "%s threw: %s\n", name, e.what());
+            failures++;
+        }
+        auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0);
+        std::printf("[%s] %s (%lld ms)\n", failures == before ? " ok " : "FAIL", name, (long long)ms.count());
+    }
+    return failures ? 1 : 0;
+}

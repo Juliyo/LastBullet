@@ -1,0 +1,599 @@
+#include "sim/world.hpp"
+
+namespace lb
+{
+namespace
+{
+constexpr float pickupReach = 2.2f;
+constexpr float hitRadius = .65f;
+
+// Distance from a ray to a vertical capsule, or a negative value on a miss.
+float rayCapsule(Vec3 ro, Vec3 rd, Vec3 base, float height, float r)
+{
+    Vec3 pa = base + Vec3{0, r, 0}, pb = base + Vec3{0, height - r, 0};
+    Vec3 ba = pb - pa, oa = ro - pa;
+    float baba = ba.dot(ba), bard = ba.dot(rd), baoa = ba.dot(oa), rdoa = rd.dot(oa), oaoa = oa.dot(oa);
+    float a = baba - bard * bard;
+    if (a > 1e-6f)
+    {
+        float b = baba * rdoa - baoa * bard;
+        float c = baba * oaoa - baoa * baoa - r * r * baba;
+        float h = b * b - a * c;
+        if (h < 0)
+        {
+            return -1;
+        }
+        float t = (-b - std::sqrt(h)) / a;
+        float y = baoa + t * bard;
+        if (y > 0 && y < baba)
+        {
+            return t >= 0 ? t : -1;
+        }
+    }
+    // Hemispherical caps.
+    float best = -1;
+    for (Vec3 center : {pa, pb})
+    {
+        Vec3 oc = ro - center;
+        float b = rd.dot(oc), c = oc.dot(oc) - r * r, h = b * b - c;
+        if (h > 0)
+        {
+            float t = -b - std::sqrt(h);
+            if (t >= 0 && (best < 0 || t < best))
+            {
+                best = t;
+            }
+        }
+    }
+    return best;
+}
+} // namespace
+
+float pickupRespawnTime(PickupKind kind)
+{
+    switch (kind)
+    {
+    case PickupKind::Health:
+        return 8;
+    case PickupKind::Assault:
+        return 8;
+    case PickupKind::Sniper:
+        return 12;
+    case PickupKind::Rocket:
+        return 15;
+    }
+    return 10;
+}
+
+int hitCapsule(const WorldState &s, Vec3 from, Vec3 dir, float maxDistance, int ignore, float &distance)
+{
+    int victim = -1;
+    distance = maxDistance;
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        const auto &f = s.fighters[i];
+        if (i == ignore || !f.alive())
+        {
+            continue;
+        }
+        float t = rayCapsule(from, dir, f.motor.position, tuning::capsuleHeight, hitRadius);
+        if (t >= 0 && t < distance)
+        {
+            distance = t;
+            victim = i;
+        }
+    }
+    return victim;
+}
+
+World::World(std::shared_ptr<const MapData> map, MatchRules rules)
+    : map_(std::move(map)), physics_(std::make_unique<PhysicsWorld>(*map_)), rules_(rules)
+{
+    state_.pickups.resize(map_->pickups.size());
+    state_.match.fragLimit = std::clamp(rules_.fragLimit, 1, 99);
+    state_.match.phase = rules_.lobby ? Phase::Lobby : Phase::Countdown;
+    state_.match.timer = rules_.countdown;
+}
+World::~World() = default;
+
+int World::join(std::string name, bool bot)
+{
+    if (name.empty())
+    {
+        return -1;
+    }
+    name = name.substr(0, 16);
+    auto taken = [&](const std::string &n) {
+        for (const auto &f : state_.fighters)
+        {
+            if (f.active && f.name == n)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    std::string unique = name;
+    for (int suffix = 2; taken(unique); suffix++)
+    {
+        unique = name.substr(0, 13) + "_" + std::to_string(suffix);
+    }
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        auto &f = state_.fighters[i];
+        if (f.active)
+        {
+            continue;
+        }
+        f = {};
+        f.name = unique;
+        f.active = true;
+        f.bot = bot;
+        f.skin = uint8_t(i);
+        inbox_[i] = {};
+        spawn(i);
+        return i;
+    }
+    return -1;
+}
+
+void World::leave(int slot)
+{
+    if (slot < 0 || slot >= kMaxPlayers)
+    {
+        return;
+    }
+    state_.fighters[slot] = {};
+    inbox_[slot] = {};
+    std::erase_if(state_.projectiles, [&](const Projectile &p) { return p.owner == slot; });
+}
+
+void World::start()
+{
+    if (state_.match.phase == Phase::Lobby)
+    {
+        restartRound();
+    }
+}
+
+void World::submit(int slot, const Command &c)
+{
+    if (slot < 0 || slot >= kMaxPlayers || !state_.fighters[slot].active)
+    {
+        return;
+    }
+    auto &box = inbox_[slot];
+    box.queue.push_back(c);
+    // Keep latency bounded: a client that bursts commands loses the oldest
+    // movement, but its button presses still count.
+    while (box.queue.size() > 6)
+    {
+        auto dropped = box.queue.front();
+        box.queue.pop_front();
+        auto &next = box.queue.front();
+        next.jump |= dropped.jump;
+        next.reload |= dropped.reload;
+        if (next.select < 0)
+        {
+            next.select = dropped.select;
+        }
+    }
+}
+
+std::vector<GameEvent> World::takeEvents()
+{
+    return std::exchange(events_, {});
+}
+
+void World::spawn(int slot)
+{
+    auto &f = state_.fighters[slot];
+    // Spawn as far as possible from living opponents, with a little noise.
+    const Spawn *best = &map_->spawns.front();
+    float bestScore = -1;
+    for (const auto &s : map_->spawns)
+    {
+        float nearest = 200;
+        for (int j = 0; j < kMaxPlayers; j++)
+        {
+            const auto &o = state_.fighters[j];
+            if (j != slot && o.alive())
+            {
+                nearest = std::min(nearest, distance(o.motor.position, s.position));
+            }
+        }
+        float score = nearest + random_.range(0, 12);
+        if (score > bestScore)
+        {
+            bestScore = score;
+            best = &s;
+        }
+    }
+    f.motor = {};
+    f.motor.position = best->position;
+    f.motor.position.y = physics_->floorBelow(best->position + Vec3{0, 1, 0}, 8) + .02f;
+    f.yaw = best->yaw;
+    f.pitch = 0;
+    f.health = 100;
+    f.respawn = 0;
+    f.protection = rules_.spawnProtection;
+    f.arsenal.reset();
+    f.aiming = false;
+    f.lastAttacker = -1;
+    inbox_[slot].last = {};
+    inbox_[slot].last.yaw = f.yaw;
+    emit({EventType::Spawn, int8_t(slot), -1, 0, 0, f.motor.position, {}});
+}
+
+void World::restartRound()
+{
+    auto &m = state_.match;
+    m.phase = Phase::Countdown;
+    m.timer = rules_.countdown;
+    m.winner = -1;
+    state_.projectiles.clear();
+    for (auto &p : state_.pickups)
+    {
+        p = {};
+    }
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        auto &f = state_.fighters[i];
+        if (f.active)
+        {
+            f.kills = f.deaths = 0;
+            spawn(i);
+        }
+    }
+}
+
+MoveResult World::simulateMovement(const PhysicsWorld &physics, Fighter &f, const Command &c)
+{
+    f.yaw = wrapAngle(c.yaw);
+    f.pitch = std::clamp(c.pitch, -1.5f, 1.5f);
+    f.lastCommand = c.sequence;
+    Vec3 wish = forwardFrom(f.yaw) * float(c.forward) + rightFrom(f.yaw) * float(c.strafe);
+    return physics.move(f.motor, {wish, c.jump}, kTickDt);
+}
+
+void World::updateFighter(int slot, const Command &c)
+{
+    auto &f = state_.fighters[slot];
+    auto move = simulateMovement(*physics_, f, c);
+    if (move.jumped)
+    {
+        emit({EventType::Jump, int8_t(slot), -1, uint8_t(move.airJumped), 0, f.motor.position, {}});
+    }
+    if (move.landed && move.impactSpeed > 18)
+    {
+        emit({EventType::Land, int8_t(slot), -1, 0, int16_t(move.impactSpeed), f.motor.position, {}});
+    }
+    if (f.motor.position.y < physics_->killHeight())
+    {
+        bool recent = f.lastAttacker >= 0 && time_ - f.lastAttackTime < 6;
+        kill(recent ? f.lastAttacker : slot, slot, Weapon::Rocket);
+        return;
+    }
+    f.protection = std::max(0.f, f.protection - kTickDt);
+    auto &arsenal = f.arsenal;
+    if (c.select >= 0 && c.select < kWeaponCount && arsenal.select(Weapon(c.select)))
+    {
+        emit({EventType::Reload, int8_t(slot), -1, uint8_t(c.select), 1, {}, {}});
+    }
+    if (arsenal.tick(kTickDt))
+    {
+        // reload finished; nothing to announce
+    }
+    if (c.reload && arsenal.startReload())
+    {
+        emit({EventType::Reload, int8_t(slot), -1, uint8_t(arsenal.current), 0, {}, {}});
+    }
+    if (arsenal.loaded() == 0 && arsenal.reloading <= 0 && arsenal.cooldown <= 0)
+    {
+        if (arsenal.startReload())
+        {
+            emit({EventType::Reload, int8_t(slot), -1, uint8_t(arsenal.current), 0, {}, {}});
+        }
+        else if (arsenal.ammo(arsenal.current) == 0)
+        {
+            arsenal.select(arsenal.next(1));
+        }
+    }
+    f.aiming = c.aim && arsenal.reloading <= 0;
+    collectPickups(slot);
+    if (c.fire && arsenal.ready())
+    {
+        fire(slot);
+    }
+}
+
+void World::fire(int slot)
+{
+    auto &f = state_.fighters[slot];
+    auto &arsenal = f.arsenal;
+    const Weapon w = arsenal.current;
+    const auto &s = spec(w);
+    arsenal.consume();
+    f.protection = 0;
+    Vec3 eye = f.eye();
+    Vec3 forward = forwardFrom(f.yaw, f.pitch);
+    if (w == Weapon::Rocket)
+    {
+        Projectile p;
+        p.id = state_.nextProjectile++;
+        if (!state_.nextProjectile)
+        {
+            state_.nextProjectile = 1;
+        }
+        p.owner = int8_t(slot);
+        p.position = eye + forward * .6f;
+        p.velocity = forward * rocket::speed;
+        state_.projectiles.push_back(p);
+        emit({EventType::Shot, int8_t(slot), -1, uint8_t(w), 0, eye, eye + forward * 2});
+        return;
+    }
+    float moving = std::min(1.f, f.motor.velocity.flat().length() / tuning::runSpeed);
+    float cone = (f.aiming ? s.aimedSpread : s.spread) * (1 + moving * (f.motor.grounded ? .6f : 1.5f));
+    float angle = random_.unit() * 2 * kPi, radius = std::sqrt(random_.unit()) * cone;
+    Vec3 dir = (forward + rightFrom(f.yaw) * (std::cos(angle) * radius) +
+                forward.cross(rightFrom(f.yaw)) * (std::sin(angle) * radius))
+                   .normalized();
+    auto wall = physics_->raycast(eye, eye + dir * s.range);
+    float wallDistance = wall.hit ? wall.distance : s.range;
+    float hitDistance;
+    int victim = hitCapsule(state_, eye, dir, wallDistance, slot, hitDistance);
+    Vec3 end = eye + dir * (victim >= 0 ? hitDistance : wallDistance);
+    GameEvent shot{
+        EventType::Shot, int8_t(slot), int8_t(victim), uint8_t(w), int16_t(wall.hit && victim < 0), eye, end};
+    if (wall.hit && victim < 0)
+    {
+        shot.b = wall.point;
+    }
+    emit(shot);
+    if (victim >= 0)
+    {
+        damage(slot, victim, s.damage, w, end);
+    }
+}
+
+void World::damage(int attacker, int victim, int amount, Weapon weapon, Vec3 point)
+{
+    auto &v = state_.fighters[victim];
+    if (!v.alive() || v.protection > 0 || state_.match.phase != Phase::Playing || amount <= 0)
+    {
+        return;
+    }
+    v.health = int16_t(std::max(0, v.health - amount));
+    if (attacker != victim)
+    {
+        v.lastAttacker = int8_t(attacker);
+        v.lastAttackTime = time_;
+    }
+    emit({EventType::Hit, int8_t(attacker), int8_t(victim), uint8_t(weapon), int16_t(amount), point, {}});
+    if (v.health == 0)
+    {
+        kill(attacker, victim, weapon);
+    }
+}
+
+void World::kill(int attacker, int victim, Weapon weapon)
+{
+    auto &v = state_.fighters[victim];
+    v.health = 0;
+    v.deaths++;
+    v.respawn = rules_.respawnDelay;
+    v.motor.velocity = {};
+    auto &m = state_.match;
+    if (attacker >= 0 && attacker != victim)
+    {
+        auto &a = state_.fighters[attacker];
+        a.kills++;
+        if (a.kills >= m.fragLimit && m.phase == Phase::Playing)
+        {
+            m.phase = Phase::Intermission;
+            m.timer = rules_.intermission;
+            m.winner = attacker;
+            emit({EventType::Round, int8_t(attacker), -1, 0, 0, {}, {}});
+        }
+    }
+    else
+    {
+        v.kills = int16_t(std::max(0, v.kills - 1));
+    }
+    emit({EventType::Kill, int8_t(attacker), int8_t(victim), uint8_t(weapon), 0, v.motor.position, {}});
+}
+
+void World::collectPickups(int slot)
+{
+    auto &f = state_.fighters[slot];
+    for (size_t i = 0; i < map_->pickups.size(); i++)
+    {
+        const auto &spot = map_->pickups[i];
+        auto &state = state_.pickups[i];
+        Vec3 d = spot.position - (f.motor.position + Vec3{0, 1, 0});
+        if (!state.available() || d.flat().length() > pickupReach || std::abs(d.y) > 3)
+        {
+            continue;
+        }
+        if (spot.kind == PickupKind::Health)
+        {
+            if (f.health >= 100)
+            {
+                continue;
+            }
+            f.health = int16_t(std::min(100, f.health + 40)); // LifeComponent::sumarVida
+        }
+        else
+        {
+            Weapon w = spot.kind == PickupKind::Assault  ? Weapon::Assault
+                       : spot.kind == PickupKind::Sniper ? Weapon::Sniper
+                                                         : Weapon::Rocket;
+            if (f.arsenal.full(w))
+            {
+                continue;
+            }
+            bool fresh = !f.arsenal.has(w);
+            f.arsenal.give(w);
+            if (fresh || f.arsenal.loaded() == 0)
+            {
+                f.arsenal.select(w);
+            }
+        }
+        state.respawn = pickupRespawnTime(spot.kind);
+        emit({EventType::Pickup, int8_t(slot), -1, uint8_t(spot.kind), int16_t(i), spot.position, {}});
+    }
+}
+
+void World::updateProjectiles()
+{
+    auto &list = state_.projectiles;
+    for (size_t i = 0; i < list.size();)
+    {
+        auto &p = list[i];
+        p.age += kTickDt;
+        Vec3 next = p.position + p.velocity * kTickDt;
+        auto wall = physics_->sweepSphere(p.position, next, rocket::collisionRadius);
+        float travel = distance(p.position, next);
+        float limit = wall.hit ? wall.distance : travel;
+        float hitDistance;
+        int victim = hitCapsule(state_, p.position, p.velocity.normalized(), limit + rocket::collisionRadius, p.owner,
+                                hitDistance);
+        if (victim >= 0 || wall.hit || p.age > rocket::lifetime)
+        {
+            Vec3 at = victim >= 0 ? p.position + p.velocity.normalized() * hitDistance
+                      : wall.hit  ? wall.point + wall.normal * .2f
+                                  : next;
+            Projectile copy = p;
+            list.erase(list.begin() + std::ptrdiff_t(i));
+            explode(copy, at);
+            continue;
+        }
+        p.position = next;
+        i++;
+    }
+}
+
+void World::explode(const Projectile &p, Vec3 at)
+{
+    emit({EventType::Explosion, p.owner, -1, uint8_t(Weapon::Rocket), 0, at, {}});
+    for (int j = 0; j < kMaxPlayers; j++)
+    {
+        auto &f = state_.fighters[j];
+        if (!f.alive())
+        {
+            continue;
+        }
+        Vec3 center = f.chest();
+        float d = distance(center, at);
+        if (d >= rocket::radius || !physics_->lineOfSight(at, center))
+        {
+            continue;
+        }
+        // RocketBullet::explosion: full damage within a third of the radius,
+        // then a linear falloff to the edge.
+        float amount = d < rocket::radius / 3 ? rocket::fullDamage
+                                              : rocket::fullDamage * (rocket::radius - d) / (2 * rocket::radius / 3);
+        Vec3 push = (center - at).normalized();
+        if (push.lengthSq() < .5f)
+        {
+            push = {0, 1, 0};
+        }
+        push.y = std::max(push.y, .35f);
+        f.motor.velocity += push.normalized() * (rocket::knockback * (1 - d / rocket::radius));
+        if (f.motor.velocity.y > 0)
+        {
+            f.motor.grounded = false;
+        }
+        bool self = j == p.owner;
+        damage(p.owner, j, int(amount * (self ? rocket::selfDamageScale : 1.f)), Weapon::Rocket, center);
+    }
+}
+
+void World::step()
+{
+    state_.tick++;
+    time_ += kTickDt;
+    auto &m = state_.match;
+    // Commands are consumed every tick, even between rounds, so the queue
+    // never grows stale. Fighters only act while the round is running.
+    std::array<Command, kMaxPlayers> commands{};
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        auto &box = inbox_[i];
+        if (!box.queue.empty())
+        {
+            box.last = box.queue.front();
+            box.queue.pop_front();
+            commands[i] = box.last;
+        }
+        else
+        {
+            // Repeat held inputs, never one-shot presses.
+            commands[i] = box.last;
+            commands[i].jump = commands[i].reload = false;
+            commands[i].select = -1;
+        }
+    }
+    if (m.phase == Phase::Lobby)
+    {
+        return;
+    }
+    if (m.phase == Phase::Intermission)
+    {
+        m.timer -= kTickDt;
+        if (m.timer <= 0)
+        {
+            m.round++;
+            restartRound();
+        }
+        return;
+    }
+    if (m.phase == Phase::Countdown)
+    {
+        m.timer -= kTickDt;
+        for (int i = 0; i < kMaxPlayers; i++)
+        {
+            auto &f = state_.fighters[i];
+            if (f.alive())
+            {
+                // Look around while waiting, but stay on the spawn.
+                f.yaw = wrapAngle(commands[i].yaw);
+                f.pitch = std::clamp(commands[i].pitch, -1.5f, 1.5f);
+                f.lastCommand = commands[i].sequence;
+            }
+        }
+        if (m.timer <= 0)
+        {
+            m.phase = Phase::Playing;
+        }
+        return;
+    }
+    for (auto &p : state_.pickups)
+    {
+        p.respawn = std::max(0.f, p.respawn - kTickDt);
+    }
+    for (int i = 0; i < kMaxPlayers && m.phase == Phase::Playing; i++)
+    {
+        auto &f = state_.fighters[i];
+        if (!f.active)
+        {
+            continue;
+        }
+        if (!f.alive())
+        {
+            f.lastCommand = commands[i].sequence;
+            f.respawn -= kTickDt;
+            if (f.respawn <= 0)
+            {
+                spawn(i);
+            }
+            continue;
+        }
+        updateFighter(i, commands[i]);
+    }
+    if (m.phase == Phase::Playing)
+    {
+        updateProjectiles();
+    }
+}
+} // namespace lb

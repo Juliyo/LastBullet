@@ -1,0 +1,254 @@
+#include "game/session.hpp"
+#include <stdexcept>
+
+namespace lb
+{
+namespace
+{
+constexpr const char *kBotNames[] = {"Vega", "Atlas", "Lyra", "Orion", "Nova", "Io", "Zenit"};
+} // namespace
+
+// -------------------------------------------------------------------- host --
+HostSession::HostSession(std::shared_ptr<const MapData> map, const GameSettings &settings, const std::string &localName,
+                         bool openToNetwork)
+    : world(map, {.fragLimit = settings.fragLimit, .lobby = settings.lobby}), bots(*map, settings.difficulty)
+{
+    if (!localName.empty())
+    {
+        local = world.join(localName, false);
+    }
+    for (int i = 0; i < std::clamp(settings.bots, 0, kMaxPlayers - 1); i++)
+    {
+        int slot = world.join(kBotNames[i % 7], true);
+        if (slot >= 0)
+        {
+            bots.add(slot);
+        }
+    }
+    if (openToNetwork)
+    {
+        net::ServerTransport::Handlers h;
+        h.join = [this](const std::string &name) {
+            int slot = world.join(name, false);
+            if (slot < 0)
+            {
+                // Make room for a human by removing a bot.
+                for (int i = kMaxPlayers - 1; i >= 0; i--)
+                {
+                    if (bots.controls(i))
+                    {
+                        bots.remove(i);
+                        world.leave(i);
+                        slot = world.join(name, false);
+                        break;
+                    }
+                }
+            }
+            return slot;
+        };
+        h.leave = [this](int slot) { world.leave(slot); };
+        h.commands = [this](int slot, const std::vector<Command> &cs) {
+            for (const auto &c : cs)
+            {
+                world.submit(slot, c);
+            }
+        };
+        h.welcome = [this](int slot) {
+            return net::Welcome{slot, world.state().fighters[size_t(slot)].name, world.map().name};
+        };
+        server = std::make_unique<net::ServerTransport>(settings.port, std::move(h));
+    }
+}
+
+int HostSession::players() const
+{
+    int n = 0;
+    for (const auto &f : world.state().fighters)
+    {
+        n += f.active && !f.bot;
+    }
+    return n;
+}
+
+void HostSession::pump()
+{
+    if (server)
+    {
+        server->poll();
+    }
+}
+
+void HostSession::tick(const Command &localCommand)
+{
+    pump();
+    bots.drive(world);
+    if (local >= 0)
+    {
+        world.submit(local, localCommand);
+    }
+    world.step();
+    auto events = world.takeEvents();
+    bots.observe(world, events);
+    if (server)
+    {
+        if (!events.empty())
+        {
+            server->broadcast(net::encodeEvents(world.state().tick, events), net::Channel::Reliable);
+        }
+        if (world.state().tick % 2 == 0)
+        {
+            server->broadcast(net::encodeSnapshot(world.state()), net::Channel::Unreliable);
+        }
+        server->flush();
+        const auto &m = world.state().match;
+        net::setDiscoveryDescription(world.map().name + "  " + std::to_string(players()) + " jugadores, " +
+                                     std::to_string(m.fragLimit) + " bajas");
+    }
+    pending.insert(pending.end(), events.begin(), events.end());
+}
+
+std::string HostSession::debugState(int slot) const
+{
+    if (auto *b = bots.bot(slot))
+    {
+        return std::string(b->stateName());
+    }
+    return {};
+}
+
+// ------------------------------------------------------------------ remote --
+RemoteSession::RemoteSession(const net::Endpoint &endpoint, const std::string &name) : transport(endpoint, name)
+{
+}
+
+std::string RemoteSession::error() const
+{
+    if (!failure.empty())
+    {
+        return failure;
+    }
+    return transport.status() == net::ClientTransport::Status::Failed ? transport.error() : std::string{};
+}
+
+void RemoteSession::pump()
+{
+    if (!failure.empty())
+    {
+        return;
+    }
+    transport.poll([this](net::Message type, net::Reader &r) {
+        if (!mapData)
+        {
+            return;
+        }
+        if (type == net::Message::Snapshot)
+        {
+            WorldState s;
+            if (net::decodeSnapshot(r, mapData->pickups.size(), s) && (!received || s.tick > latest.tick))
+            {
+                onSnapshot(std::move(s));
+            }
+        }
+        else if (type == net::Message::Events)
+        {
+            if (auto events = net::decodeEvents(r))
+            {
+                pending.insert(pending.end(), events->begin(), events->end());
+            }
+        }
+    });
+    if (!mapData && transport.status() == net::ClientTransport::Status::Joined)
+    {
+        const auto &w = transport.welcome();
+        try
+        {
+            mapData = std::make_shared<const MapData>(MapData::load(findAssets() / "maps" / (w.map + ".json")));
+            physicsWorld = std::make_unique<PhysicsWorld>(*mapData);
+            slot = w.slot;
+        }
+        catch (const std::exception &e)
+        {
+            failure = std::string("No tienes el mapa del servidor: ") + e.what();
+        }
+    }
+}
+
+void RemoteSession::onSnapshot(WorldState s)
+{
+    if (received)
+    {
+        snapshotInterval = std::clamp(float(s.tick - latest.tick) * kTickDt, kTickDt, .25f);
+    }
+    previous = received ? latest : s;
+    latest = std::move(s);
+    received = true;
+    sinceSnapshot = 0;
+    rebuildView();
+}
+
+// Server state for everyone, then the local player's unacknowledged commands
+// replayed on top (client-side prediction with reconciliation).
+void RemoteSession::rebuildView()
+{
+    view = latest;
+    if (slot < 0 || !view.fighters[size_t(slot)].active)
+    {
+        return;
+    }
+    auto &me = view.fighters[size_t(slot)];
+    if (me.alive() && view.match.phase == Phase::Playing)
+    {
+        uint32_t pending = sequence - me.lastCommand;
+        if (pending < history.size())
+        {
+            for (uint32_t s = me.lastCommand + 1; s != sequence + 1; s++)
+            {
+                World::simulateMovement(*physicsWorld, me, history[s % history.size()]);
+            }
+        }
+    }
+    // Remote fighters: interpolate between the last two snapshots.
+    float t = std::clamp(sinceSnapshot / snapshotInterval, 0.f, 1.f);
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        if (i == slot)
+        {
+            continue;
+        }
+        auto &f = view.fighters[size_t(i)];
+        const auto &a = previous.fighters[size_t(i)];
+        if (!f.active || !a.active || distance(a.motor.position, f.motor.position) > 6)
+        {
+            continue;
+        }
+        f.motor.position = lerp(a.motor.position, f.motor.position, t);
+        f.yaw = a.yaw + wrapAngle(f.yaw - a.yaw) * t;
+        f.pitch = a.pitch + (f.pitch - a.pitch) * t;
+    }
+    for (auto &p : view.projectiles)
+    {
+        p.position += p.velocity * sinceSnapshot;
+    }
+}
+
+void RemoteSession::tick(const Command &local)
+{
+    pump();
+    if (!received || slot < 0)
+    {
+        return;
+    }
+    sinceSnapshot += kTickDt;
+    Command c = local;
+    c.sequence = ++sequence;
+    history[sequence % history.size()] = c;
+    std::array<Command, net::kCommandCopies> bundle;
+    size_t count = std::min<size_t>(net::kCommandCopies, sequence);
+    for (size_t i = 0; i < count; i++)
+    {
+        bundle[i] = history[(sequence - count + 1 + i) % history.size()];
+    }
+    transport.send(net::encodeCommands({bundle.data(), count}), net::Channel::Unreliable);
+    rebuildView();
+}
+} // namespace lb

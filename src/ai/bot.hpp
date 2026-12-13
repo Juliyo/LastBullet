@@ -1,0 +1,183 @@
+#pragma once
+// Bot agent. Structure follows the 2017 Enemy_Bot: a sensory memory feeds a
+// targeting system, a weapon system aims and picks weapons with fuzzy logic,
+// and a finite state machine (Patrullar, Disparar, Perseguir, BuscarVida,
+// BuscarWeapon) decides where to go. Bots act only through Commands.
+#include "ai/fuzzy.hpp"
+#include "ai/navigation.hpp"
+#include <array>
+#include <map>
+#include <memory>
+#include <string_view>
+
+namespace lb::ai
+{
+enum class Difficulty : uint8_t
+{
+    Easy,
+    Medium,
+    Hard,
+    Nightmare
+};
+
+// Enemy_Bot::inicializar: reaction time (s), aim accuracy (units of noise).
+struct BotProfile
+{
+    float reactionTime, aimAccuracy, aimPersistence, turnSpeed, fireCone;
+    static BotProfile of(Difficulty d);
+};
+
+class SensoryMemory
+{
+  public:
+    struct Record
+    {
+        float lastSensed = -1e9f, becameVisible = -1e9f, lastVisible = -1e9f;
+        Vec3 lastPosition;
+        bool withinFov = false, shootable = false;
+    };
+    explicit SensoryMemory(float span) : span(span)
+    {
+    }
+    void updateVision(const World &world, int self, float now, float fovCos);
+    void hear(int who, Vec3 where, float now);
+    void forget(int who)
+    {
+        records[size_t(who)] = {};
+    }
+    bool recentlySensed(int who, float now) const
+    {
+        return now - records[size_t(who)].lastSensed <= span;
+    }
+    const Record &record(int who) const
+    {
+        return records[size_t(who)];
+    }
+    float timeVisible(int who, float now) const;
+
+  private:
+    float span;
+    std::array<Record, kMaxPlayers> records{};
+};
+
+class Bot;
+class BotState
+{
+  public:
+    virtual ~BotState() = default;
+    virtual std::string_view name() const = 0;
+    virtual void enter(Bot &)
+    {
+    }
+    virtual void execute(Bot &) = 0;
+    virtual void exit(Bot &)
+    {
+    }
+};
+
+class Bot
+{
+  public:
+    Bot(int slot, Difficulty difficulty, const NavGraph &graph, uint32_t seed);
+    Command think(const World &world);
+    void onEvent(const World &world, const GameEvent &e);
+
+    std::string_view stateName() const
+    {
+        return current ? current->name() : "-";
+    }
+    float desirability(Weapon w) const
+    {
+        return desire[size_t(w)];
+    }
+    int target() const
+    {
+        return targetSlot;
+    }
+
+    // --- used by the states -------------------------------------------------
+    void changeState(BotState &next);
+    void revertState();
+    bool inState(std::string_view n) const
+    {
+        return current && current->name() == n;
+    }
+    bool targetInFov() const;
+    bool targetAlive() const;
+    bool needsWeapon() const;
+    bool followRandomPath();
+    bool followPathTo(Vec3 where);
+    float followPathToItem(PickupKind kind);
+    bool seekNearestMissingWeapon();
+    void stopFollowing()
+    {
+        follower.clear();
+    }
+    bool pathFinished() const
+    {
+        return follower.finished();
+    }
+    Vec3 lastTargetPosition() const;
+    void clearTarget();
+    void setCombatMovement(bool on)
+    {
+        combat = on;
+    }
+    int health() const;
+    int healthWhenSeeking = 0;
+
+  private:
+    int slot;
+    BotProfile profile;
+    const NavGraph &graph;
+    Random rng;
+    FuzzyModule fm;
+    SensoryMemory memory{8.f};
+    PathFollower follower;
+    BotState *current = nullptr, *previous = nullptr;
+    const World *world = nullptr;
+    float now = 0;
+    int targetSlot = -1;
+    std::array<float, kWeaponCount> desire{};
+    float viewYaw = 0, viewPitch = 0;
+    Vec3 aimNoise, aimNoiseTarget;
+    float noiseTimer = 0, strafeTimer = 0, dodgeTimer = 0;
+    int strafeSign = 1;
+    bool combat = false, wasAlive = false;
+    uint32_t sequence = 0;
+
+    void createFuzzyRules();
+    void updateTargeting();
+    Weapon chooseWeapon(float distanceToTarget);
+    bool wantsHealth();
+    PathPlanner planner() const
+    {
+        return PathPlanner(graph, world->physics());
+    }
+    const Fighter &me() const
+    {
+        return world->state().fighters[size_t(slot)];
+    }
+};
+
+// Owns the bots of a match and submits their commands each tick.
+class BotDirector
+{
+  public:
+    BotDirector(const MapData &map, Difficulty difficulty);
+    void add(int slot);
+    void remove(int slot);
+    bool controls(int slot) const
+    {
+        return bots.count(slot) > 0;
+    }
+    void observe(const World &world, const std::vector<GameEvent> &events);
+    void drive(World &world);
+    const Bot *bot(int slot) const;
+
+  private:
+    NavGraph graph;
+    Difficulty difficulty;
+    std::map<int, std::unique_ptr<Bot>> bots;
+};
+} // namespace lb::ai

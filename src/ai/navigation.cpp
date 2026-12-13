@@ -1,0 +1,293 @@
+#include "ai/navigation.hpp"
+#include <algorithm>
+#include <queue>
+
+namespace lb::ai
+{
+namespace
+{
+// Two rays, at knee and head height, approximate the capsule's clearance.
+bool walkable(const PhysicsWorld &physics, Vec3 a, Vec3 b)
+{
+    if (std::abs(a.y - b.y) > 3.5f)
+    {
+        return false;
+    }
+    for (float h : {1.1f, 3.2f})
+    {
+        if (!physics.lineOfSight(a + Vec3{0, h, 0}, b + Vec3{0, h, 0}))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+} // namespace
+
+NavGraph::NavGraph(const MapData &map)
+{
+    nodes.resize(map.nav.size());
+    for (size_t i = 0; i < map.nav.size(); i++)
+    {
+        nodes[i].position = map.nav[i].position;
+    }
+    // The original graph was directed; links are kept as exported but every
+    // edge is mirrored so a bot can always walk back.
+    auto link = [&](int a, int b) {
+        auto &edges = nodes[size_t(a)].edges;
+        if (std::none_of(edges.begin(), edges.end(), [&](const Edge &e) { return e.to == b; }))
+        {
+            edges.push_back({b, distance(nodes[size_t(a)].position, nodes[size_t(b)].position)});
+        }
+    };
+    for (size_t i = 0; i < map.nav.size(); i++)
+    {
+        for (int to : map.nav[i].links)
+        {
+            link(int(i), to);
+            link(to, int(i));
+        }
+    }
+}
+
+int NavGraph::closestNode(const PhysicsWorld &physics, Vec3 at) const
+{
+    std::vector<std::pair<float, int>> order;
+    order.reserve(nodes.size());
+    for (size_t i = 0; i < nodes.size(); i++)
+    {
+        order.push_back({distance(nodes[i].position, at), int(i)});
+    }
+    std::sort(order.begin(), order.end());
+    for (size_t k = 0; k < order.size() && k < 10; k++)
+    {
+        if (walkable(physics, at, nodes[size_t(order[k].second)].position))
+        {
+            return order[k].second;
+        }
+    }
+    return order.empty() ? -1 : order.front().second;
+}
+
+std::vector<int> NavGraph::search(int from, int to) const
+{
+    if (from < 0 || to < 0)
+    {
+        return {};
+    }
+    const size_t n = nodes.size();
+    std::vector<float> g(n, 1e30f);
+    std::vector<int> parent(n, -1);
+    using Item = std::pair<float, int>;
+    std::priority_queue<Item, std::vector<Item>, std::greater<>> open;
+    g[size_t(from)] = 0;
+    open.push({0, from});
+    while (!open.empty())
+    {
+        auto [f, at] = open.top();
+        open.pop();
+        if (at == to)
+        {
+            break;
+        }
+        if (f - distance(nodes[size_t(at)].position, nodes[size_t(to)].position) > g[size_t(at)] + 1e-3f)
+        {
+            continue; // stale entry
+        }
+        for (const auto &e : nodes[size_t(at)].edges)
+        {
+            float cost = g[size_t(at)] + e.cost;
+            if (cost < g[size_t(e.to)])
+            {
+                g[size_t(e.to)] = cost;
+                parent[size_t(e.to)] = at;
+                open.push({cost + distance(nodes[size_t(e.to)].position, nodes[size_t(to)].position), e.to});
+            }
+        }
+    }
+    if (from != to && parent[size_t(to)] < 0)
+    {
+        return {};
+    }
+    std::vector<int> route;
+    for (int at = to; at >= 0; at = at == from ? -1 : parent[size_t(at)])
+    {
+        route.push_back(at);
+    }
+    std::reverse(route.begin(), route.end());
+    return route;
+}
+
+std::vector<float> NavGraph::costsFrom(int from) const
+{
+    std::vector<float> g(nodes.size(), 1e30f);
+    if (from < 0)
+    {
+        return g;
+    }
+    using Item = std::pair<float, int>;
+    std::priority_queue<Item, std::vector<Item>, std::greater<>> open;
+    g[size_t(from)] = 0;
+    open.push({0, from});
+    while (!open.empty())
+    {
+        auto [cost, at] = open.top();
+        open.pop();
+        if (cost > g[size_t(at)])
+        {
+            continue;
+        }
+        for (const auto &e : nodes[size_t(at)].edges)
+        {
+            if (cost + e.cost < g[size_t(e.to)])
+            {
+                g[size_t(e.to)] = cost + e.cost;
+                open.push({g[size_t(e.to)], e.to});
+            }
+        }
+    }
+    return g;
+}
+
+int NavGraph::randomNode(Random &random) const
+{
+    return nodes.empty() ? -1 : random.below(int(nodes.size()));
+}
+
+Path PathPlanner::build(Vec3 from, const std::vector<int> &route, Vec3 to) const
+{
+    Path path;
+    for (int n : route)
+    {
+        path.push_back(graph.position(n));
+    }
+    if (path.empty() || distance(path.back(), to) > .5f)
+    {
+        path.push_back(to);
+    }
+    // Skip the first node when the second one is already in reach.
+    while (path.size() > 1 && walkable(physics, from, path[1]))
+    {
+        path.erase(path.begin());
+    }
+    return path;
+}
+
+std::optional<Path> PathPlanner::toPosition(Vec3 from, Vec3 to) const
+{
+    if (walkable(physics, from, to) && distance(from, to) < 25)
+    {
+        return Path{to};
+    }
+    int a = graph.closestNode(physics, from), b = graph.closestNode(physics, to);
+    auto route = graph.search(a, b);
+    if (route.empty())
+    {
+        return std::nullopt;
+    }
+    return build(from, route, to);
+}
+
+std::optional<Path> PathPlanner::toItem(const World &world, Vec3 from, PickupKind kind, float *cost) const
+{
+    int start = graph.closestNode(physics, from);
+    auto costs = graph.costsFrom(start);
+    const auto &spots = world.map().pickups;
+    int best = -1;
+    float bestCost = 1e29f;
+    for (size_t i = 0; i < spots.size(); i++)
+    {
+        if (spots[i].kind != kind || spots[i].node < 0 || !world.state().pickups[i].available())
+        {
+            continue;
+        }
+        float c = costs[size_t(spots[i].node)];
+        if (c < bestCost)
+        {
+            bestCost = c;
+            best = int(i);
+        }
+    }
+    if (best < 0)
+    {
+        return std::nullopt;
+    }
+    if (cost)
+    {
+        *cost = bestCost;
+    }
+    auto route = graph.search(start, spots[size_t(best)].node);
+    if (route.empty())
+    {
+        return std::nullopt;
+    }
+    return build(from, route, spots[size_t(best)].position);
+}
+
+std::optional<Path> PathPlanner::random(Vec3 from, Random &rng) const
+{
+    for (int attempt = 0; attempt < 6; attempt++)
+    {
+        int goal = graph.randomNode(rng);
+        if (goal < 0)
+        {
+            return std::nullopt;
+        }
+        if (distance(graph.position(goal), from) < 12)
+        {
+            continue;
+        }
+        if (auto p = toPosition(from, graph.position(goal)))
+        {
+            return p;
+        }
+    }
+    return std::nullopt;
+}
+
+void PathFollower::set(Path p)
+{
+    path = std::move(p);
+    index = 0;
+    stuckTime = 0;
+    jumpRequest = false;
+}
+
+std::optional<Vec3> PathFollower::steer(const PhysicsWorld &physics, const MotorState &motor)
+{
+    jumpRequest = false;
+    if (path.empty())
+    {
+        return std::nullopt;
+    }
+    Vec3 at = motor.position;
+    // Advance past reached waypoints and the ones we can already cut to.
+    while (index < path.size())
+    {
+        Vec3 d = path[index] - at;
+        bool reached = d.flat().length() < 1.4f && std::abs(d.y) < 3.f;
+        bool shortcut = index + 1 < path.size() && walkable(physics, at, path[index + 1]) &&
+                        std::abs(path[index + 1].y - at.y) < 1.f;
+        if (!reached && !shortcut)
+        {
+            break;
+        }
+        index++;
+    }
+    if (index >= path.size())
+    {
+        path.clear();
+        return std::nullopt;
+    }
+    // Stuck detection: little progress for a while triggers a jump.
+    float moved = (at - lastPosition).flat().length();
+    lastPosition = at;
+    stuckTime = moved < 2.f * kTickDt ? stuckTime + kTickDt : std::max(0.f, stuckTime - kTickDt * 2);
+    Vec3 target = path[index];
+    if (stuckTime > .5f || (target.y - at.y > tuning::stepHeight + .2f && (target - at).flat().length() < 6))
+    {
+        jumpRequest = motor.grounded;
+    }
+    return target;
+}
+} // namespace lb::ai

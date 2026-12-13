@@ -1,0 +1,25 @@
+#pragma once
+// Player preferences, stored in %LOCALAPPDATA%\LastBullet\lastbullet.cfg as
+// key=value lines so that new options never invalidate an old file.
+#include "game/session.hpp"
+#include <string>
+
+namespace lb::client
+{
+struct Settings
+{
+    std::string name = "Piloto";
+    std::string address = "127.0.0.1";
+    GameSettings game;
+    int sensitivity = 5; // 1..15
+    int volume = 70;     // 0..100
+    int music = 45;      // 0..100
+    int quality = 2;     // 0..2
+    int fov = 95;        // horizontal degrees, 70..110
+    bool fullscreen = false;
+    bool invertY = false;
+
+    void load();
+    void save() const;
+};
+} // namespace lb::client

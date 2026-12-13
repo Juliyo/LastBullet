@@ -49,7 +49,7 @@ private:
 	btScalar m_maxJumpHeight;
 	btScalar m_maxSlopeRadians; // Slope angle that is set (used for returning the exact value)
 	btScalar m_maxSlopeCosine;  // Cosine equivalent of m_maxSlopeRadians (calculated once when set, for optimization)
-	btScalar m_gravity;
+	btScalar m_gravity = 0;
 
 	btScalar m_turnAngle;
 
@@ -59,7 +59,7 @@ private:
 
 							  ///this is the desired walk direction, set by the user
 	btVector3	m_walkDirection;
-	btVector3	prev_walkDirection;
+	btVector3	prev_walkDirection{0, 0, 0};
 
 	btVector3	m_normalizedDirection;
 	btVector3	m_AngVel;
@@ -126,6 +126,18 @@ public:
 	float m_maxSpeed_walk;
 	bool jumpedOnAir;
 	float fallDownSpeed;
+
+	// LastBullet 2 modification: restore the state needed to replay a network tick.
+	void restoreMotion(const btVector3& previous, btScalar vertical, bool airJump) {
+		prev_walkDirection = previous;
+		m_verticalVelocity = vertical;
+		m_verticalOffset = 0;
+		m_wasJumping = vertical != 0;
+		m_jumpAxis = m_up;
+		m_currentStepOffset = 0;
+		full_drop = false;
+		jumpedOnAir = airJump;
+	}
 
 
 	///btActionInterface interface

@@ -1,0 +1,74 @@
+#pragma once
+// The game client: window, main loop, input to Commands, and presentation of
+// the session's state and events through renderer, effects, audio and UI.
+#include "client/audio.hpp"
+#include "client/effects.hpp"
+#include "client/renderer.hpp"
+#include "client/ui.hpp"
+#include <array>
+#include <filesystem>
+#include <memory>
+
+namespace lb::client
+{
+struct Options
+{
+    bool smoke = false;          // short automatic match, then exit (ctest)
+    std::filesystem::path shots; // render a set of verification screenshots here
+    bool mute = false;
+};
+
+class Application
+{
+  public:
+    explicit Application(Options options);
+    ~Application();
+    int run();
+
+  private:
+    Options options;
+    Settings settings;
+    std::filesystem::path assets;
+    net::NetworkSystem network;
+    std::shared_ptr<const MapData> map;
+    std::unique_ptr<PhysicsWorld> menuPhysics;
+    std::unique_ptr<gfx::Renderer> renderer;
+    std::unique_ptr<gfx::Effects> effects;
+    std::unique_ptr<gfx::Audio> audio;
+    std::unique_ptr<Interface> ui;
+    std::unique_ptr<Session> session;
+
+    // Local player view.
+    float yaw = 0, pitch = 0, viewKick = 0, aimBlend = 0;
+    Vec3 eyePrevious, eyeCurrent;
+    bool eyeValid = false;
+    float accumulator = 0, time = 0;
+    uint32_t sequence = 0;
+    bool jumpLatch = false, reloadLatch = false;
+    int selectLatch = -1;
+    bool debug = false;
+    bool spectator = false; // scripted cameras: no first person weapon
+    // Presentation state.
+    float hitMarker = 0, hurt = 0, notice = 0;
+    std::string noticeText;
+    std::deque<KillEntry> kills;
+    std::array<float, kMaxPlayers> stepTimers{};
+
+    void applySettings();
+    void startSolo();
+    void startHost();
+    void startJoin();
+    void leave();
+    Command sampleInput(bool active);
+    void latchInput(bool active);
+    void step(bool active);
+    void present(const GameEvent &e);
+    void footsteps(float dt);
+    Camera3D matchCamera(float alpha) const;
+    Camera3D menuCamera() const;
+    float verticalFov(float horizontalDegrees) const;
+    gfx::Frame frameFor(const Camera3D &camera, float dt) const;
+    HudInfo hudFor(const Camera3D &camera) const;
+    void renderShots();
+};
+} // namespace lb::client

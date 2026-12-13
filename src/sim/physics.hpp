@@ -1,0 +1,74 @@
+#pragma once
+// Bullet Physics wrapper. The level is a set of static oriented boxes (the
+// colliders exported from Unity). Characters are moved by a kinematic
+// controller whose whole state lives in MotorState, so the server and the
+// client prediction replay exactly the same motion.
+#include "sim/map.hpp"
+#include <memory>
+
+namespace lb
+{
+namespace tuning
+{
+inline constexpr float capsuleRadius = .5f;
+inline constexpr float capsuleHeight = 4.f; // the 2017 soldier is 3.8 units tall
+inline constexpr float eyeHeight = 3.45f;
+inline constexpr float stepHeight = .65f;
+inline constexpr float runSpeed = 15.f;
+inline constexpr float groundResponse = 11.f; // 1/s, how fast velocity follows input
+inline constexpr float airResponse = 2.2f;
+inline constexpr float gravity = 32.f;
+inline constexpr float jumpSpeed = 13.f;
+inline constexpr float airJumpSpeed = 11.5f; // the original allowed one jump in the air
+inline constexpr float maxFallSpeed = 55.f;
+inline constexpr float walkableNormal = .64f; // about 50 degrees
+} // namespace tuning
+
+struct MotorState
+{
+    Vec3 position; // feet
+    Vec3 velocity;
+    bool grounded = false;
+    bool airJumpUsed = false;
+};
+struct MoveIntent
+{
+    Vec3 wish; // horizontal, length <= 1
+    bool jump = false;
+};
+struct MoveResult
+{
+    bool jumped = false, airJumped = false, landed = false;
+    float impactSpeed = 0;
+};
+struct RayHit
+{
+    bool hit = false;
+    float distance = 0;
+    Vec3 point, normal;
+};
+
+class PhysicsWorld
+{
+    struct Impl;
+    std::unique_ptr<Impl> impl;
+
+  public:
+    explicit PhysicsWorld(const MapData &map);
+    ~PhysicsWorld();
+    PhysicsWorld(const PhysicsWorld &) = delete;
+    PhysicsWorld &operator=(const PhysicsWorld &) = delete;
+
+    RayHit raycast(Vec3 from, Vec3 to) const;
+    bool lineOfSight(Vec3 from, Vec3 to) const
+    {
+        return !raycast(from, to).hit;
+    }
+    // Sweeps a sphere through the level, for rockets. Returns the first hit.
+    RayHit sweepSphere(Vec3 from, Vec3 to, float radius) const;
+    MoveResult move(MotorState &state, const MoveIntent &intent, float dt) const;
+    // Finds the floor under a point (used to place pickups and spawns).
+    float floorBelow(Vec3 point, float maxDrop = 50) const;
+    float killHeight() const;
+};
+} // namespace lb

@@ -1,0 +1,91 @@
+#pragma once
+// Menus and the in-game HUD, drawn on a virtual 1280x720 canvas with the 2017
+// fonts and HUD sprite sheet.
+#include "client/settings.hpp"
+#include "net/transport.hpp"
+#include <deque>
+#include <filesystem>
+#include <raylib.h>
+#include <string>
+
+namespace lb::client
+{
+enum class Screen
+{
+    Home,
+    Solo,
+    Host,
+    Join,
+    Options,
+    Help,
+    Connecting,
+    Lobby,
+    Match,
+    Pause
+};
+enum class Action
+{
+    None,
+    Solo,
+    Host,
+    Join,
+    Leave,
+    Quit,
+    Resume,
+    Start,
+    ApplySettings
+};
+
+struct KillEntry
+{
+    int killer, victim;
+    Weapon weapon;
+    float time;
+};
+
+// Everything the HUD shows about the running match.
+struct HudInfo
+{
+    const WorldState *state = nullptr;
+    const MapData *map = nullptr;
+    const PhysicsWorld *physics = nullptr;
+    int local = -1;
+    Camera3D camera{};
+    float time = 0;
+    int ping = -1;
+    bool hosting = false, online = false;
+    float hitMarker = 0, hurt = 0, notice = 0, spread = 0;
+    std::string noticeText;
+    const std::deque<KillEntry> *kills = nullptr;
+    bool scoped = false;
+    bool debug = false;
+    const Session *session = nullptr;
+};
+
+class Interface
+{
+  public:
+    explicit Interface(const std::filesystem::path &assets);
+    ~Interface();
+    Interface(const Interface &) = delete;
+    Interface &operator=(const Interface &) = delete;
+
+    Screen page = Screen::Home;
+    std::string message;
+    void show(Screen s);
+    // Draws the current page (and the HUD when a match is shown).
+    Action draw(Settings &settings, const HudInfo *hud);
+    // Loading screen with the original artwork.
+    void loading(const std::string &text);
+
+  private:
+    Font title{}, body{};
+    Texture logo{}, hud{}, scope{}, splash{};
+    Shader header{};
+    bool minimapVisible = true;
+    int focus = 0, ipIndex = 0;
+    bool replace = false;
+    net::Discovery discovery;
+    std::vector<std::string> ips;
+};
+} // namespace lb::client

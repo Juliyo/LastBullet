@@ -1,0 +1,366 @@
+#include "sim/physics.hpp"
+#include <btBulletCollisionCommon.h>
+#include <vector>
+
+namespace lb
+{
+namespace
+{
+btVector3 bt(Vec3 v)
+{
+    return {v.x, v.y, v.z};
+}
+Vec3 vec(const btVector3 &v)
+{
+    return {v.x(), v.y(), v.z()};
+}
+constexpr float skin = .02f;
+constexpr float centerOffset = tuning::capsuleHeight * .5f;
+
+// Ignores contacts the shape is already leaving, so a capsule resting on a
+// wall can still slide away from it.
+struct SweepCallback : btCollisionWorld::ClosestConvexResultCallback
+{
+    btVector3 direction;
+    SweepCallback(const btVector3 &from, const btVector3 &to)
+        : ClosestConvexResultCallback(from, to), direction((to - from).normalized())
+    {
+    }
+    btScalar addSingleResult(btCollisionWorld::LocalConvexResult &r, bool normalInWorldSpace) override
+    {
+        btVector3 n = normalInWorldSpace ? r.m_hitNormalLocal
+                                         : r.m_hitCollisionObject->getWorldTransform().getBasis() * r.m_hitNormalLocal;
+        if (n.dot(direction) > 0)
+        {
+            return 1;
+        }
+        return ClosestConvexResultCallback::addSingleResult(r, normalInWorldSpace);
+    }
+};
+struct PenetrationCallback : btCollisionWorld::ContactResultCallback
+{
+    const btCollisionObject *self;
+    btVector3 push{0, 0, 0};
+    float deepest = 0;
+    explicit PenetrationCallback(const btCollisionObject *o) : self(o)
+    {
+    }
+    btScalar addSingleResult(btManifoldPoint &cp, const btCollisionObjectWrapper *a, int, int,
+                             const btCollisionObjectWrapper *, int, int) override
+    {
+        float depth = -cp.getDistance();
+        if (depth <= 0)
+        {
+            return 0;
+        }
+        btVector3 n = cp.m_normalWorldOnB * (a->getCollisionObject() == self ? 1.f : -1.f);
+        if (depth > deepest)
+        {
+            deepest = depth;
+        }
+        push += n * depth;
+        return 0;
+    }
+};
+} // namespace
+
+struct PhysicsWorld::Impl
+{
+    btDefaultCollisionConfiguration config;
+    btCollisionDispatcher dispatcher{&config};
+    btDbvtBroadphase broadphase;
+    btCollisionWorld world{&dispatcher, &broadphase, &config};
+    std::vector<std::unique_ptr<btBoxShape>> shapes;
+    std::vector<std::unique_ptr<btCollisionObject>> bodies;
+    btCapsuleShape capsule{tuning::capsuleRadius, tuning::capsuleHeight - 2 * tuning::capsuleRadius};
+    btCollisionObject probe;
+    float floorLevel = 0;
+
+    explicit Impl(const MapData &map)
+    {
+        for (const auto &p : map.props)
+        {
+            if (p.colliderHalf.x < .005f || p.colliderHalf.y < .005f || p.colliderHalf.z < .005f)
+            {
+                continue;
+            }
+            auto &shape = shapes.emplace_back(std::make_unique<btBoxShape>(bt(p.colliderHalf)));
+            shape->setMargin(0.f);
+            auto &body = bodies.emplace_back(std::make_unique<btCollisionObject>());
+            btMatrix3x3 basis(p.basis.m[0][0], p.basis.m[0][1], p.basis.m[0][2], p.basis.m[1][0], p.basis.m[1][1],
+                              p.basis.m[1][2], p.basis.m[2][0], p.basis.m[2][1], p.basis.m[2][2]);
+            body->setWorldTransform(btTransform(basis, bt(p.colliderCenter)));
+            body->setCollisionShape(shape.get());
+            world.addCollisionObject(body.get(), btBroadphaseProxy::StaticFilter,
+                                     btBroadphaseProxy::AllFilter ^ btBroadphaseProxy::StaticFilter);
+        }
+        world.updateAabbs();
+        probe.setCollisionShape(&capsule);
+        floorLevel = map.bounds.min.y;
+    }
+    ~Impl()
+    {
+        for (auto &b : bodies)
+        {
+            world.removeCollisionObject(b.get());
+        }
+    }
+    btTransform at(Vec3 feet) const
+    {
+        return btTransform(btQuaternion::getIdentity(), bt(feet + Vec3{0, centerOffset, 0}));
+    }
+    // Returns the hit fraction in [0, 1] and the contact normal.
+    float sweep(Vec3 from, Vec3 to, Vec3 &normal) const
+    {
+        if ((to - from).lengthSq() < 1e-10f)
+        {
+            return 1;
+        }
+        SweepCallback cb(at(from).getOrigin(), at(to).getOrigin());
+        cb.m_collisionFilterGroup = btBroadphaseProxy::CharacterFilter;
+        cb.m_collisionFilterMask = btBroadphaseProxy::StaticFilter;
+        world.convexSweepTest(&capsule, at(from), at(to), cb, skin * .5f);
+        if (!cb.hasHit())
+        {
+            return 1;
+        }
+        normal = vec(cb.m_hitNormalWorld).normalized();
+        return cb.m_closestHitFraction;
+    }
+    void depenetrate(Vec3 &feet)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            probe.setWorldTransform(at(feet));
+            PenetrationCallback cb(&probe);
+            cb.m_collisionFilterGroup = btBroadphaseProxy::CharacterFilter;
+            cb.m_collisionFilterMask = btBroadphaseProxy::StaticFilter;
+            world.contactTest(&probe, cb);
+            if (cb.deepest < .001f)
+            {
+                return;
+            }
+            feet += vec(cb.push) * .8f + vec(cb.push.normalized()) * .002f;
+        }
+    }
+    // Moves along delta, sliding over what it touches. Returns the distance
+    // travelled in the horizontal plane.
+    float slide(Vec3 &pos, Vec3 delta, Vec3 &velocity, bool grounded, bool &hitCeiling) const
+    {
+        Vec3 start = pos;
+        Vec3 planes[3];
+        int planeCount = 0;
+        for (int iteration = 0; iteration < 4 && delta.lengthSq() > 1e-9f; iteration++)
+        {
+            Vec3 n;
+            float t = sweep(pos, pos + delta, n);
+            float length = delta.length();
+            float advance = std::max(0.f, t - skin / length);
+            pos += delta * advance;
+            if (t >= 1)
+            {
+                break;
+            }
+            if (grounded && n.y < tuning::walkableNormal && n.y > -.3f)
+            {
+                // Treat steep faces as vertical walls so input cannot climb them.
+                n = n.flat().normalized();
+            }
+            if (n.y < -.5f && velocity.y > 0)
+            {
+                hitCeiling = true;
+            }
+            Vec3 remaining = delta * (1 - advance);
+            planes[planeCount < 3 ? planeCount++ : 2] = n;
+            remaining -= n * remaining.dot(n);
+            velocity -= n * std::min(0.f, velocity.dot(n));
+            if (planeCount >= 2)
+            {
+                // Crease between two planes: slide along their intersection.
+                Vec3 crease = planes[0].cross(planes[1]).normalized();
+                remaining = crease * remaining.dot(crease);
+                velocity = crease * velocity.dot(crease);
+            }
+            delta = remaining;
+        }
+        return (pos - start).flat().length();
+    }
+    bool ground(Vec3 &pos, float reach, Vec3 &normal) const
+    {
+        float t = sweep(pos, pos - Vec3{0, reach, 0}, normal);
+        if (t >= 1 || normal.y < tuning::walkableNormal)
+        {
+            return false;
+        }
+        pos.y -= std::max(0.f, reach * t - skin);
+        return true;
+    }
+};
+
+PhysicsWorld::PhysicsWorld(const MapData &map) : impl(std::make_unique<Impl>(map))
+{
+}
+PhysicsWorld::~PhysicsWorld() = default;
+
+RayHit PhysicsWorld::raycast(Vec3 from, Vec3 to) const
+{
+    btCollisionWorld::ClosestRayResultCallback cb(bt(from), bt(to));
+    cb.m_collisionFilterMask = btBroadphaseProxy::StaticFilter;
+    impl->world.rayTest(bt(from), bt(to), cb);
+    RayHit hit;
+    if (cb.hasHit())
+    {
+        hit.hit = true;
+        hit.distance = cb.m_closestHitFraction * distance(from, to);
+        hit.point = vec(cb.m_hitPointWorld);
+        hit.normal = vec(cb.m_hitNormalWorld).normalized();
+    }
+    return hit;
+}
+
+RayHit PhysicsWorld::sweepSphere(Vec3 from, Vec3 to, float radius) const
+{
+    RayHit hit;
+    if ((to - from).lengthSq() < 1e-10f)
+    {
+        return hit;
+    }
+    btSphereShape sphere(radius);
+    btTransform a(btQuaternion::getIdentity(), bt(from)), b(btQuaternion::getIdentity(), bt(to));
+    btCollisionWorld::ClosestConvexResultCallback cb(bt(from), bt(to));
+    cb.m_collisionFilterMask = btBroadphaseProxy::StaticFilter;
+    impl->world.convexSweepTest(&sphere, a, b, cb);
+    if (cb.hasHit())
+    {
+        hit.hit = true;
+        hit.distance = cb.m_closestHitFraction * distance(from, to);
+        hit.point = lerp(from, to, cb.m_closestHitFraction);
+        hit.normal = vec(cb.m_hitNormalWorld).normalized();
+    }
+    return hit;
+}
+
+float PhysicsWorld::floorBelow(Vec3 p, float maxDrop) const
+{
+    auto hit = raycast(p + Vec3{0, .5f, 0}, p - Vec3{0, maxDrop, 0});
+    return hit.hit ? hit.point.y : p.y;
+}
+
+float PhysicsWorld::killHeight() const
+{
+    return impl->floorLevel - 25;
+}
+
+MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt) const
+{
+    using namespace tuning;
+    MoveResult result;
+    impl->depenetrate(s.position);
+
+    Vec3 wish = intent.wish.flat();
+    if (wish.lengthSq() > 1)
+    {
+        wish = wish.normalized();
+    }
+    Vec3 target = wish * runSpeed;
+    float response = s.grounded ? groundResponse : airResponse;
+    Vec3 flat = s.velocity.flat();
+    // Air control may steer, but never cancels momentum from rockets.
+    if (!s.grounded && wish.lengthSq() < 1e-4f)
+    {
+        response = .15f;
+    }
+    if (!s.grounded && flat.length() > runSpeed && target.lengthSq() > 0)
+    {
+        target = target.normalized() * flat.length();
+    }
+    flat = lerp(flat, target, 1 - std::exp(-response * dt));
+    s.velocity = {flat.x, s.velocity.y, flat.z};
+
+    if (intent.jump)
+    {
+        if (s.grounded)
+        {
+            s.velocity.y = std::max(s.velocity.y, jumpSpeed);
+            s.grounded = false;
+            result.jumped = true;
+        }
+        else if (!s.airJumpUsed)
+        {
+            s.velocity.y = airJumpSpeed;
+            s.airJumpUsed = true;
+            result.jumped = result.airJumped = true;
+        }
+    }
+    if (!s.grounded)
+    {
+        s.velocity.y = std::max(s.velocity.y - gravity * dt, -maxFallSpeed);
+    }
+    else
+    {
+        s.velocity.y = std::min(s.velocity.y, 0.f);
+    }
+
+    bool ceiling = false;
+    Vec3 horizontal = s.velocity.flat() * dt;
+    Vec3 vertical{0, s.velocity.y * dt, 0};
+    float fallSpeed = -s.velocity.y;
+
+    // Horizontal move, trying a step up when blocked on the ground.
+    Vec3 plain = s.position;
+    Vec3 plainVelocity = s.velocity;
+    float plainDistance = impl->slide(plain, horizontal, plainVelocity, s.grounded, ceiling);
+    if (s.grounded && plainDistance + 1e-3f < horizontal.length())
+    {
+        Vec3 stepped = s.position, n;
+        float up = impl->sweep(stepped, stepped + Vec3{0, stepHeight, 0}, n);
+        stepped.y += std::max(0.f, stepHeight * up - skin);
+        Vec3 stepVelocity = s.velocity;
+        bool unused = false;
+        float steppedDistance = impl->slide(stepped, horizontal, stepVelocity, true, unused);
+        Vec3 settled = stepped;
+        if (steppedDistance > plainDistance + 1e-3f && impl->ground(settled, stepHeight + .05f, n))
+        {
+            plain = settled;
+            plainVelocity = stepVelocity;
+        }
+    }
+    s.position = plain;
+    s.velocity.x = plainVelocity.x;
+    s.velocity.z = plainVelocity.z;
+
+    // Vertical move.
+    if (std::abs(vertical.y) > 0)
+    {
+        Vec3 v = s.velocity;
+        impl->slide(s.position, vertical, v, false, ceiling);
+        if (ceiling && s.velocity.y > 0)
+        {
+            s.velocity.y = 0;
+        }
+    }
+
+    // Ground probe. Stick to slopes and stairs while walking down them.
+    bool wasGrounded = s.grounded;
+    Vec3 n;
+    float reach = wasGrounded && s.velocity.y <= 0 ? stepHeight + .05f : .06f;
+    Vec3 probe = s.position;
+    if (s.velocity.y <= 0 && impl->ground(probe, reach, n))
+    {
+        s.position = probe;
+        s.grounded = true;
+        s.airJumpUsed = false;
+        s.velocity.y = 0;
+        if (!wasGrounded)
+        {
+            result.landed = true;
+            result.impactSpeed = fallSpeed;
+        }
+    }
+    else
+    {
+        s.grounded = false;
+    }
+    return result;
+}
+} // namespace lb
