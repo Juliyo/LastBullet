@@ -81,7 +81,7 @@ class Renderer
     struct Loc
     {
         int viewPos, sunDir, sunColor, skyAmbient, groundAmbient, fogColor, fogDensity, emissiveGain, shadowTexel,
-            lightCount, lightPos, lightColor, lightDir, tint, lightVP;
+            lightCount, lightPos, lightColor, lightDir, tint, lightVP, teamHue;
     } loc{};
 
     void resize();

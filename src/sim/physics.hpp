@@ -30,6 +30,7 @@ struct MotorState
     Vec3 velocity;
     bool grounded = false;
     bool airJumpUsed = false;
+    float wedgedTime = 0; // seconds held up by steep faces while falling
 };
 struct MoveIntent
 {

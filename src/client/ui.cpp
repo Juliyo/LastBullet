@@ -14,9 +14,9 @@ constexpr Color dark{7, 13, 31, 255}, panel{13, 23, 48, 239}, line{116, 143, 190
     red{255, 117, 99, 255}, cyan{94, 243, 255, 255}, amber{255, 185, 67, 255}, violet{192, 150, 255, 255},
     lime{210, 244, 56, 255};
 // Team colours of the original soldiers (azul, naranja, amarillo, verde) and extras.
-constexpr Color kColors[kMaxPlayers] = {{64, 120, 255, 255},  {255, 128, 40, 255},  {255, 214, 64, 255},
-                                        {90, 220, 110, 255},  {120, 200, 255, 255}, {255, 110, 150, 255},
-                                        {200, 160, 255, 255}, {240, 240, 240, 255}};
+constexpr Color kColors[kMaxPlayers] = {{64, 120, 255, 255}, {255, 128, 40, 255}, {255, 214, 64, 255},
+                                        {90, 220, 110, 255}, {240, 70, 60, 255},  {200, 100, 255, 255},
+                                        {80, 230, 240, 255}, {255, 110, 200, 255}};
 constexpr const char *kDifficulties[] = {"Fácil", "Media", "Difícil", "Pesadilla"};
 // Weapon icons inside LastBulletHUD2.png (pistol, assault, sniper, rocket launcher).
 constexpr Rectangle kIcons[] = {{1787, 591, 90, 64}, {1729, 727, 158, 68}, {1719, 801, 168, 57}, {1733, 661, 152, 58}};

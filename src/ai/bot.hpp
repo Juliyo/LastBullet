@@ -6,8 +6,10 @@
 #include "ai/fuzzy.hpp"
 #include "ai/navigation.hpp"
 #include <array>
+#include <cstdio>
 #include <map>
 #include <memory>
+#include <string>
 #include <string_view>
 
 namespace lb::ai
@@ -82,6 +84,17 @@ class Bot
     Command think(const World &world);
     void onEvent(const World &world, const GameEvent &e);
 
+    std::string waypointText() const
+    {
+        if (!follower.active())
+        {
+            return {};
+        }
+        Vec3 p = follower.current();
+        char text[48];
+        std::snprintf(text, sizeof text, " -> (%.0f %.0f %.0f)", p.x, p.y, p.z);
+        return text;
+    }
     std::string_view stateName() const
     {
         return current ? current->name() : "-";

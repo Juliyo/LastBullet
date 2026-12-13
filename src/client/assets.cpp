@@ -54,7 +54,8 @@ Texture TextureCache::get(const std::string &relative, Texture fallback)
         if (IsTextureValid(t))
         {
             GenTextureMipmaps(&t);
-            SetTextureFilter(t, TEXTURE_FILTER_ANISOTROPIC_8X);
+            SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);      // sets min/mag filters
+            SetTextureFilter(t, TEXTURE_FILTER_ANISOTROPIC_8X); // only adds anisotropy
             SetTextureWrap(t, TEXTURE_WRAP_REPEAT);
         }
         else

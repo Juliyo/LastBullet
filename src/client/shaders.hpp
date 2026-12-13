@@ -55,10 +55,23 @@ uniform int lightCount;
 uniform vec4 lightPos[MAX_LIGHTS];   // xyz, range
 uniform vec4 lightColor[MAX_LIGHTS]; // rgb * intensity
 uniform vec4 lightDir[MAX_LIGHTS];   // xyz, cos(outer cone) or -2 for point lights
-uniform vec4 tint;                   // team colour (rgb) and strength (a)
+uniform vec4 tint;                   // overlay colour (rgb) and strength (a)
+uniform float teamHue;               // < 0: keep the original blue soldier
 out vec4 finalColor;
 
 const float PI = 3.14159265;
+
+vec3 rgb2hsv(vec3 c) {
+    vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+    vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+    vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+    float d = q.x - min(q.w, q.y);
+    return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 1e-10)), d / (q.x + 1e-10), q.x);
+}
+vec3 hsv2rgb(vec3 c) {
+    vec3 p = abs(fract(c.xxx + vec3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0);
+    return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
+}
 
 float shadowFactor(vec3 n) {
     vec3 p = fragShadow.xyz / fragShadow.w * 0.5 + 0.5;
@@ -95,6 +108,13 @@ vec3 shade(vec3 albedo, vec3 n, vec3 v, vec3 l, vec3 radiance, float rough, vec3
 void main() {
     vec4 base = texture(texture0, fragTexCoord) * colDiffuse;
     if (base.a < 0.4) discard;
+    if (teamHue >= 0.0) {
+        // The soldier only ships blue textures: recolour the blue parts.
+        vec3 hsv = rgb2hsv(base.rgb);
+        float blue = smoothstep(0.52, 0.58, hsv.x) * (1.0 - smoothstep(0.78, 0.84, hsv.x)) * smoothstep(0.12, 0.3, hsv.y);
+        vec3 recoloured = hsv2rgb(vec3(teamHue, hsv.y, min(1.0, hsv.z * 1.15)));
+        base.rgb = mix(base.rgb, recoloured, blue);
+    }
     vec3 albedo = pow(base.rgb, vec3(2.2));
     albedo = mix(albedo, albedo * tint.rgb * 1.6, tint.a);
     float specMask = texture(texture1, fragTexCoord).r;

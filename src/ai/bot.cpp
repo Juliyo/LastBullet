@@ -571,6 +571,7 @@ Command Bot::think(const World &w)
         if (follower.stuck())
         {
             // Replan from where we are; PathPlanner did the same on failure.
+            follower.clear();
             changeState(patrol);
         }
     }

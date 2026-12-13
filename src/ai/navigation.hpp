@@ -81,6 +81,10 @@ class PathFollower
     {
         return path.empty() ? Vec3{} : path.back();
     }
+    Vec3 current() const
+    {
+        return path.empty() ? Vec3{} : path[std::min(index, path.size() - 1)];
+    }
     // Returns the point to steer towards, advancing and smoothing the path.
     std::optional<Vec3> steer(const PhysicsWorld &physics, const MotorState &motor);
     bool stuck() const
@@ -95,8 +99,8 @@ class PathFollower
   private:
     Path path;
     size_t index = 0;
-    float stuckTime = 0;
-    Vec3 lastPosition;
+    float stuckTime = 0, bestDistance = 1e30f;
+    size_t lastIndex = size_t(-1);
     bool jumpRequest = false;
 };
 } // namespace lb::ai

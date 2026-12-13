@@ -111,7 +111,7 @@ std::string HostSession::debugState(int slot) const
 {
     if (auto *b = bots.bot(slot))
     {
-        return std::string(b->stateName());
+        return std::string(b->stateName()) + b->waypointText();
     }
     return {};
 }

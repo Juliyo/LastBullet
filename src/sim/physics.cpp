@@ -319,10 +319,18 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
         bool unused = false;
         float steppedDistance = impl->slide(stepped, horizontal, stepVelocity, true, unused);
         Vec3 settled = stepped;
-        if (steppedDistance > plainDistance + 1e-3f && impl->ground(settled, stepHeight + .05f, n))
+        float reach = stepHeight + .05f;
+        float t = impl->sweep(settled, settled - Vec3{0, reach, 0}, n);
+        if (steppedDistance > plainDistance + 1e-3f && t < 1)
         {
-            plain = settled;
-            plainVelocity = stepVelocity;
+            settled.y -= std::max(0.f, reach * t - skin);
+            // Stepping onto a thin ledge first touches its rounded edge, whose
+            // normal is steep; accept it when the feet actually went up.
+            if (n.y >= walkableNormal || settled.y > s.position.y + .02f)
+            {
+                plain = settled;
+                plainVelocity = stepVelocity;
+            }
         }
     }
     s.position = plain;
@@ -330,14 +338,17 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
     s.velocity.z = plainVelocity.z;
 
     // Vertical move.
+    bool wedged = false;
     if (std::abs(vertical.y) > 0)
     {
         Vec3 v = s.velocity;
+        float before = s.position.y;
         impl->slide(s.position, vertical, v, false, ceiling);
         if (ceiling && s.velocity.y > 0)
         {
             s.velocity.y = 0;
         }
+        wedged = vertical.y < -.02f && before - s.position.y < -vertical.y * .1f;
     }
 
     // Ground probe. Stick to slopes and stairs while walking down them.
@@ -349,6 +360,7 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
     {
         s.position = probe;
         s.grounded = true;
+        s.wedgedTime = 0;
         s.airJumpUsed = false;
         s.velocity.y = 0;
         if (!wasGrounded)
@@ -357,9 +369,35 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
             result.impactSpeed = fallSpeed;
         }
     }
+    else if (wedged)
+    {
+        // Held up by steep faces (a crack narrower than the capsule): slip
+        // sideways towards the first direction that lets the capsule drop,
+        // and if it stays held, give the fighter its air jump back.
+        s.grounded = false;
+        s.wedgedTime += dt;
+        if (s.wedgedTime > .15f)
+        {
+            s.velocity.y = 0;
+            s.airJumpUsed = false;
+        }
+        for (int i = 0; i < 8; i++)
+        {
+            float a = i * .785398f;
+            Vec3 dir{std::cos(a), 0, std::sin(a)};
+            Vec3 side = s.position + dir * .3f, unused;
+            if (impl->sweep(s.position, side, unused) < 1 || impl->sweep(side, side - Vec3{0, .3f, 0}, unused) < .5f)
+            {
+                continue;
+            }
+            s.position = s.position + dir * std::min(.3f, runSpeed * dt);
+            break;
+        }
+    }
     else
     {
         s.grounded = false;
+        s.wedgedTime = 0;
     }
     return result;
 }

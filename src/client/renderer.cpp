@@ -13,6 +13,8 @@ namespace
 constexpr float kSoldierScale = .023f;
 constexpr int kMaterialMaps = 12;  // MAX_MATERIAL_MAPS in raylib rmodels.c
 constexpr float kViewShrink = .1f; // keeps the first person weapon out of walls
+// Original blue, then orange, yellow and green teams, then extra colours.
+constexpr float kTeamHues[8] = {-1, .075f, .14f, .33f, 0, .8f, .5f, .92f};
 const char *kTeams[4] = {"azul", "naranja", "amarillo", "verde"};
 
 Vector3 rv(Vec3 v)
@@ -133,9 +135,9 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     lit.locs[SHADER_LOC_MAP_EMISSION] = GetShaderLocation(lit, "emissionMap");
     lit.locs[SHADER_LOC_MAP_BRDF] = GetShaderLocation(lit, "shadowMap");
     auto L = [&](const char *n) { return GetShaderLocation(lit, n); };
-    loc = {L("viewPos"),  L("sunDir"),     L("sunColor"),     L("skyAmbient"),  L("groundAmbient"),
-           L("fogColor"), L("fogDensity"), L("emissiveGain"), L("shadowTexel"), L("lightCount"),
-           L("lightPos"), L("lightColor"), L("lightDir"),     L("tint"),        L("lightVP")};
+    loc = {L("viewPos"),    L("sunDir"),       L("sunColor"),    L("skyAmbient"), L("groundAmbient"), L("fogColor"),
+           L("fogDensity"), L("emissiveGain"), L("shadowTexel"), L("lightCount"), L("lightPos"),      L("lightColor"),
+           L("lightDir"),   L("tint"),         L("lightVP"),     L("teamHue")};
 
     textures = std::make_unique<TextureCache>(root);
     catalog = std::make_unique<MaterialCatalog>(root / "models.json");
@@ -199,7 +201,7 @@ void Renderer::loadSkinned(Skinned &s, const char *file)
     s.animation = std::make_unique<VertexAnimation>(root / file, infos, *textures, lit);
     const auto &base = s.animation->materials();
     const auto &names = s.animation->materialNames();
-    for (int team = 0; team < 4; team++)
+    for (int team = 0; team < 1; team++) // team colours are a shader hue shift
     {
         for (size_t i = 0; i < base.size(); i++)
         {
@@ -318,7 +320,8 @@ void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader 
 void Renderer::drawSkinned(const Skinned &s, const VertexAnimation::Instance &inst, int skin, const Matrix &transform,
                            Shader shader)
 {
-    const auto &mats = s.skins[size_t(skin & 3)];
+    (void)skin;
+    const auto &mats = s.skins[0];
     for (size_t i = 0; i < inst.meshes.size() && i < mats.size(); i++)
     {
         Material mat = mats[i];
@@ -426,15 +429,9 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
                            {kSoldierScale, kSoldierScale, kSoldierScale});
         if (tintLoc >= 0)
         {
-            // Players beyond the four original team colours get a subtle shift.
             float tint[4] = {1, 1, 1, 0};
-            if (fighter.skin >= 4)
-            {
-                tint[0] = .7f + .3f * float(fighter.skin & 1);
-                tint[1] = .9f;
-                tint[2] = 1.1f - .3f * float(fighter.skin & 1);
-                tint[3] = .35f;
-            }
+            float hue = kTeamHues[fighter.skin % kMaxPlayers];
+            SetShaderValue(shader, loc.teamHue, &hue, SHADER_UNIFORM_FLOAT);
             if (fighter.protection > 0)
             {
                 tint[0] = .6f, tint[1] = .9f, tint[2] = 1.4f;
@@ -457,8 +454,9 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
     }
     if (tintLoc >= 0)
     {
-        float none[4] = {1, 1, 1, 0};
+        float none[4] = {1, 1, 1, 0}, noHue = -1;
         SetShaderValue(shader, tintLoc, none, SHADER_UNIFORM_VEC4);
+        SetShaderValue(shader, loc.teamHue, &noHue, SHADER_UNIFORM_FLOAT);
     }
 }
 
@@ -656,6 +654,8 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
     SetShaderValue(lit, loc.fogColor, fogColor, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, loc.fogDensity, &fogDensity, SHADER_UNIFORM_FLOAT);
     SetShaderValue(lit, loc.emissiveGain, &emissive, SHADER_UNIFORM_FLOAT);
+    float noHue = -1;
+    SetShaderValue(lit, loc.teamHue, &noHue, SHADER_UNIFORM_FLOAT);
 
     std::vector<Vector4> pos, color, dir;
     for (const auto &l : f.map->lights)

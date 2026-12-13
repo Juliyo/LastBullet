@@ -198,6 +198,64 @@ void weaponsAndRockets()
     CHECK(s.fighters[size_t(a)].arsenal.clip[size_t(Weapon::Rocket)] < 5);
 }
 
+// Long match without frag limit: a bot that stays within a metre of the same
+// spot for four seconds while not fighting counts as stuck.
+void botsDoNotGetStuck()
+{
+    auto map = landing();
+    constexpr int window = kTickRate * 6;
+    std::vector<std::pair<Vec3, std::string>> spots;
+    for (int difficulty = 0; difficulty < 4; difficulty++)
+    {
+        GameSettings settings;
+        settings.bots = 7;
+        settings.fragLimit = 999;
+        settings.difficulty = ai::Difficulty(difficulty);
+        HostSession session(map, settings, "", false);
+        std::array<std::vector<Vec3>, kMaxPlayers> trail;
+        std::array<bool, kMaxPlayers> flagged{};
+        for (int t = 0; t < kTickRate * 60 * 6; t++)
+        {
+            session.tick({});
+            session.takeEvents();
+            for (int i = 0; i < kMaxPlayers; i++)
+            {
+                const auto &f = session.state().fighters[size_t(i)];
+                auto &tr = trail[size_t(i)];
+                if (!f.alive() || session.state().match.phase != Phase::Playing)
+                {
+                    tr.clear();
+                    flagged[size_t(i)] = false;
+                    continue;
+                }
+                tr.push_back(f.motor.position);
+                if (tr.size() < window)
+                {
+                    continue;
+                }
+                float spread = 0;
+                for (size_t k = tr.size() - window; k < tr.size(); k++)
+                {
+                    spread = std::max(spread, (tr[k] - f.motor.position).flat().length());
+                }
+                std::string state = session.debugState(i) + (f.motor.grounded ? "" : " (aire)");
+                bool idle = spread < 2.5f;
+                if (idle && !flagged[size_t(i)])
+                {
+                    spots.push_back({f.motor.position, state});
+                }
+                flagged[size_t(i)] = idle ? true : (spread > 3 ? false : flagged[size_t(i)]);
+            }
+        }
+    }
+    std::printf("stuck episodes: %zu\n", spots.size());
+    for (const auto &[p, state] : spots)
+    {
+        std::printf("  (%.1f, %.1f, %.1f) %s\n", p.x, p.y, p.z, state.c_str());
+    }
+    CHECK(spots.size() <= 3);
+}
+
 void botsPlayAWholeMatch()
 {
     auto map = landing();
@@ -387,6 +445,7 @@ int main(int argc, char **argv)
         {"protocol", protocolRoundTrip},
         {"network", networkLoopback},
         {"bots", botsPlayAWholeMatch},
+        {"stuck", botsDoNotGetStuck},
     };
     for (auto &[name, test] : tests)
     {

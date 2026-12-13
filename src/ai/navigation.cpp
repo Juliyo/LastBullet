@@ -31,8 +31,8 @@ NavGraph::NavGraph(const MapData &map)
     {
         nodes[i].position = map.nav[i].position;
     }
-    // The original graph was directed; links are kept as exported but every
-    // edge is mirrored so a bot can always walk back.
+    // The original graph was directed; links are kept as exported and mirrored
+    // when the way back is climbable (a double jump reaches about 4.5 m).
     auto link = [&](int a, int b) {
         auto &edges = nodes[size_t(a)].edges;
         if (std::none_of(edges.begin(), edges.end(), [&](const Edge &e) { return e.to == b; }))
@@ -45,7 +45,10 @@ NavGraph::NavGraph(const MapData &map)
         for (int to : map.nav[i].links)
         {
             link(int(i), to);
-            link(to, int(i));
+            if (nodes[i].position.y - nodes[size_t(to)].position.y < 3.8f)
+            {
+                link(to, int(i));
+            }
         }
     }
 }
@@ -250,6 +253,8 @@ void PathFollower::set(Path p)
     path = std::move(p);
     index = 0;
     stuckTime = 0;
+    bestDistance = 1e30f;
+    lastIndex = size_t(-1);
     jumpRequest = false;
 }
 
@@ -279,14 +284,29 @@ std::optional<Vec3> PathFollower::steer(const PhysicsWorld &physics, const Motor
         path.clear();
         return std::nullopt;
     }
-    // Stuck detection: little progress for a while triggers a jump.
-    float moved = (at - lastPosition).flat().length();
-    lastPosition = at;
-    stuckTime = moved < 2.f * kTickDt ? stuckTime + kTickDt : std::max(0.f, stuckTime - kTickDt * 2);
+    // Stuck detection: no progress towards the waypoint for a while.
     Vec3 target = path[index];
-    if (stuckTime > .5f || (target.y - at.y > tuning::stepHeight + .2f && (target - at).flat().length() < 6))
+    float d = (target - at).flat().length();
+    if (index != lastIndex || d < bestDistance - .05f)
     {
-        jumpRequest = motor.grounded;
+        bestDistance = d;
+        lastIndex = index;
+        stuckTime = 0;
+    }
+    else
+    {
+        stuckTime += kTickDt;
+    }
+    // Jump onto higher waypoints or when blocked, and use the air jump at the
+    // top of the first one to reach ledges a single jump cannot.
+    float rise = target.y - at.y;
+    if (motor.grounded)
+    {
+        jumpRequest = stuckTime > .4f || (rise > tuning::stepHeight + .2f && d < 4.5f);
+    }
+    else
+    {
+        jumpRequest = !motor.airJumpUsed && motor.velocity.y < 1.5f && (rise > .7f || stuckTime > .4f);
     }
     return target;
 }

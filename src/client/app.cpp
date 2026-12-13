@@ -768,6 +768,25 @@ void Application::renderShots()
         capture(name.c_str(), cam, false);
     }
     Vec3 mid = (map->bounds.min + map->bounds.max) * .5f;
+    // Eye level views from waypoints spread over the arena.
+    for (size_t n = 0, k = 0; n < map->nav.size() && k < 8; n += map->nav.size() / 8, k++)
+    {
+        Vec3 eye = map->nav[n].position + Vec3{0, tuning::eyeHeight, 0};
+        float bestDistance = 0;
+        Vec3 look = eye + Vec3{0, 0, -1};
+        for (const auto &other : map->nav)
+        {
+            Vec3 target = other.position + Vec3{0, tuning::eyeHeight, 0};
+            float d = distance(eye, target);
+            if (d > bestDistance && menuPhysics->lineOfSight(eye, target))
+            {
+                bestDistance = d;
+                look = target;
+            }
+        }
+        std::string name = "eye" + std::to_string(k) + ".png";
+        capture(name.c_str(), Camera3D{rv(eye), rv(look), {0, 1, 0}, 62, CAMERA_PERSPECTIVE}, false);
+    }
     capture("overview.png", Camera3D{rv(mid + Vec3{-45, 55, 45}), rv(mid), {0, 1, 0}, 50, CAMERA_PERSPECTIVE}, false);
     capture("overview2.png", Camera3D{rv(mid + Vec3{40, 30, -40}), rv(mid), {0, 1, 0}, 55, CAMERA_PERSPECTIVE}, false);
     debug = true;
