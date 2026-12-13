@@ -59,9 +59,14 @@ Esc menú.
 | `src/ai` | Lógica difusa (port del `FuzzyModule` original), grafo de navegación con A*, memoria sensorial y máquina de estados de los bots (Patrullar, Disparar, Perseguir, BuscarVida, BuscarWeapon). |
 | `src/net` | Protocolo binario versionado y transporte ENet (snapshots, comandos, eventos, descubrimiento LAN). |
 | `src/game` | `Session`: partida local/anfitrión (`HostSession`) o cliente remoto con predicción y reconciliación (`RemoteSession`). |
-| `src/client` | Renderizado HDR (sombras, luces del mapa, bloom, ACES, FXAA), efectos, audio 3D, menús y HUD originales. |
+| `src/client` | Renderizado HDR: sombras, luces del mapa, SSAO, exposición automática, reflejo ambiental, contorno por equipo, niebla con dispersión, bloom, ACES y FXAA. Efectos, audio 3D, menús y HUD originales. |
 | `src/server` | Servidor dedicado. |
 | `tools/` | `LastBulletBake`: convierte los fotogramas OBJ del soldado en una animación por vértices. |
 
 Pruebas: `ctest --test-dir build` y `.\scripts\test-network.ps1` (servidor
 dedicado con dos clientes reales).
+
+Capturas de comprobación visual: `build\LastBullet.exe --shots <carpeta>` (menú,
+armas, cada animación del soldado, recogibles, vistas a la altura de los ojos).
+La calidad gráfica (Ajustes) controla el tamaño del mapa de sombras y, en
+"baja", desactiva el SSAO. `LASTBULLET_AO=1` muestra solo la oclusión ambiental.

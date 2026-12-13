@@ -330,6 +330,10 @@ void Application::present(const GameEvent &e)
         audio->play(gfx::Cue::Jump, e.a, e.actor == me ? .45f : .8f, e.detail ? 1.15f : 1.f);
         break;
     case EventType::Land:
+        if (e.actor == session->localSlot())
+        {
+            landDip = std::min(.45f, landDip + float(e.value) * .018f);
+        }
         if (e.value > 8)
         {
             audio->play(gfx::Cue::Footstep, e.a, std::min(1.f, float(e.value) / 25.f), .8f);
@@ -415,11 +419,14 @@ Camera3D Application::matchCamera(float alpha) const
         return cam;
     }
     Vec3 eye = eyeValid ? lerp(eyePrevious, eyeCurrent, alpha) : f.eye();
+    eye.y -= landDip;
     float shake = effects->shakeAmount();
     float sy = shake * shake * .03f * std::sin(time * 61), sp = shake * shake * .03f * std::sin(time * 47 + 1);
     Vec3 fwd = forwardFrom(yaw + sy, std::clamp(pitch + viewKick + sp, -1.55f, 1.55f));
     cam.position = rv(eye);
     cam.target = rv(eye + fwd);
+    Vec3 side = fwd.cross({0, 1, 0}).normalized();
+    cam.up = rv(side.cross(fwd) * std::cos(roll) + side * std::sin(roll));
     return cam;
 }
 
@@ -526,6 +533,18 @@ int Application::run()
         hurt = std::max(0.f, hurt - dt * .8f);
         notice = std::max(0.f, notice - dt);
         viewKick *= std::exp(-dt * 9);
+        landDip *= std::exp(-dt * 7);
+        float rollTarget = 0;
+        if (session && session->ready() && session->localSlot() >= 0)
+        {
+            const auto &me = session->state().fighters[size_t(session->localSlot())];
+            if (me.alive() && me.motor.grounded)
+            {
+                // Lean a little into strafes.
+                rollTarget = -me.motor.velocity.dot(rightFrom(yaw)) / tuning::runSpeed * .012f;
+            }
+        }
+        roll += (rollTarget - roll) * std::min(1.f, dt * 8);
 
         Camera3D camera = menuCamera();
         bool inMatch = false;
@@ -639,7 +658,8 @@ int Application::run()
         }
         if (options.smoke && (smokeTime += dt) > 6)
         {
-            std::printf("smoke: %d frames, %.2f ms per frame\n", smokeFrames, 1000.0 * smokeTime / smokeFrames);
+            std::printf("smoke: %d frames, %.2f ms per frame, luminance %.3f\n", smokeFrames,
+                        1000.0 * smokeTime / smokeFrames, double(renderer->sceneLuminance()));
             return session && session->ready() ? 0 : 1;
         }
     }
@@ -658,7 +678,9 @@ void Application::renderShots()
         { // let effects and buffers settle
             BeginDrawing();
             ClearBackground(BLACK);
-            renderer->render(frameFor(camera, 1.f / 60), *effects);
+            gfx::Frame frame = frameFor(camera, 1.f / 60);
+            frame.instantExposure = true;
+            renderer->render(frame, *effects);
             if (hud && session)
             {
                 HudInfo info = hudFor(camera);
@@ -669,6 +691,10 @@ void Application::renderShots()
                 ui->draw(settings, nullptr);
             }
             EndDrawing();
+        }
+        if (std::getenv("LASTBULLET_LOG"))
+        {
+            std::printf("%s: luminance %.3f\n", name, double(renderer->sceneLuminance()));
         }
         Image img = LoadImageFromScreen();
         ExportImage(img, (options.shots / name).string().c_str());

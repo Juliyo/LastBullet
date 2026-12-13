@@ -618,7 +618,7 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
     c.text("LANDING", 131, 166, 19, cyan, 0, true, 2.7f);
     c.text("DEATH MATCH", 528, 166, 18, muted, 1, true, 1.8f);
     c.rect(80, 194, 448, 1, line);
-    c.text("PARADOX STUDIOS     /     LASTBULLET   2.0", 80, 679, 16, muted, 0, true, 1.2f);
+    c.text("PARADOX STUDIOS     /     LASTBULLET   3.0", 80, 679, 16, muted, 0, true, 1.2f);
     c.text("F11    PANTALLA COMPLETA", 1201, 679, 16, muted, 1, true, 1.1f);
     if (!message.empty())
     {

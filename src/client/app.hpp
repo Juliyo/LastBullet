@@ -40,6 +40,7 @@ class Application
 
     // Local player view.
     float yaw = 0, pitch = 0, viewKick = 0, aimBlend = 0;
+    float landDip = 0, roll = 0; // camera dip on landing, lean into strafes
     Vec3 eyePrevious, eyeCurrent;
     bool eyeValid = false;
     float accumulator = 0, time = 0;

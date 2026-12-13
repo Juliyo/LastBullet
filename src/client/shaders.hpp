@@ -59,6 +59,7 @@ uniform vec4 lightColor[MAX_LIGHTS]; // rgb * intensity
 uniform vec4 lightDir[MAX_LIGHTS];   // xyz, cos(outer cone) or -2 for point lights
 uniform vec4 tint;                   // overlay colour (rgb) and strength (a)
 uniform float teamHue;               // < 0: keep the original blue soldier
+uniform vec4 rim;                    // fresnel rim colour (rgb) and strength (a): soldiers read from afar
 out vec4 finalColor;
 
 const float PI = 3.14159265;
@@ -116,6 +117,9 @@ void main() {
         float blue = smoothstep(0.52, 0.58, hsv.x) * (1.0 - smoothstep(0.78, 0.84, hsv.x)) * smoothstep(0.12, 0.3, hsv.y);
         vec3 recoloured = hsv2rgb(vec3(teamHue, hsv.y, min(1.0, hsv.z * 1.15)));
         base.rgb = mix(base.rgb, recoloured, blue);
+        // Pure white cloth glows under the strong map lights: tone it down.
+        float white = (1.0 - hsv.y) * smoothstep(0.6, 0.95, hsv.z);
+        base.rgb *= 1.0 - 0.32 * white;
     }
     vec3 albedo = pow(base.rgb, vec3(2.2));
     albedo = mix(albedo, albedo * tint.rgb * 1.6, tint.a);
@@ -137,6 +141,13 @@ void main() {
     // Hemispheric ambient with a cheap cavity term from the normal map.
     float hemi = n.y * 0.5 + 0.5;
     vec3 color = albedo * mix(groundAmbient, skyAmbient, hemi);
+
+    // Specular ambient: a rough reflection of the sky and ground colours.
+    vec3 r = reflect(-v, n);
+    float nv = max(dot(n, v), 0.0);
+    vec3 fresnel = f0 + (1.0 - f0) * pow(1.0 - nv, 5.0);
+    vec3 env = mix(groundAmbient, skyAmbient * 1.8, smoothstep(-0.25, 0.6, r.y));
+    color += env * fresnel * (1.0 - rough) * 1.6;
 
     color += shade(albedo, n, v, sunDir, sunColor * shadowFactor(n), rough, f0);
 
@@ -162,9 +173,15 @@ void main() {
     }
     color +=pow(emission, vec3(2.2)) * emissiveGain;
 
+    color += rim.rgb * rim.a * pow(1.0 - nv, 3.0);
+
+    // Fog thickens near the ground and glows towards the moon light.
     float dist = length(viewPos - fragPosition);
-    float fog = 1.0 - exp(-pow(dist * fogDensity, 1.6));
-    color = mix(color, fogColor, clamp(fog, 0.0, 0.85));
+    float height = exp(-max(fragPosition.y + 2.0, 0.0) * 0.06);
+    float fog = 1.0 - exp(-pow(dist * fogDensity * (0.75 + 0.6 * height), 1.6));
+    float scatter = pow(max(dot(-v, sunDir), 0.0), 6.0);
+    vec3 fogTint = fogColor + sunColor * scatter * 0.06;
+    color = mix(color, fogTint, clamp(fog, 0.0, 0.85));
     if (any(isnan(color)) || any(isinf(color))) color = vec3(0.0); // never let a NaN reach the bloom
     finalColor = vec4(color, 1.0);
 }
@@ -226,10 +243,17 @@ void main() {
     float n = noise(p * 8.) * .55 + noise(p * 14.) * .28 + noise(p * 30.) * .17;
     vec3 c = vec3(.012, .019, .068) + neb * neb * (.12 + 1.6 * n * n);
     c += vec3(.46, .22, .52) * pow(max(0., 1. - abs(d.y)), 5.);
-    vec2 s = p * 270.;
-    float star = hash(floor(s));
-    c += smoothstep(.955, 1., star) * (1. - smoothstep(.0, .28, length(fract(s) - .5))) *
-         (.9 + .3 * sin(time * 1.6 + star * 984.)) * 2.;
+    // Stars live on a 3D grid around the viewer, so they stay round in every
+    // direction (a planar projection stretched them into streaks overhead).
+    for (int layer = 0; layer < 2; layer++) {
+        vec3 s = d * (150. + 110. * float(layer));
+        vec3 cell = floor(s);
+        float star = hash(cell.xy + cell.z * 17.13 + float(layer) * 41.7);
+        vec3 f = fract(s) - .5;
+        float off = length(f - dot(f, d) * d);
+        c += smoothstep(.965, 1., star) * (1. - smoothstep(.0, .2, off)) *
+             (.9 + .3 * sin(time * 1.6 + star * 984.)) * (2.2 - float(layer));
+    }
     vec3 moon = normalize(vec3(.33, .51, -1.));
     vec3 right = normalize(cross(moon, vec3(0, 1, 0)));
     vec2 q = vec2(dot(d, right), dot(d, cross(right, moon))) / .318;
@@ -305,7 +329,12 @@ uniform float exposure;
 uniform float bloomStrength;
 uniform float damage;        // red vignette when hurt
 uniform float time;
+uniform sampler2D aoMap;     // half resolution ambient occlusion
+uniform sampler2D lumMap;    // 1x1 adapted scene luminance
+uniform float aoStrength;
+uniform float adaptKey;      // luminance that keeps the base exposure
 out vec4 finalColor;
+float adapted;
 vec3 aces(vec3 x) {
     const mat3 i = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
     const mat3 o = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
@@ -315,11 +344,16 @@ vec3 aces(vec3 x) {
     return clamp(o * (a / b), 0.0, 1.0);
 }
 vec3 graded(vec2 uv) {
-    vec3 hdr = texture(texture0, uv).rgb + texture(bloomMap, uv).rgb * bloomStrength;
-    return pow(aces(hdr * exposure), vec3(1.0 / 2.2));
+    float ao = mix(1.0, texture(aoMap, uv).r, aoStrength);
+    vec3 hdr = texture(texture0, uv).rgb * ao + texture(bloomMap, uv).rgb * bloomStrength;
+    return pow(aces(hdr * adapted), vec3(1.0 / 2.2));
 }
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 void main() {
+    if (aoStrength < 0.0) { finalColor = vec4(texture(aoMap, fragTexCoord).rrr, 1.0); return; } // debug view
+    // Eye adaptation: brighten dark corridors, calm bright open areas.
+    float lum = max(texture(lumMap, vec2(0.5)).r, 1e-4);
+    adapted = exposure * clamp(pow(adaptKey / lum, 0.45), 0.8, 1.7);
     // FXAA (simplified, luma based edge blend).
     vec2 uv = fragTexCoord;
     vec3 m = graded(uv);
@@ -338,6 +372,10 @@ void main() {
         color = (lb < lo || lb > hi) ? a : b;
     }
     vec2 c = uv - 0.5;
+    // Lens chromatic aberration towards the borders, stronger when hurt.
+    vec2 shift = c * dot(c, c) * (0.007 + damage * 0.03);
+    color.r = mix(color.r, graded(uv - shift).r, 0.85);
+    color.b = mix(color.b, graded(uv + shift).b, 0.85);
     float vignette = smoothstep(0.95, 0.25, length(c * vec2(1.25, 1.0)));
     color *= mix(0.72, 1.0, vignette);
     color = mix(color, vec3(0.75, 0.05, 0.03), damage * (1.0 - vignette) * 0.85);
@@ -346,6 +384,102 @@ void main() {
     color = mix(color, color * vec3(0.92, 0.98, 1.08), (1.0 - l) * 0.35);
     color += (fract(sin(dot(uv * 431.7 + time, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
     finalColor = vec4(color, 1.0);
+}
+)GLSL";
+
+// Screen space ambient occlusion from the depth buffer alone, at half
+// resolution: view space position and normal are rebuilt from depth and a
+// spiral of hemisphere samples is tested against it.
+constexpr auto ssao = R"GLSL(#version 330
+in vec2 fragTexCoord;
+uniform sampler2D texture0; // scene depth
+uniform vec2 tanHalf;       // tan(fov / 2) scaled by the aspect ratio, tan(fov / 2)
+uniform vec2 clip;          // near, far
+uniform vec2 texel;         // one depth texel
+uniform float radius;
+out vec4 finalColor;
+float linearDepth(vec2 uv) {
+    float d = texture(texture0, uv).r * 2.0 - 1.0;
+    return 2.0 * clip.x * clip.y / (clip.y + clip.x - d * (clip.y - clip.x));
+}
+vec3 viewPos(vec2 uv) {
+    float z = linearDepth(uv);
+    return vec3((uv * 2.0 - 1.0) * tanHalf * z, -z);
+}
+void main() {
+    vec2 uv = fragTexCoord;
+    if (texture(texture0, uv).r >= 0.99999) { finalColor = vec4(1.0); return; }
+    vec3 p = viewPos(uv);
+    // Normal from the neighbours on the same surface (the closer one in depth).
+    vec3 r = viewPos(uv + vec2(texel.x, 0.0)) - p, l = p - viewPos(uv - vec2(texel.x, 0.0));
+    vec3 u = viewPos(uv + vec2(0.0, texel.y)) - p, d = p - viewPos(uv - vec2(0.0, texel.y));
+    vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
+    if (dot(n, p) > 0.0) n = -n;
+    vec3 t = normalize(abs(n.y) < 0.99 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
+    mat3 basis = mat3(t, cross(n, t), n);
+    // Interleaved gradient noise rotates the spiral per pixel; the blur hides it.
+    float angle = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float rad = radius * clamp(-p.z * 0.25, 0.35, 1.0);
+    const int N = 12;
+    float occlusion = 0.0;
+    for (int i = 0; i < N; i++) {
+        float k = (float(i) + 0.5) / float(N);
+        float a = angle + float(i) * 2.39996;
+        float h = sqrt(k);
+        vec3 dir = basis * vec3(cos(a) * sqrt(1.0 - h * h), sin(a) * sqrt(1.0 - h * h), h);
+        vec3 q = p + dir * rad * mix(0.15, 1.0, k * k);
+        vec2 suv = q.xy / (-q.z * tanHalf) * 0.5 + 0.5;
+        float scene = linearDepth(suv);
+        float range = smoothstep(0.0, 1.0, rad / max(abs(-p.z - scene), 1e-4));
+        occlusion += (scene < -q.z - 0.02 ? 1.0 : 0.0) * range;
+    }
+    finalColor = vec4(vec3(pow(1.0 - occlusion / float(N), 1.6)), 1.0);
+}
+)GLSL";
+// Depth aware 4x4 blur of the occlusion.
+constexpr auto ssaoBlur = R"GLSL(#version 330
+in vec2 fragTexCoord;
+uniform sampler2D texture0; // raw occlusion
+uniform sampler2D depthMap;
+uniform vec2 texel;         // one occlusion texel
+uniform vec2 clip;
+out vec4 finalColor;
+float linearDepth(vec2 uv) {
+    float d = texture(depthMap, uv).r * 2.0 - 1.0;
+    return 2.0 * clip.x * clip.y / (clip.y + clip.x - d * (clip.y - clip.x));
+}
+void main() {
+    float z = linearDepth(fragTexCoord);
+    float sum = 0.0, weight = 0.0;
+    for (int x = -2; x < 2; x++)
+        for (int y = -2; y < 2; y++) {
+            vec2 uv = fragTexCoord + (vec2(x, y) + 0.5) * texel;
+            float w = exp(-abs(linearDepth(uv) - z) / max(z * 0.05, 0.02));
+            sum += texture(texture0, uv).r * w;
+            weight += w;
+        }
+    finalColor = vec4(vec3(sum / max(weight, 1e-4)), 1.0);
+}
+)GLSL";
+// Average scene luminance (geometric mean of a 16x16 grid), blended over the
+// previous value with the alpha to adapt smoothly.
+constexpr auto luminance = R"GLSL(#version 330
+uniform sampler2D texture0; // HDR scene
+uniform float rate;
+out vec4 finalColor;
+void main() {
+    float sum = 0.0;
+    for (int x = 0; x < 16; x++)
+        for (int y = 0; y < 16; y++) {
+            vec2 uv = (vec2(x, y) + 0.5) / 16.0;
+            float w = 1.0 - 0.5 * length(uv - 0.5); // the centre matters more
+            vec3 c = texture(texture0, mix(vec2(0.1), vec2(0.9), uv)).rgb;
+            sum += log(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-4)) * w;
+        }
+    float norm = 0.0;
+    for (int x = 0; x < 16; x++)
+        for (int y = 0; y < 16; y++) norm += 1.0 - 0.5 * length((vec2(x, y) + 0.5) / 16.0 - 0.5);
+    finalColor = vec4(vec3(exp(sum / norm)), rate);
 }
 )GLSL";
 

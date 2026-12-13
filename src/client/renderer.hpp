@@ -19,10 +19,11 @@ struct Frame
     int local = -1;
     Camera3D camera{};
     float time = 0, dt = 0;
-    float damage = 0;       // 0..1 red vignette
-    bool viewModel = true;  // draw the local weapon
-    bool scoped = false;    // sniper scope hides the weapon
-    bool colliders = false; // debug: draw the Bullet boxes
+    float damage = 0;             // 0..1 red vignette
+    bool viewModel = true;        // draw the local weapon
+    bool scoped = false;          // sniper scope hides the weapon
+    bool colliders = false;       // debug: draw the Bullet boxes
+    bool instantExposure = false; // scripted captures: no eye adaptation delay
 };
 
 class Renderer
@@ -45,6 +46,8 @@ class Renderer
     {
         return sprite;
     }
+    // Adapted average scene luminance (debug / calibration).
+    float sceneLuminance() const;
 
   private:
     // The soldier clips: run, idle and jump with each weapon pose, and death.
@@ -71,7 +74,7 @@ class Renderer
     };
 
     std::filesystem::path root;
-    Shader lit{}, depth{}, sprite{}, skyShader{}, down{}, up{}, composite{};
+    Shader lit{}, depth{}, sprite{}, skyShader{}, down{}, up{}, composite{}, ssao{}, ssaoBlur{}, luminance{};
     std::unique_ptr<TextureCache> textures;
     std::unique_ptr<MaterialCatalog> catalog;
     std::unique_ptr<ModelLibrary> models;
@@ -83,15 +86,19 @@ class Renderer
     int shadowSize = 2048;
     RenderTexture hdr{};
     std::vector<RenderTexture> bloom;
+    RenderTexture ao{}, aoBlurred{}; // half resolution ambient occlusion
+    RenderTexture lum{};             // 1x1 adapted luminance
     int quality = 2, width = 0, height = 0;
     Matrix lightVP{};
     unsigned shadowBinding = 0;
     float recoil = 0, bob = 0, sway = 0, lower = 0;
+    Vec3 lastForward; // view model inertia follows the look direction
+    float lagYaw = 0, lagPitch = 0;
     Weapon shownWeapon = Weapon::Pistol;
     struct Loc
     {
         int viewPos, sunDir, sunColor, skyAmbient, groundAmbient, fogColor, fogDensity, emissiveGain, shadowTexel,
-            lightCount, lightPos, lightColor, lightDir, tint, lightVP, teamHue;
+            lightCount, lightPos, lightColor, lightDir, tint, lightVP, teamHue, rim;
     } loc{};
 
     void resize();
@@ -107,6 +114,8 @@ class Renderer
     void shadowPass(const Frame &f);
     void setLights(const Frame &f, const Effects &effects);
     void drawSky(const Frame &f);
+    void occlusion(const Frame &f);
+    void adaptExposure(const Frame &f);
     void postProcess(const Frame &f);
     const StaticModel *weaponModel(Weapon w);
 };

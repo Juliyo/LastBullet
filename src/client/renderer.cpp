@@ -1,6 +1,7 @@
 #include "client/renderer.hpp"
 #include "client/shaders.hpp"
 #include <algorithm>
+#include <cstdlib>
 #include <raymath.h>
 #include <rlgl.h>
 #include <stdexcept>
@@ -10,10 +11,18 @@ namespace lb::gfx
 namespace
 {
 constexpr float kSoldierScale = .023f;
-constexpr float kViewShrink = .1f; // keeps the first person weapon out of walls
+constexpr float kViewShrink = .1f;        // keeps the first person weapon out of walls
+constexpr float kNear = .02f, kFar = 600; // scene clip planes (the SSAO rebuilds depth with them)
+constexpr float kAdaptKey = .07f;         // average luminance kept at the base exposure
 // Original blue, then orange, yellow and green teams, then extra colours.
-constexpr float kTeamHues[8] = {-1, .075f, .14f, .33f, 0, .8f, .5f, .92f};
+constexpr float kTeamHues[8] = {.64f, .075f, .14f, .33f, 0, .8f, .5f, .92f};
 
+// Fully saturated colour of a hue in 0..1.
+Vec3 hueColor(float h)
+{
+    auto channel = [&](float o) { return std::clamp(std::abs(std::fmod(h * 6 + o, 6.f) - 3) - 1, 0.f, 1.f); };
+    return {channel(0), channel(4), channel(2)};
+}
 Vector3 rv(Vec3 v)
 {
     return {v.x, v.y, v.z};
@@ -72,8 +81,8 @@ RenderTexture floatTarget(int w, int h, bool withDepth)
     rlFramebufferAttach(rt.id, rt.texture.id, RL_ATTACHMENT_COLOR_CHANNEL0, RL_ATTACHMENT_TEXTURE2D, 0);
     if (withDepth)
     {
-        rt.depth = {rlLoadTextureDepth(w, h, true), w, h, 1, 19};
-        rlFramebufferAttach(rt.id, rt.depth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_RENDERBUFFER, 0);
+        rt.depth = {rlLoadTextureDepth(w, h, false), w, h, 1, 19}; // sampled by the SSAO pass
+        rlFramebufferAttach(rt.id, rt.depth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
     }
     if (!rlFramebufferComplete(rt.id))
     {
@@ -121,7 +130,10 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     down = LoadShaderFromMemory(nullptr, gl::downsample);
     up = LoadShaderFromMemory(nullptr, gl::upsample);
     composite = LoadShaderFromMemory(nullptr, gl::composite);
-    for (Shader s : {lit, depth, sprite, skyShader, down, up, composite})
+    ssao = LoadShaderFromMemory(nullptr, gl::ssao);
+    ssaoBlur = LoadShaderFromMemory(nullptr, gl::ssaoBlur);
+    luminance = LoadShaderFromMemory(nullptr, gl::luminance);
+    for (Shader s : {lit, depth, sprite, skyShader, down, up, composite, ssao, ssaoBlur, luminance})
     {
         if (!IsShaderValid(s) || s.id == rlGetShaderIdDefault())
         {
@@ -131,9 +143,10 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     lit.locs[SHADER_LOC_MAP_EMISSION] = GetShaderLocation(lit, "emissionMap");
     lit.locs[SHADER_LOC_MAP_BRDF] = GetShaderLocation(lit, "shadowMap");
     auto L = [&](const char *n) { return GetShaderLocation(lit, n); };
-    loc = {L("viewPos"),    L("sunDir"),       L("sunColor"),    L("skyAmbient"), L("groundAmbient"), L("fogColor"),
-           L("fogDensity"), L("emissiveGain"), L("shadowTexel"), L("lightCount"), L("lightPos"),      L("lightColor"),
-           L("lightDir"),   L("tint"),         L("lightVP"),     L("teamHue")};
+    loc = {L("viewPos"),  L("sunDir"),     L("sunColor"),     L("skyAmbient"),  L("groundAmbient"),
+           L("fogColor"), L("fogDensity"), L("emissiveGain"), L("shadowTexel"), L("lightCount"),
+           L("lightPos"), L("lightColor"), L("lightDir"),     L("tint"),        L("lightVP"),
+           L("teamHue"),  L("rim")};
 
     textures = std::make_unique<TextureCache>(root);
     catalog = std::make_unique<MaterialCatalog>(root / "models.json");
@@ -175,8 +188,15 @@ Renderer::~Renderer()
     {
         UnloadRenderTexture(b);
     }
+    for (RenderTexture *t : {&ao, &aoBlurred, &lum})
+    {
+        if (t->id)
+        {
+            UnloadRenderTexture(*t);
+        }
+    }
     models.reset();
-    for (Shader s : {lit, depth, sprite, skyShader, down, up, composite})
+    for (Shader s : {lit, depth, sprite, skyShader, down, up, composite, ssao, ssaoBlur, luminance})
     {
         UnloadShader(s);
     }
@@ -231,7 +251,28 @@ void Renderer::resize()
         UnloadRenderTexture(b);
     }
     bloom.clear();
+    for (RenderTexture *t : {&ao, &aoBlurred})
+    {
+        if (t->id)
+        {
+            UnloadRenderTexture(*t);
+        }
+    }
     hdr = floatTarget(w, h, true);
+    ao = LoadRenderTexture(std::max(1, w / 2), std::max(1, h / 2));
+    aoBlurred = LoadRenderTexture(std::max(1, w / 2), std::max(1, h / 2));
+    for (RenderTexture *t : {&ao, &aoBlurred})
+    {
+        SetTextureFilter(t->texture, TEXTURE_FILTER_BILINEAR);
+        SetTextureWrap(t->texture, TEXTURE_WRAP_CLAMP);
+    }
+    if (!lum.id)
+    {
+        lum = floatTarget(1, 1, false);
+        BeginTextureMode(lum);
+        ClearBackground({40, 40, 40, 255});
+        EndTextureMode();
+    }
     int bw = w / 2, bh = h / 2;
     for (int i = 0; i < 6 && bw >= 8 && bh >= 8; i++, bw /= 2, bh /= 2)
     {
@@ -367,6 +408,9 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
             float tint[4] = {1, 1, 1, 0};
             float hue = kTeamHues[fighter.skin % kMaxPlayers];
             SetShaderValue(shader, loc.teamHue, &hue, SHADER_UNIFORM_FLOAT);
+            Vec3 rc = hueColor(hue);
+            float rimColor[4] = {rc.x, rc.y, rc.z, .9f};
+            SetShaderValue(shader, loc.rim, rimColor, SHADER_UNIFORM_VEC4);
             if (fighter.protection > 0)
             {
                 tint[0] = .6f, tint[1] = .9f, tint[2] = 1.4f;
@@ -380,6 +424,8 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
     {
         float none[4] = {1, 1, 1, 0}, noHue = -1;
         SetShaderValue(shader, tintLoc, none, SHADER_UNIFORM_VEC4);
+        float noRim[4] = {0, 0, 0, 0};
+        SetShaderValue(shader, loc.rim, noRim, SHADER_UNIFORM_VEC4);
         SetShaderValue(shader, loc.teamHue, &noHue, SHADER_UNIFORM_FLOAT);
     }
 }
@@ -528,6 +574,17 @@ void Renderer::drawViewModel(const Frame &f)
     Vec3 fwd = (vv(f.camera.target) - eye).normalized();
     Vec3 right = fwd.cross({0, 1, 0}).normalized();
     Vec3 upv = right.cross(fwd);
+    // The weapon lags a little behind fast turns.
+    if (lastForward.lengthSq() < .5f)
+    {
+        lastForward = fwd;
+    }
+    float decay = std::exp(-f.dt * 12);
+    lagYaw = std::clamp(lagYaw * decay + (fwd - lastForward).dot(right), -.08f, .08f);
+    lagPitch = std::clamp(lagPitch * decay + (fwd - lastForward).dot(upv), -.08f, .08f);
+    lastForward = fwd;
+    off.x -= lagYaw * .3f * (1 - aimK * .7f);
+    off.y -= lagPitch * .3f * (1 - aimK * .7f);
     float tilt = recoil * .08f - reload * .3f - lower * .4f;
     Vec3 fwd2 = fwd * std::cos(tilt) + upv * std::sin(tilt);
     Vec3 up2 = upv * std::cos(tilt) - fwd * std::sin(tilt);
@@ -580,6 +637,8 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
     SetShaderValue(lit, loc.emissiveGain, &emissive, SHADER_UNIFORM_FLOAT);
     float noHue = -1;
     SetShaderValue(lit, loc.teamHue, &noHue, SHADER_UNIFORM_FLOAT);
+    float noRim[4] = {0, 0, 0, 0};
+    SetShaderValue(lit, loc.rim, noRim, SHADER_UNIFORM_VEC4);
 
     std::vector<Vector4> pos, color, dir;
     for (const auto &l : f.map->lights)
@@ -648,7 +707,75 @@ void Renderer::drawSky(const Frame &f)
     EndShaderMode();
 }
 
+void Renderer::occlusion(const Frame &f)
+{
+    if (quality == 0)
+    {
+        return; // the composite ignores the occlusion on low quality
+    }
+    float t = std::tan(f.camera.fovy * DEG2RAD * .5f);
+    float tanHalf[2] = {t * float(width) / float(height), t};
+    float clip[2] = {kNear, kFar};
+    float texel[2] = {1.f / float(width), 1.f / float(height)};
+    float radius = 1.5f;
+    SetShaderValue(ssao, GetShaderLocation(ssao, "tanHalf"), tanHalf, SHADER_UNIFORM_VEC2);
+    SetShaderValue(ssao, GetShaderLocation(ssao, "clip"), clip, SHADER_UNIFORM_VEC2);
+    SetShaderValue(ssao, GetShaderLocation(ssao, "texel"), texel, SHADER_UNIFORM_VEC2);
+    SetShaderValue(ssao, GetShaderLocation(ssao, "radius"), &radius, SHADER_UNIFORM_FLOAT);
+    BeginTextureMode(ao);
+    ClearBackground(WHITE);
+    BeginShaderMode(ssao);
+    blit(hdr.depth, ao.texture.width, ao.texture.height);
+    EndShaderMode();
+    EndTextureMode();
+
+    float aoTexel[2] = {1.f / float(ao.texture.width), 1.f / float(ao.texture.height)};
+    SetShaderValue(ssaoBlur, GetShaderLocation(ssaoBlur, "texel"), aoTexel, SHADER_UNIFORM_VEC2);
+    SetShaderValue(ssaoBlur, GetShaderLocation(ssaoBlur, "clip"), clip, SHADER_UNIFORM_VEC2);
+    BeginTextureMode(aoBlurred);
+    ClearBackground(WHITE);
+    BeginShaderMode(ssaoBlur);
+    SetShaderValueTexture(ssaoBlur, GetShaderLocation(ssaoBlur, "depthMap"), hdr.depth);
+    blit(ao.texture, aoBlurred.texture.width, aoBlurred.texture.height);
+    EndShaderMode();
+    EndTextureMode();
+}
+
+void Renderer::adaptExposure(const Frame &f)
+{
+    // About a second to adapt, like the eye going from a corridor to the open.
+    float rate = f.instantExposure ? 1.f : 1 - std::exp(-std::max(0.f, f.dt) * 1.4f);
+    SetShaderValue(luminance, GetShaderLocation(luminance, "rate"), &rate, SHADER_UNIFORM_FLOAT);
+    BeginTextureMode(lum);
+    BeginBlendMode(BLEND_ALPHA);
+    BeginShaderMode(luminance);
+    blit(hdr.texture, 1, 1);
+    EndShaderMode();
+    EndBlendMode();
+    EndTextureMode();
+}
+
+float Renderer::sceneLuminance() const
+{
+    if (!lum.id)
+    {
+        return 0;
+    }
+    auto *pixel = static_cast<unsigned short *>(rlReadTexturePixels(lum.texture.id, 1, 1, lum.texture.format));
+    if (!pixel)
+    {
+        return 0;
+    }
+    // IEEE half to float.
+    unsigned h = pixel[0];
+    RL_FREE(pixel);
+    int exponent = int(h >> 10 & 31), mantissa = int(h & 1023);
+    float value = exponent == 0 ? std::ldexp(float(mantissa), -24) : std::ldexp(float(mantissa | 1024), exponent - 25);
+    return h & 0x8000 ? -value : value;
+}
+
 void Renderer::postProcess(const Frame &f)
+
 {
     // Bloom pyramid.
     Texture source = hdr.texture;
@@ -686,7 +813,13 @@ void Renderer::postProcess(const Frame &f)
     SetShaderValue(composite, GetShaderLocation(composite, "bloomStrength"), &strength, SHADER_UNIFORM_FLOAT);
     SetShaderValue(composite, GetShaderLocation(composite, "damage"), &f.damage, SHADER_UNIFORM_FLOAT);
     SetShaderValue(composite, GetShaderLocation(composite, "time"), &f.time, SHADER_UNIFORM_FLOAT);
+    static const bool aoDebug = std::getenv("LASTBULLET_AO") != nullptr;
+    float aoStrength = aoDebug ? -1.f : quality == 0 ? 0.f : 1.f, adaptKey = kAdaptKey;
+    SetShaderValue(composite, GetShaderLocation(composite, "aoStrength"), &aoStrength, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(composite, GetShaderLocation(composite, "adaptKey"), &adaptKey, SHADER_UNIFORM_FLOAT);
     BeginShaderMode(composite);
+    SetShaderValueTexture(composite, GetShaderLocation(composite, "aoMap"), aoBlurred.texture);
+    SetShaderValueTexture(composite, GetShaderLocation(composite, "lumMap"), lum.texture);
     if (!bloom.empty())
     {
         SetShaderValueTexture(composite, GetShaderLocation(composite, "bloomMap"), bloom[0].texture);
@@ -712,7 +845,7 @@ void Renderer::render(const Frame &f, Effects &effects)
     BeginTextureMode(hdr);
     ClearBackground(BLACK);
     drawSky(f);
-    rlSetClipPlanes(.02, 600);
+    rlSetClipPlanes(kNear, kFar);
     BeginMode3D(f.camera);
     drawScene(f, lit, false);
     if (f.colliders)
@@ -738,6 +871,8 @@ void Renderer::render(const Frame &f, Effects &effects)
     EndMode3D();
     EndTextureMode();
     shadowBinding = 0;
+    occlusion(f);
+    adaptExposure(f);
     postProcess(f);
 }
 } // namespace lb::gfx
