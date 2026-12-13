@@ -198,13 +198,14 @@ void weaponsAndRockets()
     CHECK(s.fighters[size_t(a)].arsenal.clip[size_t(Weapon::Rocket)] < 5);
 }
 
-// Long match without frag limit: a bot that stays within a metre of the same
-// spot for four seconds while not fighting counts as stuck.
+// Bots must keep moving: over 6 minutes per difficulty, no bot may stay within
+// 2.5 m for 6 s unless it was fighting (standing to shoot is fine).
 void botsDoNotGetStuck()
 {
     auto map = landing();
     constexpr int window = kTickRate * 6;
-    std::vector<std::pair<Vec3, std::string>> spots;
+    std::vector<std::pair<Vec3, std::string>> stuck;
+    int duels = 0;
     for (int difficulty = 0; difficulty < 4; difficulty++)
     {
         GameSettings settings;
@@ -214,6 +215,8 @@ void botsDoNotGetStuck()
         HostSession session(map, settings, "", false);
         std::array<std::vector<Vec3>, kMaxPlayers> trail;
         std::array<bool, kMaxPlayers> flagged{};
+        std::array<int, kMaxPlayers> lastFight;
+        lastFight.fill(-window);
         for (int t = 0; t < kTickRate * 60 * 6; t++)
         {
             session.tick({});
@@ -228,6 +231,11 @@ void botsDoNotGetStuck()
                     flagged[size_t(i)] = false;
                     continue;
                 }
+                std::string state = session.debugState(i);
+                if (state.rfind("Disparar", 0) == 0)
+                {
+                    lastFight[size_t(i)] = t;
+                }
                 tr.push_back(f.motor.position);
                 if (tr.size() < window)
                 {
@@ -238,22 +246,28 @@ void botsDoNotGetStuck()
                 {
                     spread = std::max(spread, (tr[k] - f.motor.position).flat().length());
                 }
-                std::string state = session.debugState(i) + (f.motor.grounded ? "" : " (aire)");
                 bool idle = spread < 2.5f;
                 if (idle && !flagged[size_t(i)])
                 {
-                    spots.push_back({f.motor.position, state});
+                    if (t - lastFight[size_t(i)] < window)
+                    {
+                        duels++;
+                    }
+                    else
+                    {
+                        stuck.push_back({f.motor.position, state + (f.motor.grounded ? "" : " (aire)")});
+                    }
                 }
                 flagged[size_t(i)] = idle ? true : (spread > 3 ? false : flagged[size_t(i)]);
             }
         }
     }
-    std::printf("stuck episodes: %zu\n", spots.size());
-    for (const auto &[p, state] : spots)
+    std::printf("stuck: %zu, standing duels: %d\n", stuck.size(), duels);
+    for (const auto &[p, state] : stuck)
     {
         std::printf("  (%.1f, %.1f, %.1f) %s\n", p.x, p.y, p.z, state.c_str());
     }
-    CHECK(spots.size() <= 3);
+    CHECK(stuck.empty());
 }
 
 void botsPlayAWholeMatch()

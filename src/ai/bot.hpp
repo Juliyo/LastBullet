@@ -155,6 +155,8 @@ class Bot
     float viewYaw = 0, viewPitch = 0;
     Vec3 aimNoise, aimNoiseTarget;
     float noiseTimer = 0, strafeTimer = 0, dodgeTimer = 0;
+    Vec3 escapeDir; // escape manoeuvre out of nooks
+    float escapeTime = 0;
     int strafeSign = 1;
     bool combat = false, wasAlive = false;
     uint32_t sequence = 0;
