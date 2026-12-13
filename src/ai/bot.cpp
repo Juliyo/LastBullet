@@ -570,12 +570,40 @@ Command Bot::think(const World &w)
         c.jump = follower.wantsJump();
         if (follower.stuck())
         {
+            // No progress (a nook no waypoint can be seen from): jump out towards
+            // the most open direction at knee height, then replan.
+            float start = rng.range(0, 2 * kPi), best = -1;
+            for (int k = 0; k < 12; k++)
+            {
+                float a = start + float(k) * kPi / 6;
+                Vec3 dir{std::cos(a), 0, std::sin(a)};
+                Vec3 from = myPos + Vec3{0, .6f, 0};
+                RayHit hit = w.physics().raycast(from, from + dir * 6.f);
+                float free = hit.hit ? hit.distance : 6.f;
+                if (free > best)
+                {
+                    best = free;
+                    escapeDir = dir;
+                }
+            }
+            escapeTime = 1.2f;
             // Replan from where we are; PathPlanner did the same on failure.
             follower.clear();
             changeState(patrol);
         }
     }
-    if (combat && targetSlot >= 0)
+    if (escapeTime > 0)
+    {
+        escapeTime -= kTickDt;
+        move = escapeDir;
+        c.jump = f.motor.grounded || f.motor.velocity.y < 0;
+        if (escapeTime <= 0)
+        {
+            follower.clear();
+            changeState(patrol);
+        }
+    }
+    else if (combat && targetSlot >= 0)
     {
         const auto &t = w.state().fighters[size_t(targetSlot)];
         Vec3 to = (t.motor.position - myPos).flat();

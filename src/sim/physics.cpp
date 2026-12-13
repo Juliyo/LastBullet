@@ -255,6 +255,7 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
 {
     using namespace tuning;
     MoveResult result;
+    float startY = s.position.y; // before depenetration, which can lift a wedged capsule back
     impl->depenetrate(s.position);
 
     Vec3 wish = intent.wish.flat();
@@ -310,7 +311,8 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
     Vec3 plain = s.position;
     Vec3 plainVelocity = s.velocity;
     float plainDistance = impl->slide(plain, horizontal, plainVelocity, s.grounded, ceiling);
-    if (s.grounded && plainDistance + 1e-3f < horizontal.length())
+    // A capsule held up between a slope and a ledge (wedged) may step too.
+    if ((s.grounded || s.wedgedTime > 0) && plainDistance + 1e-3f < horizontal.length())
     {
         Vec3 stepped = s.position, n;
         float up = impl->sweep(stepped, stepped + Vec3{0, stepHeight, 0}, n);
@@ -342,13 +344,12 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
     if (std::abs(vertical.y) > 0)
     {
         Vec3 v = s.velocity;
-        float before = s.position.y;
         impl->slide(s.position, vertical, v, false, ceiling);
         if (ceiling && s.velocity.y > 0)
         {
             s.velocity.y = 0;
         }
-        wedged = vertical.y < -.02f && before - s.position.y < -vertical.y * .1f;
+        wedged = vertical.y < -.02f && startY - s.position.y < -vertical.y * .1f;
     }
 
     // Ground probe. Stick to slopes and stairs while walking down them.
@@ -372,26 +373,39 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
     else if (wedged)
     {
         // Held up by steep faces (a crack narrower than the capsule): slip
-        // sideways towards the first direction that lets the capsule drop,
-        // and if it stays held, give the fighter its air jump back.
+        // sideways towards the first direction that lets the capsule drop.
         s.grounded = false;
         s.wedgedTime += dt;
         if (s.wedgedTime > .15f)
         {
+            // Really resting on edges: no endless fall speed, and it can jump out.
             s.velocity.y = 0;
             s.airJumpUsed = false;
         }
-        for (int i = 0; i < 8; i++)
+        // First look for a way down; failing that, climb onto the higher of the
+        // edges it rests on, like a step (a barrel next to a wall).
+        bool moved = false;
+        for (int pass = 0; pass < 2 && !moved; pass++)
         {
-            float a = i * .785398f;
-            Vec3 dir{std::cos(a), 0, std::sin(a)};
-            Vec3 side = s.position + dir * .3f, unused;
-            if (impl->sweep(s.position, side, unused) < 1 || impl->sweep(side, side - Vec3{0, .3f, 0}, unused) < .5f)
+            Vec3 base = s.position, unused;
+            if (pass == 1)
             {
-                continue;
+                float up = impl->sweep(base, base + Vec3{0, stepHeight, 0}, unused);
+                base.y += std::max(0.f, stepHeight * up - skin);
             }
-            s.position = s.position + dir * std::min(.3f, runSpeed * dt);
-            break;
+            for (int i = 0; i < 8 && !moved; i++)
+            {
+                float a = float(i) * .785398f;
+                Vec3 dir{std::cos(a), 0, std::sin(a)};
+                Vec3 side = base + dir * .3f;
+                if (impl->sweep(base, side, unused) < 1 ||
+                    (pass == 0 && impl->sweep(side, side - Vec3{0, .3f, 0}, unused) < .5f))
+                {
+                    continue;
+                }
+                s.position = base + dir * std::min(.3f, runSpeed * dt);
+                moved = true;
+            }
         }
     }
     else

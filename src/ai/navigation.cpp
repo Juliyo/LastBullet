@@ -13,11 +13,18 @@ bool walkable(const PhysicsWorld &physics, Vec3 a, Vec3 b)
     {
         return false;
     }
+    // Rays along both sides of the capsule too: a line that only grazes a
+    // corner is not a way the body fits through.
+    Vec3 side = (b - a).flat();
+    side = side.lengthSq() > 1e-6f ? Vec3{-side.z, 0, side.x}.normalized() * (tuning::capsuleRadius * .9f) : Vec3{};
     for (float h : {1.1f, 3.2f})
     {
-        if (!physics.lineOfSight(a + Vec3{0, h, 0}, b + Vec3{0, h, 0}))
+        for (Vec3 o : {Vec3{}, side, side * -1.f})
         {
-            return false;
+            if (!physics.lineOfSight(a + o + Vec3{0, h, 0}, b + o + Vec3{0, h, 0}))
+            {
+                return false;
+            }
         }
     }
     return true;
@@ -55,6 +62,12 @@ NavGraph::NavGraph(const MapData &map)
 
 int NavGraph::closestNode(const PhysicsWorld &physics, Vec3 at) const
 {
+    // Measure from the ground under the agent: in mid jump every node can look
+    // too far below to walk to.
+    if (RayHit ground = physics.raycast(at + Vec3{0, .5f, 0}, at - Vec3{0, 30, 0}); ground.hit)
+    {
+        at.y = ground.point.y;
+    }
     std::vector<std::pair<float, int>> order;
     order.reserve(nodes.size());
     for (size_t i = 0; i < nodes.size(); i++)
@@ -62,7 +75,9 @@ int NavGraph::closestNode(const PhysicsWorld &physics, Vec3 at) const
         order.push_back({distance(nodes[i].position, at), int(i)});
     }
     std::sort(order.begin(), order.end());
-    for (size_t k = 0; k < order.size() && k < 10; k++)
+    // The nearest nodes can all be behind a wall (a nook between buildings):
+    // keep looking further out for one in reach.
+    for (size_t k = 0; k < order.size(); k++)
     {
         if (walkable(physics, at, nodes[size_t(order[k].second)].position))
         {
