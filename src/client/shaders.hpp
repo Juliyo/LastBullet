@@ -22,7 +22,9 @@ void main() {
     vec4 world = matModel * vec4(vertexPosition, 1.0);
     fragPosition = world.xyz;
     fragTexCoord = vertexTexCoord;
-    fragNormal = normalize((matNormal * vec4(vertexNormal, 0.0)).xyz);
+    // Some soldier vertices have no normal: never normalize a zero vector.
+    vec3 normal = (matNormal * vec4(vertexNormal, 0.0)).xyz;
+    fragNormal = dot(normal, normal) > 1e-8 ? normalize(normal) : vec3(0.0, 1.0, 0.0);
     fragTangent = vec4((matModel * vec4(vertexTangent.xyz, 0.0)).xyz, vertexTangent.w);
     fragShadow = lightVP * world;
     gl_Position = mvp * vec4(vertexPosition, 1.0);
@@ -121,13 +123,14 @@ void main() {
     float rough = mix(0.88, 0.32, specMask);
     vec3 f0 = vec3(mix(0.03, 0.22, specMask));
 
-    vec3 n = normalize(fragNormal);
+    vec3 n = dot(fragNormal, fragNormal) > 1e-8 ? normalize(fragNormal) : vec3(0.0, 1.0, 0.0);
     if (!gl_FrontFacing) n = -n;
     if (dot(fragTangent.xyz, fragTangent.xyz) > 0.01) {
         vec3 t = normalize(fragTangent.xyz - n * dot(n, fragTangent.xyz));
         vec3 b = cross(n, t) * (fragTangent.w < 0.0 ? -1.0 : 1.0);
         vec3 tn = texture(texture2, fragTexCoord).xyz * 2.0 - 1.0;
-        n = normalize(mat3(t, b, n) * tn);
+        vec3 mapped = mat3(t, b, n) * tn;
+        if (dot(mapped, mapped) > 1e-8) n = normalize(mapped);
     }
     vec3 v = normalize(viewPos - fragPosition);
 
@@ -162,6 +165,7 @@ void main() {
     float dist = length(viewPos - fragPosition);
     float fog = 1.0 - exp(-pow(dist * fogDensity, 1.6));
     color = mix(color, fogColor, clamp(fog, 0.0, 0.85));
+    if (any(isnan(color)) || any(isinf(color))) color = vec3(0.0); // never let a NaN reach the bloom
     finalColor = vec4(color, 1.0);
 }
 )GLSL";
