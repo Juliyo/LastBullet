@@ -1,8 +1,10 @@
 // Headless integration checks for Vértice, its navigation and Bullet bodies.
 #include "game/session.hpp"
 #include "sim/ragdoll.hpp"
+#include <chrono>
 #include <cstdio>
 #include <stdexcept>
+#include <thread>
 using namespace lb;
 
 namespace
@@ -118,6 +120,103 @@ void verticalMatch(const std::shared_ptr<const MapData> &map, GameMode mode)
     check(session.state().match.winner >= 0 && boosts > 0 && gates > 0 && falls * 4 < kills, "bot navigation failed");
 }
 
+// Exercise the actual ENet path. The traveller sees prediction, the other
+// client sees interpolation. Neither should see two activations or a flight
+// across the map between portal entry and exit.
+void remoteRoutes(const std::shared_ptr<const MapData> &map)
+{
+    net::NetworkSystem network;
+    GameSettings match{.bots = 0, .port = 39613, .lobby = true, .mode = GameMode::Arsenal};
+    HostSession host(map, match, "Host", true);
+    RemoteSession traveller({"127.0.0.1", 39613}, "Traveller");
+    RemoteSession observer({"127.0.0.1", 39613}, "Observer");
+    auto tick = [&]() {
+        host.tick({});
+        traveller.tick({});
+        observer.tick({});
+        check(traveller.error().empty() && observer.error().empty(), "client disconnected");
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    };
+    for (int i = 0; i < 300 && (!traveller.ready() || !observer.ready()); ++i)
+    {
+        tick();
+    }
+    check(traveller.ready() && observer.ready() && host.players() == 3, "missing guest");
+    check(traveller.localSlot() != observer.localSlot() && traveller.localSlot() >= 0 && observer.localSlot() >= 0,
+          "invalid guest slots");
+    for (auto *peer : {&traveller, &observer})
+    {
+        check(peer->state().match.phase == Phase::Lobby && peer->state().match.mode == GameMode::Arsenal &&
+                  peer->map().arena == Arena::Vertice,
+              "wrong lobby, rules or map");
+    }
+    host.start();
+    for (int i = 0; i < kTickRate * 4 && observer.state().match.phase != Phase::Playing; ++i)
+    {
+        tick();
+    }
+    check(observer.state().match.phase == Phase::Playing, "countdown never finished");
+    size_t slot = size_t(traveller.localSlot());
+    auto &player = host.simulation().state().fighters[slot];
+    for (const auto &gate : map->transits)
+    {
+        bool boost = gate.kind == TransitKind::Launch;
+        player.motor = {gate.entrance + Vec3{0, .02f, 0}, {}};
+        std::array<Session *, 3> sessions{&host, &traveller, &observer};
+        int activations[3]{};
+        bool sawMotion[3]{};
+        bool landed = false;
+        MotorState reference = player.motor;
+        for (int i = 0; i < (boost ? 136 : 48); ++i)
+        {
+            tick();
+            host.physics().move(reference, {}, kTickDt);
+            if (player.motor.grounded && !landed)
+            {
+                landed = true;
+                // The pilot still carries horizontal speed on first contact.
+                // Measure accuracy here, before ground friction brings it to rest.
+                auto delta = player.motor.position - gate.exit;
+                check(std::abs(delta.y) < .05f && delta.flat().length() < .5f, "missed landing target");
+            }
+            for (size_t n = 0; n < sessions.size(); ++n)
+            {
+                auto &session = *sessions[n];
+                for (auto &event : session.takeEvents())
+                {
+                    if (event.actor != int(slot) ||
+                        (event.type != EventType::Portal && event.type != EventType::Launch))
+                    {
+                        continue;
+                    }
+                    check(event.type == (boost ? EventType::Launch : EventType::Portal) &&
+                              distance(event.a, gate.entrance) < .01f && distance(event.b, gate.exit) < .01f,
+                          "bad transit event");
+                    ++activations[n];
+                }
+                const auto &motor = session.state().fighters[slot].motor;
+                if (boost)
+                {
+                    sawMotion[n] |= motor.launchTime > 0 && !motor.grounded && motor.position.y > gate.entrance.y + 3;
+                }
+                else if (motor.portalTime > 0)
+                {
+                    check(distance(motor.position, gate.exit) < .35f, "interpolation dragged a pilot through a portal");
+                    sawMotion[n] = true;
+                }
+            }
+        }
+        check(landed && distance(player.motor.position, reference.position) < .01f,
+              "network and offline motion differ");
+        for (size_t n = 0; n < sessions.size(); ++n)
+        {
+            check(activations[n] == 1 && sawMotion[n], "missing or repeated network transit");
+            const auto &end = sessions[n]->state().fighters[slot].motor;
+            check(end.grounded && distance(end.position, player.motor.position) < .05f, "clients disagree at landing");
+        }
+    }
+}
+
 void ragdoll()
 {
     using namespace rig;
@@ -183,6 +282,8 @@ int main()
         PhysicsWorld physics(*map);
         routes(*map, physics);
         std::puts("Routes and prediction OK");
+        remoteRoutes(map);
+        std::puts("Host, remote traveller and observer agree on all ten transits");
         verticalMatch(map, GameMode::Classic);
         verticalMatch(map, GameMode::Arsenal);
         return 0;
