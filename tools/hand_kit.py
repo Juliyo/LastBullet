@@ -12,63 +12,132 @@ Both carry a sleeve and the pilot's bracer down to the edge of the screen.
 """
 import sys
 from pathlib import Path
-from math import sin, cos, radians
+from math import sin, cos, radians, degrees, asin, sqrt, ceil
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bpy
 from mathutils import Vector, Matrix
 import mesh_kit
 from mesh_kit import (ARMOUR, BLACK, GUNMETAL, DARK, RUBBER, ICE, BLUE, box, rings, loop, cyl, export)
-from pilot_kit import soft, curve, LEATHER, PALM, SOFT, WEBBING, COATED
+from pilot_kit import soft, LEATHER, PALM, SOFT, WEBBING, COATED
 
 GRIP = 1.75  # grip radius
+
+# Surface radius over element radius of a metaball chain spaced at 0.4 of
+# the element radius, by stiffness (measured in Blender 4.5, threshold 0.6).
+CHAIN = {2: .664, 4: .735, 8: .79}
 
 
 def around(y, angle, reach):
     """A point at `reach` from the grip axis. 0 degrees faces the muzzle, 90 the left."""
     a = radians(angle)
-    return (reach * sin(a), y, reach * cos(a))
+    return Vector((reach * sin(a), y, reach * cos(a)))
 
 
-def finger(y, root, tip, radius, lift=0.):
-    """Proximal, middle and distal phalanx wrapped around the grip."""
-    reach = GRIP + radius * .92
-    span = tip - root
-    pts = [(*around(y + lift, root - 8, reach + 1.35), radius * 1.18),
-           (*around(y + lift * .6, root, reach + .55), radius * 1.1)]
-    for k, t in enumerate((.18, .42, .66, .86, 1.)):
-        pts.append((*around(y - .12 * t, root + span * t, reach - .1 * t), radius * (1. - .22 * t)))
-    pts.append((*around(y - .14, tip + 6, reach - .45), radius * .32))
-    curve(pts, LEATHER, 4, 14)
-    # Knuckle pad over the first joint and a seam at the second.
-    joint = Vector(around(y + lift, root + 4, reach + 1.05))
-    soft(tuple(joint), (radius * .95, radius * .78, radius * .95), DARK)
+class Flesh:
+    """One metaball family: every element melts into a single closed surface,
+    so fingers grow out of the palm without seams, like a moulded glove."""
+
+    def __init__(self, resolution=.13):
+        self.mb = bpy.data.metaballs.new('flesh')
+        self.mb.resolution = resolution
+        self.mb.render_resolution = resolution
+        self.mb.threshold = .6
+
+    def ball(self, p, radius, stiffness=4):
+        e = self.mb.elements.new()
+        e.type = 'BALL'
+        e.co = (p[0], -p[2], p[1])  # Y-up script frame to Blender
+        e.radius = radius / CHAIN[stiffness]
+        e.stiffness = stiffness
+
+    def limb(self, joints, stiffness=4):
+        """A tapered chain through (point, surface radius) joints."""
+        for (a, ra), (b, rb) in zip(joints, joints[1:]):
+            step = .4 * min(ra, rb) / CHAIN[stiffness]
+            n = max(1, ceil((b - a).length / step))
+            for i in range(n):
+                t = i / n
+                self.ball(a.lerp(b, t), ra + (rb - ra) * t, stiffness)
+        self.ball(*joints[-1], stiffness)
+
+    def bake(self, tint, faces=9000):
+        """Polygonise, thin to about `faces` triangles and queue for export,
+        all smooth, with a colour per face from tint(centre)."""
+        holder = bpy.data.objects.new('flesh', self.mb)
+        bpy.context.scene.collection.objects.link(holder)
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        mesh = bpy.data.meshes.new_from_object(holder.evaluated_get(depsgraph))
+        thin = bpy.data.objects.new('flesh_mesh', mesh)
+        bpy.context.scene.collection.objects.link(thin)
+        decimate = thin.modifiers.new('thin', 'DECIMATE')
+        decimate.ratio = min(1., faces / max(1, len(mesh.polygons) * 2))
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        result = thin.evaluated_get(depsgraph).to_mesh()
+        verts, polys, info = mesh_kit.groups.setdefault(-1., ([], [], []))
+        start = len(verts)
+        verts.extend(tuple(v.co) for v in result.vertices)  # already Blender Z-up
+        for poly in result.polygons:
+            c = poly.center
+            polys.append([start + i for i in poly.vertices])
+            info.append((tint(Vector((c.x, c.z, -c.y))), None))
+        thin.evaluated_get(depsgraph).to_mesh_clear()
+        for obj in (thin, holder):
+            bpy.data.objects.remove(obj)
+
+
+def wrap(y, start, lengths, radii, drop=.12):
+    """Joints of a finger closed around the grip: the knuckle at `start`
+    degrees, then each phalanx a straight chord whose middle rests on the
+    grip, the joints standing proud of it as on a real closed hand."""
+    joints = []
+    angle = start
+    contact = lambda r: GRIP + r * .97
+    for k, length in enumerate(lengths):
+        r = (radii[k] + radii[k + 1]) * .5
+        rho = sqrt(contact(r) ** 2 + (length * .5) ** 2)
+        if k == 0:
+            joints.append((around(y, angle, rho + .25), radii[0]))
+        angle += degrees(2 * asin(length * .5 / rho))
+        joints.append((around(y - drop * (k + 1), angle, rho), radii[k + 1]))
+    return joints
 
 
 def hand(trigger):
-    # Palm against the right side of the grip, heel at the bottom rear.
-    soft((-GRIP - 1.15, -3.3, -.55), (1.35, 4.25, 2.75), PALM)
-    soft((-GRIP - 1.75, -3.1, -.9), (1.15, 4.0, 2.55), LEATHER)
-    soft((-1.85, -1.45, -2.45), (1.85, 2.2, 1.6), LEATHER)            # thenar
-    soft((-GRIP - .9, -6.2, -1.55), (1.9, 1.7, 2.35), SOFT)          # heel of the palm
-    # Middle, ring and little fingers; the index either curls too or rides the trigger.
-    for y, root, tip, r in ((-2.05, -122, 78, .86), (-3.95, -120, 74, .83), (-5.7, -116, 62, .74)):
-        finger(y, root, tip, r)
+    """Right hand on a vertical grip. The palm hugs the right and rear of the
+    grip, four fingers wrap the front strap, the thumb crosses the back."""
+    flesh = Flesh()
+    # Palm: a curved pad from the knuckles round to the web of the thumb.
+    for a in (-78, -100, -122, -144, -166):
+        for y in (-1.0, -2.6, -4.2, -5.7):
+            flesh.ball(around(y, a, GRIP + 1.05), 1.15, 2)
+    for a in (-120, -150):                                # heel, into the wrist
+        flesh.ball(around(-6.9, a, GRIP + 1.15), 1.25, 2)
+    flesh.limb([(around(-6.4, -135, GRIP + 1.2), 1.6), (Vector((-GRIP - 1.3, -7.8, -2.6)), 2.0)], 2)
+    flesh.limb([(around(-5.4, -168, GRIP + 1.2), 1.35), (around(-2.9, 172, GRIP + 1.1), 1.15)], 2)  # thenar
+    # Fingers: phalanx lengths and radii of a gloved hand, in centimetres.
+    fingers = [(-2.25, -76, (4.6, 2.9, 2.4), (.98, .9, .82, .7)),
+               (-4.15, -82, (4.3, 2.7, 2.3), (.94, .86, .78, .67)),
+               (-5.9, -90, (3.6, 2.2, 2.0), (.84, .77, .7, .6))]
     if trigger:
-        curve([(-GRIP - 1.7, -.45, -.35, 1.05), (-GRIP - 1.05, -.3, .95, .95),
-               (-GRIP - .55, -.25, 2.25, .88), (-1.25, -.4, 3.25, .82),
-               (-.45, -.85, 3.7, .74), (.05, -1.4, 3.65, .62), (.12, -1.7, 3.35, .22)], LEATHER, 4, 14)
-        soft((-GRIP - 1.65, -.4, .2), (.95, .78, 1.0), DARK)
+        # The index lies along the frame and curls onto the trigger.
+        flesh.limb([(around(-.5, -100, GRIP + 1.3), .97), (Vector((-2.35, -.45, 3.3)), .88),
+                    (Vector((-.65, -.95, 4.4)), .8), (Vector((.4, -1.95, 3.75)), .66)])
     else:
-        finger(-.25, -124, 82, .88)
-    # Thumb from the web over the rear of the grip, down the left side.
-    curve([(-2.5, -1.75, -2.55, 1.32), (-.85, -.75, -2.85, 1.22), (1.1, -.95, -2.25, 1.12),
-           (2.5, -1.45, -1.05, 1.02), (2.9, -1.9, .4, .94), (2.82, -2.25, 1.55, .78),
-           (2.66, -2.4, 2.1, .24)], LEATHER, 5, 16)
-    soft((1.9, -1.15, -1.7), (.82, .72, 1.0), DARK)
-    # Armoured back of the hand and knuckle guard.
-    box((-GRIP - 2.75, -3.2, -.75), (.85, 6.3, 4.6), DARK, .32, Matrix.Rotation(-.08, 3, 'Z'))
-    for k in range(3):
-        box((-GRIP - 3.2, -1.3 - 1.9 * k, -.6), (.32, 1.1, 3.6), COATED, .11)
-    box((-GRIP - 1.4, -3.8, 1.55), (.6, 6.6, .9), GUNMETAL, .22)
+        fingers.insert(0, (-.45, -74, (4.4, 2.6, 2.2), (.97, .88, .8, .68)))
+    for y, start, lengths, radii in fingers:
+        flesh.limb(wrap(y, start, lengths, radii))
+    # Knuckles raised under the glove, and the tendons fanning to the wrist.
+    for y, start, *_ in fingers + ([(-.5, -100)] if trigger else []):
+        knuckle = around(y, start - 6, GRIP + 1.75)
+        flesh.ball(knuckle, .62, 8)
+        flesh.limb([(knuckle, .42), (around(-6.2, -128, GRIP + 1.75), .5)], 8)
+    contact = lambda c: (c.x ** 2 + c.z ** 2) ** .5 < GRIP + .5 and c.y > -7
+    flesh.bake(lambda c: PALM if contact(c) else LEATHER)
+    # The thumb is its own surface: a crease where it leaves the palm.
+    thumb = Flesh()
+    thumb.limb([(around(-3.6, -172, GRIP + 1.3), 1.15), (around(-1.6, 168, GRIP + 1.05), 1.02),
+                (around(-1.25, 128, GRIP + .98), .93), (around(-1.35, 96, GRIP + .9), .82)])
+    thumb.bake(lambda c: PALM if contact(c) else LEATHER, 2500)
     # Wrist cuff and the sleeve, leaving the screen at the bottom corner.
     wrist = Vector((-GRIP - 1.3, -7.6, -2.6))
     axis = Vector((-.28, -.62, -.73)).normalized()
