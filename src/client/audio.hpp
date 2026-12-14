@@ -4,6 +4,7 @@
 #include "core/math.hpp"
 #include <array>
 #include <filesystem>
+#include <functional>
 #include <raylib.h>
 #include <vector>
 
@@ -45,6 +46,10 @@ class Audio
     void setMusic(bool menu);
     void update();
     void setVolumes(float master, float music);
+
+    // Offline demo export. The callback receives the game's own mix before
+    // master volume, without opening a device or recording desktop audio.
+    std::function<void(Cue,float,float,float)> onCue;
 
   private:
     struct Voice

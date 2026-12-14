@@ -1,5 +1,5 @@
 #include "sim/physics.hpp"
-#include <btBulletCollisionCommon.h>
+#include "sim/bullet_map.hpp"
 #include <vector>
 
 namespace lb
@@ -70,40 +70,15 @@ struct PhysicsWorld::Impl
     btCollisionDispatcher dispatcher{&config};
     btDbvtBroadphase broadphase;
     btCollisionWorld world{&dispatcher, &broadphase, &config};
-    std::vector<std::unique_ptr<btBoxShape>> shapes;
-    std::vector<std::unique_ptr<btCollisionObject>> bodies;
+    bullet::Scenery scenery;
     btCapsuleShape capsule{tuning::capsuleRadius, tuning::capsuleHeight - 2 * tuning::capsuleRadius};
     btCollisionObject probe;
     float floorLevel = 0;
 
-    explicit Impl(const MapData &map)
+    explicit Impl(const MapData &map) : scenery(world,map)
     {
-        for (const auto &p : map.props)
-        {
-            if (p.colliderHalf.x < .005f || p.colliderHalf.y < .005f || p.colliderHalf.z < .005f)
-            {
-                continue;
-            }
-            auto &shape = shapes.emplace_back(std::make_unique<btBoxShape>(bt(p.colliderHalf)));
-            shape->setMargin(0.f);
-            auto &body = bodies.emplace_back(std::make_unique<btCollisionObject>());
-            btMatrix3x3 basis(p.basis.m[0][0], p.basis.m[0][1], p.basis.m[0][2], p.basis.m[1][0], p.basis.m[1][1],
-                              p.basis.m[1][2], p.basis.m[2][0], p.basis.m[2][1], p.basis.m[2][2]);
-            body->setWorldTransform(btTransform(basis, bt(p.colliderCenter)));
-            body->setCollisionShape(shape.get());
-            world.addCollisionObject(body.get(), btBroadphaseProxy::StaticFilter,
-                                     btBroadphaseProxy::AllFilter ^ btBroadphaseProxy::StaticFilter);
-        }
-        world.updateAabbs();
         probe.setCollisionShape(&capsule);
         floorLevel = map.bounds.min.y;
-    }
-    ~Impl()
-    {
-        for (auto &b : bodies)
-        {
-            world.removeCollisionObject(b.get());
-        }
     }
     btTransform at(Vec3 feet) const
     {

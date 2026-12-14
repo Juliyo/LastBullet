@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <raymath.h>
+#include <rlgl.h>
 #include <stdexcept>
 
 namespace lb::client
@@ -47,15 +48,35 @@ gfx::Cue reloadCue(Weapon w)
 
 Application::Application(Options o) : options(std::move(o))
 {
-    settings.load();
+    const bool automated = options.smoke || !options.shots.empty();
+    if (!automated)
+    {
+        settings.load();
+    }
+    else if (const char *q = std::getenv("LASTBULLET_QUALITY"))
+    {
+        settings.quality = std::clamp(std::atoi(q), 0, 3);
+    }
+    if (automated)
+    {
+        if (const char *fov = std::getenv("LASTBULLET_FOV"))
+            settings.fov = std::clamp(std::atoi(fov), 70, 110);
+    }
+    if (!options.name.empty()) settings.name = options.name;
+    if (!options.connect.empty()) settings.address = options.connect;
     assets = findAssets();
     if (assets.empty())
     {
         throw std::runtime_error("No se encuentra la carpeta assets. Ejecuta scripts\\import-media.ps1");
     }
-    SetTraceLogLevel(std::getenv("LASTBULLET_LOG") ? LOG_INFO : LOG_WARNING);
-    SetConfigFlags((options.smoke ? 0u : unsigned(FLAG_VSYNC_HINT)) | FLAG_WINDOW_RESIZABLE);
-    InitWindow(1600, 900, "LastBullet");
+    // Keep raylib's narrow file names relative even when the installation
+    // folder contains Unicode characters outside the system code page.
+    if (!options.shots.empty()) options.shots = std::filesystem::absolute(options.shots);
+    std::filesystem::current_path(assets.parent_path());
+    assets = "assets";
+    SetTraceLogLevel(options.recordDemo ? LOG_NONE : std::getenv("LASTBULLET_LOG") ? LOG_INFO : LOG_WARNING);
+    SetConfigFlags((automated ? FLAG_WINDOW_HIDDEN : FLAG_VSYNC_HINT) | FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_ALWAYS_RUN);
+    InitWindow(options.width, options.height, "LastBullet");
     if (!IsWindowReady())
     {
         throw std::runtime_error("No se pudo crear la ventana OpenGL 3.3");
@@ -103,8 +124,15 @@ void Application::applySettings()
 void Application::leave()
 {
     session.reset();
+    renderer->resetMatch();
     kills.clear();
+    feedback = {};
+    effects->clear();
     eyeValid = false;
+    accumulator = notice = viewKick = hitMarker = hurt = aimBlend = landDip = roll = 0;
+    jumpLatch = reloadLatch = fireLatch = false;
+    selectLatch = -1;
+    stepTimers.fill(0);
     EnableCursor();
     audio->setMusic(true);
     ui->show(Screen::Home);
@@ -116,7 +144,10 @@ void Application::startSolo()
     game.lobby = false;
     session = std::make_unique<HostSession>(map, game, settings.name, false);
     ui->show(Screen::Match);
-    DisableCursor();
+    if (!options.smoke)
+    {
+        DisableCursor();
+    }
     audio->setMusic(false);
 }
 
@@ -164,6 +195,7 @@ void Application::latchInput(bool active)
     {
         return;
     }
+    fireLatch |= IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
     jumpLatch |= IsKeyPressed(KEY_SPACE);
     reloadLatch |= IsKeyPressed(KEY_R);
     for (int i = 0; i < kWeaponCount; i++)
@@ -205,22 +237,27 @@ Command Application::sampleInput(bool active)
     {
         c.forward = int8_t(IsKeyDown(KEY_W) - IsKeyDown(KEY_S));
         c.strafe = int8_t(IsKeyDown(KEY_D) - IsKeyDown(KEY_A));
-        c.fire = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+        c.fire = fireLatch || IsMouseButtonDown(MOUSE_BUTTON_LEFT);
         c.aim = IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
         c.jump = jumpLatch;
         c.reload = reloadLatch;
         c.select = int8_t(selectLatch);
     }
-    jumpLatch = reloadLatch = false;
+    jumpLatch = reloadLatch = fireLatch = false;
     selectLatch = -1;
     return c;
 }
 
-void Application::step(bool active)
+void Application::step(bool active, ai::Bot *pilot)
 {
-    session->tick(sampleInput(active));
+    auto *world = pilot ? &static_cast<HostSession &>(*session).simulation() : nullptr;
+    session->tick(pilot ? pilot->think(*world) : sampleInput(active));
+    renderer->tickRagdolls();
+    // Emit along the fixed-tick trajectory, regardless of render frame rate.
+    for (const auto &p : session->state().projectiles) effects->rocketTrail(p.position, p.velocity, kTickDt);
     for (const auto &e : session->takeEvents())
     {
+        if (pilot) pilot->onEvent(*world,e);
         present(e);
     }
     int me = session->localSlot();
@@ -287,12 +324,23 @@ void Application::present(const GameEvent &e)
         }
         if (e.target == me)
         {
+            if (const auto *victim = fighter(me))
+            {
+                Vec3 source = (e.b - victim->eye()).flat();
+                if (source.lengthSq() > .1f && e.b.lengthSq() > .01f)
+                {
+                    feedback.damageYaw = yawTowards(source);
+                    feedback.damageTime = time;
+                }
+            }
             hurt = std::min(1.f, hurt + float(e.value) / 60.f);
             effects->addShake(std::min(.5f, float(e.value) / 150.f));
         }
         break;
     case EventType::Kill:
-        kills.push_back({e.actor, e.target, Weapon(e.detail), time});
+        if (fighter(e.target)) renderer->fall(e.target,e.b);
+        if (!fighter(e.actor) || !fighter(e.target)) break;
+        kills.push_back({e.actor, e.target, Weapon(e.detail), time, fighter(e.actor)->name, fighter(e.target)->name});
         while (kills.size() > 6)
         {
             kills.pop_front();
@@ -300,12 +348,16 @@ void Application::present(const GameEvent &e)
         audio->play(gfx::Cue::Death, e.a + Vec3{0, 2, 0});
         if (e.actor == me && e.target != me)
         {
-            notice = 1.6f;
-            noticeText = "HAS ABATIDO A " + s.fighters[size_t(e.target)].name;
+            ++feedback.streak;
+            feedback.multi = time-feedback.killTime <= 3.f ? feedback.multi+1 : 1;
+            feedback.killTime = time;
+            feedback.defeated = fighter(e.target)->name;
+            audio->play2D(gfx::Cue::HitMarker, .54f, 1.26f + .11f * std::min(4,feedback.multi));
         }
         break;
     case EventType::Explosion: {
-        effects->explosion(e.a);
+        effects->explosion(e.a, e.b);
+        renderer->blast(e.a);
         audio->play(gfx::Cue::Explosion, e.a);
         if (me >= 0)
         {
@@ -316,17 +368,18 @@ void Application::present(const GameEvent &e)
     }
     case EventType::Pickup: {
         auto kind = PickupKind(e.detail);
-        effects->pickup(e.a + Vec3{0, 1.3f, 0},
-                        kind == PickupKind::Health ? Color{90, 255, 140, 255} : Color{110, 200, 255, 255});
+        bool charge = s.match.mode == GameMode::Arsenal && kind != PickupKind::Health;
+        effects->pickup(e.a + Vec3{0, 1.3f, 0}, gfx::pickupColor(charge ? PickupKind::Assault : kind));
         audio->play(kind == PickupKind::Health ? gfx::Cue::Health : gfx::Cue::Pickup, e.a);
         if (e.actor == me)
         {
             notice = 1.6f;
-            noticeText = pickupName(kind);
+            noticeText = charge ? "MUNICIÓN COMPLETA" : pickupName(kind);
         }
         break;
     }
     case EventType::Jump:
+        if (e.detail) effects->boost(e.a);
         audio->play(gfx::Cue::Jump, e.a, e.actor == me ? .45f : .8f, e.detail ? 1.15f : 1.f);
         break;
     case EventType::Land:
@@ -336,6 +389,7 @@ void Application::present(const GameEvent &e)
         }
         if (e.value > 8)
         {
+            effects->landing(e.a, float(e.value));
             audio->play(gfx::Cue::Footstep, e.a, std::min(1.f, float(e.value) / 25.f), .8f);
         }
         break;
@@ -354,7 +408,9 @@ void Application::present(const GameEvent &e)
         {
             yaw = s.fighters[size_t(me)].yaw;
             pitch = 0;
-            hurt = 0;
+            feedback = {};
+            hitMarker = hurt = notice = 0;
+            aimBlend = viewKick = landDip = 0;
             eyeValid = false;
         }
         break;
@@ -407,7 +463,7 @@ Camera3D Application::matchCamera(float alpha) const
     {
         // Death camera: orbit above the body.
         float a = time * .3f;
-        Vec3 at = f.motor.position + Vec3{0, 1, 0};
+        Vec3 at = renderer->followBody(me, f.motor.position + Vec3{0, 1, 0});
         Vec3 from = at + Vec3{std::sin(a) * 7, 6, std::cos(a) * 7};
         auto hit = session->physics().raycast(at, from);
         if (hit.hit)
@@ -420,7 +476,7 @@ Camera3D Application::matchCamera(float alpha) const
     }
     Vec3 eye = eyeValid ? lerp(eyePrevious, eyeCurrent, alpha) : f.eye();
     eye.y -= landDip;
-    float shake = effects->shakeAmount();
+    float shake = settings.reducedMotion ? 0.f : effects->shakeAmount();
     float sy = shake * shake * .03f * std::sin(time * 61), sp = shake * shake * .03f * std::sin(time * 47 + 1);
     Vec3 fwd = forwardFrom(yaw + sy, std::clamp(pitch + viewKick + sp, -1.55f, 1.55f));
     cam.position = rv(eye);
@@ -432,13 +488,19 @@ Camera3D Application::matchCamera(float alpha) const
 
 Camera3D Application::menuCamera() const
 {
-    Vec3 mid = (map->bounds.min + map->bounds.max) * .5f;
-    float a = time * .05f;
+    // A slow dolly on the west balcony. Keep the hero on node 27 and
+    // compose the right side of the frame independently of the aspect ratio.
+    float a = settings.reducedMotion ? 0.f : std::sin(time*.195f);
     Camera3D cam{};
-    cam.position = rv(mid + Vec3{std::sin(a) * 42, 24, std::cos(a) * 42});
-    cam.target = rv(mid + Vec3{0, 2, 0});
+    float azimuth=.946f+.039f*a;
+    float aspect = float(GetScreenWidth())/std::max(1,GetScreenHeight());
+    float setback = std::max(0.f,1.71f-aspect)*1.37f;
+    Vec3 at = Vec3{48.7f,6.32f,-20.1f} - forwardFrom(azimuth)*(2.68f+.16f*a+setback) -
+              rightFrom(azimuth)*(1.02f*std::clamp(aspect,1.3f,1.92f));
+    cam.position = rv(at);
+    cam.target = rv(at + forwardFrom(azimuth,.326f));
     cam.up = {0, 1, 0};
-    cam.fovy = 55;
+    cam.fovy = 69;
     cam.projection = CAMERA_PERSPECTIVE;
     return cam;
 }
@@ -448,6 +510,8 @@ gfx::Frame Application::frameFor(const Camera3D &camera, float dt) const
     gfx::Frame f;
     f.camera = camera;
     f.time = time;
+    f.aimBlend = aimBlend;
+    f.reducedMotion = settings.reducedMotion;
     f.dt = dt;
     f.colliders = debug;
     f.viewModel = !spectator;
@@ -488,6 +552,7 @@ HudInfo Application::hudFor(const Camera3D &camera) const
     h.hurt = hurt;
     h.notice = notice;
     h.noticeText = noticeText;
+    h.feedback = feedback;
     h.kills = &kills;
     h.debug = debug;
     h.session = session.get();
@@ -500,18 +565,51 @@ HudInfo Application::hudFor(const Camera3D &camera) const
     return h;
 }
 
+void Application::updatePresentation(float dt)
+{
+    audio->update();
+    effects->update(dt);
+    hitMarker = std::max(0.f, hitMarker - dt);
+    hurt = std::max(0.f, hurt - dt * .8f);
+    notice = std::max(0.f, notice - dt);
+    viewKick *= std::exp(-dt * 9);
+    landDip *= std::exp(-dt * 7);
+    float rollTarget = 0;
+    if (session && session->ready() && session->localSlot() >= 0)
+    {
+        const auto &me = session->state().fighters[size_t(session->localSlot())];
+        if (me.alive() && me.motor.grounded)
+        {
+            // Lean a little into strafes.
+            rollTarget = -me.motor.velocity.dot(rightFrom(yaw)) / tuning::runSpeed * .012f;
+        }
+    }
+    roll += (rollTarget - roll) * std::min(1.f, dt * 8);
+    if (settings.reducedMotion) roll = landDip = 0;
+}
+
 int Application::run()
 {
+    if (options.demo)
+    {
+        playDemo();
+        return 0;
+    }
     if (!options.shots.empty())
     {
         renderShots();
         return 0;
     }
-    if (options.smoke)
+    if (!options.connect.empty())
+    {
+        startJoin();
+    }
+    else if (options.smoke)
     {
         startSolo();
-        EnableCursor();
     }
+    int mostHumans = 0;
+    bool sawPlay = false;
     float smokeTime = 0;
     int smokeFrames = 0;
     while (!WindowShouldClose())
@@ -527,24 +625,7 @@ int Application::run()
         {
             debug = !debug;
         }
-        audio->update();
-        effects->update(dt);
-        hitMarker = std::max(0.f, hitMarker - dt);
-        hurt = std::max(0.f, hurt - dt * .8f);
-        notice = std::max(0.f, notice - dt);
-        viewKick *= std::exp(-dt * 9);
-        landDip *= std::exp(-dt * 7);
-        float rollTarget = 0;
-        if (session && session->ready() && session->localSlot() >= 0)
-        {
-            const auto &me = session->state().fighters[size_t(session->localSlot())];
-            if (me.alive() && me.motor.grounded)
-            {
-                // Lean a little into strafes.
-                rollTarget = -me.motor.velocity.dot(rightFrom(yaw)) / tuning::runSpeed * .012f;
-            }
-        }
-        roll += (rollTarget - roll) * std::min(1.f, dt * 8);
+        updatePresentation(dt);
 
         Camera3D camera = menuCamera();
         bool inMatch = false;
@@ -553,6 +634,11 @@ int Application::run()
             session->pump();
             if (auto error = session->error(); !error.empty())
             {
+                if (options.smoke)
+                {
+                    std::fprintf(stderr, "Connection failed: %s\n", error.c_str());
+                    return 1;
+                }
                 leave();
                 ui->show(Screen::Join);
                 ui->message = error;
@@ -562,6 +648,12 @@ int Application::run()
                 const auto &s = session->state();
                 if (ui->page == Screen::Connecting)
                 {
+                    audio->setMusic(false);
+                    if (session->localSlot() >= 0)
+                    {
+                        yaw = s.fighters[size_t(session->localSlot())].yaw;
+                        pitch = 0;
+                    }
                     ui->show(s.match.phase == Phase::Lobby ? Screen::Lobby : Screen::Match);
                 }
                 if (ui->page == Screen::Lobby && s.match.phase != Phase::Lobby)
@@ -569,15 +661,17 @@ int Application::run()
                     ui->show(Screen::Match);
                 }
                 bool playing = ui->page == Screen::Match;
-                if (playing && !IsCursorHidden() && !options.smoke)
+                const bool captureMouse = playing && IsWindowFocused() && !options.smoke;
+                if (captureMouse && !IsCursorHidden())
                 {
                     DisableCursor();
                 }
-                else if (!playing && IsCursorHidden())
+                else if (!captureMouse && IsCursorHidden())
                 {
                     EnableCursor();
                 }
-                latchInput(playing && IsWindowFocused() && !options.smoke);
+                bool active = captureMouse;
+                latchInput(active);
                 bool paused = ui->page == Screen::Pause && !session->online();
                 if (!paused)
                 {
@@ -585,7 +679,7 @@ int Application::run()
                     int steps = 0;
                     while (accumulator >= kTickDt && steps < 5)
                     {
-                        step(playing && !options.smoke);
+                        step(active);
                         accumulator -= kTickDt;
                         steps++;
                     }
@@ -632,6 +726,9 @@ int Application::run()
         case Action::Join:
             startJoin();
             break;
+        case Action::Demo:
+            if (playDemo()) return 0;
+            break;
         case Action::Leave:
             leave();
             break;
@@ -655,12 +752,30 @@ int Application::run()
         if (options.smoke)
         {
             smokeFrames++;
-        }
-        if (options.smoke && (smokeTime += dt) > 6)
-        {
-            std::printf("smoke: %d frames, %.2f ms per frame, luminance %.3f\n", smokeFrames,
-                        1000.0 * smokeTime / smokeFrames, double(renderer->sceneLuminance()));
-            return session && session->ready() ? 0 : 1;
+            smokeTime += dt;
+            if (inMatch)
+            {
+                const auto &s = session->state();
+                int humans = 0;
+                for (const auto &f : s.fighters) humans += f.active && !f.bot;
+                mostHumans = std::max(mostHumans, humans);
+                sawPlay |= s.match.phase == Phase::Playing;
+                if (smokeTime > 6 && sawPlay)
+                {
+                    double luminance = renderer->sceneLuminance();
+                    std::printf("smoke: %d frames, %.2f ms per frame, luminance %.3f\n", smokeFrames,
+                                1000.0 * smokeTime / smokeFrames, luminance);
+                    std::printf("playing %s, slot %d, humans %d, round %u\n",
+                                s.match.mode == GameMode::Arsenal ? "Arsenal" : "Classic",
+                                session->localSlot(), mostHumans, s.match.round);
+                    return std::isfinite(luminance) && luminance > 0 ? 0 : 1;
+                }
+            }
+            if (!session || smokeTime > 14)
+            {
+                std::fprintf(stderr, "Smoke test did not reach gameplay: %s\n", ui->message.c_str());
+                return 1;
+            }
         }
     }
     return 0;
@@ -690,18 +805,35 @@ void Application::renderShots()
             {
                 ui->draw(settings, nullptr);
             }
+            if (i == 2)
+            {
+                rlDrawRenderBatchActive();
+                Image image = LoadImageFromScreen();
+                bool ok = IsImageValid(image) && ExportImage(image, (options.shots / name).string().c_str());
+                UnloadImage(image);
+                if (!ok) throw std::runtime_error(std::string("Error al guardar ") + name);
+            }
             EndDrawing();
         }
         if (std::getenv("LASTBULLET_LOG"))
         {
             std::printf("%s: luminance %.3f\n", name, double(renderer->sceneLuminance()));
         }
-        Image img = LoadImageFromScreen();
-        ExportImage(img, (options.shots / name).string().c_str());
-        UnloadImage(img);
     };
     time = 3;
     capture("menu.png", menuCamera(), true);
+    for (auto page : {Screen::Solo, Screen::Join, Screen::Options, Screen::Help})
+    {
+        ui->page = page; // preview the join screen without broadcasting LAN discovery
+        const char *name = page == Screen::Solo ? "solo.png" : page == Screen::Join ? "join.png" :
+                           page == Screen::Options ? "options.png" : "help.png";
+        capture(name, menuCamera(), true);
+    }
+    ui->page = Screen::Host;
+    settings.game.mode = GameMode::Arsenal;
+    capture("arsenal-menu.png", menuCamera(), true);
+    settings.game.mode = GameMode::Classic;
+    ui->show(Screen::Home);
 
     GameSettings game = settings.game;
     game.bots = 5;
@@ -726,25 +858,17 @@ void Application::renderShots()
     }
     self.health = 100;
     self.respawn = 0;
-    // Stand on a waypoint with the longest clear view across the arena.
-    float best = 0;
-    for (const auto &a : map->nav)
-    {
-        for (const auto &b : map->nav)
-        {
-            float d = distance(a.position, b.position);
-            Vec3 up{0, 3.4f, 0};
-            if (d > best && d < 45 && menuPhysics->lineOfSight(a.position + up, b.position + up))
-            {
-                best = d;
-                self.motor.position = a.position;
-                self.yaw = yawTowards(b.position - a.position);
-            }
-        }
-    }
+    // Keep references comparable: a view over the landing pad from node 45.
+    self.motor.position = map->nav.at(45).position;
+    self.motor.position.y = session->physics().floorBelow(self.motor.position + Vec3{0, 1, 0}, 6);
+    self.yaw = yawTowards(Vec3{27, 0, -9});
+    kills.clear();
+    feedback = {};
+    hitMarker = hurt = notice = viewKick = landDip = roll = 0;
+    effects->clear();
     self.motor.velocity = {};
     yaw = self.yaw;
-    pitch = -.05f;
+    pitch = .138f;
     eyeValid = false;
     const char *names[] = {"weapon_pistol.png", "weapon_assault.png", "weapon_sniper.png", "weapon_rocket.png"};
     for (int w = 0; w < kWeaponCount; w++)
@@ -758,10 +882,43 @@ void Application::renderShots()
         eyeCurrent = eyePrevious = self.eye();
         eyeValid = true;
         capture(names[w], matchCamera(1), true);
+        if (Weapon(w) != Weapon::Sniper)
+        {
+            aimBlend = 1;
+            self.aiming = true;
+            auto aimed = std::string("aim_") + names[w];
+            capture(aimed.c_str(), matchCamera(1), true);
+            self.aiming = false;
+            aimBlend = 0;
+        }
     }
+    auto oldKills = self.kills;
+    self.kills = 4;
+    feedback = {yaw+1.04f,time-.16f,time-.24f,4,2,"Atlas"};
+    hitMarker=.198f;
+    capture("combo.png",matchCamera(1),true);
+    hitMarker=0;
+    feedback={};
+    auto oldArsenal = self.arsenal;
+    world.match.mode = GameMode::Arsenal;
+    self.kills = 2;
+    self.arsenal.equipOnly(Weapon::Sniper);
+    capture("arsenal.png",matchCamera(1),true);
+    aimBlend=1;
+    capture("scope.png",matchCamera(1),true);
+    aimBlend=0;
+    auto oldMatch = world.match;
+    world.match.phase=Phase::Intermission;
+    world.match.winner = me;
+    world.match.timer = 7;
+    self.kills = int16_t(world.match.fragLimit);
+    capture("victory.png",matchCamera(1),true);
+    world.match = oldMatch;
+    world.match.mode = GameMode::Classic;
+    self.kills = oldKills;
+    self.arsenal = oldArsenal;
+    if (options.quickShots) return;
     // Third person views of a few soldiers.
-    gfx::Frame unused;
-    (void)unused;
     int shot = 0;
     for (int i = 0; i < kMaxPlayers && shot < 3; i++)
     {
@@ -774,9 +931,6 @@ void Application::renderShots()
         Vec3 at = f.motor.position + Vec3{0, 2, 0};
         Vec3 from = at + fwd * 5.5f + rightFrom(f.yaw) * 2.f + Vec3{0, .8f, 0};
         Camera3D cam{rv(from), rv(at), {0, 1, 0}, 50, CAMERA_PERSPECTIVE};
-        // Hide the local player's view model by temporarily using a spectator slot.
-        auto saved = me;
-        (void)saved;
         std::string name = "soldier" + std::to_string(shot++) + ".png";
         capture(name.c_str(), cam, false);
     }
@@ -791,8 +945,9 @@ void Application::renderShots()
         // Put it in front of the local player, where the view is clear.
         f.motor.position = self.motor.position + forwardFrom(self.yaw) * 6.f;
         f.yaw = self.yaw + 2.4f;
-        Vec3 at = f.motor.position + Vec3{0, 1.2f, 0};
-        Vec3 from = self.motor.position + Vec3{0, 3.2f, 0} + rightFrom(self.yaw) * 1.5f;
+        f.motor.position.y = session->physics().floorBelow(f.motor.position + Vec3{0, 1, 0}, 6);
+        Vec3 at = f.motor.position + Vec3{0, 2.15f, 0};
+        Vec3 from = self.motor.position + Vec3{0, 2.7f, 0} + rightFrom(self.yaw) * 1.5f;
         Camera3D cam{rv(from), rv(at), {0, 1, 0}, 50, CAMERA_PERSPECTIVE};
         f.protection = 0;
         // Every clip of the soldier: idle, run and jump with both weapon poses.
@@ -816,10 +971,12 @@ void Application::renderShots()
         capture("dying0.png", cam, false);
         f.health = 0;
         f.respawn = 5;
+        renderer->fall(i,rightFrom(self.yaw)*1.6f+forwardFrom(self.yaw)*2.7f+Vec3{0,1.2f,0});
         float start = time;
         const char *names[] = {"dying1.png", "dying2.png", "dying3.png"};
         for (int k = 0; k < 3; k++)
         {
+            for (int step=0; step<(k==0?3:27); ++step) renderer->tickRagdolls();
             time = start + .05f + .45f * float(k);
             capture(names[k], cam, false);
         }
@@ -839,6 +996,17 @@ void Application::renderShots()
         Camera3D cam{rv(at + Vec3{4, 2.5f, 4}), rv(at), {0, 1, 0}, 50, CAMERA_PERSPECTIVE};
         std::string name = "pickup" + std::to_string(i) + ".png";
         capture(name.c_str(), cam, false);
+        if (p.kind == PickupKind::Rocket)
+        {
+            world.match.mode = GameMode::Arsenal;
+            float oldTime = world.pickups[i].respawn;
+            world.pickups[i].respawn = 0;
+            capture("charge.png", cam, false);
+            world.pickups[i].respawn = 4;
+            capture("cooldown.png", cam, false);
+            world.pickups[i].respawn = oldTime;
+            world.match.mode = GameMode::Classic;
+        }
     }
     Vec3 mid = (map->bounds.min + map->bounds.max) * .5f;
     // Eye level views from waypoints spread over the arena.
@@ -859,6 +1027,30 @@ void Application::renderShots()
         }
         std::string name = "eye" + std::to_string(k) + ".png";
         capture(name.c_str(), Camera3D{rv(eye), rv(look), {0, 1, 0}, 62, CAMERA_PERSPECTIVE}, false);
+    }
+    capture("orbit.png", Camera3D{{44, 8, -24}, {75, 16, -35}, {0, 1, 0}, 65, CAMERA_PERSPECTIVE}, false);
+    capture("loader.png", Camera3D{{13.9f, 4, -18.4f}, {8.4f, 3.9f, -12.64f}, {0, 1, 0}, 58, CAMERA_PERSPECTIVE}, false);
+    {
+        gfx::Ferry craft = gfx::Ferry::at(time);
+        auto at = craft.centre;
+        Vec3 cam = at + craft.basis * Vec3{-45.f,-24.f,24.f};
+        capture("ferry.png", Camera3D{rv(cam),rv(at),{0,1,0},39,CAMERA_PERSPECTIVE}, false);
+    }
+    // Inspect the same effects used by live matches at a known simulation age.
+    {
+        Vec3 centre{62,0,-36};
+        centre.y = session->physics().floorBelow({62,8,-36},11)+.55f;
+        Camera3D cam{{48,9,-30}, rv(centre + Vec3{0,3.f,0}),{0,1,0},61,CAMERA_PERSPECTIVE};
+        effects->explosion(centre,{0,1,0});
+        for(int i=0;i<10;i++) effects->update(kTickDt);
+        effects->tracer({71,8,-22},{56,5,-43},true);
+        effects->boost(centre + Vec3{-3,4,4});
+        effects->impact({82,9,-32},{-1,0,0});
+        for (int i=0;i<3;i++) effects->update(kTickDt);
+        capture("blast.png",cam,false);
+        for(int i=0;i<25;i++) effects->update(kTickDt);
+        capture("embers.png",cam,false);
+        effects->clear();
     }
     capture("overview.png", Camera3D{rv(mid + Vec3{-45, 55, 45}), rv(mid), {0, 1, 0}, 50, CAMERA_PERSPECTIVE}, false);
     capture("overview2.png", Camera3D{rv(mid + Vec3{40, 30, -40}), rv(mid), {0, 1, 0}, 55, CAMERA_PERSPECTIVE}, false);

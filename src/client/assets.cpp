@@ -1,4 +1,6 @@
 #include "client/assets.hpp"
+#include "core/math.hpp"
+#include <array>
 #include <cstring>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -15,6 +17,44 @@ Texture solid(Color c)
     Texture t = LoadTextureFromImage(img);
     UnloadImage(img);
     return t;
+}
+
+// Part of the station was exported with Y-up positions and Z-up normals.
+// Some modules even mix conventions. Raylib expands OBJ face corners, so
+// compare each corner against its own triangle before building the TBN frame.
+void repairStationNormals(Mesh &mesh)
+{
+    if (!mesh.normals || mesh.indices)
+    {
+        return;
+    }
+    bool changed = false;
+    for (int i = 0; i + 2 < mesh.vertexCount; i += 3)
+    {
+        auto vertex = [&](int v) {
+            const float *p = mesh.vertices + (i + v) * 3;
+            return Vec3{p[0], p[1], p[2]};
+        };
+        Vec3 face = (vertex(1) - vertex(0)).cross(vertex(2) - vertex(0)).normalized();
+        if (face.lengthSq() < .5f) continue;
+        for (int k = 0; k < 3; k++)
+        {
+            float *p = mesh.normals + (i + k) * 3;
+            Vec3 n{p[0], p[1], p[2]};
+            if (n.dot(face) >= .75f) continue;
+            Vec3 rotated{n.x, -n.z, n.y};
+            n = rotated.dot(face) > .94f ? rotated : face;
+            p[0] = n.x;
+            p[1] = n.y;
+            p[2] = n.z;
+            changed = true;
+        }
+    }
+    if (changed)
+    {
+        UpdateMeshBuffer(mesh, RL_DEFAULT_SHADER_ATTRIB_LOCATION_NORMAL, mesh.normals,
+                         mesh.vertexCount * 3 * int(sizeof(float)), 0);
+    }
 }
 } // namespace
 
@@ -149,6 +189,23 @@ const StaticModel *ModelLibrary::get(const std::string &relative)
         return it->second.get();
     }
     auto path = root / relative;
+    bool station = relative.starts_with("props/");
+    bool kit = relative.starts_with("art/");
+    if (kit)
+    {
+        path = root.parent_path() / relative;
+    }
+    else if (station || relative == "items/platform.obj")
+    {
+        // The GLBs have the same pivot as their 2017 counterparts. Keep
+        // the OBJ catalog key so digital displays and labels use the artists' UVs.
+        auto replacement = root.parent_path() / "art" / "landing" / (path.stem().string() + ".glb");
+        if (std::filesystem::is_regular_file(replacement))
+        {
+            path = replacement;
+            kit = true;
+        }
+    }
     std::unique_ptr<StaticModel> result;
     if (std::filesystem::exists(path))
     {
@@ -156,17 +213,22 @@ const StaticModel *ModelLibrary::get(const std::string &relative)
         if (IsModelValid(model))
         {
             result = std::make_unique<StaticModel>();
+            result->surface = kit       ? StaticModel::Surface::Prop
+                              : station ? StaticModel::Surface::Station
+                                        : StaticModel::Surface::Actor;
             const auto *infos = catalog.find(relative);
             for (int i = 0; i < model.materialCount; i++)
             {
-                const MaterialInfo *info = infos && size_t(i) < infos->size() ? &(*infos)[size_t(i)] : nullptr;
+                size_t index = kit ? 0 : size_t(i);
+                const MaterialInfo *info = infos && index < infos->size() ? &(*infos)[index] : nullptr;
                 applyMaterial(model.materials[i], info, textures, lit);
                 result->emissive |= info && !info->emissive.empty();
             }
             for (int i = 0; i < model.meshCount; i++)
             {
                 auto &mesh = model.meshes[i];
-                if (mesh.texcoords && mesh.normals && !mesh.tangents)
+                if (station && !kit) repairStationNormals(mesh);
+                if (!kit && mesh.texcoords && mesh.normals && !mesh.tangents)
                 {
                     GenMeshTangents(&mesh);
                 }
@@ -216,6 +278,7 @@ VertexAnimation::VertexAnimation(const std::filesystem::path &file, const std::v
         uint32_t first, count;
     };
     std::vector<Range> ranges(subs);
+    std::vector<std::string> names;
     for (uint32_t i = 0; i < subs; i++)
     {
         uint8_t len;
@@ -276,6 +339,85 @@ VertexAnimation::VertexAnimation(const std::filesystem::path &file, const std::v
         }
         applyMaterial(m, info, textures, shader);
         materialList.push_back(m);
+        // Material names (blinn1SG etc.) change from one clip to the next.
+        const std::string path = info ? info->albedo : "";
+        parts.push_back(path.ends_with("azul_casco.jpg") ? Part::Helmet :
+                        path.ends_with("azul_piernas.jpg") ? Part::Legs :
+                        path.ends_with("cuerpo_azul.jpg") ? Part::Chest : Part::Other);
+    }
+}
+
+VertexAnimation::~VertexAnimation()
+{
+    // Shaders and texture handles are shared with the renderer and TextureCache.
+    for (auto material : materialList) MemFree(material.maps);
+}
+
+void VertexAnimation::prepareSuit(const VertexAnimation &idle)
+{
+    // Use anatomical height from the standing pose, even for the jump and
+    // death animations. Clipping against world Y would make the boots slide.
+    for (size_t s = 0; s < parts.size(); ++s)
+    {
+        if (parts[s] != Part::Legs && parts[s] != Part::Chest) continue;
+        auto it = std::find(idle.parts.begin(), idle.parts.end(), parts[s]);
+        if (it == idle.parts.end()) continue;
+        const auto &reference = idle.submeshes[size_t(it - idle.parts.begin())];
+        auto &sub = submeshes[s];
+        if (reference.indices.size() != sub.indices.size()) continue;
+        sub.paint.resize(sub.vertices.size() * 4, 255);
+        for (size_t i = 0; i < sub.indices.size(); ++i)
+        {
+            size_t g = reference.vertices[reference.indices[i]];
+            auto coord = [&](int k) {
+                float t = (float(idle.positions[3 * g + k]) + 32768.f) / 65535.f;
+                return idle.lo[k] + t * (idle.hi[k] - idle.lo[k]);
+            };
+            float y = coord(1);
+            auto *paint = &sub.paint[4 * sub.indices[i]];
+            paint[0] = static_cast<unsigned char>(std::clamp(std::round(y), 0.f, 255.f));
+            // Hide the old printed skin on the sleeves underneath the new armour.
+            // Derive the mask in the reference pose so it sticks to each arm.
+            if (parts[s] == Part::Chest)
+            {
+                float arm = std::max(std::abs(coord(0)) - 12.f, -coord(2) - 16.f);
+                paint[1] = static_cast<unsigned char>(255 * std::clamp(1.f - arm / 4.f, 0.f, 1.f));
+            }
+        }
+
+        // Many of the cloth panels were exported as flat triangles. Blend
+        // coincident corners of similar orientation once per clip, keeping
+        // the creases and UV seams. The game loop only interpolates as usual.
+        std::map<std::array<int16_t, 3>, std::vector<size_t>> corners;
+        for (size_t g : sub.vertices)
+        {
+            corners[{positions[3*g], positions[3*g+1], positions[3*g+2]}].push_back(g);
+        }
+        for (auto &[key, group] : corners)
+        {
+            if (group.size() <= 1) continue;
+            std::vector<Vec3> raw(group.size());
+            for (int frame = 0; frame < frameCount; ++frame)
+            {
+                auto normal = [&](size_t i) { return &normals[4 * (size_t(frame) * vertexCount + group[i])]; };
+                for (size_t i = 0; i < group.size(); ++i)
+                {
+                    const auto *n = normal(i);
+                    raw[i] = Vec3{float(n[0]), float(n[1]), float(n[2])} / 127.f;
+                }
+                for (size_t i = 0; i < group.size(); ++i)
+                {
+                    Vec3 sum = raw[i];
+                    for (Vec3 n : raw)
+                        if (n.dot(raw[i]) > .54f) sum += n;
+                    Vec3 value = sum.normalized() * 127.f;
+                    auto *dst = normal(i);
+                    dst[0] = int8_t(std::round(value.x));
+                    dst[1] = int8_t(std::round(value.y));
+                    dst[2] = int8_t(std::round(value.z));
+                }
+            }
+        }
     }
 }
 
@@ -291,6 +433,11 @@ std::unique_ptr<VertexAnimation::Instance, void (*)(VertexAnimation::Instance *)
         mesh.normals = static_cast<float *>(MemAlloc(unsigned(mesh.vertexCount * 3 * sizeof(float))));
         mesh.texcoords = static_cast<float *>(MemAlloc(unsigned(mesh.vertexCount * 2 * sizeof(float))));
         mesh.indices = static_cast<unsigned short *>(MemAlloc(unsigned(s.indices.size() * sizeof(unsigned short))));
+        if (!s.paint.empty())
+        {
+            mesh.colors = static_cast<unsigned char *>(MemAlloc(unsigned(s.paint.size())));
+            std::memcpy(mesh.colors, s.paint.data(), s.paint.size());
+        }
         std::memcpy(mesh.texcoords, s.uv.data(), s.uv.size() * sizeof(float));
         std::memcpy(mesh.indices, s.indices.data(), s.indices.size() * sizeof(unsigned short));
         UploadMesh(&mesh, true);

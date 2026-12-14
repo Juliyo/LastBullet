@@ -64,6 +64,8 @@ struct StaticModel
     Model model{};
     BoundingBox bounds{};
     bool emissive = false;
+    enum class Surface { Actor, Station, Prop, Suit, Helmet };
+    Surface surface = Surface::Actor;
 };
 
 class ModelLibrary
@@ -90,10 +92,15 @@ class VertexAnimation
   public:
     VertexAnimation(const std::filesystem::path &file, const std::vector<MaterialInfo> *materials,
                     TextureCache &textures, Shader shader);
+    ~VertexAnimation();
+    VertexAnimation(const VertexAnimation &) = delete;
+    VertexAnimation &operator=(const VertexAnimation &) = delete;
     int frames() const
     {
         return frameCount;
     }
+    // Transfer bind-pose measurements along the stable face-corner order.
+    void prepareSuit(const VertexAnimation &idle);
     // A drawable copy with its own dynamic vertex buffers.
     struct Instance
     {
@@ -107,10 +114,8 @@ class VertexAnimation
     {
         return materialList;
     }
-    const std::vector<std::string> &materialNames() const
-    {
-        return names;
-    }
+    enum class Part { Other, Helmet, Chest, Legs };
+    Part part(size_t index) const { return parts[index]; }
 
   private:
     struct Submesh
@@ -118,6 +123,7 @@ class VertexAnimation
         std::vector<uint32_t> vertices; // global vertex index for each local vertex
         std::vector<unsigned short> indices;
         std::vector<float> uv;
+        std::vector<unsigned char> paint;
     };
     int vertexCount = 0, frameCount = 0;
     float lo[3]{}, hi[3]{};
@@ -125,6 +131,6 @@ class VertexAnimation
     std::vector<int16_t> positions; // frames * vertices * 3
     std::vector<int8_t> normals;    // frames * vertices * 4
     std::vector<Material> materialList;
-    std::vector<std::string> names;
+    std::vector<Part> parts;
 };
 } // namespace lb::gfx

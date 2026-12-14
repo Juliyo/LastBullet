@@ -16,7 +16,8 @@ void stop(int)
 }
 void usage()
 {
-    std::puts("LastBulletServer [--port N] [--bots 0-7] [--difficulty 0-3] [--goal 1-99] [--lobby]\n"
+    std::puts("LastBulletServer [--port N] [--bots 0-7] [--difficulty 0-3] [--goal 1-99] [--arsenal]\n"
+              "                 [--lobby | --wait-for 1-8]   (wait for human players before starting)\n"
               "                 [--ticks N]   (exit after N ticks, for tests)");
 }
 } // namespace
@@ -25,6 +26,7 @@ int main(int argc, char **argv)
 {
     lb::GameSettings settings;
     long long ticks = -1;
+    int waitFor = 0;
     for (int i = 1; i < argc; i++)
     {
         auto arg = std::string(argv[i]);
@@ -53,12 +55,17 @@ int main(int argc, char **argv)
             {
                 settings.fragLimit = value(1, 99);
             }
+            else if (arg == "--arsenal")
+            {
+                settings.mode = lb::GameMode::Arsenal;
+            }
             else if (arg == "--ticks")
             {
                 ticks = value(1, 1 << 30);
             }
-            else if (arg == "--lobby")
+            else if (arg == "--lobby" || arg == "--wait-for")
             {
+                waitFor = arg == "--lobby" ? 1 : value(1, lb::kMaxPlayers);
                 settings.lobby = true;
             }
             else
@@ -78,13 +85,16 @@ int main(int argc, char **argv)
     try
     {
         lb::net::NetworkSystem network;
-        auto map = std::make_shared<const lb::MapData>(lb::MapData::load(lb::findAssets() / "maps/landing.json"));
+        auto assets = lb::findAssets();
+        if (assets.empty()) throw std::runtime_error("Missing assets/maps/landing.json");
+        auto map = std::make_shared<const lb::MapData>(lb::MapData::load(assets / "maps/landing.json"));
         lb::HostSession session(map, settings, "", true);
         std::printf("LastBullet server on UDP %d, map %s, %d bots\n", session.port(), map->name.c_str(), settings.bots);
         for (const auto &ip : lb::net::localAddresses())
         {
             std::printf("  %s:%d\n", ip.c_str(), session.port());
         }
+        if (waitFor) std::printf("Waiting for %d human player(s)\n", waitFor);
         std::fflush(stdout);
         using clock = std::chrono::steady_clock;
         auto next = clock::now();
@@ -94,6 +104,12 @@ int main(int argc, char **argv)
         while (running && ticks != 0)
         {
             session.tick({});
+            if (waitFor && session.players() >= waitFor)
+            {
+                session.start();
+                std::printf("Starting with %d human player(s)\n", session.players());
+                waitFor = 0;
+            }
             for (const auto &e : session.takeEvents())
             {
                 if (e.type == lb::EventType::Kill && e.actor >= 0 && e.target >= 0)

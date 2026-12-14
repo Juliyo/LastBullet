@@ -2,7 +2,9 @@
 // Short lived visuals: particles, tracers, bullet decals and the dynamic
 // lights they cast. Driven by GameEvents, independent from the simulation.
 #include "core/math.hpp"
+#include "sim/map.hpp"
 #include <raylib.h>
+#include <span>
 #include <vector>
 
 namespace lb::gfx
@@ -11,6 +13,23 @@ struct DynamicLight
 {
     Vec3 position, color;
     float range = 10, life = 0, duration = 0;
+};
+
+struct Pad
+{
+    Vec3 centre;
+    Color light;
+    float charge;
+};
+Color pickupColor(PickupKind kind);
+
+// The cargo craft only exists in presentation space. The opaque hull and
+// the additive exhaust share a transform; neither enters the physics world.
+struct Ferry
+{
+    Vec3 centre;
+    Mat3 basis;
+    static Ferry at(float time);
 };
 
 class Effects
@@ -25,7 +44,9 @@ class Effects
     void tracer(Vec3 from, Vec3 to, bool sniper);
     void impact(Vec3 at, Vec3 normal);
     void hit(Vec3 at);
-    void explosion(Vec3 at);
+    void explosion(Vec3 at, Vec3 normal);
+    void boost(Vec3 at);
+    void landing(Vec3 at, float speed);
     void rocketTrail(Vec3 at, Vec3 velocity, float dt);
     void spawnFlash(Vec3 at);
     void pickup(Vec3 at, Color color);
@@ -34,8 +55,10 @@ class Effects
         shake = std::min(1.f, shake + amount);
     }
 
+    void clear();
     void update(float dt);
-    void draw(const Camera3D &camera, Shader sprite) const;
+    void draw(const Camera3D &camera, Shader sprite, std::span<const Pad> pads, const MapData &map,
+              float time, int quality, const Ferry &ferry) const;
     void collectLights(std::vector<DynamicLight> &out) const;
     float shakeAmount() const
     {
@@ -61,11 +84,20 @@ class Effects
         Vec3 position, normal;
         float life, size;
     };
+    struct Pulse
+    {
+        Vec3 centre, normal;
+        float age, duration, radius;
+        Color colour;
+        bool blast = false;
+    };
+    void pulse(Pulse effect);
+    std::vector<Pulse> pulses;
     std::vector<Particle> particles;
     std::vector<Tracer> tracers;
     std::vector<Decal> decals;
     std::vector<DynamicLight> lights;
-    Texture glow{}, smoke{}, hole{};
+    Texture glow{}, smoke{}, hole{}, flame{};
     Random random{77};
     float shake = 0;
     void emit(const Particle &p);

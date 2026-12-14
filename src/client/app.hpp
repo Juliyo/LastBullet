@@ -16,6 +16,10 @@ struct Options
     bool smoke = false;          // short automatic match, then exit (ctest)
     std::filesystem::path shots; // render a set of verification screenshots here
     bool mute = false;
+    int width = 1600, height = 900;
+    bool quickShots = false;
+    bool demo = false, recordDemo = false;
+    std::string connect, name;
 };
 
 class Application
@@ -45,7 +49,7 @@ class Application
     bool eyeValid = false;
     float accumulator = 0, time = 0;
     uint32_t sequence = 0;
-    bool jumpLatch = false, reloadLatch = false;
+    bool jumpLatch = false, reloadLatch = false, fireLatch = false;
     int selectLatch = -1;
     bool debug = false;
     bool spectator = false; // scripted cameras: no first person weapon
@@ -53,6 +57,7 @@ class Application
     float hitMarker = 0, hurt = 0, notice = 0;
     std::string noticeText;
     std::deque<KillEntry> kills;
+    Feedback feedback;
     std::array<float, kMaxPlayers> stepTimers{};
 
     void applySettings();
@@ -62,7 +67,8 @@ class Application
     void leave();
     Command sampleInput(bool active);
     void latchInput(bool active);
-    void step(bool active);
+    void step(bool active, ai::Bot *pilot = nullptr);
+    void updatePresentation(float dt);
     void present(const GameEvent &e);
     void footsteps(float dt);
     Camera3D matchCamera(float alpha) const;
@@ -71,5 +77,6 @@ class Application
     gfx::Frame frameFor(const Camera3D &camera, float dt) const;
     HudInfo hudFor(const Camera3D &camera) const;
     void renderShots();
+    bool playDemo();
 };
 } // namespace lb::client

@@ -111,7 +111,8 @@ std::vector<uint8_t> encodeSnapshot(const WorldState &s)
     w.u32(s.tick);
     w.u8(unsigned(s.match.phase));
     w.f32(s.match.timer);
-    w.u8(unsigned(s.match.fragLimit));
+    // The limit is capped at 99. Classic snapshots keep the original encoding.
+    w.u8(unsigned(s.match.fragLimit) | (s.match.mode == GameMode::Arsenal ? 0x80u : 0u));
     w.i8(s.match.winner);
     w.u32(s.match.round);
     uint8_t active = 0;
@@ -177,7 +178,10 @@ bool decodeSnapshot(Reader &r, size_t pickups, WorldState &out)
     unsigned phase = r.u8();
     s.match.phase = Phase(phase);
     s.match.timer = r.f32(1000);
-    s.match.fragLimit = int(r.u8());
+    unsigned goal = r.u8();
+    s.match.mode = (goal & 0x80u) ? GameMode::Arsenal : GameMode::Classic;
+    s.match.fragLimit = int(goal & 0x7fu);
+    if (s.match.fragLimit < 1 || s.match.fragLimit > 99) return false;
     s.match.winner = r.i8();
     s.match.round = r.u32();
     if (phase > unsigned(Phase::Intermission) || s.match.winner >= kMaxPlayers)

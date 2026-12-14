@@ -311,6 +311,7 @@ void Bot::createFuzzyRules()
 Weapon Bot::chooseWeapon(float distanceToTarget)
 {
     const auto &arsenal = me().arsenal;
+    if (world->state().match.mode == GameMode::Arsenal) return arsenal.current;
     fm.fuzzify("DistToTarget", distanceToTarget);
     float best = 0;
     Weapon choice = Weapon::Pistol;
@@ -382,6 +383,8 @@ bool Bot::targetAlive() const
 bool Bot::needsWeapon() const
 {
     const auto &a = me().arsenal;
+    if (world->state().match.mode == GameMode::Arsenal)
+        return a.ammo(a.current) <= spec(a.current).magazine;
     for (auto w : {Weapon::Assault, Weapon::Sniper, Weapon::Rocket})
     {
         if (!a.has(w) || a.ammo(w) == 0)
@@ -443,7 +446,7 @@ bool Bot::seekNearestMissingWeapon()
                                                      {Weapon::Rocket, PickupKind::Rocket}};
     for (auto [w, kind] : options)
     {
-        if (a.has(w) && a.ammo(w) > 0)
+        if (world->state().match.mode != GameMode::Arsenal && a.has(w) && a.ammo(w) > 0)
         {
             continue;
         }

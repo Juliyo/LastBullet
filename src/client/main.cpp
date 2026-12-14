@@ -17,13 +17,63 @@ int main(int argc, char **argv)
         {
             options.smoke = true;
         }
+        else if (!std::strcmp(argv[i], "--demo"))
+        {
+            options.demo = true;
+        }
+        else if (!std::strcmp(argv[i], "--record-demo"))
+        {
+            // Developer capture: raw frames on stdout, cue timings on stderr.
+            options.demo = options.recordDemo = options.smoke = true;
+        }
         else if (!std::strcmp(argv[i], "--mute"))
         {
             options.mute = true;
         }
+        else if (!std::strcmp(argv[i], "--connect") && i + 1 < argc)
+        {
+            lb::net::Endpoint ep;
+            if (!lb::net::parseEndpoint(argv[++i], ep))
+            {
+                std::fprintf(stderr, "Expected --connect HOST[:PORT]\n");
+                return 2;
+            }
+            options.connect = argv[i];
+        }
+        else if (!std::strcmp(argv[i], "--name") && i + 1 < argc)
+        {
+            if (!lb::net::validName(argv[++i]))
+            {
+                std::fprintf(stderr, "Invalid player name\n");
+                return 2;
+            }
+            options.name = argv[i];
+        }
+        else if (!std::strcmp(argv[i], "--size") && i + 1 < argc)
+        {
+            int w, h;
+            char tail;
+            if (std::sscanf(argv[++i], "%5dx%5d%c", &w, &h, &tail) != 2 || w < 960 || h < 540 || w > 7680 || h > 4320)
+            {
+                std::fprintf(stderr, "Expected --size WIDTHxHEIGHT, e.g. --size 1600x900\n");
+                return 2;
+            }
+            options.width = w;
+            options.height = h;
+        }
+        else if (!std::strcmp(argv[i], "--quick-shots"))
+        {
+            options.quickShots = true;
+        }
         else if (!std::strcmp(argv[i], "--shots") && i + 1 < argc)
         {
             options.shots = argv[++i];
+        }
+        else
+        {
+            std::fprintf(stderr, "LastBullet [--name NAME] [--connect HOST[:PORT]] [--mute] [--size WxH]\n"
+                                 "           [--demo] [--smoke] [--shots DIR [--quick-shots]]\n");
+            return !std::strcmp(argv[i], "--help") ? 0 : 2;
         }
     }
     try
@@ -35,7 +85,7 @@ int main(int argc, char **argv)
     {
         std::fprintf(stderr, "LastBullet: %s\n", e.what());
 #ifdef _WIN32
-        if (!options.smoke)
+        if (!options.smoke && options.shots.empty())
         {
             MessageBoxA(nullptr, e.what(), "LastBullet", 0x10);
         }

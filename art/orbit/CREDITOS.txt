@@ -1,0 +1,14 @@
+LastBullet 3.1 · Cielo de Landing
+
+Texturas de Solar System Scope, https://www.solarsystemscope.com/textures/
+Licencia Creative Commons Atribución 4.0 Internacional
+https://creativecommons.org/licenses/by/4.0/
+
+2k_earth_daymap.jpg
+2k_earth_nightmap.jpg
+2k_earth_clouds.jpg
+2k_moon.jpg
+
+Los JPEG se distribuyen sin modificar. LastBullet combina los mapas en tiempo
+real, aplica iluminación, sombras de nubes, color atmosférico y rotación en
+el shader de cielo. El fondo de nebulosa es el del proyecto de 2017.

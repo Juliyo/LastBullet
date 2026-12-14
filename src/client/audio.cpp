@@ -178,7 +178,7 @@ void Audio::start(Voice &v, float volume, float pan, float pitch)
 
 void Audio::play(Cue cue, Vec3 at, float volume, float pitch)
 {
-    if (!enabled)
+    if (!enabled && !onCue)
     {
         return;
     }
@@ -193,11 +193,14 @@ void Audio::play(Cue cue, Vec3 at, float volume, float pitch)
     }
     // raylib pan: 1 is left, 0 is right.
     float side = dist > .5f ? d.normalized().dot(rightFrom(listenerYaw)) : 0;
-    start(voices[size_t(cue)], volume * gain, .5f - side * .4f, pitch);
+    float pan = .5f - side * .4f;
+    if (onCue) onCue(cue, volume*gain, pan, pitch);
+    if (enabled) start(voices[size_t(cue)], volume * gain, pan, pitch);
 }
 
 void Audio::play2D(Cue cue, float volume, float pitch)
 {
+    if (onCue) onCue(cue,volume,.5f,pitch);
     if (enabled)
     {
         start(voices[size_t(cue)], volume, .5f, pitch);

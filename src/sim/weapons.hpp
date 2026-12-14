@@ -61,7 +61,7 @@ struct Arsenal
 {
     std::array<int16_t, kWeaponCount> clip{};
     std::array<int16_t, kWeaponCount> reserve{};
-    uint8_t owned = 1; // bit per weapon; everyone keeps the pistol
+    uint8_t owned = 1; // bit per weapon; the pistol stays available in Classic
     Weapon current = Weapon::Pistol;
     Weapon pending = Weapon::Pistol;
     float cooldown = 0;  // until the next shot
@@ -85,6 +85,13 @@ struct Arsenal
     {
         *this = {};
         give(Weapon::Pistol);
+    }
+    void equipOnly(Weapon w)
+    {
+        *this = {};
+        owned = 0;
+        current = pending = w;
+        give(w);
     }
     // Picking up a weapon refills it, as WeaponSystem::setWeapon did.
     void give(Weapon w)

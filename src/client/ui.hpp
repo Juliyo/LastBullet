@@ -29,6 +29,7 @@ enum class Action
     Solo,
     Host,
     Join,
+    Demo,
     Leave,
     Quit,
     Resume,
@@ -41,6 +42,14 @@ struct KillEntry
     int killer, victim;
     Weapon weapon;
     float time;
+    std::string killerName, victimName;
+};
+
+struct Feedback
+{
+    float damageYaw = 0, damageTime = -10, killTime = -10;
+    int streak = 0, multi = 0;
+    std::string defeated;
 };
 
 // Everything the HUD shows about the running match.
@@ -56,8 +65,10 @@ struct HudInfo
     bool hosting = false, online = false;
     float hitMarker = 0, hurt = 0, notice = 0, spread = 0;
     std::string noticeText;
+    Feedback feedback;
     const std::deque<KillEntry> *kills = nullptr;
     bool scoped = false;
+    bool demo = false;
     bool debug = false;
     const Session *session = nullptr;
 };
@@ -77,10 +88,11 @@ class Interface
     Action draw(Settings &settings, const HudInfo *hud);
     // Loading screen with the original artwork.
     void loading(const std::string &text);
+    void demoCard(bool credits, bool hint);
 
   private:
     Font title{}, body{};
-    Texture logo{}, hud{}, scope{}, splash{};
+    Texture logo{}, hud{}, scope{}, splash{}, plan{};
     Shader header{};
     bool minimapVisible = true;
     int focus = 0, ipIndex = 0;

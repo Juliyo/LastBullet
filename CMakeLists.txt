@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(LastBullet VERSION 3.0.0 LANGUAGES C CXX)
+project(LastBullet VERSION 3.1.0 LANGUAGES C CXX)
 include(FetchContent)
 include(CTest)
 
@@ -25,8 +25,8 @@ FetchContent_Declare(json
     EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(json)
 
-# Bullet's collision library only: the game uses a kinematic character
-# controller and static level geometry, no rigid body dynamics.
+# Character motion uses BulletCollision. The client also simulates articulated
+# bodies with BulletDynamics, independently of the authoritative motor.
 FetchContent_Declare(bullet
     URL https://codeload.github.com/bulletphysics/bullet3/tar.gz/refs/tags/3.25
     URL_HASH SHA256=C45AFB6399E3F68036DDB641C6BF6F552BF332D5AB6BE62F7E6C54EDA05CEB77
@@ -34,7 +34,7 @@ FetchContent_Declare(bullet
 FetchContent_MakeAvailable(bullet)
 set(BULLET_PHYSICS_SOURCE_DIR ${bullet_SOURCE_DIR})
 set(BULLET_VERSION 3.25)
-foreach(lib LinearMath BulletCollision)
+foreach(lib LinearMath BulletCollision BulletDynamics)
     add_subdirectory(${bullet_SOURCE_DIR}/src/${lib} ${bullet_BINARY_DIR}/${lib} EXCLUDE_FROM_ALL)
 endforeach()
 
@@ -54,6 +54,12 @@ target_include_directories(lb_sim PUBLIC src)
 target_include_directories(lb_sim SYSTEM PRIVATE ${bullet_SOURCE_DIR}/src)
 target_link_libraries(lb_sim PRIVATE BulletCollision LinearMath nlohmann_json::nlohmann_json)
 lb_warnings(lb_sim)
+
+# The dedicated server never has to simulate or broadcast cosmetic bodies.
+add_library(lb_ragdoll STATIC EXCLUDE_FROM_ALL src/sim/ragdoll.cpp)
+target_link_libraries(lb_ragdoll PUBLIC lb_sim PRIVATE BulletDynamics BulletCollision LinearMath)
+target_include_directories(lb_ragdoll SYSTEM PRIVATE ${bullet_SOURCE_DIR}/src)
+lb_warnings(lb_ragdoll)
 
 # ai: fuzzy logic, navigation and the bots' state machine.
 add_library(lb_ai STATIC src/ai/fuzzy.cpp src/ai/navigation.cpp src/ai/bot.cpp)
@@ -85,10 +91,11 @@ if(LB_CLIENT)
 
     file(GLOB client_sources CONFIGURE_DEPENDS src/client/*.cpp)
     add_executable(LastBullet WIN32 ${client_sources})
-    target_link_libraries(LastBullet PRIVATE lb_game raylib nlohmann_json::nlohmann_json)
+    target_link_libraries(LastBullet PRIVATE lb_game lb_ragdoll raylib nlohmann_json::nlohmann_json)
     target_include_directories(LastBullet SYSTEM PRIVATE ${raylib_SOURCE_DIR}/src)
     lb_warnings(LastBullet)
     install(TARGETS LastBullet DESTINATION .)
+    install(DIRECTORY art/landing art/orbit DESTINATION art)
     install(FILES ${raylib_SOURCE_DIR}/LICENSE DESTINATION licenses RENAME raylib.txt)
     install(FILES ${raylib_SOURCE_DIR}/src/external/glfw/LICENSE.md DESTINATION licenses RENAME glfw.txt)
 endif()
@@ -100,7 +107,7 @@ lb_warnings(LastBulletBake)
 
 if(BUILD_TESTING)
     add_executable(LastBulletTests tests/tests.cpp)
-    target_link_libraries(LastBulletTests PRIVATE lb_game)
+    target_link_libraries(LastBulletTests PRIVATE lb_game lb_ragdoll)
     lb_warnings(LastBulletTests)
     add_test(NAME simulation COMMAND LastBulletTests WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     add_test(NAME dedicated-server COMMAND LastBulletServer --ticks 600 --port 39611
@@ -114,4 +121,5 @@ endif()
 install(DIRECTORY assets/ DESTINATION assets PATTERN "characters/frames.txt" EXCLUDE)
 install(FILES ${bullet_SOURCE_DIR}/LICENSE.txt DESTINATION licenses RENAME bullet.txt)
 install(FILES ${enet_SOURCE_DIR}/LICENSE DESTINATION licenses RENAME enet.txt)
-install(FILES README.md DESTINATION .)
+install(FILES ${json_SOURCE_DIR}/LICENSE.MIT DESTINATION licenses RENAME nlohmann-json.txt)
+install(FILES README.md LEEME.txt DESTINATION .)

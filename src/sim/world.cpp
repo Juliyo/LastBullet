@@ -91,6 +91,7 @@ World::World(std::shared_ptr<const MapData> map, MatchRules rules)
 {
     state_.pickups.resize(map_->pickups.size());
     state_.match.fragLimit = std::clamp(rules_.fragLimit, 1, 99);
+    state_.match.mode = rules_.mode;
     state_.match.phase = rules_.lobby ? Phase::Lobby : Phase::Countdown;
     state_.match.timer = rules_.countdown;
 }
@@ -217,7 +218,8 @@ void World::spawn(int slot)
     f.health = 100;
     f.respawn = 0;
     f.protection = rules_.spawnProtection;
-    f.arsenal.reset();
+    if (rules_.mode == GameMode::Arsenal) f.arsenal.equipOnly(progressionWeapon(f.kills));
+    else f.arsenal.reset();
     f.aiming = false;
     f.lastAttacker = -1;
     inbox_[slot].last = {};
@@ -352,11 +354,11 @@ void World::fire(int slot)
     emit(shot);
     if (victim >= 0)
     {
-        damage(slot, victim, s.damage, w, end);
+        damage(slot, victim, s.damage, w, end, eye);
     }
 }
 
-void World::damage(int attacker, int victim, int amount, Weapon weapon, Vec3 point)
+void World::damage(int attacker, int victim, int amount, Weapon weapon, Vec3 point, Vec3 origin)
 {
     auto &v = state_.fighters[victim];
     if (!v.alive() || v.protection > 0 || state_.match.phase != Phase::Playing || amount <= 0)
@@ -369,7 +371,7 @@ void World::damage(int attacker, int victim, int amount, Weapon weapon, Vec3 poi
         v.lastAttacker = int8_t(attacker);
         v.lastAttackTime = time_;
     }
-    emit({EventType::Hit, int8_t(attacker), int8_t(victim), uint8_t(weapon), int16_t(amount), point, {}});
+    emit({EventType::Hit, int8_t(attacker), int8_t(victim), uint8_t(weapon), int16_t(amount), point, origin});
     if (v.health == 0)
     {
         kill(attacker, victim, weapon);
@@ -382,12 +384,26 @@ void World::kill(int attacker, int victim, Weapon weapon)
     v.health = 0;
     v.deaths++;
     v.respawn = rules_.respawnDelay;
+    // The cosmetic simulation consumes momentum via the existing event payload.
+    // The dead motor stays still on the server and never obstructs living pilots.
+    Vec3 velocity = v.motor.velocity;
+    if (attacker >= 0 && attacker != victim && weapon != Weapon::Rocket)
+    {
+        Vec3 away = (v.motor.position-state_.fighters[attacker].motor.position).flat().normalized();
+        velocity += away*3.4f + Vec3{0,1.3f,0};
+    }
     v.motor.velocity = {};
     auto &m = state_.match;
     if (attacker >= 0 && attacker != victim)
     {
         auto &a = state_.fighters[attacker];
         a.kills++;
+        if (m.mode == GameMode::Arsenal && a.alive())
+        {
+            a.arsenal.equipOnly(progressionWeapon(a.kills));
+            a.arsenal.switching = .25f;
+            a.aiming = false;
+        }
         if (a.kills >= m.fragLimit && m.phase == Phase::Playing)
         {
             m.phase = Phase::Intermission;
@@ -400,7 +416,7 @@ void World::kill(int attacker, int victim, Weapon weapon)
     {
         v.kills = int16_t(std::max(0, v.kills - 1));
     }
-    emit({EventType::Kill, int8_t(attacker), int8_t(victim), uint8_t(weapon), 0, v.motor.position, {}});
+    emit({EventType::Kill, int8_t(attacker), int8_t(victim), uint8_t(weapon), 0, v.motor.position, velocity});
 }
 
 void World::collectPickups(int slot)
@@ -428,6 +444,8 @@ void World::collectPickups(int slot)
             Weapon w = spot.kind == PickupKind::Assault  ? Weapon::Assault
                        : spot.kind == PickupKind::Sniper ? Weapon::Sniper
                                                          : Weapon::Rocket;
+            // In Arsenal every weapon pad is a resupply for the current stage.
+            if (rules_.mode == GameMode::Arsenal) w = f.arsenal.current;
             if (f.arsenal.full(w))
             {
                 continue;
@@ -465,7 +483,7 @@ void World::updateProjectiles()
                                   : next;
             Projectile copy = p;
             list.erase(list.begin() + std::ptrdiff_t(i));
-            explode(copy, at);
+            explode(copy, at, victim < 0 && wall.hit ? wall.normal : Vec3{});
             continue;
         }
         p.position = next;
@@ -473,9 +491,11 @@ void World::updateProjectiles()
     }
 }
 
-void World::explode(const Projectile &p, Vec3 at)
+void World::explode(const Projectile &p, Vec3 at, Vec3 normal)
 {
-    emit({EventType::Explosion, p.owner, -1, uint8_t(Weapon::Rocket), 0, at, {}});
+    // b already travels in GameEvent. Clients use the Bullet contact normal
+    // to orient the scorch mark. The damage origin stays at the same point.
+    emit({EventType::Explosion, p.owner, -1, uint8_t(Weapon::Rocket), 0, at, normal});
     for (int j = 0; j < kMaxPlayers; j++)
     {
         auto &f = state_.fighters[j];
@@ -505,7 +525,7 @@ void World::explode(const Projectile &p, Vec3 at)
             f.motor.grounded = false;
         }
         bool self = j == p.owner;
-        damage(p.owner, j, int(amount * (self ? rocket::selfDamageScale : 1.f)), Weapon::Rocket, center);
+        damage(p.owner, j, int(amount * (self ? rocket::selfDamageScale : 1.f)), Weapon::Rocket, center, at);
     }
 }
 

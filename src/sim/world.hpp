@@ -73,6 +73,13 @@ struct PickupState
     }
 };
 
+enum class GameMode : uint8_t { Classic, Arsenal };
+
+constexpr Weapon progressionWeapon(int kills)
+{
+    return Weapon(std::max(kills, 0) % kWeaponCount);
+}
+
 enum class Phase : uint8_t
 {
     Lobby,
@@ -87,6 +94,7 @@ struct MatchState
     int fragLimit = 20;
     int winner = -1;
     uint32_t round = 1;
+    GameMode mode = GameMode::Classic;
 };
 
 enum class EventType : uint8_t
@@ -119,6 +127,7 @@ struct MatchRules
     float respawnDelay = 2.5f;
     float spawnProtection = 1.5f;
     bool lobby = false; // wait for World::start before the first countdown
+    GameMode mode = GameMode::Classic;
 };
 
 struct WorldState
@@ -195,8 +204,8 @@ class World
     void updateFighter(int slot, const Command &c);
     void fire(int slot);
     void updateProjectiles();
-    void explode(const Projectile &p, Vec3 at);
-    void damage(int attacker, int victim, int amount, Weapon weapon, Vec3 point);
+    void explode(const Projectile &p, Vec3 at, Vec3 normal);
+    void damage(int attacker, int victim, int amount, Weapon weapon, Vec3 point, Vec3 origin);
     void kill(int attacker, int victim, Weapon weapon);
     void collectPickups(int slot);
     void emit(GameEvent e)

@@ -3,6 +3,13 @@
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <stdexcept>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 namespace lb
 {
@@ -180,17 +187,26 @@ std::filesystem::path findAssets()
 {
     namespace fs = std::filesystem;
     std::error_code ec;
-    for (fs::path dir = fs::current_path(ec); !dir.empty(); dir = dir.parent_path())
+    // A shortcut, an IDE or a launcher may supply an unrelated working
+    // directory. Prefer the files shipped with this particular executable.
+    fs::path executable;
+#ifdef _WIN32
+    std::wstring name(32768, L'\0');
+    DWORD n = GetModuleFileNameW(nullptr, name.data(), DWORD(name.size()));
+    if (n > 0 && n < name.size()) executable = name.substr(0, n);
+#elif defined(__linux__)
+    executable = fs::read_symlink("/proc/self/exe", ec);
+#endif
+    for (auto dir : {executable.parent_path(), fs::current_path(ec)})
     {
-        if (fs::exists(dir / "assets" / "maps" / "landing.json", ec))
+        while (!dir.empty())
         {
-            return dir / "assets";
-        }
-        if (dir == dir.parent_path())
-        {
-            break;
+            auto assets = dir / "assets";
+            if (fs::is_regular_file(assets / "maps" / "landing.json", ec)) return assets;
+            if (dir == dir.parent_path()) break;
+            dir = dir.parent_path();
         }
     }
-    return "assets";
+    return {};
 }
 } // namespace lb

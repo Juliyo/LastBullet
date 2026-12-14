@@ -15,6 +15,7 @@ struct GameSettings
     int fragLimit = 20;
     int port = net::kDefaultPort;
     bool lobby = false;
+    GameMode mode = GameMode::Classic;
 };
 
 class Session

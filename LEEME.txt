@@ -1,0 +1,48 @@
+LASTBULLET 3.1     /     LANDING     /     PARADOX STUDIOS
+=========================================================
+
+1. Extrae la carpeta LastBullet completa en un directorio con permisos de
+   lectura. Conserva assets y art junto a los ejecutables.
+2. Abre LastBullet.exe. No necesitas instalar Blender ni un compilador.
+3. En Jugar con IA puedes practicar con hasta siete bots.
+   Para una partida con amigos basta con una persona que abra la sala.
+
+Crear una partida con amigos
+-----------------------------
+El anfitrión elige Crear partida, escribe su nombre, elige los bots y abre
+la sala. Puede copiar su dirección desde la sala de espera y compartirla
+con los demás. Cuando estéis listos, el anfitrión inicia la ronda.
+
+Los demás eligen Unirse a partida. En la misma red, probad Buscar. También
+podéis escribir la dirección del anfitrión. Si estáis en redes distintas,
+conectaos a una misma VPN privada y compartid la IP de esa red. El puerto
+predeterminado es UDP 25610. Usad todos la misma versión del juego.
+
+Si el anfitrión cierra la partida, se desconectan los demás. Para dejar
+una partida abierta sin tener el juego en pantalla podéis ejecutar
+LastBulletServer.exe y uniros por IP. Las opciones del servidor están
+en README.md.
+
+Controles
+---------
+WASD                 Moverse
+Espacio              Saltar y volver a saltar en el aire
+Clic izquierdo       Disparar
+Clic derecho         Apuntar
+R                    Recargar
+1 a 4 o rueda        Cambiar de arma
+M                    Mostrar u ocultar el minimapa
+Tab                  Marcador
+Esc                  Pausa local o menú de la partida en red
+F11                  Ventana o pantalla completa
+
+Las cruces verdes indican vida. Los puntos celestes, violetas y naranjas
+son objetos de asalto, francotirador y lanzacohetes. El aro indica cuánto
+falta para que vuelvan a aparecer.
+
+En Ajustes, Cámara fija reduce el movimiento. Baja reduce los efectos
+para equipos más modestos. Ultra renderiza la escena hasta 4K. El juego
+requiere Windows de 64 bits y una tarjeta compatible con OpenGL 3.3.
+
+Los créditos del cielo se encuentran en art/orbit/CREDITOS.txt.
+Las licencias de bibliotecas y fuentes están en licenses y assets/ui.

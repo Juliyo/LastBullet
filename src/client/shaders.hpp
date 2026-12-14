@@ -2,13 +2,16 @@
 // GLSL 3.30 programs. Scene shading is HDR; the composite pass tone maps.
 namespace lb::gl
 {
-inline constexpr int kMaxLights = 40;
+inline constexpr int kMaxLights = 48;
 
 constexpr auto litVertex = R"GLSL(#version 330
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;
 in vec3 vertexNormal;
 in vec4 vertexTangent;
+in vec4 vertexColor;
+out vec4 fragPaint;
+out vec3 localPosition;
 uniform mat4 mvp;
 uniform mat4 matModel;
 uniform mat4 matNormal;
@@ -21,6 +24,8 @@ out vec4 fragShadow;
 void main() {
     vec4 world = matModel * vec4(vertexPosition, 1.0);
     fragPosition = world.xyz;
+    fragPaint = vertexColor;
+    localPosition = vertexPosition;
     fragTexCoord = vertexTexCoord;
     // Some soldier vertices have no normal: never normalize a zero vector.
     vec3 normal = (matNormal * vec4(vertexNormal, 0.0)).xyz;
@@ -32,8 +37,14 @@ void main() {
 )GLSL";
 
 constexpr auto litFragment = R"GLSL(#version 330
-#define MAX_LIGHTS 40
+#define MAX_LIGHTS 48
 in vec3 fragPosition;
+in vec4 fragPaint;
+in vec3 localPosition;
+uniform mat4 matModel;
+uniform int surface;
+uniform float time;
+uniform sampler2D detailMap;
 in vec2 fragTexCoord;
 in vec3 fragNormal;
 in vec4 fragTangent;
@@ -54,6 +65,8 @@ uniform float fogDensity;
 uniform float emissiveGain;
 uniform float shadowTexel;
 uniform int lightCount;
+uniform int bodyCount;
+uniform vec4 feet[8];
 uniform vec4 lightPos[MAX_LIGHTS];   // xyz, range
 uniform vec4 lightColor[MAX_LIGHTS]; // rgb * intensity
 uniform vec4 lightDir[MAX_LIGHTS];   // xyz, cos(outer cone) or -2 for point lights
@@ -110,31 +123,217 @@ vec3 shade(vec3 albedo, vec3 n, vec3 v, vec3 l, vec3 radiance, float rough, vec3
 
 void main() {
     vec4 base = texture(texture0, fragTexCoord) * colDiffuse;
-    if (base.a < 0.4) discard;
-    if (teamHue >= 0.0) {
-        // The soldier only ships blue textures: recolour the blue parts.
+    if (surface != 2 && base.a < 0.4) discard;
+    // 0 original items, 1 architecture, 2 GLB kit, 3 pressure suit, 4 helmet.
+    // Keep the artists' colour blocking, independently of props in the same clip.
+    float shell = 0.;
+    vec3 team = hsv2rgb(vec3(max(0.,teamHue),.755,.96));
+    if (surface >= 3) {
         vec3 hsv = rgb2hsv(base.rgb);
-        float blue = smoothstep(0.52, 0.58, hsv.x) * (1.0 - smoothstep(0.78, 0.84, hsv.x)) * smoothstep(0.12, 0.3, hsv.y);
-        vec3 recoloured = hsv2rgb(vec3(teamHue, hsv.y, min(1.0, hsv.z * 1.15)));
-        base.rgb = mix(base.rgb, recoloured, blue);
-        // Pure white cloth glows under the strong map lights: tone it down.
-        float white = (1.0 - hsv.y) * smoothstep(0.6, 0.95, hsv.z);
-        base.rgb *= 1.0 - 0.32 * white;
+        float blue = smoothstep(.54,.6,hsv.x)*(1.-smoothstep(.76,.83,hsv.x))*smoothstep(.15,.55,hsv.y);
+        float white = (1.-hsv.y)*smoothstep(.45,.94,hsv.z);
+        shell = smoothstep(.16,.85,blue);
+        vec3 under = mix(.135 + base.rgb*.23,vec3(.59,.62,.65),white);
+        vec2 st = fragTexCoord * 210.;
+        vec2 fade = 1.-smoothstep(vec2(.12),vec2(.5),fwidth(st));
+        float twill = sin(st.x*6.28)*sin((st.y+.5*st.x)*6.28)*fade.x*fade.y;
+        vec3 paint = team * (.43+.43*hsv.z);
+        float fleck = texture(detailMap,fragTexCoord*3.1).g;
+        base.rgb = mix(under*(1.+.135*twill),paint,blue);
+        if (surface == 3) {
+            float y = fragPaint.r * 255.;
+            float aa = max(.2,fwidth(y)*.6);
+            // Reinforced boots and ribbing in the suit's reference pose.
+            float boot = 1.-smoothstep(20.-aa,20.+aa,y);
+            float sole = 1.-smoothstep(4.-aa,4.+aa,y);
+            float cuff = 1.-smoothstep(2.-aa,2.+aa,abs(y-17.5));
+            float straps = min(min(abs(y-29.),abs(y-52.)),min(abs(y-67.),abs(y-111.)));
+            float webbing = 1.-smoothstep(1.7-aa,1.7+aa,straps);
+            vec3 rubber = mix(vec3(.135,.156,.18),vec3(.29,.335,.37),smoothstep(4.,12.,y));
+            base.rgb = mix(base.rgb,rubber,boot);
+            base.rgb = mix(base.rgb,vec3(.075,.085,.094),sole);
+            base.rgb = mix(base.rgb,team*.79,cuff);
+            base.rgb = mix(base.rgb,vec3(.108,.127,.148),webbing*.94);
+            float reflective = min(abs(y-33.),abs(y-68.));
+            base.rgb = mix(base.rgb,team,.8*(1.-smoothstep(.65-aa,.65+aa,reflective)));
+            shell *= (1.-.84*boot)*(1.-webbing);
+            float sleeve = 1.-fragPaint.g;
+            vec3 fibre = mix(vec3(.091,.109,.137), vec3(.185,.222,.266),hsv.z);
+            float piping = 1.-smoothstep(.85-aa,.85+aa,abs(y-131.6));
+            base.rgb = mix(base.rgb,mix(fibre*(1.+.18*twill),team*.69,piping),sleeve);
+            shell *= 1.-sleeve;
+        }
+        base.rgb *= .78+.43*fleck;
     }
     vec3 albedo = pow(base.rgb, vec3(2.2));
     albedo = mix(albedo, albedo * tint.rgb * 1.6, tint.a);
     float specMask = texture(texture1, fragTexCoord).r;
     float rough = mix(0.88, 0.32, specMask);
     vec3 f0 = vec3(mix(0.03, 0.22, specMask));
+    if (surface >= 3) {
+        rough = surface==4 ? .33 : mix(.81,.46,shell);
+        f0 = vec3(mix(.029,.063,shell));
+    }
 
     vec3 n = dot(fragNormal, fragNormal) > 1e-8 ? normalize(fragNormal) : vec3(0.0, 1.0, 0.0);
     if (!gl_FrontFacing) n = -n;
-    if (dot(fragTangent.xyz, fragTangent.xyz) > 0.01) {
+    if (surface <= 1 && dot(fragTangent.xyz, fragTangent.xyz) > 0.01) {
         vec3 t = normalize(fragTangent.xyz - n * dot(n, fragTangent.xyz));
         vec3 b = cross(n, t) * (fragTangent.w < 0.0 ? -1.0 : 1.0);
         vec3 tn = texture(texture2, fragTexCoord).xyz * 2.0 - 1.0;
         vec3 mapped = mat3(t, b, n) * tn;
         if (dot(mapped, mapped) > 1e-8) n = normalize(mapped);
+    }
+    // Tile the original concrete atlas at constant density. Keep the GLB
+    // projection local so fine wear on moving armour or props travels with it.
+    vec3 selfLight = vec3(0);
+    float gloss = 0.;
+    if (surface == 1 || surface == 2) {
+        vec3 geom = normalize(cross(dFdx(fragPosition),dFdy(fragPosition)));
+        if (dot(geom,geom) < .5 || any(isnan(geom))) geom = n;
+        vec3 coord = fragPosition;
+        vec3 axis = abs(geom);
+        if (surface == 2) {
+            coord = localPosition * vec3(length(matModel[0].xyz),length(matModel[1].xyz),length(matModel[2].xyz));
+            axis = abs(cross(dFdx(coord),dFdy(coord)));
+        }
+        vec2 uv = axis.y > max(axis.x,axis.z) ? coord.xz : axis.x > axis.z ? coord.zy : coord.xy;
+        vec2 detailUV = 1.-abs(fract(uv*.092)*2.-1.);
+        float stone = texture(detailMap,detailUV).g;
+        float micro = texture(detailMap,detailUV*3.13 + vec2(.38,.71)).b;
+        float patina = 1.-smoothstep(.29,.49,stone*.62+micro*.38);
+        // Screen-space derivatives yield a fine height response independent of
+        // the OBJ tangent frame, even where an old UV island was mirrored.
+        vec3 px = dFdx(fragPosition), py = dFdy(fragPosition);
+        vec3 rx = cross(py,n), ry = cross(n,px);
+        float det = dot(px,rx);
+        float relief = (.52*stone+.48*micro);
+        vec3 perturb = (dFdx(relief)*rx+dFdy(relief)*ry)*sign(det)/max(abs(det),1e-8);
+        float amount = .00135;
+        if (surface == 2) {
+            // Blender vertex tints identify the finish. Only labels, screens
+            // and selected material islands sample the original atlas directly.
+            int kind = int(floor((1.-fragPaint.a)*255.+.5));
+            vec3 paint = fragPaint.rgb;
+            rough = .355 + .18*stone;
+            f0 = vec3(.057);
+            if (kind == 2) {
+                f0 = paint*.47;
+                paint *= .73;
+                rough = .21+.2*micro;
+                amount = .002;
+            } else if (kind == 3 || kind == 10) {
+                rough = .86;
+                f0 = vec3(.026);
+                if (kind == 10) {
+                    paint *= .78+.22*smoothstep(.03,.25,fract(uv.x*9.+uv.y*8.));
+                }
+            } else if (kind == 4) {
+                paint *= mix(.74,1.31,stone);
+                rough = .83;
+                amount = .007;
+                f0 = vec3(.036);
+            } else if (kind == 5) {
+                float coords = (uv.y-uv.x*.82) * 2.71;
+                float hazard = .5+.5*sin(coords*6.283);
+                float aa = clamp(.84*fwidth(coords),.02,.52);
+                paint = mix(vec3(.09,.1,.11),paint,smoothstep(.5-aa,.5+aa,hazard));
+            } else if (kind == 6 || kind == 11 || kind == 12) {
+                selfLight = pow(paint,vec3(2.2)) * (kind==12 ? 7.8 : kind==11 ? 2.+.55*sin(time*3.) : 3.2);
+                amount = 0.;
+            } else if (kind == 7) {
+                vec2 coord = (fragTexCoord-vec2(.136,.223))*4.;
+                float scan = .85+.15*sin(fragTexCoord.x*1440.+time*4.);
+                float pulse = exp(-abs(length(coord)-fract(.22*time)*.61)*94.);
+                selfLight = pow(base.rgb,vec3(1.7))*scan*2.7 + vec3(.03,.51,.95)*pulse*.61;
+                paint = vec3(.027,.051,.071);
+                rough = .175;
+                f0 = vec3(.089);
+                amount = 0.;
+            } else if (kind == 8) {
+                paint = base.rgb;
+                rough = .53;
+            } else if (kind == 9) {
+                vec3 rust = texture(texture0,vec2(.01,.015)+fract(uv*.283)*vec2(.178,.32)).rgb;
+                paint = mix(paint,rust,.73);
+                rough = .48 + .32*stone;
+                amount = .004;
+                f0 = vec3(.109,.065,.044);
+            } else if (kind == 13) {
+                paint *= team*1.17;
+                rough = .38;
+            } else if (kind == 14) {
+                vec3 r = reflect(normalize(fragPosition-viewPos),n);
+                // The curved polycarbonate reflects the station horizon.
+                // Procedural window mullions slide across the lens as it turns.
+                float h = (localPosition.y-.4)*.142+.22*r.y;
+                float longitude = atan(r.x,r.z);
+                float notch = smoothstep(.08,.14,abs(fract(longitude*5.)-.5));
+                float line = exp(-abs(h-.044)*16.);
+                float windows = smoothstep(.07,.1,h)*(1.-smoothstep(.22,.31,h));
+                float glow = smoothstep(-.12,.77,h);
+                vec3 sky = mix(vec3(.009,.015,.031),vec3(.022,.196,.358),glow);
+                selfLight = sky*(.64+.47*max(0.,r.y)) + vec3(.027,.11,.21)*line;
+                selfLight += vec3(.039,.12,.19)*notch*windows*(.6+.4*sin(2.4*longitude));
+                selfLight += vec3(.41,.72,1.)*pow(max(dot(r,normalize(vec3(.58,.8,.2))),0.),44.);
+                paint *= .41;
+                rough = .155;
+                f0 = vec3(.044,.075,.11);
+                amount = 0.;
+            } else if (kind == 15) {
+                selfLight = mix(team,vec3(1),.26)*2.9;
+                amount = 0.;
+            } else if (kind == 16) {
+                vec2 grid = abs(fract(uv*vec2(1.05,1.76))-.5);
+                float edge = smoothstep(.44,.49,max(grid.x,grid.y));
+                paint += vec3(.14,.16,.22)*edge;
+                rough = .23;
+                f0 = vec3(.034,.082,.165);
+            } else if (kind == 17) {
+                rough = .16;
+                f0 = vec3(.091,.236,.392);
+                amount = 0.;
+            } else if (kind == 18 || kind == 19) {
+                // Fine weave on the undersuit and a smoother leather palm.
+                // Band-limit the weave as pilots get farther from the eye.
+                vec2 cloth = uv * 158.;
+                vec2 fade = 1.-smoothstep(vec2(.12),vec2(.51),fwidth(cloth));
+                float thread = sin(cloth.x*6.28)*sin((cloth.y+.42*cloth.x)*6.28)*fade.x*fade.y;
+                float scale = kind == 18 ? .21 : .08;
+                paint *= 1.+scale*thread;
+                paint *= .73+.53*micro;
+                f0 = vec3(kind == 18 ? .026 : .043);
+                rough = kind == 18 ? .8 : .56;
+                amount = kind==18?.003:.0013;
+            } else if (kind == 20) {
+                paint *= team*1.04;
+                rough = .53;
+                f0 = vec3(.051);
+            }
+            paint *= clamp(.75+.27*stone+.14*micro,.71,1.11);
+            if (kind == 1 || kind == 5 || kind == 9) {
+                float wear = smoothstep(.79,.995,patina);
+                paint = mix(paint,vec3(.344,.296,.238),wear*.65);
+                rough += wear*.14;
+            }
+            albedo = pow(max(paint,vec3(0)),vec3(2.2));
+        } else {
+            // Leave all the station's art, navigation markings and graffiti intact.
+            float floorMask = smoothstep(.75,.95,geom.y);
+            float enamel = smoothstep(.32,.68,base.g)*(1.-floorMask);
+            rough = clamp(rough*.71+.11*micro+.13-.137*enamel,.22,.93);
+            float polish = smoothstep(.26,.64,stone*.61+micro*.39);
+            rough = mix(rough,.57-.28*polish+patina*.19,floorMask*.88);
+            albedo *= clamp(.73+stone*.28+micro*.16,.71,1.16);
+            albedo *= 1.-.24*patina;
+            amount = mix(.0013,.0036,floorMask);
+            f0 = mix(f0,vec3(.055),.68) + vec3(.037*floorMask*polish);
+            // The original specular mask separates enamel, bare metal and tarmac.
+            float lacquer = smoothstep(.06,.43,specMask);
+            rough = mix(rough,.77,floorMask*(1.-lacquer)*.79);
+            gloss = smoothstep(.985,.999,geom.y)*(.24+.72*polish)*(1.-.86*patina)*(.13+.87*lacquer);
+        }
+        n = normalize(n-perturb*amount/(1.+length(perturb)*amount*3.));
     }
     vec3 v = normalize(viewPos - fragPosition);
 
@@ -156,7 +355,7 @@ void main() {
         float dist = length(d);
         float range = lightPos[i].w;
         if (dist > range) continue;
-        vec3 l = d / dist;
+        vec3 l = d / max(dist, .001);
         float falloff = pow(clamp(1.0 - pow(dist / range, 4.0), 0.0, 1.0), 2.0) / (dist * dist * 0.02 + 1.0);
         if (lightDir[i].w > -1.5) {
             float c = dot(-l, lightDir[i].xyz);
@@ -166,24 +365,38 @@ void main() {
         color += shade(albedo, n, v, l, lightColor[i].rgb * falloff, rough, f0);
     }
 
-    vec3 emission = texture(emissionMap, fragTexCoord).rgb;
-    if (teamHue >= 0.0) {
-        vec3 e = rgb2hsv(emission);
-        emission = mix(emission, hsv2rgb(vec3(teamHue, e.y, e.z)), smoothstep(0.1, 0.3, e.y));
+    if (surface == 1 && n.y > .45) {
+        float contact = 0.;
+        for(int i=0; i<bodyCount; i++) {
+            vec3 delta = fragPosition-feet[i].xyz;
+            vec2 radial = delta.xz / feet[i].w;
+            float strength = exp(-dot(radial,radial)*.85) * exp(-abs(delta.y)*1.46);
+            contact = max(contact, strength);
+        }
+        color *= 1.-.72*contact;
     }
-    color +=pow(emission, vec3(2.2)) * emissiveGain;
+    color += selfLight;
+    vec3 emission = surface == 2 ? vec3(0.) : texture(emissionMap, fragTexCoord).rgb;
+    color += pow(emission, vec3(2.2)) * emissiveGain;
+    if (teamHue >= 0. && surface != 0) {
+        color += rim.rgb * rim.a * pow(clamp(1.0 - nv,0.,1.), 3.0);
+        color += team * (.047 * shell);
+        // Moving contour makes temporary respawn protection visible.
+        color += tint.a * vec3(.12,.56,.9) * (pow(1.-min(nv,1.),2.) +
+            .56*exp(-abs(fract(fragPosition.y*.36-time*.88)-.5)*45.));
+    }
 
-    color += rim.rgb * rim.a * pow(1.0 - nv, 3.0);
-
-    // Fog thickens near the ground and glows towards the moon light.
+    // Fog thickens near the floor and glows towards the sunlight.
     float dist = length(viewPos - fragPosition);
     float height = exp(-max(fragPosition.y + 2.0, 0.0) * 0.06);
     float fog = 1.0 - exp(-pow(dist * fogDensity * (0.75 + 0.6 * height), 1.6));
     float scatter = pow(max(dot(-v, sunDir), 0.0), 6.0);
+    // Only the station is immersed in the low mist. Keep orbital silhouettes clear.
+    fog *= 1.-.84*smoothstep(28.,67.,fragPosition.y);
     vec3 fogTint = fogColor + sunColor * scatter * 0.06;
     color = mix(color, fogTint, clamp(fog, 0.0, 0.85));
     if (any(isnan(color)) || any(isinf(color))) color = vec3(0.0); // never let a NaN reach the bloom
-    finalColor = vec4(color, 1.0);
+    finalColor = vec4(color, gloss > 0. ? -gloss : 1.);
 }
 )GLSL";
 
@@ -197,9 +410,10 @@ void main() { fragTexCoord = vertexTexCoord; gl_Position = mvp * vec4(vertexPosi
 constexpr auto depthFragment = R"GLSL(#version 330
 in vec2 fragTexCoord;
 uniform sampler2D texture0;
+uniform int surface;
 out vec4 finalColor;
 void main() {
-    if (texture(texture0, fragTexCoord).a < 0.4) discard;
+    if (surface != 2 && texture(texture0, fragTexCoord).a < 0.4) discard;
     finalColor = vec4(1.0);
 }
 )GLSL";
@@ -212,66 +426,145 @@ uniform sampler2D texture0;
 uniform float intensity;
 out vec4 finalColor;
 void main() {
-    vec4 t = texture(texture0, fragTexCoord) * fragColor;
-    finalColor = vec4(pow(t.rgb, vec3(2.2)) * intensity, t.a);
+    if (intensity < 0.) {
+        // Advect three noise scales through the billboards. The blue vertex
+        // channel carries normalized age. Fire cools into dense rolling smoke.
+        float age=fragColor.b;
+        vec2 uv=fragTexCoord;
+        vec2 drift=vec2(fragColor.g*.42,-age*.38);
+        vec3 noise=texture(texture0,uv+drift).rgb;
+        vec3 grain=texture(texture0,uv*1.67+vec2(age*.4,age*.22)+noise.rg*.18).rgb;
+        float turbulence=dot(noise,vec3(.39,.17,.13))+dot(grain,vec3(.18,.09,.04));
+        float r=length(uv*2.-1.);
+        float field=1.-r+(turbulence-.52)*1.6;
+        float heat=field*.67+.38*fragColor.g-.62*age+.17;
+        vec3 c=mix(vec3(.045,.037,.04),vec3(.21,.045,.009),smoothstep(.06,.35,heat));
+        c=mix(c,vec3(3.2,.29,.02),smoothstep(.28,.62,heat));
+        c=mix(c,vec3(10.,3.05,.23),smoothstep(.55,.82,heat));
+        c=mix(c,vec3(15.,10.4,4.2),smoothstep(.74,1.,heat));
+        float a=smoothstep(.04,.31,field)*(1.-smoothstep(.67,.99,r))*(1.-smoothstep(.46,1.,age));
+        finalColor=vec4(c,a*.91);
+    } else {
+        vec4 t = texture(texture0, fragTexCoord) * fragColor;
+        finalColor = vec4(pow(t.rgb, vec3(2.2)) * intensity, t.a);
+    }
 }
 )GLSL";
 
+// Cast a ray into the orbital background. Both bodies, the clouds and the
+// ground shadows share a world-space sun. The sphere normals provide real
+// foreshortening at the limb, independent of the player's field of view.
 constexpr auto sky = R"GLSL(#version 330
 in vec2 fragTexCoord;
 out vec4 finalColor;
 uniform sampler2D texture0;
-uniform vec3 forwardDir;
-uniform vec3 side;
-uniform vec3 vertical;
+uniform sampler2D earthDay;
+uniform sampler2D earthNight;
+uniform sampler2D clouds;
+uniform sampler2D moonMap;
+uniform vec3 forwardDir, side, vertical, sunDir;
 uniform float time;
+const float PI = 3.14159265;
 float hash(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * .1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
+    vec3 n=fract(vec3(p.xyx)*.1031);
+    n+=dot(n,n.yzx+33.33);
+    return fract((n.x+n.y)*n.z);
 }
 float noise(vec2 p) {
-    vec2 a = floor(p), f = fract(p);
-    f = f * f * (3. - 2. * f);
-    return mix(mix(hash(a), hash(a + vec2(1, 0)), f.x), mix(hash(a + vec2(0, 1)), hash(a + 1.), f.x), f.y);
+    vec2 a=floor(p), f=fract(p);
+    f=f*f*(3.-2.*f);
+    return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),mix(hash(a+vec2(0,1)),hash(a+1.),f.x),f.y);
+}
+float wisps(vec2 p) {
+    float a=0., gain=.52;
+    for(int i=0;i<5;++i){
+        a+=gain*noise(p);
+        p=mat2(1.69,1.21,-1.21,1.69)*p+13.93;
+        gain*=.499;
+    }
+    return a;
+}
+vec3 backdrop(vec3 d) {
+    vec2 p=d.xz/(1.+abs(d.y));
+    float low=wisps(p*6.93);
+    float dust=wisps(p*34.+low*3.1);
+    float band=dot(d,normalize(vec3(.18,.92,.35)))-.43+.23*(low-.5);
+    float center=exp(-abs(band)*8.);
+    vec3 neb=texture(texture0, p*.48+.5).rgb;
+    vec3 c=vec3(.0014,.0028,.011);
+    c+=pow(neb,vec3(2.4))*(.034+.31*low*low+.48*center*dust);
+    c+=mix(vec3(.032,.065,.187),vec3(.195,.072,.191),low)*center*pow(dust,2.)*1.72;
+    c+=vec3(.081,.128,.252)*exp(-abs(d.y)*5.);
+    for(int j=0;j<3;j++){
+        vec3 s=d*(84.+float(j)*97.);
+        vec3 cell=floor(s);
+        float star=hash(cell.xy+cell.z*17.13+float(j)*41.7);
+        vec3 f=fract(s)-.5;
+        float r=length(f-dot(f,d)*d);
+        float mag=smoothstep(.949,1.,star);
+        float spark=mag*mag*(.94+.06*sin(time*1.6+star*984.));
+        vec3 hue=mix(vec3(.55,.74,1.),vec3(1.,.823,.679),hash(cell.zy+cell.x));
+        c+=hue*spark*(exp(-r*r*104.)+exp(-r*r*570.)*3.)/(1.+1.16*float(j));
+    }
+    float light=length(d-sunDir);
+    c+=vec3(1.,.774,.529)*(.48*exp(-light*7.)+2.6*exp(-light*41.)+15.*(1.-smoothstep(.017,.02,light)));
+    return c;
+}
+vec2 globeUV(vec3 n,vec3 axis,vec3 front,float spin) {
+    vec3 east=normalize(cross(front,axis));
+    return vec2(atan(dot(n,east),dot(n,cross(east,axis)))/(2.*PI)+.5+spin,
+                acos(clamp(dot(n,axis),-1.,1.))/PI);
+}
+vec3 globe(vec3 d,vec3 c,vec3 center,float radius,bool earth) {
+    float t=dot(d,center);
+    if(t<0.)return c;
+    vec3 nearest=d*t-center;
+    float dist=length(nearest);
+    float edge=(dist-radius)/radius;
+    float daylight=clamp(dot(nearest/radius,sunDir)*.78+.38,0.,1.);
+    vec3 air=vec3(.087,.38,1.)*daylight;
+    if(edge>0.){
+        if(earth)c+=air*(1.34*exp(-edge*78.)+.23*exp(-edge*14.));
+        return c;
+    }
+    vec3 n=(nearest-d*sqrt(max(radius*radius-dist*dist,0.)))/radius;
+    float light=dot(n,sunDir);
+    float grazing=1.-clamp(dot(n,-d),0.,1.);
+    if(!earth){
+        vec2 uv=globeUV(n,vec3(.08,.996,.029),center,time*.00012);
+        vec3 rock=pow(texture(moonMap,uv).rgb,vec3(2.2));
+        return rock*(vec3(.044,.066,.136)+vec3(1.,.845,.683)*max(light,0.)*1.42)+vec3(.009,.013,.024);
+    }
+    vec3 axis=normalize(vec3(-.698,.711,.069));
+    float spin=.052+time*.00036;
+    vec2 uv=globeUV(n,axis,center,spin);
+    vec2 drift=vec2(.00039*time,.0);
+    float cloud=texture(clouds,uv+drift).r;
+    float shade=texture(clouds,uv+drift+vec2(.0013,-.0012)).r;
+    vec3 rock=texture(earthDay,uv).rgb;
+    vec3 night=texture(earthNight,uv).rgb;
+    float water=smoothstep(.02,.18,rock.b-rock.g);
+    float nl=max(0.,light);
+    vec3 base=pow(rock,vec3(2.2))*mix(vec3(.72,.89,1.),vec3(.26,.66,1.06),water);
+    base*=1.-.49*shade;
+    base=mix(base,vec3(.91,.935,.992),pow(cloud,1.22));
+    vec3 body=base*vec3(1.32,1.77,2.24)*pow(nl,.76);
+    float dark=1.-smoothstep(-.19,.06,light);
+    body+=vec3(.003,.007,.023)+base*vec3(.025,.034,.069);
+    body+=pow(night,vec3(1.69))*vec3(3.2,2.21,1.29)*dark*(1.-cloud*.7);
+    body+=vec3(1.,.84,.62)*pow(max(dot(reflect(d,n),sunDir),0.),64.)*water*(1.-cloud)*.76;
+    body+=vec3(.032,.19,.63)*pow(grazing,.71)*smoothstep(-.15,.42,light);
+    body+=air*(1.56*pow(grazing,5.)+.72*exp(edge*136.));
+    body+=vec3(.71,.196,.075)*exp(-abs(light)*15.)*pow(grazing,2.);
+    return body;
 }
 void main() {
-    vec2 uv = 2. * fragTexCoord - 1.;
-    vec3 d = normalize(forwardDir + uv.x * side - uv.y * vertical);
-    vec2 p = d.xz / (1. + max(0., d.y));
-    vec3 neb = texture(texture0, p * .48 + .5).rgb;
-    float n = noise(p * 8.) * .55 + noise(p * 14.) * .28 + noise(p * 30.) * .17;
-    vec3 c = vec3(.012, .019, .068) + neb * neb * (.12 + 1.6 * n * n);
-    c += vec3(.46, .22, .52) * pow(max(0., 1. - abs(d.y)), 5.);
-    // Stars live on a 3D grid around the viewer, so they stay round in every
-    // direction (a planar projection stretched them into streaks overhead).
-    for (int layer = 0; layer < 2; layer++) {
-        vec3 s = d * (150. + 110. * float(layer));
-        vec3 cell = floor(s);
-        float star = hash(cell.xy + cell.z * 17.13 + float(layer) * 41.7);
-        vec3 f = fract(s) - .5;
-        float off = length(f - dot(f, d) * d);
-        c += smoothstep(.965, 1., star) * (1. - smoothstep(.0, .2, off)) *
-             (.9 + .3 * sin(time * 1.6 + star * 984.)) * (2.2 - float(layer));
-    }
-    vec3 moon = normalize(vec3(.33, .51, -1.));
-    vec3 right = normalize(cross(moon, vec3(0, 1, 0)));
-    vec2 q = vec2(dot(d, right), dot(d, cross(right, moon))) / .318;
-    float r = length(q);
-    if (dot(moon, d) > 0.) {
-        c += vec3(.37, .5, 1.) * exp(-abs(r - 1.) * 12.) * .55;
-        if (r < 1.) {
-            vec3 normal = vec3(q, sqrt(1. - r * r));
-            float sun = max(0., dot(normal, normalize(vec3(.85, .46, -.26))));
-            float bands = noise(vec2(q.x * 4., (q.y - q.x * .35 + normal.z * .1) * 30.));
-            vec3 ocean = mix(vec3(.18, .35, .73), vec3(.66, .86, 1.), bands);
-            c = vec3(.064, .062, .17) + ocean * sun + vec3(.4, .7, 1.) * pow(r, 12.) * (.25 + sun);
-        }
-        float ring = length(vec2(q.x, q.y * 6. - q.x * 2.));
-        if ((r > 1. || q.x * 2. > q.y * 6.) && ring > 1.19 && ring < 1.76)
-            c += vec3(.6, .65, 1.) * (.3 + .16 * sin(ring * 91.) + .12 * cos(ring * 33.));
-    }
-    finalColor = vec4(pow(c, vec3(2.2)) * 1.4, 1.);
+    vec2 uv=2.*fragTexCoord-1.;
+    vec3 d=normalize(forwardDir+uv.x*side-uv.y*vertical);
+    vec3 c=backdrop(d);
+    c=globe(d,c,normalize(vec3(-.51,.49,-.91)),.123,false);
+    c=globe(d,c,normalize(vec3(.869,.437,-.249)),.309,true);
+    finalColor=vec4(c,1.);
 }
 )GLSL";
 
@@ -320,6 +613,78 @@ void main() {
 }
 )GLSL";
 
+// Half-resolution screen-space reflections for the horizontal enamel decks.
+// Only the opaque station shader writes negative alpha into the HDR buffer.
+// Trace against the real depth, not a second mirrored copy of the arena.
+constexpr auto reflections = R"GLSL(#version 330
+in vec2 fragTexCoord;
+uniform sampler2D texture0;
+uniform sampler2D depthMap;
+uniform vec2 tanHalf;
+uniform vec2 clip;
+uniform vec3 upInView;
+out vec4 finalColor;
+float depthAt(vec2 uv) {
+    float z = texture(depthMap,uv).r;
+    return clip.x*clip.y / (clip.y - z * (clip.y - clip.x));
+}
+vec2 project(vec3 p) {
+    return p.xy / (-p.z*tanHalf)*.5 + .5;
+}
+void main() {
+    vec2 uv = fragTexCoord;
+    float polish = -texture(texture0,uv).a;
+    finalColor = vec4(0.,0.,0.,1.);
+    if (polish <= .015) return;
+    float depth = depthAt(uv);
+    if (depth < .82 || depth > 65.) return;
+    vec3 start = vec3((uv*2.-1.)*tanHalf,-1.)*depth;
+    vec3 ray = reflect(normalize(start),upInView);
+    if (dot(ray,upInView) < .024 || ray.z > .32) return;
+    start += upInView*.034;
+    float stepSize = .112 + min(depth,30.)*.011;
+    float fresnel = .63 + .37*pow(1.-clamp(dot(ray,upInView),0.,1.),2.);
+    float low = 0.;
+    for(int i=0; i<26; ++i) {
+        float high = low + stepSize;
+        vec3 p = start+ray*high;
+        if (p.z > -.4 || high > 47.) break;
+        vec2 st = project(p);
+        if (any(lessThan(st,vec2(.001))) || any(greaterThan(st,vec2(.999)))) break;
+        float z = depthAt(st);
+        if (-p.z > z+.018 && z > .75) {
+            // Refine crossings; reject large discontinuities and view models.
+            float a = low, b = high;
+            for (int j=0; j<5; ++j) {
+                float m = (a+b)*.5;
+                vec3 q = start + ray*m;
+                if (-q.z > depthAt(project(q))) b=m;
+                else a=m;
+            }
+            p = start+ray*b;
+            st = project(p);
+            float diff = -p.z-depthAt(st);
+            if (diff<.48+.017*depth && diff>-.08) {
+                vec2 edge = smoothstep(vec2(.003),vec2(.09),min(st,1.-st));
+                float fade = edge.x*edge.y*(1.-smoothstep(27.,46.,b));
+                fade *= 1.-smoothstep(35.,65.,depth);
+                // Broaden the specular lobe with travel distance and roughness.
+                vec2 o = (.013-.008*polish)*clamp(b/depth,.17,1.3) / tanHalf;
+                vec3 hit = texture(texture0,st).rgb*2.;
+                hit += texture(texture0,st+vec2(.37,.89)*o).rgb;
+                hit += texture(texture0,st+vec2(-.37,-.89)*o).rgb;
+                hit += texture(texture0,st+vec2(.93,-.33)*o).rgb;
+                hit += texture(texture0,st+vec2(-.93,.33)*o).rgb;
+                finalColor.rgb = min(hit/6.,vec3(3.35))*fade*fresnel;
+                return;
+            }
+        }
+        low=high;
+        stepSize *= 1.156;
+    }
+}
+)GLSL";
+
 constexpr auto composite = R"GLSL(#version 330
 in vec2 fragTexCoord;
 uniform sampler2D texture0;  // HDR scene
@@ -330,6 +695,8 @@ uniform float bloomStrength;
 uniform float damage;        // red vignette when hurt
 uniform float time;
 uniform sampler2D aoMap;     // half resolution ambient occlusion
+uniform sampler2D radiance;
+uniform int reflectDeck;
 uniform sampler2D lumMap;    // 1x1 adapted scene luminance
 uniform float aoStrength;
 uniform float adaptKey;      // luminance that keeps the base exposure
@@ -344,8 +711,14 @@ vec3 aces(vec3 x) {
     return clamp(o * (a / b), 0.0, 1.0);
 }
 vec3 graded(vec2 uv) {
-    float ao = mix(1.0, texture(aoMap, uv).r, aoStrength);
-    vec3 hdr = texture(texture0, uv).rgb * ao + texture(bloomMap, uv).rgb * bloomStrength;
+    vec3 ambient = aoStrength > 0. ? texture(aoMap,uv).rgb : vec3(1.,0.,0.);
+    vec4 scene = texture(texture0,uv);
+    vec3 hdr = scene.rgb * ambient.r + texture(bloomMap,uv).rgb * bloomStrength;
+    if (reflectDeck != 0 && scene.a < 0.) {
+        vec3 reflected = texture(radiance,uv).rgb;
+        hdr += reflected*max(0.,-scene.a)*ambient.r*.355;
+    }
+    hdr += ambient.g * vec3(.225,.151,.078) + ambient.b * vec3(.061,.184,.307);
     return pow(aces(hdr * adapted), vec3(1.0 / 2.2));
 }
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
@@ -373,10 +746,12 @@ void main() {
     }
     vec2 c = uv - 0.5;
     // Lens chromatic aberration towards the borders, stronger when hurt.
-    vec2 shift = c * dot(c, c) * (0.007 + damage * 0.03);
-    color.r = mix(color.r, graded(uv - shift).r, 0.85);
-    color.b = mix(color.b, graded(uv + shift).b, 0.85);
-    float vignette = smoothstep(0.95, 0.25, length(c * vec2(1.25, 1.0)));
+    if (damage > .001) {
+        vec2 shift = c * dot(c, c) * damage * .011;
+        color.r = mix(color.r, graded(uv - shift).r, .62);
+        color.b = mix(color.b, graded(uv + shift).b, .62);
+    }
+    float vignette = 1.0-smoothstep(0.25, 0.95, length(c * vec2(1.25, 1.0)));
     color *= mix(0.72, 1.0, vignette);
     color = mix(color, vec3(0.75, 0.05, 0.03), damage * (1.0 - vignette) * 0.85);
     // Gentle cool shadows / warm highlights grade.
@@ -398,6 +773,49 @@ uniform vec2 clip;          // near, far
 uniform vec2 texel;         // one depth texel
 uniform float radius;
 out vec4 finalColor;
+uniform sampler2D occluders;
+uniform mat4 lightVP;
+uniform vec3 eye, rightDir, upDir, forwardDir, sunDir;
+uniform int atmosphere;
+uniform int shaftCount;
+uniform vec4 shafts[12]; // housing centre and warm/cool mix
+
+// Reuse the two spare channels of the AO buffer for warm and cool scatter.
+// Integrate the key light against the same shadow map as the opaque scene.
+vec2 volume(vec3 view) {
+    if (atmosphere == 0) return vec2(0.);
+    float reach = min(length(view),75.);
+    vec3 ray = normalize(view.x*rightDir+view.y*upDir-view.z*forwardDir);
+    vec3 a = (lightVP * vec4(eye,1.)).xyz*.5+.5;
+    vec3 b = (lightVP * vec4(ray*reach,0.)).xyz*.5;
+    float jitter = fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    float wind = 0.;
+    const int STEPS = 12;
+    for (int i=0;i<STEPS;i++) {
+        float t = (float(i)+jitter)/float(STEPS);
+        vec3 sampleAt = a+b*t;
+        float altitude = eye.y+ray.y*reach*t;
+        float fog = (1.-smoothstep(8.,23.,altitude))*exp(-.027*reach*t);
+        wind += fog*step(sampleAt.z-.0004,texture(occluders,sampleAt.xy).r);
+    }
+    float toward = pow(max(dot(ray,sunDir),0.),4.);
+    vec2 scatter = vec2(.37+toward*2.7,.11)*wind*reach/(float(STEPS)*83.);
+    // The local lamps are vertical. Evaluate their soft cones at the closest
+    // point of the visible segment, fading out at occluders and at the floor.
+    for (int i=0;i<shaftCount;i++) {
+        vec3 to = shafts[i].xyz-eye;
+        float u = dot(ray.xz,to.xz)/max(.001,dot(ray.xz,ray.xz));
+        if (u < -.7 || u > reach+4.) continue;
+        vec3 diff = ray*clamp(u,0.,reach)-to;
+        float h = -diff.y;
+        float radius = .31+.30*clamp(h,0.,10.);
+        float d = dot(diff.xz,diff.xz)/(radius*radius);
+        float w = exp(-1.85*d)*smoothstep(-.4,.64,h)*(1.-smoothstep(3.,11.,h));
+        w *= smoothstep(-1.,1.6,u)*smoothstep(-1.4,1.9,reach-u);
+        scatter += mix(vec2(.03,.24),vec2(.26,.06),shafts[i].w)*w;
+    }
+    return clamp(scatter,0.,1.);
+}
 float linearDepth(vec2 uv) {
     float d = texture(texture0, uv).r * 2.0 - 1.0;
     return 2.0 * clip.x * clip.y / (clip.y + clip.x - d * (clip.y - clip.x));
@@ -408,8 +826,10 @@ vec3 viewPos(vec2 uv) {
 }
 void main() {
     vec2 uv = fragTexCoord;
-    if (texture(texture0, uv).r >= 0.99999) { finalColor = vec4(1.0); return; }
     vec3 p = viewPos(uv);
+    if (-p.z < .13) { finalColor = vec4(1.,0.,0.,1.); return; } // close-up model
+    vec2 scatter = volume(p);
+    if (texture(texture0, uv).r >= 0.99999) { finalColor = vec4(1.,scatter,1.); return; }
     // Normal from the neighbours on the same surface (the closer one in depth).
     vec3 r = viewPos(uv + vec2(texel.x, 0.0)) - p, l = p - viewPos(uv - vec2(texel.x, 0.0));
     vec3 u = viewPos(uv + vec2(0.0, texel.y)) - p, d = p - viewPos(uv - vec2(0.0, texel.y));
@@ -433,7 +853,7 @@ void main() {
         float range = smoothstep(0.0, 1.0, rad / max(abs(-p.z - scene), 1e-4));
         occlusion += (scene < -q.z - 0.02 ? 1.0 : 0.0) * range;
     }
-    finalColor = vec4(vec3(pow(1.0 - occlusion / float(N), 1.6)), 1.0);
+    finalColor = vec4(pow(1.0 - occlusion / float(N), 1.77), scatter, 1.0);
 }
 )GLSL";
 // Depth aware 4x4 blur of the occlusion.
@@ -450,15 +870,16 @@ float linearDepth(vec2 uv) {
 }
 void main() {
     float z = linearDepth(fragTexCoord);
-    float sum = 0.0, weight = 0.0;
+    float weight = 0.0;
+    vec3 sum = vec3(0.);
     for (int x = -2; x < 2; x++)
         for (int y = -2; y < 2; y++) {
             vec2 uv = fragTexCoord + (vec2(x, y) + 0.5) * texel;
             float w = exp(-abs(linearDepth(uv) - z) / max(z * 0.05, 0.02));
-            sum += texture(texture0, uv).r * w;
+            sum += texture(texture0, uv).rgb * w;
             weight += w;
         }
-    finalColor = vec4(vec3(sum / max(weight, 1e-4)), 1.0);
+    finalColor = vec4(sum / max(weight, 1e-4), 1.0);
 }
 )GLSL";
 // Average scene luminance (geometric mean of a 16x16 grid), blended over the

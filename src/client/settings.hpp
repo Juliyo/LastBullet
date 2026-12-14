@@ -14,10 +14,11 @@ struct Settings
     int sensitivity = 5; // 1..15
     int volume = 70;     // 0..100
     int music = 45;      // 0..100
-    int quality = 2;     // 0..2
+    int quality = 2;     // 0..3, Ultra supersamples up to 4K
     int fov = 95;        // horizontal degrees, 70..110
     bool fullscreen = false;
     bool invertY = false;
+    bool reducedMotion = false;
 
     void load();
     void save() const;

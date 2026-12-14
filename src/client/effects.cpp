@@ -1,4 +1,5 @@
 #include "client/effects.hpp"
+#include "sim/weapons.hpp"
 #include <algorithm>
 #include <rlgl.h>
 
@@ -6,10 +7,6 @@ namespace lb::gfx
 {
 namespace
 {
-Vector3 rv(Vec3 v)
-{
-    return {v.x, v.y, v.z};
-}
 Texture procedural(int size, auto shade)
 {
     Image img = GenImageColor(size, size, BLANK);
@@ -41,7 +38,179 @@ float valueNoise(float x, float y)
     float a = hash(ix, iy), b = hash(ix + 1, iy), c = hash(ix, iy + 1), d = hash(ix + 1, iy + 1);
     return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
 }
+
+// Submit camera-facing light streaks and rings as one depth-tested batch.
+// The same soft radial texture supplies the streak's transverse falloff.
+unsigned char opacity(float value)
+{
+    return static_cast<unsigned char>(std::clamp(value,0.f,255.f));
+}
+
+void corner(Vec3 p, float u, float v)
+{
+    rlTexCoord2f(u,v);
+    rlVertex3f(p.x,p.y,p.z);
+}
+
+void quad(Vec3 p, Vec3 x, Vec3 y, Color colour)
+{
+    rlColor4ub(colour.r,colour.g,colour.b,colour.a);
+    corner(p-x-y,0,0);
+    corner(p+x-y,1,0);
+    corner(p+x+y,1,1);
+    corner(p-x+y,0,1);
+}
+
+void ribbon(Vec3 a, Vec3 b, Vec3 left, Vec3 right, Color colour, float tail=1)
+{
+    rlColor4ub(colour.r,colour.g,colour.b,opacity(colour.a*tail));
+    corner(a-left,.5f,0);
+    rlColor4ub(colour.r,colour.g,colour.b,colour.a);
+    corner(b-right,.5f,0);
+    corner(b+right,.5f,1);
+    rlColor4ub(colour.r,colour.g,colour.b,opacity(colour.a*tail));
+    corner(a+left,.5f,1);
+}
+
+void streak(Vec3 eye, Vec3 a, Vec3 b, float radius, Color colour, float tail=.15f)
+{
+    Vec3 perpendicular = (b-a).cross(eye-a).normalized()*radius;
+    ribbon(a,b,perpendicular,perpendicular,colour,tail);
+}
+
+void arc(Vec3 p, Vec3 normal, float radius, float width, Color colour, int segments=40,
+         float start=0, float span=2*kPi)
+{
+    Vec3 x = std::abs(normal.y) > .9f ? Vec3{1,0,0} : Vec3{0,1,0}.cross(normal).normalized();
+    Vec3 y = normal.cross(x).normalized();
+    x = y.cross(normal);
+    auto radial = [&](float angle) {return x*std::cos(angle) + y*std::sin(angle);};
+    Vec3 prev = radial(start);
+    for(int j=1; j<=segments; ++j)
+    {
+        Vec3 next = radial(start+span*float(j)/float(segments));
+        ribbon(p+prev*radius,p+next*radius,prev*width,next*width,colour);
+        prev = next;
+    }
+}
+
+void hologram(Vec3 eye, const Pad &pad, float time)
+{
+    if ((eye-pad.centre).lengthSq() > 2704) return;
+    Vec3 p=pad.centre;
+    Vec3 up{0,1,0};
+    Color c=pad.light;
+    float phase = time*2.f+p.x*.72f;
+    if (pad.charge < 1.f)
+    {
+        // Clockwise progress is visible during the entire respawn timer.
+        arc(p,up,.68f,.046f,{68,106,144,82});
+        c.a=139;
+        arc(p,up,.68f,.075f,c,40,kPi/2,-pad.charge*2*kPi);
+        return;
+    }
+    c.a=opacity(147+48*std::sin(phase));
+    arc(p,up,.715f,.048f,c);
+    for(int s=0; s<3; s++)
+    {
+        float a = phase+float(s)*(2*kPi/3);
+        arc(p+up*.044f,up,.88f,.055f,c,8,a,.99f);
+        Vec3 at=p+Vec3{std::cos(a),0,-std::sin(a)}*.88f;
+        streak(eye,at+up*.36f,at,.049f,c);
+    }
+    for(int i=0;i<11;i++)
+    {
+        float k=time*.742f+i*.2846f;
+        k-=std::floor(k);
+        float a=float(i)*2.39996f+phase*.57f;
+        Vec3 d{std::sin(a),0,std::cos(a)};
+        Vec3 q=p+d*(.56f+.16f*k)+up*(1.71f*k);
+        c.a=opacity(135*std::sin(k*kPi));
+        streak(eye,q-up*.114f,q,.026f,c);
+    }
+    c.a=24;
+    for(int j=0;j<20;j++)
+    {
+        float a = 2*kPi*j/20;
+        Vec3 d{std::cos(a),0,std::sin(a)};
+        Vec3 width=up.cross(d)*.089f;
+        ribbon(p+d*.72f+up*1.35f,p+d*.49f,width*1.36f,width,c,0.f);
+    }
+}
+
+void dust(Vec3 right, Vec3 up, Vec3 eye, const MapData &map, float time)
+{
+    // Stable positions in world space. Only a few glints pass each lamp.
+    for(const auto &light:map.lights)
+    {
+        if ((light.position-eye).lengthSq()>1156.f) continue;
+        for(int i=0;i<18;i++)
+        {
+            float seed=i*17.73f+light.position.x;
+            float age=time*.16f+seed*.191f;
+            age-=std::floor(age);
+            float a=seed+time*.29f;
+            Vec3 p=light.position+Vec3{std::cos(a)*(1.f+1.6f*age),-1.f-8.5f*age,std::sin(a*1.7f)*2.7f};
+            float fade = std::sin(kPi*age)*std::min(1.f,(p-eye).lengthSq()*.06f);
+            float r = .032f+.018f*std::sin(seed*20.8f);
+            quad(p,right*r,up*r,{204,229,255,opacity(fade*63)});
+        }
+    }
+}
+
 } // namespace
+
+Ferry Ferry::at(float time)
+{
+    float angle = -.59f + time * .045f;
+    Mat3 orbit = Mat3::rotationY(-angle);
+    Vec3 centre = Vec3{50, 86, -46} + orbit * Vec3{154,0,0};
+    return {centre, orbit * Mat3::rotationZ(-.21f)};
+}
+
+Color pickupColor(PickupKind kind)
+{
+    switch(kind)
+    {
+    case PickupKind::Health: return {82,255,158,255};
+    case PickupKind::Assault: return {61,218,255,255};
+    case PickupKind::Sniper: return {199,123,255,255};
+    case PickupKind::Rocket: return {255,145,55,255};
+    }
+    return WHITE;
+}
+
+void Effects::pulse(Pulse effect)
+{
+    if (pulses.size()>=48) pulses.erase(pulses.begin());
+    pulses.push_back(effect);
+}
+
+void Effects::boost(Vec3 at)
+{
+    pulse({at+Vec3{0,.05f,0},{0,1,0},0,.38f,1.9f,{109,231,255,192}});
+    lights.push_back({at,{.5f,5.f,9.f},5,.16f,.16f});
+    for(int i=0;i<16;i++)
+    {
+        float a=random.range(0,2*kPi);
+        Vec3 d{std::cos(a),0,std::sin(a)};
+        emit({at+d*.32f,d*2.7f+Vec3{0,random.range(-5,-1),0},0,random.range(.19f,.44f),.084f,
+              -.13f,1.7f,3,0,0,{110,218,255,224},true,false});
+    }
+}
+
+void Effects::landing(Vec3 at,float speed)
+{
+    float scale=std::clamp(speed/20.f,.35f,1.f);
+    for(int i=0;i<8;i++)
+    {
+        float a=random.range(0,2*kPi);
+        Vec3 d{std::cos(a),0,std::sin(a)};
+        emit({at+d*.32f+Vec3{0,.13f,0},d*(4.f*scale)+Vec3{0,random.range(.26f,.56f),0},0,
+            random.range(.3f,.62f),.53f,1.4f,2.1f,0,random.range(-1,1),a,
+            {128,146,153,opacity(95*scale)},false,true});
+    }
+}
 
 Effects::Effects()
 {
@@ -56,6 +225,16 @@ Effects::Effects()
         float a = std::clamp((1 - d) * 1.4f, 0.f, 1.f) * (.45f + .55f * n);
         return Color{255, 255, 255, (unsigned char)(a * a * 255)};
     });
+    flame = procedural(192, [](float u,float v) {
+        auto layer=[=](float frequency) {
+            float x=(u+1)*.5f,y=(v+1)*.5f;
+            float a=valueNoise(x*frequency,y*frequency), b=valueNoise((x-1)*frequency,y*frequency);
+            float c=valueNoise(x*frequency,(y-1)*frequency), d=valueNoise((x-1)*frequency,(y-1)*frequency);
+            return opacity(255*std::clamp(((a*(1-x)+b*x)*(1-y)+(c*(1-x)+d*x)*y-.5f)*1.6f+.5f,0.f,1.f));
+        };
+        return Color{layer(7),layer(17),layer(38),255};
+    });
+    SetTextureWrap(flame,TEXTURE_WRAP_REPEAT);
     hole = procedural(64, [](float u, float v) {
         float d = std::sqrt(u * u + v * v);
         float a = d < .35f ? 1.f : std::clamp(1 - (d - .35f) / .6f, 0.f, 1.f) * .7f;
@@ -69,6 +248,7 @@ Effects::~Effects()
     UnloadTexture(glow);
     UnloadTexture(smoke);
     UnloadTexture(hole);
+    UnloadTexture(flame);
 }
 
 void Effects::emit(const Particle &p)
@@ -142,7 +322,7 @@ void Effects::impact(Vec3 at, Vec3 normal)
               true});
     }
     lights.push_back({at + normal * .3f, {9, 6, 3}, 4, .05f, .05f});
-    if (decals.size() > 96)
+    if (decals.size() >= 96)
     {
         decals.erase(decals.begin());
     }
@@ -170,19 +350,23 @@ void Effects::hit(Vec3 at)
     }
 }
 
-void Effects::explosion(Vec3 at)
+void Effects::explosion(Vec3 at,Vec3 normal)
 {
-    lights.push_back({at + Vec3{0, 1, 0}, {500, 260, 90}, 28, .55f, .55f});
-    for (int i = 0; i < 45; i++)
+    bool contact=normal.lengthSq()>.5f;
+    normal=contact ? normal.normalized() : Vec3{0,1,0};
+    pulse({at,normal,0,.49f,6.45f,{255,176,77,215},true});
+    lights.push_back({at+normal*1.35f, {113, 42, 9}, 16, .43f, .43f});
+    for (int i = 0; i < 26; i++)
     {
-        Vec3 d = Vec3{random.range(-1, 1), random.range(-.4f, 1), random.range(-1, 1)}.normalized();
-        emit({at,
-              d * random.range(3, 15),
+        Vec3 d = Vec3{random.range(-1, 1), random.range(.12f, 1), random.range(-1, 1)}.normalized();
+        if (contact && d.dot(normal)<0) d = d - normal*(1.55f*d.dot(normal));
+        emit({at+d*.36f,
+              d * random.range(6, 18)+normal*random.range(1,7),
               0,
-              random.range(.25f, .6f),
-              random.range(1.5f, 3.f),
-              3,
-              3.5f,
+              random.range(.42f, .8f),
+              random.range(2.4f, 3.9f),
+              2.45f,
+              3.2f,
               -2,
               0,
               random.range(0, 6.28f),
@@ -190,11 +374,12 @@ void Effects::explosion(Vec3 at)
               true,
               false});
     }
-    for (int i = 0; i < 40; i++)
+    for (int i = 0; i < 70; i++)
     {
-        Vec3 d{random.range(-1, 1), random.range(-1, 1), random.range(-1, 1)};
+        Vec3 d{random.range(-1, 1), random.range(-.3f, 1), random.range(-1, 1)};
+        d += normal * .33f;
         emit({at,
-              d * random.range(8, 28),
+              d * random.range(12, 34),
               0,
               random.range(.4f, 1.f),
               .1f,
@@ -224,16 +409,21 @@ void Effects::explosion(Vec3 at)
               false,
               true});
     }
-    decals.push_back({at, {0, 1, 0}, -3, 2.6f});
+    if (contact)
+    {
+        // The impact centre comes from a sphere sweep plus a small push out.
+        if (decals.size() >= 96) decals.erase(decals.begin());
+        decals.push_back({at-normal*(rocket::collisionRadius+.18f),normal,-3,2.6f});
+    }
 }
 
 void Effects::rocketTrail(Vec3 at, Vec3 velocity, float dt)
 {
     Vec3 back = velocity.normalized() * -1;
-    int n = std::max(1, int(dt * 90));
+    int n = std::clamp(int(std::ceil(dt * 90)),1,8);
     for (int i = 0; i < n; i++)
     {
-        emit({at + back * random.range(.4f, 1.f),
+        emit({at + back * random.range(.4f, 1.f) - velocity * (dt * float(i) / float(n)),
               back * 3 + Vec3{random.range(-.5f, .5f), random.range(-.2f, .8f), random.range(-.5f, .5f)},
               0,
               random.range(.9f, 1.6f),
@@ -253,6 +443,7 @@ void Effects::rocketTrail(Vec3 at, Vec3 velocity, float dt)
 
 void Effects::spawnFlash(Vec3 at)
 {
+    pulse({at+Vec3{0,.14f,0},{0,1,0},0,.62f,2.f,{114,218,255,202}});
     lights.push_back({at + Vec3{0, 2, 0}, {10, 30, 40}, 10, .6f, .6f});
     for (int i = 0; i < 30; i++)
     {
@@ -275,6 +466,7 @@ void Effects::spawnFlash(Vec3 at)
 
 void Effects::pickup(Vec3 at, Color color)
 {
+    pulse({at,{0,1,0},0,.37f,1.59f,color});
     lights.push_back({at, Vec3{color.r / 255.f, color.g / 255.f, color.b / 255.f} * 18, 7, .3f, .3f});
     for (int i = 0; i < 24; i++)
     {
@@ -284,8 +476,20 @@ void Effects::pickup(Vec3 at, Color color)
     }
 }
 
+void Effects::clear()
+{
+    particles.clear();
+    tracers.clear();
+    decals.clear();
+    lights.clear();
+    pulses.clear();
+    shake = 0;
+}
+
 void Effects::update(float dt)
 {
+    for(auto &wave:pulses) wave.age+=dt;
+    std::erase_if(pulses,[](const Pulse &p){return p.age>=p.duration;});
     shake = std::max(0.f, shake - dt * 1.8f);
     for (auto &p : particles)
     {
@@ -325,108 +529,139 @@ void Effects::collectLights(std::vector<DynamicLight> &out) const
     }
 }
 
-void Effects::draw(const Camera3D &camera, Shader sprite) const
+void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> pads, const MapData &map,
+                   float time, int quality, const Ferry &ferry) const
 {
     Vec3 eye{camera.position.x, camera.position.y, camera.position.z};
+    Vec3 front = (Vec3{camera.target.x, camera.target.y, camera.target.z}-eye).normalized();
+    Vec3 right = front.cross({camera.up.x,camera.up.y,camera.up.z}).normalized();
+    Vec3 up = right.cross(front);
     rlDisableDepthMask();
+    rlDisableBackfaceCulling();
     BeginShaderMode(sprite);
     int loc = GetShaderLocation(sprite, "intensity");
-    auto intensity = [&](float v) { SetShaderValue(sprite, loc, &v, SHADER_UNIFORM_FLOAT); };
-
-    // Decals: alpha blended quads lying on surfaces.
-    intensity(1);
+    auto batch = [&](Texture tex, float strength) {
+        SetShaderValue(sprite,loc,&strength,SHADER_UNIFORM_FLOAT);
+        rlSetTexture(tex.id);
+        rlBegin(RL_QUADS);
+    };
+    auto flush = [] {
+        rlEnd();
+        rlDrawRenderBatchActive();
+        rlSetTexture(0);
+    };
     BeginBlendMode(BLEND_ALPHA);
-    rlSetTexture(hole.id);
-    rlBegin(RL_QUADS);
-    for (const auto &d : decals)
+    batch(hole,1.f);
+    for(const auto &d:decals)
     {
-        float fade = d.life < 0 ? 1 : std::clamp((20 - d.life) / 4, 0.f, 1.f);
-        Vec3 n = d.normal;
-        Vec3 t = std::abs(n.y) > .9f ? Vec3{1, 0, 0} : Vec3{0, 1, 0}.cross(n).normalized();
-        Vec3 b = n.cross(t);
-        float s = d.size;
-        rlColor4ub(255, 255, 255, (unsigned char)(fade * (d.size > 1 ? 150 : 230)));
-        Vec3 c[4] = {d.position - t * s - b * s, d.position + t * s - b * s, d.position + t * s + b * s,
-                     d.position - t * s + b * s};
-        float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
-        for (int i = 0; i < 4; i++)
-        {
-            rlTexCoord2f(uv[i][0], uv[i][1]);
-            rlVertex3f(c[i].x, c[i].y, c[i].z);
-        }
+        if ((eye-d.position).dot(d.normal) < 0) continue;
+        Vec3 x = (std::abs(d.normal.y)>.9f ? Vec3{1,0,0}:Vec3{0,1,0}).cross(d.normal).normalized();
+        Vec3 y = d.normal.cross(x);
+        float fade = std::clamp((20 - d.life)/4.f,0.f,1.f);
+        quad(d.position,x*d.size,y*d.size,{255,255,255,opacity(fade*(d.size>1?164:218))});
     }
-    rlEnd();
-    rlDrawRenderBatchActive();
-
-    // Smoke, sorted back to front.
+    flush();
     std::vector<const Particle *> order;
-    for (const auto &p : particles)
-    {
-        if (p.smoke)
-        {
-            order.push_back(&p);
-        }
-    }
-    std::sort(order.begin(), order.end(),
-              [&](auto *a, auto *b) { return (a->position - eye).lengthSq() > (b->position - eye).lengthSq(); });
-    intensity(.55f);
+    for(const auto &p:particles)
+        if (p.smoke && front.dot(p.position-eye)>0) order.push_back(&p);
+    std::sort(order.begin(),order.end(),[&](auto *a, auto *b) {
+        return front.dot(a->position) > front.dot(b->position);
+    });
+    batch(smoke,.71f);
     for (const auto *p : order)
     {
         float k = p->life / p->duration;
         Color c = p->color;
-        c.a = (unsigned char)(c.a * std::min(1.f, k * 6) * (1 - k));
-        DrawBillboardPro(camera, smoke, {0, 0, float(smoke.width), float(smoke.height)}, rv(p->position), {0, 1, 0},
-                         {p->size, p->size}, {p->size / 2, p->size / 2}, p->angle * RAD2DEG, c);
+        float nearFade = std::clamp((p->position-eye).length()*.65f,0.f,1.f);
+        c.a = opacity(c.a*std::min(1.f,k*8)*(1-k)*nearFade);
+        Vec3 x = right*(std::cos(p->angle)*p->size*.5f);
+        Vec3 y = up*(std::sin(p->angle)*p->size*.5f);
+        quad(p->position,x+y, (up*std::cos(p->angle)-right*std::sin(p->angle))*(p->size*.5f), c);
     }
-    rlDrawRenderBatchActive();
-    EndBlendMode();
-
-    // Additive glows and sparks.
-    BeginBlendMode(BLEND_ADDITIVE);
-    intensity(6);
-    for (const auto &p : particles)
+    flush();
+    batch(flame,-1.f);
+    for (const auto &p:particles)
     {
-        if (p.smoke)
-        {
-            continue;
-        }
-        float k = p.life / p.duration;
+        if (!p.additive || p.size < 1.28f) continue;
+        float k=p.life/p.duration;
+        float angle=p.angle+k;
+        float a=std::cos(angle)*p.size*.62f,b=std::sin(angle)*p.size*.62f;
         Color c = p.color;
-        c.a = (unsigned char)(255 * (1 - k));
-        DrawBillboardPro(camera, glow, {0, 0, float(glow.width), float(glow.height)}, rv(p.position), {0, 1, 0},
-                         {p.size, p.size}, {p.size / 2, p.size / 2}, 0, c);
+        c.b=opacity(255*k);
+        quad(p.position,right*a+up*b,up*a-right*b,c);
     }
-    rlDrawRenderBatchActive();
-    intensity(9);
-    rlSetTexture(glow.id);
-    rlBegin(RL_QUADS);
+    flush();
+
+    EndBlendMode();
+    BeginBlendMode(BLEND_ADDITIVE);
+    batch(glow, 5.f);
+    for(const auto &p:particles)
+    {
+        if(!p.additive || p.size>=1.28f) continue;
+        float k=p.life/p.duration;
+        Color c=p.color;
+        c.a=opacity(c.a*(1-k));
+        if(p.size<.2f && p.velocity.lengthSq()>5.f)
+        {
+            float trail=std::min(.053f,p.life+.011f);
+            streak(eye,p.position-p.velocity*trail,p.position,p.size*.51f,c);
+            c.a=opacity(c.a*.56f);
+        }
+        quad(p.position,right*(p.size*.6f),up*(p.size*.6f),c);
+    }
     for (const auto &t : tracers)
     {
-        float k = 1 - t.life / t.duration;
-        Vec3 axis = (t.b - t.a);
-        float length = axis.length();
-        if (length < .01f)
+        float k = t.life / t.duration;
+        Vec3 axis = t.b - t.a;
+        float head = std::min(1.f,.14f + k*1.72f);
+        Vec3 a = t.a + axis * std::max(0.f, k*1.2f-.2f), b = t.a + axis * head;
+        Color c=t.color;
+        c.a=opacity(88*(1-k));
+        streak(eye,a,b,t.width*3.1f,c);
+        c.a=opacity(249*(1-k));
+        streak(eye,a,b,t.width,c,.48f);
+    }
+    for (const auto &wave:pulses)
+    {
+        float t=wave.age/wave.duration, left=1-t;
+        float r=.08f+wave.radius*(1-left*left);
+        float width=wave.blast?.105f:.064f;
+        Color c=wave.colour;
+        c.a=opacity(c.a*left);
+        arc(wave.centre,wave.normal,r,width,c,64);
+        if (wave.blast)
         {
-            continue;
-        }
-        // The bullet streak travels along the line.
-        float head = std::min(1.f, t.life / t.duration * 1.6f);
-        Vec3 a = t.a + axis * std::max(0.f, head - .35f), b = t.a + axis * head;
-        Vec3 side = axis.cross(eye - (a + b) * .5f).normalized() * t.width;
-        rlColor4ub(t.color.r, t.color.g, t.color.b, (unsigned char)(255 * k));
-        Vec3 q[4] = {a - side, b - side, b + side, a + side};
-        float uv[4][2] = {{.5f, 0}, {.5f, 0}, {.5f, 1}, {.5f, 1}};
-        for (int i = 0; i < 4; i++)
-        {
-            rlTexCoord2f(uv[i][0], uv[i][1]);
-            rlVertex3f(q[i].x, q[i].y, q[i].z);
+            // Bright plane along the impacted surface and a thinner spherical
+            // shock front. Its silhouette always faces the observer.
+            c.a=opacity(76*left*left);
+            arc(wave.centre,(eye-wave.centre).normalized(),r*.86f,width*1.4f,c,64);
+            c.a=opacity(49*left);
+            arc(wave.centre,wave.normal,r,width*5.2f,c,64);
+            quad(wave.centre,right*(12.f*left),up*(.68f*left),{255,185,104,opacity(146*left*left)});
         }
     }
-    rlEnd();
-    rlDrawRenderBatchActive();
-    rlSetTexture(0);
+    flush();
+    batch(glow,2.38f);
+    for(const Pad &p:pads) hologram(eye,p,time);
+    if(quality>0) dust(right,up,eye,map,time);
+    if ((ferry.centre-eye).dot(front) > 0)
+    {
+        for(float side : {-1.f,1.f})
+        {
+            Vec3 p = ferry.centre + ferry.basis * Vec3{6.34f*side,.2f,-16.84f};
+            Vec3 aft = ferry.basis.column(2) * -1.f;
+            float length = 17.f + .73f * std::sin(7.f*time+side);
+            Vec3 edge = aft.cross(eye-p).normalized();
+            ribbon(p+aft*length,p,edge*.67f,edge*2.85f,{56,156,255,140},0);
+            ribbon(p+aft*(length*.39f),p,edge*.36f,edge*1.6f,{156,241,255,220},0);
+            quad(p,right*4.3f,up*4.3f,{64,176,255,113});
+        }
+    }
+    flush();
     EndBlendMode();
     EndShaderMode();
+    rlEnableBackfaceCulling();
     rlEnableDepthMask();
 }
 } // namespace lb::gfx
+

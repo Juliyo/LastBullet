@@ -316,6 +316,88 @@ void botsPlayAWholeMatch()
     }
 }
 
+bool validStage(const Fighter &f)
+{
+    Weapon w = progressionWeapon(f.kills);
+    return !f.alive() || (f.arsenal.current == w && f.arsenal.owned == (1u << unsigned(w)));
+}
+
+void arsenalProgression()
+{
+    auto map = landing();
+    World world(map, {.fragLimit = 99, .countdown = 0, .respawnDelay = 0, .mode = GameMode::Arsenal});
+    world.join("Alpha", false);
+    world.join("Bravo", false);
+    world.step();
+    auto &s = world.state();
+    auto &a = s.fighters[0], &b = s.fighters[1];
+    CHECK(a.arsenal.current == Weapon::Pistol && validStage(a));
+
+    // Force a fall credited to the other player. Death and rebirth use
+    // different code paths from a live stage change.
+    auto fall = [&](Fighter &victim, int credit) {
+        victim.lastAttacker = int8_t(credit);
+        victim.lastAttackTime = 0;
+        victim.motor.position.y = -10000;
+        world.step();
+        CHECK(!victim.alive());
+        world.step();
+        CHECK(victim.alive());
+    };
+    fall(b, 0);
+    CHECK(a.kills == 1 && validStage(a));
+    CHECK(!a.arsenal.select(Weapon::Pistol));
+    fall(a, 1);
+    CHECK(a.kills == 1 && a.arsenal.current == Weapon::Assault && validStage(a));
+    CHECK(b.kills == 1 && validStage(b));
+
+    // A different pad always refills the current stage without unlocking it.
+    bool resupplied = false;
+    for (size_t i = 0; i < map->pickups.size(); ++i)
+    {
+        const auto &spot = map->pickups[i];
+        if (spot.kind == PickupKind::Health || spot.kind == PickupKind::Assault) continue;
+        a.motor.position = spot.position - Vec3{0, 1, 0};
+        a.arsenal.consume();
+        world.step();
+        resupplied = !s.pickups[i].available() && validStage(a) && a.arsenal.full(Weapon::Assault);
+        break;
+    }
+    CHECK(resupplied);
+    fall(b, 0);
+    CHECK(a.arsenal.current == Weapon::Sniper && validStage(a));
+    fall(b, 0);
+    CHECK(a.arsenal.current == Weapon::Rocket && validStage(a));
+
+    auto bytes = net::encodeSnapshot(s);
+    net::Reader reader(bytes);
+    reader.u8();
+    WorldState copy;
+    CHECK(net::decodeSnapshot(reader, map->pickups.size(), copy));
+    CHECK(copy.match.mode == GameMode::Arsenal && copy.match.fragLimit == 99);
+    CHECK(copy.fighters[0].arsenal.current == Weapon::Rocket && validStage(copy.fighters[0]));
+    fall(b, 0);
+    CHECK(a.arsenal.current == Weapon::Pistol && validStage(a));
+    fall(a, -1);
+    CHECK(a.kills == 3 && a.arsenal.current == Weapon::Rocket && validStage(a));
+
+    GameSettings settings{.bots = 6, .fragLimit = 6, .mode = GameMode::Arsenal};
+    HostSession server(map, settings, "", false);
+    int seen = 0;
+    for (int tick = 0; tick < kTickRate * 240 && server.state().match.winner < 0; ++tick)
+    {
+        server.tick({});
+        server.takeEvents();
+        for (const auto &f : server.state().fighters)
+        {
+            CHECK(validStage(f));
+            if (f.alive()) seen |= 1 << unsigned(f.arsenal.current);
+        }
+    }
+    CHECK(seen == (1 << kWeaponCount) - 1);
+    CHECK(server.state().match.winner >= 0);
+}
+
 void protocolRoundTrip()
 {
     auto map = landing();
@@ -332,6 +414,7 @@ void protocolRoundTrip()
     WorldState copy;
     CHECK(net::decodeSnapshot(r, map->pickups.size(), copy));
     CHECK(copy.tick == world.state().tick);
+    CHECK(copy.match.mode == GameMode::Classic && copy.match.fragLimit == 20);
     CHECK(copy.fighters[0].name == "Alpha");
     CHECK(copy.fighters[1].bot);
     CHECK(copy.fighters[0].motor.position == world.state().fighters[0].motor.position);
@@ -404,7 +487,7 @@ void networkLoopback()
 }
 // Plays as a networked client until the round ends; used by
 // scripts/test-network.ps1 to check the dedicated server with real peers.
-int peer(const char *name, const char *address)
+int peer(const char *name, const char *address, GameMode mode)
 {
     net::NetworkSystem network;
     net::Endpoint endpoint;
@@ -429,6 +512,16 @@ int peer(const char *name, const char *address)
         c.fire = true;
         c.yaw = yaw += .01f;
         session.tick(c);
+        if (session.ready())
+        {
+            auto &state = session.state();
+            if (state.match.mode != mode ||
+                (mode == GameMode::Arsenal && !std::all_of(state.fighters.begin(), state.fighters.end(), validStage)))
+            {
+                std::fprintf(stderr, "%s: inconsistent mode or inventory\n", name);
+                return 1;
+            }
+        }
         if (session.ready() && session.state().match.phase == Phase::Intermission)
         {
             const auto &s = session.state();
@@ -445,9 +538,10 @@ int peer(const char *name, const char *address)
 
 int main(int argc, char **argv)
 {
-    if (argc == 4 && !std::strcmp(argv[1], "--peer"))
+    if ((argc == 4 || argc == 5) && !std::strcmp(argv[1], "--peer"))
     {
-        return peer(argv[2], argv[3]);
+        return peer(argv[2], argv[3], argc == 5 && !std::strcmp(argv[4], "--arsenal") ?
+            GameMode::Arsenal : GameMode::Classic);
     }
     std::pair<const char *, std::function<void()>> tests[] = {
         {"fuzzy", fuzzyMatchesOriginalRules},
@@ -456,6 +550,7 @@ int main(int argc, char **argv)
         {"movement", movementIsDeterministicAndBlocked},
         {"navigation", navigationReachesEveryPickup},
         {"weapons", weaponsAndRockets},
+        {"arsenal", arsenalProgression},
         {"protocol", protocolRoundTrip},
         {"network", networkLoopback},
         {"bots", botsPlayAWholeMatch},
