@@ -132,7 +132,30 @@ if(BUILD_TESTING)
     endif()
 endif()
 
-install(DIRECTORY assets/ DESTINATION assets PATTERN "characters/frames.txt" EXCLUDE)
+# A development tree can also contain earlier skin experiments, source
+# paths and unused textures. Only ship the runtime catalog and its files.
+install(FILES assets/maps/landing.json DESTINATION assets/maps)
+if(LB_CLIENT)
+    install(FILES assets/models.json DESTINATION assets)
+    install(DIRECTORY assets/characters assets/items assets/props assets/weapons DESTINATION assets
+        FILES_MATCHING PATTERN "*.lbanim" PATTERN "*.obj" PATTERN "*.mtl")
+    install(DIRECTORY assets/sounds DESTINATION assets FILES_MATCHING PATTERN "*.mp3" PATTERN "*.wav")
+    install(DIRECTORY assets/ui DESTINATION assets
+        FILES_MATCHING PATTERN "*.ttf" PATTERN "*.png" PATTERN "License*.txt")
+    # import-media runs after compilation, so read its catalog at install
+    # time. Its texture filenames are sanitised, flat PNG and JPEG names.
+    install(CODE "set(game_assets [==[${CMAKE_CURRENT_SOURCE_DIR}/assets]==])")
+    install(CODE [[
+        file(READ "${game_assets}/models.json" catalog)
+        string(REGEX MATCHALL "textures/[A-Za-z0-9_.-]+[.](jpg|png)" textures "${catalog}")
+        if(NOT textures)
+            message(FATAL_ERROR "No textures found in assets/models.json")
+        endif()
+        list(REMOVE_DUPLICATES textures)
+        list(TRANSFORM textures PREPEND "${game_assets}/")
+        file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/assets/textures" TYPE FILE FILES ${textures})
+    ]])
+endif()
 install(FILES ${bullet_SOURCE_DIR}/LICENSE.txt DESTINATION licenses RENAME bullet.txt)
 install(FILES ${enet_SOURCE_DIR}/LICENSE DESTINATION licenses RENAME enet.txt)
 install(FILES ${json_SOURCE_DIR}/LICENSE.MIT DESTINATION licenses RENAME nlohmann-json.txt)
