@@ -43,6 +43,13 @@ void addProp(MapData &map, const json &o, const std::string &zone)
     p.mesh = stem(o.value("nombre", ""));
     p.zone = zone;
     p.position = position(o);
+    if (p.mesh == "PtoA11")
+    {
+        // The corner wedge over the Point A pad stops 0.55 m short of the
+        // walkway in the original export, leaving a slot down to the pad. Its
+        // top is 1 cm below the walkway, so the edge it gains hides under it.
+        p.position.z += .6f;
+    }
     p.rotation = {-number(o, "rotX"), -number(o, "rotY"), number(o, "rotZ")};
     p.scale = {number(o, "sizeX", 1), number(o, "sizeY", 1), number(o, "sizeZ", 1)};
     p.basis = Mat3::fromEulerYXZ(p.rotation);

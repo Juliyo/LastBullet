@@ -730,6 +730,17 @@ int Application::run()
                 }
             }
         }
+        if (IsKeyPressed(KEY_F12))
+        {
+            // raylib saves the picture; keep the view next to it so that a
+            // reported glitch can be rendered again with LASTBULLET_CAM.
+            if (FILE *log = std::fopen("screenshots.txt", "a"))
+            {
+                std::fprintf(log, "%.3f %.3f %.3f %.3f %.3f %.3f %.2f\n", camera.position.x, camera.position.y,
+                             camera.position.z, camera.target.x, camera.target.y, camera.target.z, camera.fovy);
+                std::fclose(log);
+            }
+        }
         BeginDrawing();
         ClearBackground(BLACK);
         renderer->render(frameFor(camera, dt), *effects);
@@ -859,6 +870,25 @@ void Application::renderShots()
         }
     };
     time = 3;
+    if (const char *spec = std::getenv("LASTBULLET_CAM"))
+    {
+        // Views logged by F12 in screenshots.txt ("position target fovy"),
+        // separated by ';', rendered as cam0.png, cam1.png... in the match.
+        int k = 0;
+        for (const char *s = spec; s && *s; k++)
+        {
+            Camera3D cam{{}, {}, {0, 1, 0}, 0, CAMERA_PERSPECTIVE};
+            if (std::sscanf(s, "%f %f %f %f %f %f %f", &cam.position.x, &cam.position.y, &cam.position.z, &cam.target.x,
+                            &cam.target.y, &cam.target.z, &cam.fovy) != 7)
+            {
+                break;
+            }
+            capture(("cam" + std::to_string(k) + ".png").c_str(), cam, false);
+            s = std::strchr(s, ';');
+            s = s ? s + 1 : nullptr;
+        }
+        return;
+    }
     capture("menu.png", menuCamera(), true);
     for (auto page : {Screen::Solo, Screen::Join, Screen::Options, Screen::Help})
     {
