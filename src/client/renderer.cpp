@@ -2,6 +2,9 @@
 #include "client/pilot.hpp"
 #include "client/shaders.hpp"
 #include <algorithm>
+#include <cstdio>
+#include <map>
+#include <tuple>
 #include <cstdlib>
 #include <raymath.h>
 #include <rlgl.h>
@@ -15,7 +18,10 @@ constexpr float kSoldierScale = rig::scale;
 // Preserve the original view-model framing while increasing depth precision
 // at the opposite end of the courtyard (notably the LCDs and decals).
 constexpr float kViewShrink = .425f;
-constexpr float kNear = .20f * kViewShrink, kFar = 480;
+constexpr float kNear = .1f, kFar = 480;
+// Depth offset, in normalized device units, between stacked coplanar props.
+// About 1 cm at 20 m with the near plane above; far below a wall's thickness.
+constexpr float kLayerBias = 5e-6f;
 constexpr float kAdaptKey = .094f;        // average luminance kept at the base exposure
 const Vec3 sunDirection = Vec3{-.22f, .81f, .62f}.normalized();
 // Original blue, then orange, yellow and green teams, then extra colours.
@@ -153,7 +159,7 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     loc = {L("viewPos"),  L("sunDir"),     L("sunColor"),     L("skyAmbient"),  L("groundAmbient"),
            L("fogColor"), L("fogDensity"), L("emissiveGain"), L("shadowTexel"), L("lightCount"),
            L("lightPos"), L("lightColor"), L("lightDir"),     L("tint"),        L("lightVP"),
-           L("teamHue"),  L("rim"), L("surface"), L("time"), L("feet"), L("bodyCount")};
+           L("teamHue"),  L("rim"), L("surface"), L("time"), L("feet"), L("bodyCount"), L("depthBias")};
 
     textures = std::make_unique<TextureCache>(root);
     catalog = std::make_unique<MaterialCatalog>(root / "models.json");
@@ -198,11 +204,19 @@ Renderer::~Renderer()
             p.reset();
         }
     }
-    if (shadowFbo)
+    for (unsigned fbo : {shadowFbo, staticShadowFbo})
     {
-        rlUnloadFramebuffer(shadowFbo);
-        rlUnloadTexture(shadowColor.id);
-        // rlUnloadFramebuffer also releases the attached depth texture.
+        if (fbo)
+        {
+            rlUnloadFramebuffer(fbo); // also releases the attached depth texture
+        }
+    }
+    for (Texture t : {shadowColor, staticShadowColor})
+    {
+        if (t.id)
+        {
+            rlUnloadTexture(t.id);
+        }
     }
     if (hdr.id)
     {
@@ -234,24 +248,38 @@ void Renderer::setQuality(int q)
     {
         return;
     }
-    if (shadowFbo)
+    for (unsigned fbo : {shadowFbo, staticShadowFbo})
     {
-        rlUnloadFramebuffer(shadowFbo);
-        rlUnloadTexture(shadowColor.id);
+        if (fbo)
+        {
+            rlUnloadFramebuffer(fbo); // also releases the attached depth texture
+        }
+    }
+    for (Texture t : {shadowColor, staticShadowColor})
+    {
+        if (t.id)
+        {
+            rlUnloadTexture(t.id);
+        }
     }
     shadowSize = size;
-    shadowFbo = rlLoadFramebuffer();
-    rlEnableFramebuffer(shadowFbo);
-    shadowColor = {rlLoadTexture(nullptr, size, size, RL_PIXELFORMAT_UNCOMPRESSED_GRAYSCALE, 1), size, size, 1,
-                   PIXELFORMAT_UNCOMPRESSED_GRAYSCALE};
-    shadowDepth = {rlLoadTextureDepth(size, size, false), size, size, 1, 19};
-    rlFramebufferAttach(shadowFbo, shadowColor.id, RL_ATTACHMENT_COLOR_CHANNEL0, RL_ATTACHMENT_TEXTURE2D, 0);
-    rlFramebufferAttach(shadowFbo, shadowDepth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
-    if (!rlFramebufferComplete(shadowFbo))
-    {
-        throw std::runtime_error("No se pudo crear el mapa de sombras");
-    }
-    rlDisableFramebuffer();
+    auto target = [&](unsigned &fbo, Texture &color, Texture &depthMap) {
+        fbo = rlLoadFramebuffer();
+        rlEnableFramebuffer(fbo);
+        color = {rlLoadTexture(nullptr, size, size, RL_PIXELFORMAT_UNCOMPRESSED_GRAYSCALE, 1), size, size, 1,
+                 PIXELFORMAT_UNCOMPRESSED_GRAYSCALE};
+        depthMap = {rlLoadTextureDepth(size, size, false), size, size, 1, 19};
+        rlFramebufferAttach(fbo, color.id, RL_ATTACHMENT_COLOR_CHANNEL0, RL_ATTACHMENT_TEXTURE2D, 0);
+        rlFramebufferAttach(fbo, depthMap.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
+        if (!rlFramebufferComplete(fbo))
+        {
+            throw std::runtime_error("No se pudo crear el mapa de sombras");
+        }
+        rlDisableFramebuffer();
+    };
+    target(shadowFbo, shadowColor, shadowDepth);
+    target(staticShadowFbo, staticShadowColor, staticShadowDepth);
+    staticShadowMap = nullptr;
     float texel = 1.f / float(size);
     SetShaderValue(lit, loc.shadowTexel, &texel, SHADER_UNIFORM_FLOAT);
 }
@@ -320,8 +348,34 @@ void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader 
     }
     int surface = static_cast<int>(m->surface);
     SetShaderValue(shader, shader.id == lit.id ? loc.surface : depthSurface, &surface, SHADER_UNIFORM_INT);
+    float stretch = 1;
+    if (culling)
+    {
+        stretch = std::sqrt(std::max({transform.m0 * transform.m0 + transform.m1 * transform.m1 + transform.m2 * transform.m2,
+                                      transform.m4 * transform.m4 + transform.m5 * transform.m5 + transform.m6 * transform.m6,
+                                      transform.m8 * transform.m8 + transform.m9 * transform.m9 + transform.m10 * transform.m10}));
+    }
     for (int i = 0; i < m->model.meshCount; i++)
     {
+        if (culling && size_t(i) < m->spheres.size())
+        {
+            const Vector4 &s = m->spheres[size_t(i)];
+            Vector3 c = Vector3Transform({s.x, s.y, s.z}, transform);
+            float r = s.w * stretch;
+            bool outside = false;
+            for (const auto &p : frustum)
+            {
+                if (p.x * c.x + p.y * c.y + p.z * c.z + p.w < -r)
+                {
+                    outside = true;
+                    break;
+                }
+            }
+            if (outside)
+            {
+                continue;
+            }
+        }
         Material mat = m->model.materials[m->model.meshMaterial[i]];
         mat.shader = shader;
         mat.maps[MATERIAL_MAP_BRDF].texture.id = shadowBinding;
@@ -356,7 +410,7 @@ void Renderer::drawPilot(const rig::Pose &pose,Shader shader)
     }
 }
 
-void Renderer::drawSkinned(const VertexAnimation &clip,const VertexAnimation::Instance &inst,const Matrix &transform,
+void Renderer::drawSkinned(const VertexAnimation &clip,VertexAnimation::Instance &inst,const Matrix &transform,
                            Shader shader,const rig::Pose *pilot)
 {
     if(pilot) drawPilot(*pilot,shader);
@@ -375,43 +429,76 @@ void Renderer::drawSkinned(const VertexAnimation &clip,const VertexAnimation::In
         mat.shader=shader;
         mat.maps[MATERIAL_MAP_BRDF].texture.id=shadowBinding;
         mat.maps[MATERIAL_MAP_OCCLUSION].texture=detail;
+        VertexAnimation::upload(inst,i);
         DrawMesh(inst.meshes[i],mat,transform);
     }
 }
 
-void Renderer::drawScene(const Frame &f, Shader shader, bool shadowPass)
+void Renderer::drawScene(const Frame &f, Shader shader, bool shadowPass, Layer layer)
 {
     rlDisableBackfaceCulling();
-    for (const auto &p : f.map->props)
+    if (layeredMap != f.map)
     {
-        // The OBJ's local X and Z axes are opposite those of the Unity export.
-        drawStatic(models->get("props/" + p.mesh + ".obj"), compose(p.position, p.basis, {-p.scale.x, p.scale.y, -p.scale.z}), shader);
+        layerProps(*f.map);
     }
-    // Details tied to Landing's world coordinates, shared by both render passes.
-    for (auto part : {"art/landing/Gallery.glb", "art/landing/Cargo.glb", "art/landing/Access.glb"})
+    if (layer != Layer::Dynamic)
     {
-        drawStatic(models->get(part), MatrixIdentity(), shader);
+        bool layered = shader.id == lit.id;
+        // Nearest first, so the depth test rejects hidden fragments before shading.
+        propOrder.resize(f.map->props.size());
+        for (size_t i = 0; i < propOrder.size(); ++i)
+        {
+            propOrder[i] = {(f.map->props[i].position - viewEye).lengthSq(), int(i)};
+        }
+        if (!shadowPass)
+        {
+            std::sort(propOrder.begin(), propOrder.end());
+        }
+        for (auto [distance, index] : propOrder)
+        {
+            size_t i = size_t(index);
+            const auto &p = f.map->props[i];
+            if (layered)
+            {
+                float bias = kLayerBias * float(propLayer[i]);
+                SetShaderValue(lit, loc.depthBias, &bias, SHADER_UNIFORM_FLOAT);
+            }
+            // The OBJ's local X and Z axes are opposite those of the Unity export.
+            drawStatic(propModels[i], compose(p.position, p.basis, {-p.scale.x, p.scale.y, -p.scale.z}), shader);
+        }
+        if (layered)
+        {
+            float none = 0;
+            SetShaderValue(lit, loc.depthBias, &none, SHADER_UNIFORM_FLOAT);
+        }
+        // Details tied to Landing's world coordinates, shared by both render passes.
+        for (auto part : {"art/landing/Gallery.glb", "art/landing/Cargo.glb", "art/landing/Access.glb"})
+        {
+            drawStatic(models->get(part), MatrixIdentity(), shader);
+        }
+        if (!shadowPass)
+        {
+            // Distant silhouettes beyond the playable perimeter.
+            drawStatic(models->get("art/landing/Relays.glb"), MatrixIdentity(), shader);
+            drawStatic(models->get("art/landing/Solar.glb"), MatrixIdentity(), shader);
+            drawStatic(models->get("art/landing/Ferry.glb"), compose(ferry.centre, ferry.basis, {1, 1, 1}), shader);
+        }
     }
-    if (!shadowPass)
+    if (layer != Layer::Static)
     {
-        // Distant silhouettes beyond the playable perimeter.
-        drawStatic(models->get("art/landing/Relays.glb"), MatrixIdentity(), shader);
-        drawStatic(models->get("art/landing/Solar.glb"), MatrixIdentity(), shader);
-        drawStatic(models->get("art/landing/Ferry.glb"), compose(ferry.centre, ferry.basis, {1,1,1}), shader);
-    }
-    if (f.state)
-    {
-        drawActors(f, shader, shadowPass);
-        drawPickups(f, shader);
-        drawProjectiles(f, shader);
-    }
-    else
-    {
-        drawMenuHero(f,shader,shadowPass);
+        if (f.state)
+        {
+            drawActors(f, shader, shadowPass);
+            drawPickups(f, shader);
+            drawProjectiles(f, shader);
+        }
+        else
+        {
+            drawMenuHero(f, shader, shadowPass);
+        }
     }
     rlEnableBackfaceCulling();
 }
-
 void Renderer::resetMatch()
 {
     dynamics.reset();
@@ -743,8 +830,8 @@ void Renderer::drawViewModel(const Frame &f)
     float aimK = f.aimBlend;
     // The 2017 view models face +Z with -X to the right. Each one is fitted
     // to a length and placed by its centre in camera space (right, up, ahead).
-    static const float lengths[] = {.34f, .82f, 1.f, 1.05f};
-    static const Vec3 hip[] = {{.16f, -.15f, .33f}, {.18f, -.17f, .5f}, {.18f, -.165f, .58f}, {.22f, -.18f, .36f}};
+    static const float lengths[] = {.26f, .82f, 1.f, 1.05f};
+    static const Vec3 hip[] = {{.17f, -.155f, .36f}, {.18f, -.17f, .5f}, {.18f, -.165f, .58f}, {.22f, -.18f, .36f}};
     static const Vec3 aimed[] = {{.012f, -.139f, .338f}, {.05f, -.159f, .475f}, {.05f, -.142f, .5f}, {.17f, -.178f, .371f}};
     float zExtent = std::max(.01f, model->bounds.max.z - model->bounds.min.z);
     float s0 = lengths[size_t(w)] / zExtent;
@@ -781,7 +868,9 @@ void Renderer::drawViewModel(const Frame &f)
     // Keep a consistent silhouette when aiming or widening the camera.
     // The local view model is a separate, close-up pass, never replicated.
     Matrix previous = rlGetMatrixProjection();
-    float modelFov = std::clamp(f.camera.fovy, 53.f, 68.f);
+    // A fixed lens, independent of the player's field of view and the aim zoom:
+    // the weapon keeps the same size and position on every setting.
+    constexpr float modelFov = 62.f;
     // Compress its depth to the nearest slice of the buffer. This avoids
     // slicing the model or letting walls peek through it in a tight corner.
     Matrix close = MatrixPerspective(modelFov * DEG2RAD, double(width) / height, .007, 2.);
@@ -818,20 +907,37 @@ void Renderer::shadowPass(const Frame &f)
     light.up = {0, 1, 0};
     light.fovy = span * 1.15f;
     light.projection = CAMERA_ORTHOGRAPHIC;
-    RenderTexture target{shadowFbo, shadowColor, shadowDepth};
     shadowBinding = 0;
     rlSetClipPlanes(1, 400);
+    if (staticShadowMap != f.map)
+    {
+        // The station: once per map and shadow resolution.
+        RenderTexture still{staticShadowFbo, staticShadowColor, staticShadowDepth};
+        BeginTextureMode(still);
+        ClearBackground(WHITE);
+        BeginMode3D(light);
+        drawScene(f, depth, true, Layer::Static);
+        EndMode3D();
+        EndTextureMode();
+        staticShadowMap = f.map;
+    }
+    // Copy the station's depth, then add what moves on top of it.
+    rlDrawRenderBatchActive();
+    rlBindFramebuffer(RL_READ_FRAMEBUFFER, staticShadowFbo);
+    rlBindFramebuffer(RL_DRAW_FRAMEBUFFER, shadowFbo);
+    rlBlitFramebuffer(0, 0, shadowSize, shadowSize, 0, 0, shadowSize, shadowSize, 0x00000100); // GL_DEPTH_BUFFER_BIT
+    rlBindFramebuffer(RL_READ_FRAMEBUFFER, 0);
+    rlBindFramebuffer(RL_DRAW_FRAMEBUFFER, 0);
+    RenderTexture target{shadowFbo, shadowColor, shadowDepth};
     BeginTextureMode(target);
-    ClearBackground(WHITE);
     BeginMode3D(light);
     lightVP = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
-    drawScene(f, depth, true);
+    drawScene(f, depth, true, Layer::Dynamic);
     EndMode3D();
     EndTextureMode();
     SetShaderValueMatrix(lit, loc.lightVP, lightVP);
     shadowBinding = shadowDepth.id;
 }
-
 void Renderer::setLights(const Frame &f, const Effects &effects)
 {
     Vec3 eye = vv(f.camera.position);
@@ -849,6 +955,8 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
     SetShaderValue(lit, loc.fogColor, fogColor, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, loc.fogDensity, &fogDensity, SHADER_UNIFORM_FLOAT);
     SetShaderValue(lit, loc.emissiveGain, &emissive, SHADER_UNIFORM_FLOAT);
+    static const int debugMask = std::getenv("LASTBULLET_DEBUG") ? std::atoi(std::getenv("LASTBULLET_DEBUG")) : 0;
+    SetShaderValue(lit, GetShaderLocation(lit, "debugMask"), &debugMask, SHADER_UNIFORM_INT);
     float noHue = -1;
     SetShaderValue(lit, loc.teamHue, &noHue, SHADER_UNIFORM_FLOAT);
     float noRim[4] = {0, 0, 0, 0};
@@ -952,27 +1060,54 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
 
 void Renderer::drawSky(const Frame &f)
 {
+    // Drawn after the opaque scene, on a quad just inside the far plane: the
+    // depth test skips the orbital shader wherever the station covers the sky.
     Vec3 eye = vv(f.camera.position);
     Vec3 fwd = (vv(f.camera.target) - eye).normalized();
     float scale = std::tan(f.camera.fovy * DEG2RAD * .5f);
     Vec3 right = fwd.cross(vv(f.camera.up)).normalized();
     Vec3 upv = right.cross(fwd) * scale;
     right = right * (scale * float(width) / float(height));
-    SetShaderValue(skyShader, GetShaderLocation(skyShader, "forwardDir"), &fwd, SHADER_UNIFORM_VEC3);
-    SetShaderValue(skyShader, GetShaderLocation(skyShader, "side"), &right, SHADER_UNIFORM_VEC3);
-    SetShaderValue(skyShader, GetShaderLocation(skyShader, "vertical"), &upv, SHADER_UNIFORM_VEC3);
-    SetShaderValue(skyShader, GetShaderLocation(skyShader, "time"), &f.time, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(skyShader, GetShaderLocation(skyShader, "sunDir"), &sunDirection, SHADER_UNIFORM_VEC3);
+    if (skyLoc[0] < 0)
+    {
+        const char *names[] = {"forwardDir", "side", "vertical", "time", "sunDir",
+                               "earthDay", "earthNight", "clouds", "moonMap"};
+        for (size_t i = 0; i < skyLoc.size(); ++i)
+        {
+            skyLoc[i] = GetShaderLocation(skyShader, names[i]);
+        }
+    }
+    SetShaderValue(skyShader, skyLoc[0], &fwd, SHADER_UNIFORM_VEC3);
+    SetShaderValue(skyShader, skyLoc[1], &right, SHADER_UNIFORM_VEC3);
+    SetShaderValue(skyShader, skyLoc[2], &upv, SHADER_UNIFORM_VEC3);
+    SetShaderValue(skyShader, skyLoc[3], &f.time, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(skyShader, skyLoc[4], &sunDirection, SHADER_UNIFORM_VEC3);
     BeginShaderMode(skyShader);
-    SetShaderValueTexture(skyShader, GetShaderLocation(skyShader, "earthDay"), earth);
-    SetShaderValueTexture(skyShader, GetShaderLocation(skyShader, "earthNight"), night);
-    SetShaderValueTexture(skyShader, GetShaderLocation(skyShader, "clouds"), clouds);
-    SetShaderValueTexture(skyShader, GetShaderLocation(skyShader, "moonMap"), moon);
-    DrawTexturePro(nebula, {0, 0, float(nebula.width), float(nebula.height)}, {0, 0, float(width), float(height)},
-                   {0, 0}, 0, WHITE);
+    SetShaderValueTexture(skyShader, skyLoc[5], earth);
+    SetShaderValueTexture(skyShader, skyLoc[6], night);
+    SetShaderValueTexture(skyShader, skyLoc[7], clouds);
+    SetShaderValueTexture(skyShader, skyLoc[8], moon);
+    float reach = kFar * .995f;
+    auto corner = [&](float u, float v) {
+        Vec3 p = eye + (fwd + right * (2 * u - 1) - upv * (2 * v - 1)) * reach;
+        rlTexCoord2f(u, v);
+        rlVertex3f(p.x, p.y, p.z);
+    };
+    rlDisableBackfaceCulling();
+    rlDisableDepthMask();
+    rlSetTexture(nebula.id);
+    rlBegin(RL_QUADS);
+    rlColor4ub(255, 255, 255, 255);
+    corner(0, 0);
+    corner(0, 1);
+    corner(1, 1);
+    corner(1, 0);
+    rlEnd();
+    rlSetTexture(0);
     EndShaderMode();
+    rlEnableDepthMask();
+    rlEnableBackfaceCulling();
 }
-
 void Renderer::occlusion(const Frame &f)
 {
     if (quality == 0)
@@ -1150,24 +1285,209 @@ void Renderer::postProcess(const Frame &f)
     EndShaderMode();
 }
 
+// The 2017 Unity scene stacks some props face to face: windows on walls,
+// repeated floor slabs, fence posts. Once the OBJ axes were corrected those
+// coplanar faces became visible and fought in the depth buffer, drawing
+// flickering black stripes. Find them once and pull the smaller prop of
+// each pair slightly towards the camera, so the detail always wins.
+void Renderer::layerProps(const MapData &map)
+{
+    struct Tri
+    {
+        int prop;
+        float u0, v0, u1, v1;
+    };
+    using Key = std::tuple<int, int, int, int>;
+    std::map<Key, std::vector<Tri>> planes;
+    std::vector<float> volume(map.props.size(), 0.f);
+    propModels.assign(map.props.size(), nullptr);
+    for (size_t i = 0; i < map.props.size(); ++i)
+    {
+        const auto &p = map.props[i];
+        const auto *m = propModels[i] = models->get("props/" + p.mesh + ".obj");
+        if (!m)
+        {
+            continue;
+        }
+        Vec3 e = (vv(m->bounds.max) - vv(m->bounds.min)) * p.scale;
+        volume[i] = std::abs(e.x * e.y * e.z) + 1e-4f * float(i); // ties: later props in front
+        Matrix t = compose(p.position, p.basis, {-p.scale.x, p.scale.y, -p.scale.z});
+        for (int k = 0; k < m->model.meshCount; ++k)
+        {
+            const Mesh &mesh = m->model.meshes[k];
+            if (!mesh.vertices)
+            {
+                continue;
+            }
+            int count = mesh.indices ? mesh.triangleCount * 3 : mesh.vertexCount;
+            for (int j = 0; j + 2 < count; j += 3)
+            {
+                Vec3 w[3];
+                for (int c = 0; c < 3; ++c)
+                {
+                    int id = mesh.indices ? mesh.indices[j + c] : j + c;
+                    w[c] = vv(Vector3Transform(
+                        {mesh.vertices[id * 3], mesh.vertices[id * 3 + 1], mesh.vertices[id * 3 + 2]}, t));
+                }
+                Vec3 n = (w[1] - w[0]).cross(w[2] - w[0]);
+                float area = n.length();
+                if (area < 1e-3f)
+                {
+                    continue;
+                }
+                n = n * (1 / area);
+                // One orientation per plane, whichever way the face points.
+                if (n.x < -1e-3f || (std::abs(n.x) <= 1e-3f && (n.y < -1e-3f || (std::abs(n.y) <= 1e-3f && n.z < 0))))
+                {
+                    n = n * -1.f;
+                }
+                Vec3 a = std::abs(n.y) < .9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0};
+                Vec3 u = n.cross(a).normalized(), v = n.cross(u);
+                Tri tri{int(i), 1e9f, 1e9f, -1e9f, -1e9f};
+                for (auto &q : w)
+                {
+                    tri.u0 = std::min(tri.u0, u.dot(q));
+                    tri.u1 = std::max(tri.u1, u.dot(q));
+                    tri.v0 = std::min(tri.v0, v.dot(q));
+                    tri.v1 = std::max(tri.v1, v.dot(q));
+                }
+                planes[{int(std::lround(n.x * 50)), int(std::lround(n.y * 50)), int(std::lround(n.z * 50)),
+                        int(std::lround(n.dot(w[0]) * 100))}]
+                    .push_back(tri);
+            }
+        }
+    }
+    std::vector<std::pair<int, int>> pairs; // (front, back)
+    for (auto &[key, tris] : planes)
+    {
+        // Planes a centimetre apart fight as well: compare with the next bucket too.
+        auto next = planes.find({std::get<0>(key), std::get<1>(key), std::get<2>(key), std::get<3>(key) + 1});
+        for (size_t a = 0; a < tris.size(); ++a)
+        {
+            auto test = [&](const Tri &o) {
+                if (o.prop == tris[a].prop)
+                {
+                    return;
+                }
+                float du = std::min(tris[a].u1, o.u1) - std::max(tris[a].u0, o.u0);
+                float dv = std::min(tris[a].v1, o.v1) - std::max(tris[a].v0, o.v0);
+                if (du > .01f && dv > .01f)
+                {
+                    bool aFront = volume[size_t(tris[a].prop)] < volume[size_t(o.prop)];
+                    pairs.emplace_back(aFront ? tris[a].prop : o.prop, aFront ? o.prop : tris[a].prop);
+                }
+            };
+            for (size_t b = a + 1; b < tris.size(); ++b)
+            {
+                test(tris[b]);
+            }
+            if (next != planes.end())
+            {
+                for (const auto &o : next->second)
+                {
+                    test(o);
+                }
+            }
+        }
+    }
+    std::sort(pairs.begin(), pairs.end());
+    pairs.erase(std::unique(pairs.begin(), pairs.end()), pairs.end());
+    propLayer.assign(map.props.size(), 0);
+    for (int pass = 0; pass < 8; ++pass) // the front prop of a pair sits one layer above the other
+    {
+        for (auto [front, back] : pairs)
+        {
+            propLayer[size_t(front)] = std::max(propLayer[size_t(front)], propLayer[size_t(back)] + 1);
+        }
+    }
+    layeredMap = &map;
+}
+
+namespace
+{
+// LASTBULLET_PROFILE: waits for the GPU after each stage and prints the
+// average cost of every stage, CPU and GPU together, once per 600 frames.
+extern "C" void *glfwGetProcAddress(const char *name);
+struct StageClock
+{
+    bool on = std::getenv("LASTBULLET_PROFILE") != nullptr;
+    void (*finish)() = nullptr;
+    std::array<double, 12> total{};
+    std::array<const char *, 12> names{};
+    double last = 0;
+    int frames = 0;
+    void begin()
+    {
+        if (!on) return;
+        if (!finish) finish = reinterpret_cast<void (*)()>(glfwGetProcAddress("glFinish"));
+        rlDrawRenderBatchActive();
+        finish();
+        last = GetTime();
+    }
+    void mark(size_t i, const char *name)
+    {
+        if (!on) return;
+        rlDrawRenderBatchActive();
+        finish();
+        double now = GetTime();
+        total[i] += now - last;
+        names[i] = name;
+        last = now;
+    }
+    void end()
+    {
+        if (!on || ++frames < 600) return;
+        for (size_t i = 0; i < total.size(); ++i)
+        {
+            if (names[i]) std::printf("%-10s %.3f ms\n", names[i], 1000 * total[i] / frames);
+        }
+        std::printf("--\n");
+        total = {};
+        frames = 0;
+    }
+};
+StageClock stageClock;
+} // namespace
+
 void Renderer::render(const Frame &f, Effects &effects)
 {
+    stageClock.begin();
     resize();
+    viewEye = vv(f.camera.position);
     pads.clear();
     ferry = Ferry::at(f.reducedMotion ? 0.f : f.time);
     if (f.state) poseActors(f);
+    stageClock.mark(0, "pose");
     shadowPass(f);
+    stageClock.mark(1, "shadows");
     setLights(f, effects);
 
     BeginTextureMode(hdr);
     ClearBackground(BLACK);
-    drawSky(f);
     rlSetClipPlanes(kNear, kFar);
     BeginMode3D(f.camera);
+    {
+        // Gribb-Hartmann planes of the camera, pointing inwards and normalized.
+        Matrix m = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+        Vector4 r0{m.m0, m.m4, m.m8, m.m12}, r1{m.m1, m.m5, m.m9, m.m13}, r2{m.m2, m.m6, m.m10, m.m14},
+            r3{m.m3, m.m7, m.m11, m.m15};
+        auto plane = [](Vector4 a, Vector4 b, float s) {
+            Vector4 p{a.x + s * b.x, a.y + s * b.y, a.z + s * b.z, a.w + s * b.w};
+            float l = std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
+            return Vector4{p.x / l, p.y / l, p.z / l, p.w / l};
+        };
+        frustum = {plane(r3, r0, 1), plane(r3, r0, -1), plane(r3, r1, 1),
+                   plane(r3, r1, -1), plane(r3, r2, 1), plane(r3, r2, -1)};
+    }
     // Opaque fragments carry the deck's reflectivity in the HDR alpha channel.
     // Cutouts already use discard. Restore blending before the particle pass.
     rlDisableColorBlend();
+    culling = true;
     drawScene(f, lit, false);
+    culling = false;
+    stageClock.mark(3, "scene");
+    drawSky(f);
+    stageClock.mark(2, "sky");
     rlEnableColorBlend();
     if (f.colliders)
     {
@@ -1185,15 +1505,20 @@ void Renderer::render(const Frame &f, Effects &effects)
         }
     }
     effects.draw(f.camera, sprite, pads, *f.map, f.time, quality, ferry);
+    stageClock.mark(4, "effects");
     if (f.state)
     {
         drawViewModel(f);
     }
     EndMode3D();
     EndTextureMode();
+    stageClock.mark(5, "viewmodel");
     shadowBinding = 0;
     occlusion(f);
+    stageClock.mark(6, "ssao+ssr");
     adaptExposure(f);
     postProcess(f);
+    stageClock.mark(7, "post");
+    stageClock.end();
 }
 } // namespace lb::gfx

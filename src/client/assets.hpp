@@ -63,6 +63,7 @@ struct StaticModel
 {
     Model model{};
     BoundingBox bounds{};
+    std::vector<Vector4> spheres; // local bounding sphere of each mesh (centre, radius)
     bool emissive = false;
     enum class Surface { Actor, Station, Prop, Suit, Helmet };
     Surface surface = Surface::Actor;
@@ -105,11 +106,14 @@ class VertexAnimation
     struct Instance
     {
         std::vector<Mesh> meshes;
+        std::vector<bool> stale; // posed on the CPU but not uploaded yet
         int poseA = -1, poseB = -1;
         float poseT = -1;
     };
     std::unique_ptr<Instance, void (*)(Instance *)> instantiate() const;
     void pose(Instance &instance, int frameA, int frameB, float t) const;
+    // Uploads a posed mesh before it is drawn. Pilots only read the suit's markers.
+    static void upload(Instance &instance, size_t mesh);
     const std::vector<Material> &materials() const
     {
         return materialList;

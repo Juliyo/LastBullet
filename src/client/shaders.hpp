@@ -16,6 +16,7 @@ uniform mat4 mvp;
 uniform mat4 matModel;
 uniform mat4 matNormal;
 uniform mat4 lightVP;
+uniform float depthBias; // pulls stacked coplanar props forward
 out vec3 fragPosition;
 out vec2 fragTexCoord;
 out vec3 fragNormal;
@@ -33,6 +34,7 @@ void main() {
     fragTangent = vec4((matModel * vec4(vertexTangent.xyz, 0.0)).xyz, vertexTangent.w);
     fragShadow = lightVP * world;
     gl_Position = mvp * vec4(vertexPosition, 1.0);
+    gl_Position.z -= depthBias * gl_Position.w;
 }
 )GLSL";
 
@@ -73,6 +75,7 @@ uniform vec4 lightDir[MAX_LIGHTS];   // xyz, cos(outer cone) or -2 for point lig
 uniform vec4 tint;                   // overlay colour (rgb) and strength (a)
 uniform float teamHue;               // < 0: keep the original blue soldier
 uniform vec4 rim;                    // fresnel rim colour (rgb) and strength (a): soldiers read from afar
+uniform int debugMask;               // LASTBULLET_DEBUG: 1 shadows, 2 relief, 4 normal maps
 out vec4 finalColor;
 
 const float PI = 3.14159265;
@@ -177,7 +180,7 @@ void main() {
 
     vec3 n = dot(fragNormal, fragNormal) > 1e-8 ? normalize(fragNormal) : vec3(0.0, 1.0, 0.0);
     if (!gl_FrontFacing) n = -n;
-    if (surface <= 1 && dot(fragTangent.xyz, fragTangent.xyz) > 0.01) {
+    if ((debugMask & 4) == 0 && surface <= 1 && dot(fragTangent.xyz, fragTangent.xyz) > 0.01) {
         vec3 t = normalize(fragTangent.xyz - n * dot(n, fragTangent.xyz));
         vec3 b = cross(n, t) * (fragTangent.w < 0.0 ? -1.0 : 1.0);
         vec3 tn = texture(texture2, fragTexCoord).xyz * 2.0 - 1.0;
@@ -333,6 +336,7 @@ void main() {
             rough = mix(rough,.77,floorMask*(1.-lacquer)*.79);
             gloss = smoothstep(.985,.999,geom.y)*(.24+.72*polish)*(1.-.86*patina)*(.13+.87*lacquer);
         }
+        if ((debugMask & 2) != 0) amount = 0.;
         n = normalize(n-perturb*amount/(1.+length(perturb)*amount*3.));
     }
     vec3 v = normalize(viewPos - fragPosition);
@@ -348,7 +352,7 @@ void main() {
     vec3 env = mix(groundAmbient, skyAmbient * 1.8, smoothstep(-0.25, 0.6, r.y));
     color += env * fresnel * (1.0 - rough) * 1.6;
 
-    color += shade(albedo, n, v, sunDir, sunColor * shadowFactor(n), rough, f0);
+    color += shade(albedo, n, v, sunDir, sunColor * ((debugMask & 1) != 0 ? 1. : shadowFactor(n)), rough, f0);
 
     for (int i = 0; i < lightCount; i++) {
         vec3 d = lightPos[i].xyz - fragPosition;

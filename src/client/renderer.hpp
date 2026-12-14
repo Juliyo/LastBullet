@@ -39,6 +39,7 @@ class Renderer
 
     // Renders the 3D scene and composites it to the current framebuffer.
     void render(const Frame &frame, Effects &effects);
+    void reportOverlaps(const MapData &map); // debug: coplanar faces of different props
     void tickRagdolls();
     void fall(int slot, Vec3 velocity);
     void blast(Vec3 point);
@@ -93,9 +94,22 @@ class Renderer
     std::array<Actor, kMaxPlayers> actors;
     std::unique_ptr<RagdollWorld> dynamics;
     const MapData *dynamicMap = nullptr;
+    const MapData *layeredMap = nullptr;
+    std::vector<const StaticModel *> propModels;
+    std::vector<std::pair<float, int>> propOrder;
+    std::vector<int> propLayer; // depth layer of each prop, against coplanar neighbours
     Texture nebula{}, detail{}, earth{}, night{}, clouds{}, moon{};
     int depthSurface = -1;
+    std::array<int, 9> skyLoc{-1};
     unsigned shadowFbo = 0;
+    // The station never moves: its sun depth is drawn once and copied each frame.
+    unsigned staticShadowFbo = 0;
+    Texture staticShadowColor{}, staticShadowDepth{};
+    const MapData *staticShadowMap = nullptr;
+    // Main pass only: skip meshes outside the view frustum.
+    bool culling = false;
+    std::array<Vector4, 6> frustum{};
+    Vec3 viewEye;
     Texture shadowColor{}, shadowDepth{};
     int shadowSize = 2048;
     RenderTexture hdr{};
@@ -115,15 +129,23 @@ class Renderer
     struct Loc
     {
         int viewPos, sunDir, sunColor, skyAmbient, groundAmbient, fogColor, fogDensity, emissiveGain, shadowTexel,
-            lightCount, lightPos, lightColor, lightDir, tint, lightVP, teamHue, rim, surface, time, feet, bodyCount;
+            lightCount, lightPos, lightColor, lightDir, tint, lightVP, teamHue, rim, surface, time, feet, bodyCount,
+            depthBias;
     } loc{};
 
     void resize();
     void drawStatic(const StaticModel *m, const Matrix &transform, Shader shader);
     void drawPilot(const rig::Pose &pose, Shader shader);
-    void drawSkinned(const VertexAnimation &clip, const VertexAnimation::Instance &inst, const Matrix &transform,
+    void drawSkinned(const VertexAnimation &clip, VertexAnimation::Instance &inst, const Matrix &transform,
                      Shader shader, const rig::Pose *pilot);
-    void drawScene(const Frame &f, Shader shader, bool shadowPass);
+    enum class Layer
+    {
+        All,
+        Static,  // the station and its fixed details
+        Dynamic, // soldiers, pickups and rockets
+    };
+    void drawScene(const Frame &f, Shader shader, bool shadowPass, Layer layer = Layer::All);
+    void layerProps(const MapData &map);
     void drawActors(const Frame &f, Shader shader, bool shadowPass);
     void drawMenuHero(const Frame &f, Shader shader, bool shadowPass);
     void drawPickups(const Frame &f, Shader shader);

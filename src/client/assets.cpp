@@ -1,9 +1,12 @@
 #include "client/assets.hpp"
 #include "core/math.hpp"
 #include <array>
+#include <cmath>
 #include <cstring>
+#include <map>
 #include <fstream>
 #include <nlohmann/json.hpp>
+#include <raymath.h>
 #include <rlgl.h>
 #include <stdexcept>
 
@@ -53,6 +56,82 @@ void repairStationNormals(Mesh &mesh)
     if (changed)
     {
         UpdateMeshBuffer(mesh, RL_DEFAULT_SHADER_ATTRIB_LOCATION_NORMAL, mesh.normals,
+                         mesh.vertexCount * 3 * int(sizeof(float)), 0);
+    }
+}
+// Several 2017 modules stack faces in the same plane, facing the same way:
+// floor markings over the base slab, trims over panels. Both fought in the
+// depth buffer and drew shimmering black stripes. The later face is the
+// decal, so lift each one a few millimetres above the faces it overlaps.
+void layerCoplanarFaces(Mesh &mesh)
+{
+    if (!mesh.vertices || mesh.indices)
+    {
+        return;
+    }
+    struct Face
+    {
+        std::array<float, 6> corners; // 2D, in the plane
+        int layer = 0;
+    };
+    auto separated = [](const Face &a, const Face &b) {
+        for (const Face *f : {&a, &b})
+        {
+            for (int e = 0; e < 3; ++e)
+            {
+                const float *p = &f->corners[size_t(e) * 2], *q = &f->corners[size_t((e + 1) % 3) * 2];
+                float ax = q[1] - p[1], ay = p[0] - q[0];
+                float length = std::sqrt(ax * ax + ay * ay);
+                if (length < 1e-6f) continue;
+                ax /= length, ay /= length;
+                float minA = 1e9f, maxA = -1e9f, minB = 1e9f, maxB = -1e9f;
+                for (int k = 0; k < 3; ++k)
+                {
+                    float da = ax * a.corners[size_t(k) * 2] + ay * a.corners[size_t(k) * 2 + 1];
+                    float db = ax * b.corners[size_t(k) * 2] + ay * b.corners[size_t(k) * 2 + 1];
+                    minA = std::min(minA, da), maxA = std::max(maxA, da);
+                    minB = std::min(minB, db), maxB = std::max(maxB, db);
+                }
+                if (minA >= maxB - 1e-3f || minB >= maxA - 1e-3f) return true;
+            }
+        }
+        return false;
+    };
+    std::map<std::array<int, 4>, std::vector<Face>> planes;
+    bool changed = false;
+    for (int i = 0; i + 2 < mesh.vertexCount; i += 3)
+    {
+        float *v = mesh.vertices + i * 3;
+        Vec3 a{v[0], v[1], v[2]}, b{v[3], v[4], v[5]}, c{v[6], v[7], v[8]};
+        Vec3 n = (b - a).cross(c - a);
+        if (n.lengthSq() < 1e-12f) continue;
+        n = n.normalized();
+        Vec3 u = n.cross(std::abs(n.y) < .9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}).normalized(), w = n.cross(u);
+        Face face{{u.dot(a), w.dot(a), u.dot(b), w.dot(b), u.dot(c), w.dot(c)}};
+        auto &list = planes[{int(std::lround(n.x * 100)), int(std::lround(n.y * 100)), int(std::lround(n.z * 100)),
+                             int(std::lround(n.dot(a) * 200))}];
+        for (const auto &other : list)
+        {
+            if (face.layer <= other.layer && !separated(face, other))
+            {
+                face.layer = other.layer + 1;
+            }
+        }
+        list.push_back(face);
+        if (face.layer == 0)
+        {
+            continue;
+        }
+        Vec3 lift = n * (.004f * float(face.layer));
+        for (int k = 0; k < 9; k += 3)
+        {
+            v[k] += lift.x, v[k + 1] += lift.y, v[k + 2] += lift.z;
+        }
+        changed = true;
+    }
+    if (changed)
+    {
+        UpdateMeshBuffer(mesh, RL_DEFAULT_SHADER_ATTRIB_LOCATION_POSITION, mesh.vertices,
                          mesh.vertexCount * 3 * int(sizeof(float)), 0);
     }
 }
@@ -227,7 +306,11 @@ const StaticModel *ModelLibrary::get(const std::string &relative)
             for (int i = 0; i < model.meshCount; i++)
             {
                 auto &mesh = model.meshes[i];
-                if (station && !kit) repairStationNormals(mesh);
+                if (station && !kit)
+                {
+                    repairStationNormals(mesh);
+                    layerCoplanarFaces(mesh);
+                }
                 if (!kit && mesh.texcoords && mesh.normals && !mesh.tangents)
                 {
                     GenMeshTangents(&mesh);
@@ -235,6 +318,12 @@ const StaticModel *ModelLibrary::get(const std::string &relative)
             }
             result->model = model;
             result->bounds = GetModelBoundingBox(model);
+            for (int i = 0; i < model.meshCount; i++)
+            {
+                BoundingBox b = GetMeshBoundingBox(model.meshes[i]);
+                Vector3 c = Vector3Scale(Vector3Add(b.min, b.max), .5f);
+                result->spheres.push_back({c.x, c.y, c.z, Vector3Distance(b.min, b.max) * .5f});
+            }
         }
         else
         {
@@ -486,8 +575,19 @@ void VertexAnimation::pose(Instance &inst, int a, int b, float t) const
                 mesh.normals[v * 3 + size_t(k)] = (na + (nb - na) * t) / 127.f;
             }
         }
-        UpdateMeshBuffer(mesh, 0, mesh.vertices, mesh.vertexCount * 3 * int(sizeof(float)), 0);
-        UpdateMeshBuffer(mesh, 2, mesh.normals, mesh.vertexCount * 3 * int(sizeof(float)), 0);
     }
+    inst.stale.assign(inst.meshes.size(), true);
+}
+
+void VertexAnimation::upload(Instance &inst, size_t s)
+{
+    if (s >= inst.stale.size() || !inst.stale[s])
+    {
+        return;
+    }
+    auto &mesh = inst.meshes[s];
+    UpdateMeshBuffer(mesh, 0, mesh.vertices, mesh.vertexCount * 3 * int(sizeof(float)), 0);
+    UpdateMeshBuffer(mesh, 2, mesh.normals, mesh.vertexCount * 3 * int(sizeof(float)), 0);
+    inst.stale[s] = false;
 }
 } // namespace lb::gfx
