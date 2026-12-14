@@ -1,48 +1,67 @@
-LASTBULLET 3.1     /     LANDING     /     PARADOX STUDIOS
-=========================================================
+LASTBULLET 3.1     /     LANDING + VÉRTICE     /     PARADOX STUDIOS
+===================================================================
 
-1. Extrae la carpeta LastBullet completa en un directorio con permisos de
-   lectura. Conserva assets y art junto a los ejecutables.
-2. Abre LastBullet.exe. No necesitas instalar Blender ni un compilador.
-3. En Jugar con IA puedes practicar con hasta siete bots.
-   Para una partida con amigos basta con una persona que abra la sala.
+Para jugar
+-----------
 
-Crear una partida con amigos
------------------------------
-El anfitrión elige Crear partida, escribe su nombre, elige los bots y abre
-la sala. Puede copiar su dirección desde la sala de espera y compartirla
-con los demás. Cuando estéis listos, el anfitrión inicia la ronda.
+1. Extrae el ZIP completo en una carpeta donde puedas guardar archivos.
+   Mantén assets y art junto a los ejecutables.
+2. Abre LastBullet.exe. Con Windows 10 u 11 de 64 bits y una tarjeta
+   compatible con OpenGL 3.3 puedes jugar sin instalar herramientas.
+3. En Jugar con IA elige el mapa, el modo y de uno a siete bots.
+   Ver demo o F8 en el menú muestra una partida en el mapa elegido.
 
-Los demás eligen Unirse a partida. En la misma red, probad Buscar. También
-podéis escribir la dirección del anfitrión. Si estáis en redes distintas,
-conectaos a una misma VPN privada y compartid la IP de esa red. El puerto
-predeterminado es UDP 25610. Usad todos la misma versión del juego.
+Para jugar con amigos
+----------------------
 
-Si el anfitrión cierra la partida, se desconectan los demás. Para dejar
-una partida abierta sin tener el juego en pantalla podéis ejecutar
-LastBulletServer.exe y uniros por IP. Las opciones del servidor están
-en README.md.
+Todos debéis usar la misma versión. Hay sitio para ocho pilotos en total.
+
+1. Uno elige Crear partida, escribe su nombre, elige el mapa y pulsa
+   Abrir sala. En la sala puede elegir la red y usar Copiar IP.
+2. Los demás eligen Unirse a partida. En la misma red, probad Buscar.
+   También podéis pegar la dirección del anfitrión con Ctrl+V y conectar.
+3. Cuando veáis a los compañeros en la lista, el anfitrión pulsa Empezar.
+   Los bots ceden su plaza cuando se llena la sala.
+
+El puerto predeterminado es UDP 25610. Si estáis en redes distintas,
+podéis usar la misma VPN privada y compartir la IP de esa red. Para
+conectar por IP pública, el puerto del anfitrión debe ser accesible.
+127.0.0.1 solo sirve para jugar desde el mismo equipo que aloja la sala.
+
+Si el anfitrión sale, termina la sesión. Para dejar una partida abierta
+podéis usar LastBulletServer.exe. Hay ejemplos en README.md.
+
+Mapas y modos
+--------------
+
+Landing conserva el trazado original. En Vértice hay cinco alturas.
+Los impulsores turquesa te lanzan hacia arriba. Puedes corregir el rumbo
+al final del vuelo. Los portales violetas te giran 180 grados. Mantén W
+para salir avanzando. Fíjate en el número de planta bajo el minimapa.
+
+En Clásico, recoge equipo y busca los botiquines. En Arsenal, cada baja
+hace avanzar el arma y los puntos de equipo reponen munición. El aro
+muestra el tiempo que falta para que reaparezca un objeto.
 
 Controles
 ---------
+
 WASD                 Moverse
 Espacio              Saltar y volver a saltar en el aire
 Clic izquierdo       Disparar
 Clic derecho         Apuntar
 R                    Recargar
-1 a 4 o rueda        Cambiar de arma
+1 a 4 o rueda        Cambiar de arma en Clásico
 M                    Mostrar u ocultar el minimapa
 Tab                  Marcador
 Esc                  Pausa local o menú de la partida en red
 F11                  Ventana o pantalla completa
+F12                  Captura de pantalla
 
-Las cruces verdes indican vida. Los puntos celestes, violetas y naranjas
-son objetos de asalto, francotirador y lanzacohetes. El aro indica cuánto
-falta para que vuelvan a aparecer.
+En Ajustes puedes reducir la calidad o activar Cámara fija para suavizar
+los movimientos. Con portable.txt presente, el juego guarda lastbullet.cfg
+junto al ejecutable. Comparte el ZIP original para mantener privados tus
+ajustes, tus capturas y la dirección del último servidor.
 
-En Ajustes, Cámara fija reduce el movimiento. Baja reduce los efectos
-para equipos más modestos. Ultra renderiza la escena hasta 4K. El juego
-requiere Windows de 64 bits y una tarjeta compatible con OpenGL 3.3.
-
-Los créditos del cielo se encuentran en art/orbit/CREDITOS.txt.
-Las licencias de bibliotecas y fuentes están en licenses y assets/ui.
+Créditos del cielo en art/orbit/CREDITOS.txt.
+Licencias de bibliotecas y fuentes en licenses y assets/ui.

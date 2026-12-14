@@ -1,72 +1,152 @@
-﻿# LastBullet
-#This game was made during last year of Multimedia Engineering degree. We did all the content, including assets, graphic engine, game engine and network engine.
+# LastBullet 3.1
 
-## LastBullet 3.0 (remake moderno)
+LastBullet nació en 2017 como proyecto de último curso de Ingeniería Multimedia.
+El equipo de Paradox Studios creó el juego, sus recursos, el motor gráfico,
+la física de juego y la red. El proyecto original sigue en `Desarrollo/`.
+La versión actual está en `src/` y mantiene las cuatro armas, el movimiento
+con doble salto, la lógica difusa de los bots y el trazado de Landing.
 
-El código de 2017 sigue intacto en `Desarrollo/`. El remake vive en `src/` y usa
-el mismo mapa (`landing.json` exportado de Unity), los mismos modelos, texturas,
-animaciones y sonidos, la misma lógica difusa de los bots y las cuatro armas
-originales: pistola, fusil de asalto, francotirador y lanzacohetes.
+## Jugar en Windows
 
-### Compilar
+Extrae **LastBullet-win64.zip** entero y abre **LastBullet.exe**. Necesitas
+Windows de 64 bits con OpenGL 3.3. El ZIP lleva el servidor, los mapas,
+el audio y los modelos. El juego admite ocho participantes entre humanos
+y bots. [LEEME.txt](LEEME.txt) incluye los controles y los primeros pasos.
 
-Requisitos: Windows 10/11, PowerShell y git. El resto se descarga solo.
+- **Landing** conserva las rutas y zonas del mapa original. Sus objetos se
+  han remodelado en Blender respetando los pivotes y el tamaño de las piezas.
+  Las juntas se ajustan al cargar, sin modificar el JSON de 2017.
+- **Vértice** es una estación de cinco niveles, de 0 a 32 m de altura, con
+  diez rampas, seis impulsores turquesa y dos pares de portales violetas.
+  Cuando atraviesas un portal, giras 180° y conservas la inclinación de
+  la mirada. Mantén W para seguir avanzando.
+- En **Clásico** recoges equipo. En **Arsenal** avanzas con cada baja,
+  conservas tu progresión al reaparecer y los puntos de equipo dan munición.
+- En **Ajustes** puedes regular el campo de visión, el sonido y la calidad.
+  Cámara fija reduce el movimiento. La calidad Ultra aplica supermuestreo
+  hasta 4K. En el menú, **F8** muestra una partida de IA del mapa elegido.
+
+Con `portable.txt`, el archivo de preferencias `lastbullet.cfg` se guarda
+en la carpeta del juego. En desarrollo se usa `%LOCALAPPDATA%\LastBullet`.
+Para compartir el juego envía el ZIP original.
+
+## Partida con amigos
+
+1. El anfitrión elige **Crear partida**, configura la ronda y pulsa
+   **Abrir sala**. En la sala puede seleccionar su dirección y copiarla.
+2. Los invitados eligen **Unirse a partida** y usan **Buscar** en la red
+   local, o pegan la dirección del anfitrión con **Ctrl+V**. El cliente
+   carga el mapa elegido por el anfitrión.
+3. El anfitrión pulsa **Empezar**. Al llenarse la sala, los bots dejan
+   espacio para los nuevos jugadores.
+
+El puerto predeterminado es **UDP 25610**. Desde redes distintas podéis
+usar una VPN privada compartida e introducir la IP de esa red. También
+podéis conectar directamente si el anfitrión tiene el puerto accesible.
+Usad todos la misma compilación. El protocolo de esta versión incluye los
+impulsores y la orientación de salida de los portales.
+
+### Servidor dedicado
+
+En PowerShell, desde la carpeta que contiene los ejecutables, este ejemplo
+abre Vértice con tres bots y espera a dos jugadores antes de empezar.
 
 ```powershell
-.\scripts\build.ps1            # instala clang + CMake + Ninja, compila, importa media y pasa tests
-.\scripts\build.ps1 -Package   # además genera LastBullet-win64.zip
+.\LastBulletServer.exe --map vertice --port 25610 --bots 3 --difficulty 2 --goal 20 --wait-for 2
 ```
 
-`scripts\tools.ps1` instala llvm-mingw (clang), CMake y Ninja en
-`%LOCALAPPDATA%\LastBullet\tools`. Las dependencias (raylib, Bullet, ENet,
-nlohmann/json) se descargan con CMake FetchContent.
-
-La primera compilación ejecuta `scripts\import-media.ps1`, que descarga la
-carpeta `media` original del repositorio del equipo
-([emf31/LastBullet](https://github.com/emf31/LastBullet)) y genera `assets/`
-(texturas redimensionadas, catálogo de materiales `models.json`, animaciones del
-soldado horneadas con `LastBulletBake`). Con una copia local:
-`.\scripts\import-media.ps1 -Media D:\ruta\media`.
-
-### Jugar
-
-* **Jugar con IA**: partida local contra 1-7 bots (Fácil, Media, Difícil, Pesadilla).
-* **Crear partida**: abre una sala en el puerto UDP 25610. Los bots ceden su
-  plaza cuando entra un jugador.
-* **Unirse a partida**: IP o nombre de equipo (`192.168.1.20`, `amigo-pc:25610`)
-  o búsqueda automática en la LAN.
-
-Para jugar por Internet, quien crea la partida debe abrir/redirigir el puerto
-**UDP 25610** en su router, o usar una VPN de red local (Tailscale, ZeroTier,
-Radmin VPN) y compartir la IP de la VPN.
-
-Servidor dedicado sin gráficos:
+Para jugar en el mismo ordenador que el servidor, abre otra consola y ejecuta
 
 ```powershell
-build\LastBulletServer.exe --port 25610 --bots 3 --difficulty 2 --goal 20 [--lobby]
+.\LastBullet.exe --name Piloto --connect 127.0.0.1:25610
 ```
 
-Controles: WASD mover, Espacio saltar (doble salto), clic izquierdo disparar,
-clic derecho apuntar, R recargar, 1-4 o rueda cambiar arma, Tab marcador,
-M minimapa, F3 depuración (colisiones y estado de la IA), F11 pantalla completa,
-Esc menú.
-
-### Arquitectura
-
-| Módulo | Contenido |
+| Opción del servidor | Función |
 | --- | --- |
-| `src/sim` | Simulación autoritativa a 60 Hz: mapa, física (Bullet), armas, `World`. Sin gráficos ni red. |
-| `src/ai` | Lógica difusa (port del `FuzzyModule` original), grafo de navegación con A*, memoria sensorial y máquina de estados de los bots (Patrullar, Disparar, Perseguir, BuscarVida, BuscarWeapon). |
-| `src/net` | Protocolo binario versionado y transporte ENet (snapshots, comandos, eventos, descubrimiento LAN). |
-| `src/game` | `Session`: partida local/anfitrión (`HostSession`) o cliente remoto con predicción y reconciliación (`RemoteSession`). |
-| `src/client` | Renderizado HDR: sombras, luces del mapa, SSAO, exposición automática, reflejo ambiental, contorno por equipo, niebla con dispersión, bloom, ACES y FXAA. Efectos, audio 3D, menús y HUD originales. |
-| `src/server` | Servidor dedicado. |
-| `tools/` | `LastBulletBake`: convierte los fotogramas OBJ del soldado en una animación por vértices. |
+| `--map landing` o `--map vertice` | Selecciona la arena. Por defecto se usa Landing. |
+| `--arsenal` | Activa Arsenal. Por defecto se usa Clásico. |
+| `--bots 0` a `--bots 7` | Plazas iniciales de IA. |
+| `--difficulty 0` a `--difficulty 3` | Fácil, Media, Difícil o Pesadilla. |
+| `--goal 1` a `--goal 99` | Bajas para ganar. |
+| `--wait-for N` | Espera entre uno y ocho humanos. `--lobby` espera al primero. |
 
-Pruebas: `ctest --test-dir build` y `.\scripts\test-network.ps1` (servidor
-dedicado con dos clientes reales).
+## Compilar
 
-Capturas de comprobación visual: `build\LastBullet.exe --shots <carpeta>` (menú,
-armas, cada animación del soldado, recogibles, vistas a la altura de los ojos).
-La calidad gráfica (Ajustes) controla el tamaño del mapa de sombras y, en
-"baja", desactiva el SSAO. `LASTBULLET_AO=1` muestra solo la oclusión ambiental.
+En Windows, con PowerShell y Git, desde la raíz del proyecto
+
+```powershell
+.\scripts\build.ps1
+.\scripts\build.ps1 -Package
+```
+
+El primer comando prepara Clang con llvm-mingw, Ninja y CMake en
+`%LOCALAPPDATA%\LastBullet\tools`, compila en Release e inicia las pruebas.
+El segundo hace lo mismo y además instala el juego en `dist/LastBullet/`
+y crea `LastBullet-win64.zip` en la raíz. Puedes usar `-Build build-remake`
+para compilar en un directorio distinto. El ZIP se construye a partir del
+manifiesto de CMake para excluir capturas y preferencias locales.
+
+La primera compilación descarga las dependencias con CMake FetchContent y
+obtiene los recursos de 2017 del [repositorio del equipo](https://github.com/emf31/LastBullet).
+`scripts/import-media.ps1` crea la carpeta local `assets/`, el catálogo de
+materiales y los siete clips procesados con LastBulletBake. También puedes
+usar una copia local con `.\scripts\build.ps1 -Media D:\ruta\media`.
+
+### Arte y presentación
+
+Los modelos de `art/landing/` y `art/vertice/` ya están exportados. Para
+regenerarlos con Blender 4.5 desde la raíz del proyecto
+
+```powershell
+blender -b --factory-startup --python-exit-code 1 --python tools/build_props.py
+blender -b --factory-startup --python-exit-code 1 --python tools/build_vertice.py
+```
+
+Las escenas editables se guardan en `build/Landing.blend` y
+`build/Vertice.blend`. El plano de Vértice, sus colisiones y las conexiones
+de navegación se definen en `tools/vertice_layout.py`. Puedes regenerar
+solo el JSON con Python. Las modificaciones de geometría requieren
+reexportar la escena de Blender.
+
+El renderizador OpenGL usa raylib, sombreado HDR, sombras, oclusión ambiental,
+reflejos en pantalla y exposición automática. Las poses originales guían
+quince segmentos articulados por piloto. El ajuste de los brazos emplea
+cinemática inversa y los guantes se generan con metaballs. Al morir, Bullet
+simula la caída localmente sin bloquear el paso de otros jugadores.
+
+### Verificación
+
+```powershell
+ctest --test-dir build --output-on-failure
+.\build\LastBulletNavigationTests.exe --all
+.\scripts\test-network.ps1 -WaitForPlayers
+.\scripts\test-network.ps1 -WaitForPlayers -Vertice -Arsenal -Graphics
+```
+
+El primer comando cubre la simulación, el servidor, ambas escenas OpenGL,
+los impulsos, los portales con dos clientes ENet, la física de los cuerpos
+y los trayectos desde las apariciones. La prueba `--all` recorre todos los
+pares de destinos donde puede detenerse un bot. Las pruebas de red arrancan
+un servidor dedicado con dos clientes locales. Con `-Graphics` lanzan el
+juego y verifican que ambos entran en la misma ronda.
+
+**F3** muestra datos de depuración y **F12** guarda la vista y su cámara en
+`screenshots.txt`. Puedes reproducir cámaras con `LASTBULLET_CAM` y
+`--shots`. Para grabar las demos en MP4 a 60 fps necesitas Python 3 y FFmpeg
+con libx264 y AAC.
+
+```powershell
+.\build\LastBullet.exe --map vertice --shots build\capturas --size 1920x1080
+python tools/record_demo.py --map landing
+python tools/record_demo.py --map vertice
+```
+
+## Créditos
+
+Los mapas de la Tierra, sus nubes, luces nocturnas y la Luna proceden de
+[Solar System Scope](https://www.solarsystemscope.com/textures/) y se
+distribuyen bajo [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+[Créditos del cielo](art/orbit/CREDITOS.txt) recoge los archivos y el
+tratamiento en el renderizador. En el paquete, `licenses/` contiene las
+licencias de Bullet, raylib, GLFW, ENet y nlohmann/json. Las de las fuentes
+se encuentran en `assets/ui/`.
