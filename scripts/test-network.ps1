@@ -3,11 +3,12 @@
 # starts the actual OpenGL game twice and verifies that both enter play.
 param([string]$Build = "build", [string]$Server = "", [switch]$WaitForPlayers, [switch]$Arsenal,
       [switch]$Graphics, [string]$Client = "", [ValidateRange(1,65535)][int]$Port = 39617,
-      [switch]$Vertice)
+      [switch]$Vertice, [string]$WorkingDirectory = "")
 $ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot\.."
 $children = @()
 try {
+    if (!$WorkingDirectory) { $WorkingDirectory = $PWD.Path }
     if (!$Server) { $Server = "$Build\LastBulletServer.exe" }
     if (!$Client) { $Client = "$Build\LastBullet.exe" }
     $map = if ($Vertice) { 'vertice' } else { 'landing' }
@@ -15,7 +16,7 @@ try {
     if ($WaitForPlayers) { $arguments += ' --wait-for 2' }
     $mode = if ($Arsenal) { ' --arsenal' } else { '' }
     $arguments += $mode
-    $serverProcess = Start-Process -FilePath $Server -ArgumentList $arguments `
+    $serverProcess = Start-Process -FilePath $Server -WorkingDirectory $WorkingDirectory -ArgumentList $arguments `
         -WindowStyle Hidden -PassThru -RedirectStandardOutput "$Build/server.log" -RedirectStandardError "$Build/server.err"
     $children += $serverProcess
     Start-Sleep -Milliseconds 300
@@ -28,7 +29,7 @@ try {
             $exe = "$Build\LastBulletTests.exe"
             $argsForClient = "--peer $name 127.0.0.1:$Port$mode --expect-map $map"
         }
-        $p = Start-Process $exe -ArgumentList $argsForClient -WindowStyle Hidden `
+        $p = Start-Process $exe -WorkingDirectory $WorkingDirectory -ArgumentList $argsForClient -WindowStyle Hidden `
             -PassThru -RedirectStandardOutput "$Build/$name.log" -RedirectStandardError "$Build/$name.err"
         $null = $p.Handle # Windows PowerShell needs a cached handle when output is redirected.
         $children += $p
@@ -45,6 +46,9 @@ try {
         $modeName = if ($Arsenal) { 'Arsenal' } else { 'Classic' }
         $slots = foreach ($name in 'Alpha', 'Bravo') {
             $log = Get-Content "$Build/$name.log" -Raw
+            if ($log -match '(?m)^(?:ERROR:|WARNING: (?:MODEL|FILEIO|TEXTURE|SHADER):).*$') {
+                throw "$name had a rendering or resource error: $($Matches[0])"
+            }
             if ($log -notmatch "playing $modeName, slot (\d+), humans 2, round \d+, map $map") {
                 throw "$name did not see both players in $modeName on $map"
             }

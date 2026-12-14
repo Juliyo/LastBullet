@@ -94,11 +94,14 @@ Application::Application(Options o) : options(std::move(o))
     }
     SetWindowMinSize(960, 540);
     SetExitKey(KEY_NULL);
-    if (Image icon = LoadImage((assets / "ui/logo.png").string().c_str()); IsImageValid(icon))
+#ifndef _WIN32
+    // On Windows GLFW uses the multi-resolution icon embedded in the EXE.
+    if (Image icon = LoadImage("art/icons/LastBullet.png"); IsImageValid(icon))
     {
         SetWindowIcon(icon);
         UnloadImage(icon);
     }
+#endif
     ui = std::make_unique<Interface>(assets);
     settings.arena = options.arena.value_or(settings.arena);
     ui->loading(std::string("CARGANDO ") + arenaTitle(settings.arena));

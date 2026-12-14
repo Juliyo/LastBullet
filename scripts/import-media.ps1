@@ -229,7 +229,7 @@ foreach ($s in $sounds) { Copy-Item "$Media\Sounds\$s" "$out\sounds\$s" -Force }
 $gui = Join-Path $root 'Desarrollo\BulletTest\GUI'
 New-Item -Force -ItemType Directory "$out\ui" | Out-Null
 foreach ($f in 'imagesets\LastBulletBackground.png', 'imagesets\LastBulletHeader.png', 'imagesets\LastBulletHUD2.png',
-               'imagesets\LastBulletCarga.png', 'imagesets\sniper.png', 'imagesets\logo.png',
+               'imagesets\LastBulletCarga.png', 'imagesets\sniper.png',
                'fonts\Jura-DemiBold.ttf', 'fonts\OpenSans.ttf', 'fonts\LicenseSIL.txt', 'fonts\LicenseApache.txt') {
     Copy-Item (Join-Path $gui $f) "$out\ui\" -Force
 }

@@ -84,7 +84,8 @@ El primer comando prepara Clang con llvm-mingw, Ninja y CMake en
 El segundo hace lo mismo y además instala el juego en `dist/LastBullet/`
 y crea `LastBullet-win64.zip` en la raíz. Puedes usar `-Build build-remake`
 para compilar en un directorio distinto. El ZIP se construye a partir del
-manifiesto de CMake para excluir capturas y preferencias locales.
+manifiesto de CMake para excluir capturas y preferencias locales. La suma
+SHA-256 queda en `dist/LastBullet-win64.zip.sha256`. Basta con enviar el ZIP.
 
 La primera compilación descarga las dependencias con CMake FetchContent y
 obtiene los recursos de 2017 del [repositorio del equipo](https://github.com/emf31/LastBullet).
@@ -106,7 +107,8 @@ Las escenas editables se guardan en `build/Landing.blend` y
 `build/Vertice.blend`. El plano de Vértice, sus colisiones y las conexiones
 de navegación se definen en `tools/vertice_layout.py`. Puedes regenerar
 solo el JSON con Python. Las modificaciones de geometría requieren
-reexportar la escena de Blender.
+reexportar la escena de Blender. Los iconos de Windows se incluyen en
+`art/icons/` y pueden regenerarse con `.\tools\build_icons.ps1`.
 
 El renderizador OpenGL usa raylib, sombreado HDR, sombras, oclusión ambiental,
 reflejos en pantalla y exposición automática. Las poses originales guían
@@ -121,6 +123,7 @@ ctest --test-dir build --output-on-failure
 .\build\LastBulletNavigationTests.exe --all
 .\scripts\test-network.ps1 -WaitForPlayers
 .\scripts\test-network.ps1 -WaitForPlayers -Vertice -Arsenal -Graphics
+.\scripts\test-portable.ps1
 ```
 
 El primer comando cubre la simulación, el servidor, ambas escenas OpenGL,
@@ -129,6 +132,10 @@ y los trayectos desde las apariciones. La prueba `--all` recorre todos los
 pares de destinos donde puede detenerse un bot. Las pruebas de red arrancan
 un servidor dedicado con dos clientes locales. Con `-Graphics` lanzan el
 juego y verifican que ambos entran en la misma ronda.
+
+Después de compilar con `-Package`, `test-portable.ps1` comprueba la suma
+del ZIP y lo extrae fuera del proyecto. Usa exclusivamente los ejecutables
+extraídos para jugar con dos clientes y un servidor en cada mapa y modo.
 
 **F3** muestra datos de depuración y **F12** guarda la vista y su cámara en
 `screenshots.txt`. Puedes reproducir cámaras con `LASTBULLET_CAM` y

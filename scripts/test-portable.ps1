@@ -1,0 +1,50 @@
+# Test the shipping client and server from a fresh directory outside
+# the project, without relying on copies of assets in the build tree.
+param([ValidateRange(1,65532)][int]$Port = 39622)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$root = Split-Path -Parent $PSScriptRoot
+$zip = Join-Path $root 'LastBullet-win64.zip'
+$checksum = Get-Content -LiteralPath (Join-Path $root 'dist\LastBullet-win64.zip.sha256') -Raw
+if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne ($checksum -split '\s+')[0]) {
+    throw 'ZIP checksum mismatch. Rebuild with scripts\build.ps1 -Package.'
+}
+
+# Include a non-ANSI character to exercise the Windows Unicode path handling.
+$parent = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path.TrimEnd('\')
+$name = 'LastBullet ' + [char]0x661F + ' ' + [guid]::NewGuid().ToString('N')
+$work = (New-Item -ItemType Directory -Path (Join-Path $parent $name)).FullName
+try {
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $work)
+    $game = Join-Path $work 'LastBullet'
+    foreach ($file in 'LastBullet.exe','LastBulletServer.exe','portable.txt','LEEME.txt',
+                      'assets\maps\landing.json','art\vertice\vertice.json','assets\models.json') {
+        if (!(Test-Path -LiteralPath (Join-Path $game $file) -PathType Leaf)) {
+            throw "Missing $file"
+        }
+    }
+    $files = Get-ChildItem -LiteralPath $work -Recurse -File
+    $unexpected = $files | Where-Object { $_.Name -match '^(screenshot.*|frames\.txt)$|\.(cfg|log|pdb|blend)$' }
+    if ($unexpected) { throw "Unexpected files: $($unexpected.Name)" }
+    Write-Host "Verified ZIP with $($files.Count) files"
+    $options = @{
+        Server = Join-Path $game 'LastBulletServer.exe'
+        Client = Join-Path $game 'LastBullet.exe'
+        WorkingDirectory = $work
+        Build = $work
+        Graphics = $true
+        WaitForPlayers = $true
+    }
+    foreach ($vertical in $false,$true) {
+        foreach ($arsenal in $false,$true) {
+            & "$PSScriptRoot\test-network.ps1" @options -Port $Port -Vertice:$vertical -Arsenal:$arsenal
+            $Port++
+        }
+    }
+} finally {
+    $path = (Resolve-Path -LiteralPath $work).Path
+    if ((Split-Path -Parent $path) -eq $parent -and (Split-Path -Leaf $path) -eq $name -and
+        !((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        Remove-Item -LiteralPath $path -Recurse -Force
+    }
+}

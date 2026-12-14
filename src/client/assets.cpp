@@ -303,7 +303,15 @@ const StaticModel *ModelLibrary::get(const std::string &relative)
     std::unique_ptr<StaticModel> result;
     if (std::filesystem::exists(path))
     {
+        // raylib enters the OBJ's directory to load its MTL. Restore the
+        // native path even after a parse error or on older Windows versions
+        // where the narrow CRT may be unable to represent the original path.
+        const auto cwd = path.extension() == ".obj" ? std::filesystem::current_path() : std::filesystem::path{};
         Model model = LoadModel(path.string().c_str());
+        if (!cwd.empty() && std::filesystem::current_path() != cwd)
+        {
+            std::filesystem::current_path(cwd);
+        }
         if (IsModelValid(model))
         {
             result = std::make_unique<StaticModel>();

@@ -42,6 +42,9 @@ try {
             }
         } finally { $archive.Dispose() }
         Move-Item -LiteralPath $temp -Destination $output -Force
-        Get-FileHash -LiteralPath $output -Algorithm SHA256
+        $hash = Get-FileHash -LiteralPath $output -Algorithm SHA256
+        $digest = $hash.Hash.ToLowerInvariant() + '  LastBullet-win64.zip'
+        Set-Content -LiteralPath 'dist\LastBullet-win64.zip.sha256' -Value $digest -Encoding Ascii
+        $hash
     }
 } finally { Pop-Location }
