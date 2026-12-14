@@ -12,9 +12,21 @@ namespace rig
 {
 enum Bone
 {
-    Hips, Chest, Head,
-    UpperL, UpperR, LowerL, LowerR, HandL, HandR,
-    ThighL, ThighR, ShinL, ShinR, BootL, BootR,
+    Hips,
+    Chest,
+    Head,
+    UpperL,
+    UpperR,
+    LowerL,
+    LowerR,
+    HandL,
+    HandR,
+    ThighL,
+    ThighR,
+    ShinL,
+    ShinR,
+    BootL,
+    BootR,
     Count
 };
 inline constexpr float scale = .023f; // cm in the original character artwork

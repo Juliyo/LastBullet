@@ -356,7 +356,10 @@ void arsenalProgression()
     for (size_t i = 0; i < map->pickups.size(); ++i)
     {
         const auto &spot = map->pickups[i];
-        if (spot.kind == PickupKind::Health || spot.kind == PickupKind::Assault) continue;
+        if (spot.kind == PickupKind::Health || spot.kind == PickupKind::Assault)
+        {
+            continue;
+        }
         a.motor.position = spot.position - Vec3{0, 1, 0};
         a.arsenal.consume();
         world.step();
@@ -391,7 +394,10 @@ void arsenalProgression()
         for (const auto &f : server.state().fighters)
         {
             CHECK(validStage(f));
-            if (f.alive()) seen |= 1 << unsigned(f.arsenal.current);
+            if (f.alive())
+            {
+                seen |= 1 << unsigned(f.arsenal.current);
+            }
         }
     }
     CHECK(seen == (1 << kWeaponCount) - 1);
@@ -540,8 +546,8 @@ int main(int argc, char **argv)
 {
     if ((argc == 4 || argc == 5) && !std::strcmp(argv[1], "--peer"))
     {
-        return peer(argv[2], argv[3], argc == 5 && !std::strcmp(argv[4], "--arsenal") ?
-            GameMode::Arsenal : GameMode::Classic);
+        return peer(argv[2], argv[3],
+                    argc == 5 && !std::strcmp(argv[4], "--arsenal") ? GameMode::Arsenal : GameMode::Classic);
     }
     std::pair<const char *, std::function<void()>> tests[] = {
         {"fuzzy", fuzzyMatchesOriginalRules},

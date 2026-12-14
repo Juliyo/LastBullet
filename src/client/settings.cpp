@@ -80,8 +80,7 @@ void Settings::load()
 void Settings::save() const
 {
     std::ofstream out(file());
-    out << "name=" << name << "\naddress=" << address << "\nbots=" << game.bots
-        << "\nmode=" << int(game.mode)
+    out << "name=" << name << "\naddress=" << address << "\nbots=" << game.bots << "\nmode=" << int(game.mode)
         << "\ndifficulty=" << int(game.difficulty) << "\nfragLimit=" << game.fragLimit << "\nport=" << game.port
         << "\nsensitivity=" << sensitivity << "\nvolume=" << volume << "\nmusic=" << music << "\nquality=" << quality
         << "\nfov=" << fov << "\nfullscreen=" << int(fullscreen) << "\ninvertY=" << int(invertY)

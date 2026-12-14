@@ -60,10 +60,18 @@ Application::Application(Options o) : options(std::move(o))
     if (automated)
     {
         if (const char *fov = std::getenv("LASTBULLET_FOV"))
+        {
             settings.fov = std::clamp(std::atoi(fov), 70, 110);
+        }
     }
-    if (!options.name.empty()) settings.name = options.name;
-    if (!options.connect.empty()) settings.address = options.connect;
+    if (!options.name.empty())
+    {
+        settings.name = options.name;
+    }
+    if (!options.connect.empty())
+    {
+        settings.address = options.connect;
+    }
     assets = findAssets();
     if (assets.empty())
     {
@@ -71,7 +79,10 @@ Application::Application(Options o) : options(std::move(o))
     }
     // Keep raylib's narrow file names relative even when the installation
     // folder contains Unicode characters outside the system code page.
-    if (!options.shots.empty()) options.shots = std::filesystem::absolute(options.shots);
+    if (!options.shots.empty())
+    {
+        options.shots = std::filesystem::absolute(options.shots);
+    }
     std::filesystem::current_path(assets.parent_path());
     assets = "assets";
     SetTraceLogLevel(options.recordDemo ? LOG_NONE : std::getenv("LASTBULLET_LOG") ? LOG_INFO : LOG_WARNING);
@@ -254,10 +265,16 @@ void Application::step(bool active, ai::Bot *pilot)
     session->tick(pilot ? pilot->think(*world) : sampleInput(active));
     renderer->tickRagdolls();
     // Emit along the fixed-tick trajectory, regardless of render frame rate.
-    for (const auto &p : session->state().projectiles) effects->rocketTrail(p.position, p.velocity, kTickDt);
+    for (const auto &p : session->state().projectiles)
+    {
+        effects->rocketTrail(p.position, p.velocity, kTickDt);
+    }
     for (const auto &e : session->takeEvents())
     {
-        if (pilot) pilot->onEvent(*world,e);
+        if (pilot)
+        {
+            pilot->onEvent(*world, e);
+        }
         present(e);
     }
     int me = session->localSlot();
@@ -338,8 +355,14 @@ void Application::present(const GameEvent &e)
         }
         break;
     case EventType::Kill:
-        if (fighter(e.target)) renderer->fall(e.target,e.b);
-        if (!fighter(e.actor) || !fighter(e.target)) break;
+        if (fighter(e.target))
+        {
+            renderer->fall(e.target, e.b);
+        }
+        if (!fighter(e.actor) || !fighter(e.target))
+        {
+            break;
+        }
         kills.push_back({e.actor, e.target, Weapon(e.detail), time, fighter(e.actor)->name, fighter(e.target)->name});
         while (kills.size() > 6)
         {
@@ -349,10 +372,10 @@ void Application::present(const GameEvent &e)
         if (e.actor == me && e.target != me)
         {
             ++feedback.streak;
-            feedback.multi = time-feedback.killTime <= 3.f ? feedback.multi+1 : 1;
+            feedback.multi = time - feedback.killTime <= 3.f ? feedback.multi + 1 : 1;
             feedback.killTime = time;
             feedback.defeated = fighter(e.target)->name;
-            audio->play2D(gfx::Cue::HitMarker, .54f, 1.26f + .11f * std::min(4,feedback.multi));
+            audio->play2D(gfx::Cue::HitMarker, .54f, 1.26f + .11f * std::min(4, feedback.multi));
         }
         break;
     case EventType::Explosion: {
@@ -379,7 +402,10 @@ void Application::present(const GameEvent &e)
         break;
     }
     case EventType::Jump:
-        if (e.detail) effects->boost(e.a);
+        if (e.detail)
+        {
+            effects->boost(e.a);
+        }
         audio->play(gfx::Cue::Jump, e.a, e.actor == me ? .45f : .8f, e.detail ? 1.15f : 1.f);
         break;
     case EventType::Land:
@@ -490,15 +516,15 @@ Camera3D Application::menuCamera() const
 {
     // A slow dolly on the west balcony. Keep the hero on node 27 and
     // compose the right side of the frame independently of the aspect ratio.
-    float a = settings.reducedMotion ? 0.f : std::sin(time*.195f);
+    float a = settings.reducedMotion ? 0.f : std::sin(time * .195f);
     Camera3D cam{};
-    float azimuth=.946f+.039f*a;
-    float aspect = float(GetScreenWidth())/std::max(1,GetScreenHeight());
-    float setback = std::max(0.f,1.71f-aspect)*1.37f;
-    Vec3 at = Vec3{48.7f,6.32f,-20.1f} - forwardFrom(azimuth)*(2.68f+.16f*a+setback) -
-              rightFrom(azimuth)*(1.02f*std::clamp(aspect,1.3f,1.92f));
+    float azimuth = .946f + .039f * a;
+    float aspect = float(GetScreenWidth()) / std::max(1, GetScreenHeight());
+    float setback = std::max(0.f, 1.71f - aspect) * 1.37f;
+    Vec3 at = Vec3{48.7f, 6.32f, -20.1f} - forwardFrom(azimuth) * (2.68f + .16f * a + setback) -
+              rightFrom(azimuth) * (1.02f * std::clamp(aspect, 1.3f, 1.92f));
     cam.position = rv(at);
-    cam.target = rv(at + forwardFrom(azimuth,.326f));
+    cam.target = rv(at + forwardFrom(azimuth, .326f));
     cam.up = {0, 1, 0};
     cam.fovy = 69;
     cam.projection = CAMERA_PERSPECTIVE;
@@ -585,7 +611,10 @@ void Application::updatePresentation(float dt)
         }
     }
     roll += (rollTarget - roll) * std::min(1.f, dt * 8);
-    if (settings.reducedMotion) roll = landDip = 0;
+    if (settings.reducedMotion)
+    {
+        roll = landDip = 0;
+    }
 }
 
 int Application::run()
@@ -727,7 +756,10 @@ int Application::run()
             startJoin();
             break;
         case Action::Demo:
-            if (playDemo()) return 0;
+            if (playDemo())
+            {
+                return 0;
+            }
             break;
         case Action::Leave:
             leave();
@@ -757,7 +789,10 @@ int Application::run()
             {
                 const auto &s = session->state();
                 int humans = 0;
-                for (const auto &f : s.fighters) humans += f.active && !f.bot;
+                for (const auto &f : s.fighters)
+                {
+                    humans += f.active && !f.bot;
+                }
                 mostHumans = std::max(mostHumans, humans);
                 sawPlay |= s.match.phase == Phase::Playing;
                 if (smokeTime > 6 && sawPlay)
@@ -766,8 +801,8 @@ int Application::run()
                     std::printf("smoke: %d frames, %.2f ms per frame, luminance %.3f\n", smokeFrames,
                                 1000.0 * smokeTime / smokeFrames, luminance);
                     std::printf("playing %s, slot %d, humans %d, round %u\n",
-                                s.match.mode == GameMode::Arsenal ? "Arsenal" : "Classic",
-                                session->localSlot(), mostHumans, s.match.round);
+                                s.match.mode == GameMode::Arsenal ? "Arsenal" : "Classic", session->localSlot(),
+                                mostHumans, s.match.round);
                     return std::isfinite(luminance) && luminance > 0 ? 0 : 1;
                 }
             }
@@ -811,7 +846,10 @@ void Application::renderShots()
                 Image image = LoadImageFromScreen();
                 bool ok = IsImageValid(image) && ExportImage(image, (options.shots / name).string().c_str());
                 UnloadImage(image);
-                if (!ok) throw std::runtime_error(std::string("Error al guardar ") + name);
+                if (!ok)
+                {
+                    throw std::runtime_error(std::string("Error al guardar ") + name);
+                }
             }
             EndDrawing();
         }
@@ -825,8 +863,10 @@ void Application::renderShots()
     for (auto page : {Screen::Solo, Screen::Join, Screen::Options, Screen::Help})
     {
         ui->page = page; // preview the join screen without broadcasting LAN discovery
-        const char *name = page == Screen::Solo ? "solo.png" : page == Screen::Join ? "join.png" :
-                           page == Screen::Options ? "options.png" : "help.png";
+        const char *name = page == Screen::Solo      ? "solo.png"
+                           : page == Screen::Join    ? "join.png"
+                           : page == Screen::Options ? "options.png"
+                                                     : "help.png";
         capture(name, menuCamera(), true);
     }
     ui->page = Screen::Host;
@@ -894,30 +934,33 @@ void Application::renderShots()
     }
     auto oldKills = self.kills;
     self.kills = 4;
-    feedback = {yaw+1.04f,time-.16f,time-.24f,4,2,"Atlas"};
-    hitMarker=.198f;
-    capture("combo.png",matchCamera(1),true);
-    hitMarker=0;
-    feedback={};
+    feedback = {yaw + 1.04f, time - .16f, time - .24f, 4, 2, "Atlas"};
+    hitMarker = .198f;
+    capture("combo.png", matchCamera(1), true);
+    hitMarker = 0;
+    feedback = {};
     auto oldArsenal = self.arsenal;
     world.match.mode = GameMode::Arsenal;
     self.kills = 2;
     self.arsenal.equipOnly(Weapon::Sniper);
-    capture("arsenal.png",matchCamera(1),true);
-    aimBlend=1;
-    capture("scope.png",matchCamera(1),true);
-    aimBlend=0;
+    capture("arsenal.png", matchCamera(1), true);
+    aimBlend = 1;
+    capture("scope.png", matchCamera(1), true);
+    aimBlend = 0;
     auto oldMatch = world.match;
-    world.match.phase=Phase::Intermission;
+    world.match.phase = Phase::Intermission;
     world.match.winner = me;
     world.match.timer = 7;
     self.kills = int16_t(world.match.fragLimit);
-    capture("victory.png",matchCamera(1),true);
+    capture("victory.png", matchCamera(1), true);
     world.match = oldMatch;
     world.match.mode = GameMode::Classic;
     self.kills = oldKills;
     self.arsenal = oldArsenal;
-    if (options.quickShots) return;
+    if (options.quickShots)
+    {
+        return;
+    }
     // Third person views of a few soldiers.
     int shot = 0;
     for (int i = 0; i < kMaxPlayers && shot < 3; i++)
@@ -971,12 +1014,15 @@ void Application::renderShots()
         capture("dying0.png", cam, false);
         f.health = 0;
         f.respawn = 5;
-        renderer->fall(i,rightFrom(self.yaw)*1.6f+forwardFrom(self.yaw)*2.7f+Vec3{0,1.2f,0});
+        renderer->fall(i, rightFrom(self.yaw) * 1.6f + forwardFrom(self.yaw) * 2.7f + Vec3{0, 1.2f, 0});
         float start = time;
         const char *names[] = {"dying1.png", "dying2.png", "dying3.png"};
         for (int k = 0; k < 3; k++)
         {
-            for (int step=0; step<(k==0?3:27); ++step) renderer->tickRagdolls();
+            for (int step = 0; step < (k == 0 ? 3 : 27); ++step)
+            {
+                renderer->tickRagdolls();
+            }
             time = start + .05f + .45f * float(k);
             capture(names[k], cam, false);
         }
@@ -1029,33 +1075,48 @@ void Application::renderShots()
         capture(name.c_str(), Camera3D{rv(eye), rv(look), {0, 1, 0}, 62, CAMERA_PERSPECTIVE}, false);
     }
     capture("orbit.png", Camera3D{{44, 8, -24}, {75, 16, -35}, {0, 1, 0}, 65, CAMERA_PERSPECTIVE}, false);
-    capture("loader.png", Camera3D{{13.9f, 4, -18.4f}, {8.4f, 3.9f, -12.64f}, {0, 1, 0}, 58, CAMERA_PERSPECTIVE}, false);
+    capture("loader.png", Camera3D{{13.9f, 4, -18.4f}, {8.4f, 3.9f, -12.64f}, {0, 1, 0}, 58, CAMERA_PERSPECTIVE},
+            false);
     {
         gfx::Ferry craft = gfx::Ferry::at(time);
         auto at = craft.centre;
-        Vec3 cam = at + craft.basis * Vec3{-45.f,-24.f,24.f};
-        capture("ferry.png", Camera3D{rv(cam),rv(at),{0,1,0},39,CAMERA_PERSPECTIVE}, false);
+        Vec3 cam = at + craft.basis * Vec3{-45.f, -24.f, 24.f};
+        capture("ferry.png", Camera3D{rv(cam), rv(at), {0, 1, 0}, 39, CAMERA_PERSPECTIVE}, false);
     }
     // Inspect the same effects used by live matches at a known simulation age.
     {
-        Vec3 centre{62,0,-36};
-        centre.y = session->physics().floorBelow({62,8,-36},11)+.55f;
-        Camera3D cam{{48,9,-30}, rv(centre + Vec3{0,3.f,0}),{0,1,0},61,CAMERA_PERSPECTIVE};
-        effects->explosion(centre,{0,1,0});
-        for(int i=0;i<10;i++) effects->update(kTickDt);
-        effects->tracer({71,8,-22},{56,5,-43},true);
-        effects->boost(centre + Vec3{-3,4,4});
-        effects->impact({82,9,-32},{-1,0,0});
-        for (int i=0;i<3;i++) effects->update(kTickDt);
-        capture("blast.png",cam,false);
-        for(int i=0;i<25;i++) effects->update(kTickDt);
-        capture("embers.png",cam,false);
+        Vec3 centre{62, 0, -36};
+        centre.y = session->physics().floorBelow({62, 8, -36}, 11) + .55f;
+        Camera3D cam{{48, 9, -30}, rv(centre + Vec3{0, 3.f, 0}), {0, 1, 0}, 61, CAMERA_PERSPECTIVE};
+        effects->explosion(centre, {0, 1, 0});
+        for (int i = 0; i < 10; i++)
+        {
+            effects->update(kTickDt);
+        }
+        effects->tracer({71, 8, -22}, {56, 5, -43}, true);
+        effects->boost(centre + Vec3{-3, 4, 4});
+        effects->impact({82, 9, -32}, {-1, 0, 0});
+        for (int i = 0; i < 3; i++)
+        {
+            effects->update(kTickDt);
+        }
+        capture("blast.png", cam, false);
+        for (int i = 0; i < 25; i++)
+        {
+            effects->update(kTickDt);
+        }
+        capture("embers.png", cam, false);
         effects->clear();
         // A pilot teleporting in, a third of a second after the spawn event.
         Vec3 pad = centre - Vec3{0, .55f, 0};
         effects->spawnFlash(pad, gfx::skinColor(1));
-        for (int i = 0; i < 20; i++) effects->update(kTickDt);
-        capture("spawn.png", Camera3D{rv(pad + Vec3{-5, 2.2f, 3}), rv(pad + Vec3{0, 1.2f, 0}), {0, 1, 0}, 55, CAMERA_PERSPECTIVE}, false);
+        for (int i = 0; i < 20; i++)
+        {
+            effects->update(kTickDt);
+        }
+        capture("spawn.png",
+                Camera3D{rv(pad + Vec3{-5, 2.2f, 3}), rv(pad + Vec3{0, 1.2f, 0}), {0, 1, 0}, 55, CAMERA_PERSPECTIVE},
+                false);
         effects->clear();
     }
     capture("overview.png", Camera3D{rv(mid + Vec3{-45, 55, 45}), rv(mid), {0, 1, 0}, 50, CAMERA_PERSPECTIVE}, false);

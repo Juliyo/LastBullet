@@ -57,8 +57,8 @@ class Effects
 
     void clear();
     void update(float dt);
-    void draw(const Camera3D &camera, Shader sprite, std::span<const Pad> pads, const MapData &map,
-              float time, int quality, const Ferry &ferry) const;
+    void draw(const Camera3D &camera, Shader sprite, std::span<const Pad> pads, const MapData &map, float time,
+              int quality, const Ferry &ferry) const;
     void collectLights(std::vector<DynamicLight> &out) const;
     float shakeAmount() const
     {

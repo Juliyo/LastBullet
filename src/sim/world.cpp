@@ -218,8 +218,14 @@ void World::spawn(int slot)
     f.health = 100;
     f.respawn = 0;
     f.protection = rules_.spawnProtection;
-    if (rules_.mode == GameMode::Arsenal) f.arsenal.equipOnly(progressionWeapon(f.kills));
-    else f.arsenal.reset();
+    if (rules_.mode == GameMode::Arsenal)
+    {
+        f.arsenal.equipOnly(progressionWeapon(f.kills));
+    }
+    else
+    {
+        f.arsenal.reset();
+    }
     f.aiming = false;
     f.lastAttacker = -1;
     inbox_[slot].last = {};
@@ -389,8 +395,8 @@ void World::kill(int attacker, int victim, Weapon weapon)
     Vec3 velocity = v.motor.velocity;
     if (attacker >= 0 && attacker != victim && weapon != Weapon::Rocket)
     {
-        Vec3 away = (v.motor.position-state_.fighters[attacker].motor.position).flat().normalized();
-        velocity += away*3.4f + Vec3{0,1.3f,0};
+        Vec3 away = (v.motor.position - state_.fighters[attacker].motor.position).flat().normalized();
+        velocity += away * 3.4f + Vec3{0, 1.3f, 0};
     }
     v.motor.velocity = {};
     auto &m = state_.match;
@@ -445,7 +451,10 @@ void World::collectPickups(int slot)
                        : spot.kind == PickupKind::Sniper ? Weapon::Sniper
                                                          : Weapon::Rocket;
             // In Arsenal every weapon pad is a resupply for the current stage.
-            if (rules_.mode == GameMode::Arsenal) w = f.arsenal.current;
+            if (rules_.mode == GameMode::Arsenal)
+            {
+                w = f.arsenal.current;
+            }
             if (f.arsenal.full(w))
             {
                 continue;

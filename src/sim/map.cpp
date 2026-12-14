@@ -193,7 +193,10 @@ std::filesystem::path findAssets()
 #ifdef _WIN32
     std::wstring name(32768, L'\0');
     DWORD n = GetModuleFileNameW(nullptr, name.data(), DWORD(name.size()));
-    if (n > 0 && n < name.size()) executable = name.substr(0, n);
+    if (n > 0 && n < name.size())
+    {
+        executable = name.substr(0, n);
+    }
 #elif defined(__linux__)
     executable = fs::read_symlink("/proc/self/exe", ec);
 #endif
@@ -202,8 +205,14 @@ std::filesystem::path findAssets()
         while (!dir.empty())
         {
             auto assets = dir / "assets";
-            if (fs::is_regular_file(assets / "maps" / "landing.json", ec)) return assets;
-            if (dir == dir.parent_path()) break;
+            if (fs::is_regular_file(assets / "maps" / "landing.json", ec))
+            {
+                return assets;
+            }
+            if (dir == dir.parent_path())
+            {
+                break;
+            }
             dir = dir.parent_path();
         }
     }

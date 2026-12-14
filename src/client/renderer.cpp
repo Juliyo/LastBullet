@@ -3,12 +3,12 @@
 #include "client/shaders.hpp"
 #include <algorithm>
 #include <cstdio>
-#include <map>
-#include <tuple>
 #include <cstdlib>
+#include <map>
 #include <raymath.h>
 #include <rlgl.h>
 #include <stdexcept>
+#include <tuple>
 
 namespace lb::gfx
 {
@@ -22,7 +22,7 @@ constexpr float kNear = .1f, kFar = 480;
 // Depth offset, in normalized device units, between stacked coplanar props.
 // About 1 cm at 20 m with the near plane above; far below a wall's thickness.
 constexpr float kLayerBias = 5e-6f;
-constexpr float kAdaptKey = .094f;        // average luminance kept at the base exposure
+constexpr float kAdaptKey = .094f; // average luminance kept at the base exposure
 const Vec3 sunDirection = Vec3{-.22f, .81f, .62f}.normalized();
 // Bodies left on the floor: how many, how long they lie, and the final sink.
 constexpr size_t kMaxCorpses = 12;
@@ -165,10 +165,10 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     depthSurface = GetShaderLocation(depth, "surface");
     lit.locs[SHADER_LOC_MAP_BRDF] = GetShaderLocation(lit, "shadowMap");
     auto L = [&](const char *n) { return GetShaderLocation(lit, n); };
-    loc = {L("viewPos"),  L("sunDir"),     L("sunColor"),     L("skyAmbient"),  L("groundAmbient"),
-           L("fogColor"), L("fogDensity"), L("emissiveGain"), L("shadowTexel"), L("lightCount"),
-           L("lightPos"), L("lightColor"), L("lightDir"),     L("tint"),        L("lightVP"),
-           L("teamHue"),  L("rim"), L("surface"), L("time"), L("feet"), L("bodyCount"), L("depthBias")};
+    loc = {L("viewPos"),    L("sunDir"),       L("sunColor"),    L("skyAmbient"), L("groundAmbient"), L("fogColor"),
+           L("fogDensity"), L("emissiveGain"), L("shadowTexel"), L("lightCount"), L("lightPos"),      L("lightColor"),
+           L("lightDir"),   L("tint"),         L("lightVP"),     L("teamHue"),    L("rim"),           L("surface"),
+           L("time"),       L("feet"),         L("bodyCount"),   L("depthBias")};
 
     textures = std::make_unique<TextureCache>(root);
     catalog = std::make_unique<MaterialCatalog>(root / "models.json");
@@ -360,9 +360,10 @@ void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader 
     float stretch = 1;
     if (culling)
     {
-        stretch = std::sqrt(std::max({transform.m0 * transform.m0 + transform.m1 * transform.m1 + transform.m2 * transform.m2,
-                                      transform.m4 * transform.m4 + transform.m5 * transform.m5 + transform.m6 * transform.m6,
-                                      transform.m8 * transform.m8 + transform.m9 * transform.m9 + transform.m10 * transform.m10}));
+        stretch = std::sqrt(
+            std::max({transform.m0 * transform.m0 + transform.m1 * transform.m1 + transform.m2 * transform.m2,
+                      transform.m4 * transform.m4 + transform.m5 * transform.m5 + transform.m6 * transform.m6,
+                      transform.m8 * transform.m8 + transform.m9 * transform.m9 + transform.m10 * transform.m10}));
     }
     for (int i = 0; i < m->model.meshCount; i++)
     {
@@ -393,53 +394,60 @@ void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader 
     }
 }
 
-void Renderer::drawPilot(const rig::Pose &pose,Shader shader)
+void Renderer::drawPilot(const rig::Pose &pose, Shader shader)
 {
     using namespace rig;
     // Art pivots match the seam which drives each segment. Only the long
     // dimension changes with the distance between the animated markers.
-    auto piece = [&](Bone bone,const char *model,float length=0,Vec3 offset={}) {
-        auto &part=pose[bone];
-        Vec3 s{scale,length>0?part.length/length:scale,scale};
-        Vec3 origin=part.centre+part.basis*(s*offset);
-        drawStatic(models->get(model),compose(origin,part.basis,s),shader);
+    auto piece = [&](Bone bone, const char *model, float length = 0, Vec3 offset = {}) {
+        auto &part = pose[bone];
+        Vec3 s{scale, length > 0 ? part.length / length : scale, scale};
+        Vec3 origin = part.centre + part.basis * (s * offset);
+        drawStatic(models->get(model), compose(origin, part.basis, s), shader);
     };
-    piece(Hips,"art/landing/Belt.glb",0,{0,0,9.6f});
-    piece(Chest,"art/landing/Pack.glb",0,{0,0,9.6f});
-    piece(Head,"art/landing/Visor.glb");
-    for(int side=0;side<2;++side)
+    piece(Hips, "art/landing/Belt.glb", 0, {0, 0, 9.6f});
+    piece(Chest, "art/landing/Pack.glb", 0, {0, 0, 9.6f});
+    piece(Head, "art/landing/Visor.glb");
+    for (int side = 0; side < 2; ++side)
     {
-        bool left=side==0;
-        piece(left?UpperL:UpperR,"art/landing/Shoulder.glb",24,{0,6,0});
-        piece(left?LowerL:LowerR,"art/landing/Bracer.glb",21,{0,-10.5f,0});
-        piece(left?HandL:HandR,left?"art/landing/HandL.glb":"art/landing/HandR.glb");
-        piece(left?ThighL:ThighR,"art/landing/Thigh.glb",40);
-        piece(left?ShinL:ShinR,"art/landing/Knee.glb",38,{0,19,0});
-        piece(left?BootL:BootR,"art/landing/Boot.glb");
+        bool left = side == 0;
+        piece(left ? UpperL : UpperR, "art/landing/Shoulder.glb", 24, {0, 6, 0});
+        piece(left ? LowerL : LowerR, "art/landing/Bracer.glb", 21, {0, -10.5f, 0});
+        piece(left ? HandL : HandR, left ? "art/landing/HandL.glb" : "art/landing/HandR.glb");
+        piece(left ? ThighL : ThighR, "art/landing/Thigh.glb", 40);
+        piece(left ? ShinL : ShinR, "art/landing/Knee.glb", 38, {0, 19, 0});
+        piece(left ? BootL : BootR, "art/landing/Boot.glb");
     }
 }
 
-void Renderer::drawSkinned(const VertexAnimation &clip,VertexAnimation::Instance &inst,const Matrix &transform,
-                           Shader shader,const rig::Pose *pilot)
+void Renderer::drawSkinned(const VertexAnimation &clip, VertexAnimation::Instance &inst, const Matrix &transform,
+                           Shader shader, const rig::Pose *pilot)
 {
-    if(pilot) drawPilot(*pilot,shader);
-    auto &mats=clip.materials();
-    for(size_t i=0;i<inst.meshes.size() && i<mats.size();++i)
+    if (pilot)
+    {
+        drawPilot(*pilot, shader);
+    }
+    auto &mats = clip.materials();
+    for (size_t i = 0; i < inst.meshes.size() && i < mats.size(); ++i)
     {
         // Keep the animated prop, including its original painted material.
         // Fall back to the full 2017 clip for differently ordered art imports.
-        using Part=VertexAnimation::Part;
-        auto part=clip.part(i);
-        if(pilot && part!=Part::Other) continue;
-        int surface=static_cast<int>(part==Part::Other ? StaticModel::Surface::Actor :
-            part==Part::Helmet ? StaticModel::Surface::Helmet : StaticModel::Surface::Suit);
-        SetShaderValue(shader,shader.id==lit.id?loc.surface:depthSurface,&surface,SHADER_UNIFORM_INT);
-        Material mat=mats[i];
-        mat.shader=shader;
-        mat.maps[MATERIAL_MAP_BRDF].texture.id=shadowBinding;
-        mat.maps[MATERIAL_MAP_OCCLUSION].texture=detail;
-        VertexAnimation::upload(inst,i);
-        DrawMesh(inst.meshes[i],mat,transform);
+        using Part = VertexAnimation::Part;
+        auto part = clip.part(i);
+        if (pilot && part != Part::Other)
+        {
+            continue;
+        }
+        int surface = static_cast<int>(part == Part::Other    ? StaticModel::Surface::Actor
+                                       : part == Part::Helmet ? StaticModel::Surface::Helmet
+                                                              : StaticModel::Surface::Suit);
+        SetShaderValue(shader, shader.id == lit.id ? loc.surface : depthSurface, &surface, SHADER_UNIFORM_INT);
+        Material mat = mats[i];
+        mat.shader = shader;
+        mat.maps[MATERIAL_MAP_BRDF].texture.id = shadowBinding;
+        mat.maps[MATERIAL_MAP_OCCLUSION].texture = detail;
+        VertexAnimation::upload(inst, i);
+        DrawMesh(inst.meshes[i], mat, transform);
     }
 }
 
@@ -511,41 +519,53 @@ void Renderer::drawScene(const Frame &f, Shader shader, bool shadowPass, Layer l
 void Renderer::resetMatch()
 {
     dynamics.reset();
-    dynamicMap=nullptr;
+    dynamicMap = nullptr;
     corpses.clear();
-    for(auto &a:actors)
+    for (auto &a : actors)
     {
-        a.wasAlive=a.fitted=false;
-        a.pendingFall=a.runPhase=a.idlePhase=0;
-        a.deathTime=-1;
-        a.lastVelocity={};
+        a.wasAlive = a.fitted = false;
+        a.pendingFall = a.runPhase = a.idlePhase = 0;
+        a.deathTime = -1;
+        a.lastVelocity = {};
     }
-    lastForward={};
-    lagPitch=lagYaw=lower=recoil=bob=sway=0;
+    lastForward = {};
+    lagPitch = lagYaw = lower = recoil = bob = sway = 0;
 }
 
-void Renderer::fall(int slot,Vec3 velocity)
+void Renderer::fall(int slot, Vec3 velocity)
 {
-    auto &actor=actors.at(slot);
-    actor.fallVelocity=velocity;
+    auto &actor = actors.at(slot);
+    actor.fallVelocity = velocity;
     // Reliable events and interpolated positions can arrive in either order.
-    actor.pendingFall=.55f;
+    actor.pendingFall = .55f;
 }
 
 void Renderer::blast(Vec3 point)
 {
-    if(dynamics) dynamics->impulse(point,8.5f);
+    if (dynamics)
+    {
+        dynamics->impulse(point, 8.5f);
+    }
 }
 
 void Renderer::tickRagdolls()
 {
-    if(dynamics) dynamics->step(kTickDt);
-    for(auto &a:actors) a.pendingFall=std::max(0.f,a.pendingFall-kTickDt);
+    if (dynamics)
+    {
+        dynamics->step(kTickDt);
+    }
+    for (auto &a : actors)
+    {
+        a.pendingFall = std::max(0.f, a.pendingFall - kTickDt);
+    }
 }
 
-Vec3 Renderer::followBody(int slot,Vec3 fallback) const
+Vec3 Renderer::followBody(int slot, Vec3 fallback) const
 {
-    if(!dynamics || !dynamics->active(slot)) return fallback;
+    if (!dynamics || !dynamics->active(slot))
+    {
+        return fallback;
+    }
     return actors.at(slot).rig[rig::Chest].centre;
 }
 
@@ -553,49 +573,52 @@ void Renderer::poseActors(const Frame &f)
 {
     if (dynamicMap != f.map)
     {
-        dynamics=std::make_unique<RagdollWorld>(*f.map);
-        dynamicMap=f.map;
+        dynamics = std::make_unique<RagdollWorld>(*f.map);
+        dynamicMap = f.map;
     }
-    for (int i=0;i<kMaxPlayers;++i)
+    for (int i = 0; i < kMaxPlayers; ++i)
     {
-        const auto &fighter=f.state->fighters[size_t(i)];
-        auto &a=actors[size_t(i)];
-        if(!fighter.active)
+        const auto &fighter = f.state->fighters[size_t(i)];
+        auto &a = actors[size_t(i)];
+        if (!fighter.active)
         {
             dynamics->remove(i);
-            a.wasAlive=a.fitted=false;
-            a.pendingFall=0;
-            a.deathTime=-1;
+            a.wasAlive = a.fitted = false;
+            a.pendingFall = 0;
+            a.deathTime = -1;
             continue;
         }
-        int fa,fb;
+        int fa, fb;
         float t;
-        if(!fighter.alive())
+        if (!fighter.alive())
         {
-            if(a.wasAlive || a.deathTime<0)
+            if (a.wasAlive || a.deathTime < 0)
             {
-                a.deathTime=f.time;
-                if(!a.wasAlive || !a.fitted)
+                a.deathTime = f.time;
+                if (!a.wasAlive || !a.fitted)
                 {
                     // A client that joined mid-fall has no previous frame.
-                    auto &clip=*clips[RifleIdle];
-                    auto &inst=*a.poses[RifleIdle];
-                    clip.pose(inst,0,0,0);
-                    a.fitted=samplePilot(clip,inst,fighter.motor.position,Mat3::rotationY(-fighter.yaw),a.rig);
+                    auto &clip = *clips[RifleIdle];
+                    auto &inst = *a.poses[RifleIdle];
+                    clip.pose(inst, 0, 0, 0);
+                    a.fitted = samplePilot(clip, inst, fighter.motor.position, Mat3::rotationY(-fighter.yaw), a.rig);
                 }
-                if(a.fitted) dynamics->spawn(i,a.rig,a.pendingFall>0?a.fallVelocity:a.lastVelocity);
-                a.pendingFall=0;
+                if (a.fitted)
+                {
+                    dynamics->spawn(i, a.rig, a.pendingFall > 0 ? a.fallVelocity : a.lastVelocity);
+                }
+                a.pendingFall = 0;
             }
-            a.wasAlive=false;
-            if(dynamics->active(i))
+            a.wasAlive = false;
+            if (dynamics->active(i))
             {
-                dynamics->read(i,a.rig);
+                dynamics->read(i, a.rig);
                 continue;
             }
-            a.clip=Death;
-            int n=clips[Death]->frames();
-            clamped(n,(f.time-a.deathTime)/(float(n)*.025f),fa,fb,t);
-            clips[Death]->pose(*a.poses[Death],fa,fb,t);
+            a.clip = Death;
+            int n = clips[Death]->frames();
+            clamped(n, (f.time - a.deathTime) / (float(n) * .025f), fa, fb, t);
+            clips[Death]->pose(*a.poses[Death], fa, fb, t);
             continue;
         }
         if (!a.wasAlive && dynamics->active(i))
@@ -608,9 +631,9 @@ void Renderer::poseActors(const Frame &f)
             corpses.push_back({a.rig, kTeamHues[fighter.skin % kMaxPlayers], f.time});
         }
         dynamics->remove(i);
-        a.wasAlive=true;
-        a.deathTime=-1;
-        a.lastVelocity=fighter.motor.velocity;
+        a.wasAlive = true;
+        a.deathTime = -1;
+        a.lastVelocity = fighter.motor.velocity;
         bool rocket = fighter.arsenal.current == Weapon::Rocket;
         const auto &motor = fighter.motor;
         float speed = motor.velocity.flat().length();
@@ -633,10 +656,10 @@ void Renderer::poseActors(const Frame &f)
             a.idlePhase += f.dt / .035f;
             looped(clips[size_t(a.clip)]->frames(), a.idlePhase, fa, fb, t);
         }
-        auto &clip=*clips[size_t(a.clip)];
-        auto &inst=*a.poses[size_t(a.clip)];
-        clip.pose(inst,fa,fb,t);
-        a.fitted=samplePilot(clip,inst,motor.position,Mat3::rotationY(-fighter.yaw),a.rig);
+        auto &clip = *clips[size_t(a.clip)];
+        auto &inst = *a.poses[size_t(a.clip)];
+        clip.pose(inst, fa, fb, t);
+        a.fitted = samplePilot(clip, inst, motor.position, Mat3::rotationY(-fighter.yaw), a.rig);
     }
 }
 
@@ -646,20 +669,20 @@ void Renderer::drawMenuHero(const Frame &f, Shader shader, bool shadowPass)
     auto &pose = *actors[0].poses[RifleIdle];
     int a, b;
     float t;
-    looped(clip.frames(),f.reducedMotion ? 0.f : f.time*17.f,a,b,t);
-    clip.pose(pose,a,b,t);
-    Matrix world=compose({48.7f,3.67f,-20.1f}, Mat3::rotationY(1.165f),
-                         {kSoldierScale,kSoldierScale,kSoldierScale});
-    if(!shadowPass)
+    looped(clip.frames(), f.reducedMotion ? 0.f : f.time * 17.f, a, b, t);
+    clip.pose(pose, a, b, t);
+    Matrix world =
+        compose({48.7f, 3.67f, -20.1f}, Mat3::rotationY(1.165f), {kSoldierScale, kSoldierScale, kSoldierScale});
+    if (!shadowPass)
     {
         float hue = .051f;
-        float edge[4]={.19f,.63f,1.1f,.42f};
-        SetShaderValue(lit,loc.teamHue,&hue,SHADER_UNIFORM_FLOAT);
-        SetShaderValue(lit,loc.rim,edge,SHADER_UNIFORM_VEC4);
+        float edge[4] = {.19f, .63f, 1.1f, .42f};
+        SetShaderValue(lit, loc.teamHue, &hue, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(lit, loc.rim, edge, SHADER_UNIFORM_VEC4);
     }
     rig::Pose hero;
-    bool ok=samplePilot(clip,pose,{48.7f,3.67f,-20.1f},Mat3::rotationY(1.165f),hero);
-    drawSkinned(clip,pose,world,shader,ok?&hero:nullptr);
+    bool ok = samplePilot(clip, pose, {48.7f, 3.67f, -20.1f}, Mat3::rotationY(1.165f), hero);
+    drawSkinned(clip, pose, world, shader, ok ? &hero : nullptr);
 }
 
 void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
@@ -694,10 +717,14 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
             }
             SetShaderValue(shader, tintLoc, tint, SHADER_UNIFORM_VEC4);
         }
-        if(!fighter.alive() && dynamics->active(i))
-            drawPilot(a.rig,shader);
+        if (!fighter.alive() && dynamics->active(i))
+        {
+            drawPilot(a.rig, shader);
+        }
         else
-            drawSkinned(*clips[size_t(a.clip)], *a.poses[size_t(a.clip)], m, shader, a.fitted?&a.rig:nullptr);
+        {
+            drawSkinned(*clips[size_t(a.clip)], *a.poses[size_t(a.clip)], m, shader, a.fitted ? &a.rig : nullptr);
+        }
     }
     std::erase_if(corpses, [&](const Corpse &c) { return f.time - c.since > kCorpseLife || f.time < c.since; });
     for (const auto &c : corpses)
@@ -755,14 +782,18 @@ void Renderer::drawPickups(const Frame &f, Shader shader)
             float h = (platform->bounds.max.y - platform->bounds.min.y) * s;
             drawStatic(platform, compose(base - c + Vec3{0, h * .5f, 0}, {}, {s, s, s}), shader);
         }
-        if (i >= f.state->pickups.size()) continue;
+        if (i >= f.state->pickups.size())
+        {
+            continue;
+        }
         const auto &pickup = f.state->pickups[i];
         bool chargePad = f.state->match.mode == GameMode::Arsenal && spot.kind != PickupKind::Health;
         bool available = pickup.available();
         if (shader.id == lit.id)
         {
             float charge = std::clamp(1.f - pickup.respawn / pickupRespawnTime(spot.kind), 0.f, 1.f);
-            pads.push_back({base + Vec3{0,.198f,0}, pickupColor(chargePad ? PickupKind::Assault : spot.kind), charge});
+            pads.push_back(
+                {base + Vec3{0, .198f, 0}, pickupColor(chargePad ? PickupKind::Assault : spot.kind), charge});
         }
         if (!available)
         {
@@ -775,23 +806,26 @@ void Renderer::drawPickups(const Frame &f, Shader shader)
             item = models->get("art/landing/Charge.glb");
             size = .82f;
         }
-        else switch (spot.kind)
+        else
         {
-        case PickupKind::Health:
-            item = models->get("items/medkit.obj");
-            size = .8f;
-            break;
-        case PickupKind::Assault:
-            item = weaponModel(Weapon::Assault);
-            break;
-        case PickupKind::Sniper:
-            item = weaponModel(Weapon::Sniper);
-            size = 1.4f;
-            break;
-        case PickupKind::Rocket:
-            item = weaponModel(Weapon::Rocket);
-            size = 1.3f;
-            break;
+            switch (spot.kind)
+            {
+            case PickupKind::Health:
+                item = models->get("items/medkit.obj");
+                size = .8f;
+                break;
+            case PickupKind::Assault:
+                item = weaponModel(Weapon::Assault);
+                break;
+            case PickupKind::Sniper:
+                item = weaponModel(Weapon::Sniper);
+                size = 1.4f;
+                break;
+            case PickupKind::Rocket:
+                item = weaponModel(Weapon::Rocket);
+                size = 1.3f;
+                break;
+            }
         }
         if (item)
         {
@@ -875,7 +909,8 @@ void Renderer::drawViewModel(const Frame &f)
     // to a length and placed by its centre in camera space (right, up, ahead).
     static const float lengths[] = {.26f, .82f, 1.f, 1.05f};
     static const Vec3 hip[] = {{.13f, -.075f, .42f}, {.18f, -.17f, .5f}, {.18f, -.165f, .58f}, {.22f, -.18f, .36f}};
-    static const Vec3 aimed[] = {{.012f, -.112f, .4f}, {.05f, -.159f, .475f}, {.05f, -.142f, .5f}, {.17f, -.178f, .371f}};
+    static const Vec3 aimed[] = {
+        {.012f, -.112f, .4f}, {.05f, -.159f, .475f}, {.05f, -.142f, .5f}, {.17f, -.178f, .371f}};
     float zExtent = std::max(.01f, model->bounds.max.z - model->bounds.min.z);
     float s0 = lengths[size_t(w)] / zExtent;
     Vec3 c = center(model->bounds) * s0;
@@ -898,7 +933,10 @@ void Renderer::drawViewModel(const Frame &f)
     float decay = std::exp(-f.dt * 12);
     lagYaw = std::clamp(lagYaw * decay + (fwd - lastForward).dot(right), -.08f, .08f);
     lagPitch = std::clamp(lagPitch * decay + (fwd - lastForward).dot(upv), -.08f, .08f);
-    if (f.reducedMotion) lagYaw = lagPitch = 0;
+    if (f.reducedMotion)
+    {
+        lagYaw = lagPitch = 0;
+    }
     lastForward = fwd;
     off.x -= lagYaw * .3f * (1 - aimK * .7f);
     off.y -= lagPitch * .3f * (1 - aimK * .7f);
@@ -1031,13 +1069,19 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
     {
         for (const auto &actor : f.state->fighters)
         {
-            if (!actor.active) continue;
+            if (!actor.active)
+            {
+                continue;
+            }
             const auto &p = actor.motor.position;
             feet[size_t(bodies++)] = {p.x, p.y, p.z, actor.alive() ? .64f : .89f};
         }
     }
     SetShaderValue(lit, loc.bodyCount, &bodies, SHADER_UNIFORM_INT);
-    if (bodies) SetShaderValueV(lit, loc.feet, feet.data(), SHADER_UNIFORM_VEC4, bodies);
+    if (bodies)
+    {
+        SetShaderValueV(lit, loc.feet, feet.data(), SHADER_UNIFORM_VEC4, bodies);
+    }
 
     std::vector<Vector4> pos, color, dir;
     pos.reserve(gl::kMaxLights);
@@ -1055,12 +1099,12 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
     }
     if (!f.state)
     {
-        pos.push_back({51.7f,7.77f,-20.46f,5.8f});
-        color.push_back({.32f,2.38f,6.67f,0});
-        dir.push_back({0,-1,0,-2});
-        pos.push_back({46.1f,8.f,-21.7f,6.3f});
-        color.push_back({3.6f,2.66f,1.74f,0});
-        dir.push_back({0,-1,0,-2});
+        pos.push_back({51.7f, 7.77f, -20.46f, 5.8f});
+        color.push_back({.32f, 2.38f, 6.67f, 0});
+        dir.push_back({0, -1, 0, -2});
+        pos.push_back({46.1f, 8.f, -21.7f, 6.3f});
+        color.push_back({3.6f, 2.66f, 1.74f, 0});
+        dir.push_back({0, -1, 0, -2});
     }
     // Pickups glow softly so they read from afar, as in the original.
     if (f.state)
@@ -1073,10 +1117,13 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
             }
             Vec3 p = f.map->pickups[i].position + Vec3{0, 1.6f, 0};
             auto kind = f.map->pickups[i].kind;
-            if (f.state->match.mode == GameMode::Arsenal && kind != PickupKind::Health) kind = PickupKind::Assault;
+            if (f.state->match.mode == GameMode::Arsenal && kind != PickupKind::Health)
+            {
+                kind = PickupKind::Assault;
+            }
             Color tone = pickupColor(kind);
             Vec3 colour{float(tone.r), float(tone.g), float(tone.b)};
-            Vec3 c = colour * colour * ((3.85f+.38f*std::sin(f.time*3.f+float(i))) / (255.f*255.f));
+            Vec3 c = colour * colour * ((3.85f + .38f * std::sin(f.time * 3.f + float(i))) / (255.f * 255.f));
             pos.push_back({p.x, p.y, p.z, 5});
             color.push_back({c.x, c.y, c.z, 0});
             dir.push_back({0, -1, 0, -2});
@@ -1102,8 +1149,14 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
     {
         for (const auto &panel : f.map->props)
         {
-            if (panel.mesh != "Pantalla" || (panel.position - eye).lengthSq() > 2500) continue;
-            if (pos.size() >= size_t(gl::kMaxLights)) break;
+            if (panel.mesh != "Pantalla" || (panel.position - eye).lengthSq() > 2500)
+            {
+                continue;
+            }
+            if (pos.size() >= size_t(gl::kMaxLights))
+            {
+                break;
+            }
             Vec3 p = panel.position + panel.basis.column(0) * 1.08f;
             float pulse = 1.f + .18f * std::sin(f.time * 2.6f + p.z);
             pos.push_back({p.x, p.y, p.z, 7.9f});
@@ -1133,8 +1186,8 @@ void Renderer::drawSky(const Frame &f)
     right = right * (scale * float(width) / float(height));
     if (skyLoc[0] < 0)
     {
-        const char *names[] = {"forwardDir", "side", "vertical", "time", "sunDir",
-                               "earthDay", "earthNight", "clouds", "moonMap"};
+        const char *names[] = {"forwardDir", "side",       "vertical", "time",   "sunDir",
+                               "earthDay",   "earthNight", "clouds",   "moonMap"};
         for (size_t i = 0; i < skyLoc.size(); ++i)
         {
             skyLoc[i] = GetShaderLocation(skyShader, names[i]);
@@ -1227,14 +1280,25 @@ void Renderer::occlusion(const Frame &f)
         std::array<Vector4, 12> sources{};
         for (const auto &p : f.map->props)
         {
-            if (p.mesh != "LuzTecho" && p.mesh != "Luz") continue;
-            if ((p.position - eye).dot(forward) < -5 || (p.position - eye).lengthSq() > 4000) continue;
+            if (p.mesh != "LuzTecho" && p.mesh != "Luz")
+            {
+                continue;
+            }
+            if ((p.position - eye).dot(forward) < -5 || (p.position - eye).lengthSq() > 4000)
+            {
+                continue;
+            }
             Vec3 centre = p.position + Vec3{0, p.mesh == "Luz" ? 3.f : -.14f, 0};
             sources[size_t(shafts++)] = {centre.x, centre.y, centre.z, p.mesh == "Luz" ? 1.f : .53f};
-            if (shafts == int(sources.size())) break;
+            if (shafts == int(sources.size()))
+            {
+                break;
+            }
         }
         if (shafts)
+        {
             SetShaderValueV(ssao, GetShaderLocation(ssao, "shafts"), sources.data(), SHADER_UNIFORM_VEC4, shafts);
+        }
     }
     SetShaderValue(ssao, GetShaderLocation(ssao, "shaftCount"), &shafts, SHADER_UNIFORM_INT);
     BeginTextureMode(ao);
@@ -1337,7 +1401,9 @@ void Renderer::postProcess(const Frame &f)
     SetShaderValue(composite, GetShaderLocation(composite, "reflectDeck"), &reflectDeck, SHADER_UNIFORM_INT);
     BeginShaderMode(composite);
     if (reflectDeck)
+    {
         SetShaderValueTexture(composite, GetShaderLocation(composite, "radiance"), reflected.texture);
+    }
     SetShaderValueTexture(composite, GetShaderLocation(composite, "aoMap"), aoBlurred.texture);
     SetShaderValueTexture(composite, GetShaderLocation(composite, "lumMap"), lum.texture);
     if (!bloom.empty())
@@ -1481,15 +1547,24 @@ struct StageClock
     int frames = 0;
     void begin()
     {
-        if (!on) return;
-        if (!finish) finish = reinterpret_cast<void (*)()>(glfwGetProcAddress("glFinish"));
+        if (!on)
+        {
+            return;
+        }
+        if (!finish)
+        {
+            finish = reinterpret_cast<void (*)()>(glfwGetProcAddress("glFinish"));
+        }
         rlDrawRenderBatchActive();
         finish();
         last = GetTime();
     }
     void mark(size_t i, const char *name)
     {
-        if (!on) return;
+        if (!on)
+        {
+            return;
+        }
         rlDrawRenderBatchActive();
         finish();
         double now = GetTime();
@@ -1499,10 +1574,16 @@ struct StageClock
     }
     void end()
     {
-        if (!on || ++frames < 600) return;
+        if (!on || ++frames < 600)
+        {
+            return;
+        }
         for (size_t i = 0; i < total.size(); ++i)
         {
-            if (names[i]) std::printf("%-10s %.3f ms\n", names[i], 1000 * total[i] / frames);
+            if (names[i])
+            {
+                std::printf("%-10s %.3f ms\n", names[i], 1000 * total[i] / frames);
+            }
         }
         std::printf("--\n");
         total = {};
@@ -1519,7 +1600,10 @@ void Renderer::render(const Frame &f, Effects &effects)
     viewEye = vv(f.camera.position);
     pads.clear();
     ferry = Ferry::at(f.reducedMotion ? 0.f : f.time);
-    if (f.state) poseActors(f);
+    if (f.state)
+    {
+        poseActors(f);
+    }
     stageClock.mark(0, "pose");
     shadowPass(f);
     stageClock.mark(1, "shadows");
@@ -1539,8 +1623,8 @@ void Renderer::render(const Frame &f, Effects &effects)
             float l = std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
             return Vector4{p.x / l, p.y / l, p.z / l, p.w / l};
         };
-        frustum = {plane(r3, r0, 1), plane(r3, r0, -1), plane(r3, r1, 1),
-                   plane(r3, r1, -1), plane(r3, r2, 1), plane(r3, r2, -1)};
+        frustum = {plane(r3, r0, 1),  plane(r3, r0, -1), plane(r3, r1, 1),
+                   plane(r3, r1, -1), plane(r3, r2, 1),  plane(r3, r2, -1)};
     }
     // Opaque fragments carry the deck's reflectivity in the HDR alpha channel.
     // Cutouts already use discard. Restore blending before the particle pass.

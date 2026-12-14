@@ -11,7 +11,8 @@ constexpr const char *kBotNames[] = {"Vega", "Atlas", "Lyra", "Orion", "Nova", "
 // -------------------------------------------------------------------- host --
 HostSession::HostSession(std::shared_ptr<const MapData> map, const GameSettings &settings, const std::string &localName,
                          bool openToNetwork)
-    : world(map, {.fragLimit = settings.fragLimit, .lobby = settings.lobby, .mode = settings.mode}), bots(*map, settings.difficulty)
+    : world(map, {.fragLimit = settings.fragLimit, .lobby = settings.lobby, .mode = settings.mode}),
+      bots(*map, settings.difficulty)
 {
     if (!localName.empty())
     {
@@ -101,8 +102,8 @@ void HostSession::tick(const Command &localCommand)
         }
         server->flush();
         const auto &m = world.state().match;
-        net::setDiscoveryDescription(std::string(m.mode == GameMode::Arsenal ? "Arsenal" : "Classic") +
-                                     "   " + std::to_string(players()) + "/8   " + std::to_string(m.fragLimit));
+        net::setDiscoveryDescription(std::string(m.mode == GameMode::Arsenal ? "Arsenal" : "Classic") + "   " +
+                                     std::to_string(players()) + "/8   " + std::to_string(m.fragLimit));
     }
     pending.insert(pending.end(), events.begin(), events.end());
 }

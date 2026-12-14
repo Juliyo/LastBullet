@@ -75,7 +75,7 @@ struct PhysicsWorld::Impl
     btCollisionObject probe;
     float floorLevel = 0;
 
-    explicit Impl(const MapData &map) : scenery(world,map)
+    explicit Impl(const MapData &map) : scenery(world, map)
     {
         probe.setCollisionShape(&capsule);
         floorLevel = map.bounds.min.y;

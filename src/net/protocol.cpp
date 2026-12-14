@@ -181,7 +181,10 @@ bool decodeSnapshot(Reader &r, size_t pickups, WorldState &out)
     unsigned goal = r.u8();
     s.match.mode = (goal & 0x80u) ? GameMode::Arsenal : GameMode::Classic;
     s.match.fragLimit = int(goal & 0x7fu);
-    if (s.match.fragLimit < 1 || s.match.fragLimit > 99) return false;
+    if (s.match.fragLimit < 1 || s.match.fragLimit > 99)
+    {
+        return false;
+    }
     s.match.winner = r.i8();
     s.match.round = r.u32();
     if (phase > unsigned(Phase::Intermission) || s.match.winner >= kMaxPlayers)

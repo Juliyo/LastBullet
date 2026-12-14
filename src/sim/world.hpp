@@ -73,7 +73,11 @@ struct PickupState
     }
 };
 
-enum class GameMode : uint8_t { Classic, Arsenal };
+enum class GameMode : uint8_t
+{
+    Classic,
+    Arsenal
+};
 
 constexpr Weapon progressionWeapon(int kills)
 {
@@ -127,7 +131,7 @@ struct MatchRules
     float respawnDelay = 2.5f;
     float spawnProtection = 1.5f;
     float arsenalSwap = .7f; // Arsenal: the new weapon is raised before it can fire
-    bool lobby = false; // wait for World::start before the first countdown
+    bool lobby = false;      // wait for World::start before the first countdown
     GameMode mode = GameMode::Classic;
 };
 

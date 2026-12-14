@@ -3,8 +3,8 @@
 #include <array>
 #include <cmath>
 #include <cstring>
-#include <map>
 #include <fstream>
+#include <map>
 #include <nlohmann/json.hpp>
 #include <raymath.h>
 #include <rlgl.h>
@@ -39,12 +39,18 @@ void repairStationNormals(Mesh &mesh)
             return Vec3{p[0], p[1], p[2]};
         };
         Vec3 face = (vertex(1) - vertex(0)).cross(vertex(2) - vertex(0)).normalized();
-        if (face.lengthSq() < .5f) continue;
+        if (face.lengthSq() < .5f)
+        {
+            continue;
+        }
         for (int k = 0; k < 3; k++)
         {
             float *p = mesh.normals + (i + k) * 3;
             Vec3 n{p[0], p[1], p[2]};
-            if (n.dot(face) >= .75f) continue;
+            if (n.dot(face) >= .75f)
+            {
+                continue;
+            }
             Vec3 rotated{n.x, -n.z, n.y};
             n = rotated.dot(face) > .94f ? rotated : face;
             p[0] = n.x;
@@ -82,7 +88,10 @@ void layerCoplanarFaces(Mesh &mesh)
                 const float *p = &f->corners[size_t(e) * 2], *q = &f->corners[size_t((e + 1) % 3) * 2];
                 float ax = q[1] - p[1], ay = p[0] - q[0];
                 float length = std::sqrt(ax * ax + ay * ay);
-                if (length < 1e-6f) continue;
+                if (length < 1e-6f)
+                {
+                    continue;
+                }
                 ax /= length, ay /= length;
                 float minA = 1e9f, maxA = -1e9f, minB = 1e9f, maxB = -1e9f;
                 for (int k = 0; k < 3; ++k)
@@ -92,7 +101,10 @@ void layerCoplanarFaces(Mesh &mesh)
                     minA = std::min(minA, da), maxA = std::max(maxA, da);
                     minB = std::min(minB, db), maxB = std::max(maxB, db);
                 }
-                if (minA >= maxB - 1e-3f || minB >= maxA - 1e-3f) return true;
+                if (minA >= maxB - 1e-3f || minB >= maxA - 1e-3f)
+                {
+                    return true;
+                }
             }
         }
         return false;
@@ -104,7 +116,10 @@ void layerCoplanarFaces(Mesh &mesh)
         float *v = mesh.vertices + i * 3;
         Vec3 a{v[0], v[1], v[2]}, b{v[3], v[4], v[5]}, c{v[6], v[7], v[8]};
         Vec3 n = (b - a).cross(c - a);
-        if (n.lengthSq() < 1e-12f) continue;
+        if (n.lengthSq() < 1e-12f)
+        {
+            continue;
+        }
         n = n.normalized();
         Vec3 u = n.cross(std::abs(n.y) < .9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}).normalized(), w = n.cross(u);
         Face face{{u.dot(a), w.dot(a), u.dot(b), w.dot(b), u.dot(c), w.dot(c)}};
@@ -430,16 +445,20 @@ VertexAnimation::VertexAnimation(const std::filesystem::path &file, const std::v
         materialList.push_back(m);
         // Material names (blinn1SG etc.) change from one clip to the next.
         const std::string path = info ? info->albedo : "";
-        parts.push_back(path.ends_with("azul_casco.jpg") ? Part::Helmet :
-                        path.ends_with("azul_piernas.jpg") ? Part::Legs :
-                        path.ends_with("cuerpo_azul.jpg") ? Part::Chest : Part::Other);
+        parts.push_back(path.ends_with("azul_casco.jpg")     ? Part::Helmet
+                        : path.ends_with("azul_piernas.jpg") ? Part::Legs
+                        : path.ends_with("cuerpo_azul.jpg")  ? Part::Chest
+                                                             : Part::Other);
     }
 }
 
 VertexAnimation::~VertexAnimation()
 {
     // Shaders and texture handles are shared with the renderer and TextureCache.
-    for (auto material : materialList) MemFree(material.maps);
+    for (auto material : materialList)
+    {
+        MemFree(material.maps);
+    }
 }
 
 void VertexAnimation::prepareSuit(const VertexAnimation &idle)
@@ -448,12 +467,21 @@ void VertexAnimation::prepareSuit(const VertexAnimation &idle)
     // death animations. Clipping against world Y would make the boots slide.
     for (size_t s = 0; s < parts.size(); ++s)
     {
-        if (parts[s] != Part::Legs && parts[s] != Part::Chest) continue;
+        if (parts[s] != Part::Legs && parts[s] != Part::Chest)
+        {
+            continue;
+        }
         auto it = std::find(idle.parts.begin(), idle.parts.end(), parts[s]);
-        if (it == idle.parts.end()) continue;
+        if (it == idle.parts.end())
+        {
+            continue;
+        }
         const auto &reference = idle.submeshes[size_t(it - idle.parts.begin())];
         auto &sub = submeshes[s];
-        if (reference.indices.size() != sub.indices.size()) continue;
+        if (reference.indices.size() != sub.indices.size())
+        {
+            continue;
+        }
         sub.paint.resize(sub.vertices.size() * 4, 255);
         for (size_t i = 0; i < sub.indices.size(); ++i)
         {
@@ -480,11 +508,14 @@ void VertexAnimation::prepareSuit(const VertexAnimation &idle)
         std::map<std::array<int16_t, 3>, std::vector<size_t>> corners;
         for (size_t g : sub.vertices)
         {
-            corners[{positions[3*g], positions[3*g+1], positions[3*g+2]}].push_back(g);
+            corners[{positions[3 * g], positions[3 * g + 1], positions[3 * g + 2]}].push_back(g);
         }
         for (auto &[key, group] : corners)
         {
-            if (group.size() <= 1) continue;
+            if (group.size() <= 1)
+            {
+                continue;
+            }
             std::vector<Vec3> raw(group.size());
             for (int frame = 0; frame < frameCount; ++frame)
             {
@@ -498,7 +529,12 @@ void VertexAnimation::prepareSuit(const VertexAnimation &idle)
                 {
                     Vec3 sum = raw[i];
                     for (Vec3 n : raw)
-                        if (n.dot(raw[i]) > .54f) sum += n;
+                    {
+                        if (n.dot(raw[i]) > .54f)
+                        {
+                            sum += n;
+                        }
+                    }
                     Vec3 value = sum.normalized() * 127.f;
                     auto *dst = normal(i);
                     dst[0] = int8_t(std::round(value.x));

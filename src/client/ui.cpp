@@ -58,7 +58,7 @@ Texture loadTexture(const std::filesystem::path &file)
 struct Canvas
 {
     Font heading, body;
-    float scale = std::max(.01f,std::min(float(GetScreenWidth()) / 1280.f, float(GetScreenHeight()) / 720.f));
+    float scale = std::max(.01f, std::min(float(GetScreenWidth()) / 1280.f, float(GetScreenHeight()) / 720.f));
     float dx = (float(GetScreenWidth()) / scale - 1280) * .5f, dy = (float(GetScreenHeight()) / scale - 720) * .5f;
     Vector2 mouse{float(GetMouseX()) / scale - dx, float(GetMouseY()) / scale - dy};
     bool click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
@@ -211,120 +211,153 @@ Texture floorPlan(const MapData &map)
     const auto &bounds = map.bounds;
     float span = std::max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
     const float unit = span / n;
-    std::vector<float> level(n*n,-100);
-    for(const auto &p:map.props)
+    std::vector<float> level(n * n, -100);
+    for (const auto &p : map.props)
     {
-        const auto &h=p.colliderHalf;
-        if(std::min({h.x,h.y,h.z})<.005f) continue;
-        Vec3 axes[3] = {p.basis.column(0),p.basis.column(1),p.basis.column(2)};
-        float half[3] = {h.x,h.y,h.z};
-        Vec3 ext{};
-        for(int i=0;i<3;i++)
+        const auto &h = p.colliderHalf;
+        if (std::min({h.x, h.y, h.z}) < .005f)
         {
-            auto a=axes[i];
-            ext+=Vec3{std::abs(a.x),std::abs(a.y),std::abs(a.z)}*half[i];
+            continue;
+        }
+        Vec3 axes[3] = {p.basis.column(0), p.basis.column(1), p.basis.column(2)};
+        float half[3] = {h.x, h.y, h.z};
+        Vec3 ext{};
+        for (int i = 0; i < 3; i++)
+        {
+            auto a = axes[i];
+            ext += Vec3{std::abs(a.x), std::abs(a.y), std::abs(a.z)} * half[i];
         }
         // The highest Landing walkway is at 4.94, the lowest is underground.
-        if (p.colliderCenter.y - ext.y > 6.35f) continue;
-        auto pixel=[unit](float d){ return std::clamp(int(d/unit),0,n-1); };
-        Vec3 min=p.colliderCenter-ext-bounds.min, max=p.colliderCenter+ext-bounds.min;
-        for(int z=pixel(min.z);z<=pixel(max.z);z++)
-        for(int x=pixel(min.x);x<=pixel(max.x);x++)
+        if (p.colliderCenter.y - ext.y > 6.35f)
         {
-            Vec3 offset=Vec3{bounds.min.x+(x+.5f)*unit,0,bounds.min.z+(z+.5f)*unit}-p.colliderCenter;
-            float lo=-100, hi=100;
-            for(int i=0;i<3;i++)
+            continue;
+        }
+        auto pixel = [unit](float d) { return std::clamp(int(d / unit), 0, n - 1); };
+        Vec3 min = p.colliderCenter - ext - bounds.min, max = p.colliderCenter + ext - bounds.min;
+        for (int z = pixel(min.z); z <= pixel(max.z); z++)
+        {
+            for (int x = pixel(min.x); x <= pixel(max.x); x++)
             {
-                float b=axes[i].dot(offset), a=axes[i].y;
-                if(std::abs(a)<.00001f)
+                Vec3 offset =
+                    Vec3{bounds.min.x + (x + .5f) * unit, 0, bounds.min.z + (z + .5f) * unit} - p.colliderCenter;
+                float lo = -100, hi = 100;
+                for (int i = 0; i < 3; i++)
                 {
-                    if(std::abs(b)>half[i]) { hi=-101; break; }
-                    continue;
+                    float b = axes[i].dot(offset), a = axes[i].y;
+                    if (std::abs(a) < .00001f)
+                    {
+                        if (std::abs(b) > half[i])
+                        {
+                            hi = -101;
+                            break;
+                        }
+                        continue;
+                    }
+                    float t0 = (-half[i] - b) / a, t1 = (half[i] - b) / a;
+                    lo = std::max(lo, std::min(t0, t1));
+                    hi = std::min(hi, std::max(t0, t1));
                 }
-                float t0=(-half[i]-b)/a, t1=(half[i]-b)/a;
-                lo=std::max(lo,std::min(t0,t1));
-                hi=std::min(hi,std::max(t0,t1));
+                if (hi >= lo && lo < 6.35f)
+                {
+                    level[z * n + x] = std::max(level[z * n + x], hi);
+                }
             }
-            if (hi>=lo && lo < 6.35f) level[z*n+x]=std::max(level[z*n+x],hi);
         }
     }
-    Image image=GenImageColor(n,n,BLANK);
-    auto floor=[&](int i){return level[i]>-6.f && level[i] < 5.34f;};
-    for(int z=2;z<n-2;z++) for(int x=2;x<n-2;x++)
+    Image image = GenImageColor(n, n, BLANK);
+    auto floor = [&](int i) { return level[i] > -6.f && level[i] < 5.34f; };
+    for (int z = 2; z < n - 2; z++)
     {
-        int i=z*n+x;
-        if(!floor(i)) continue;
-        bool edge=false, stair=false;
-        for(int d:{-2,2,-2*n,2*n})
+        for (int x = 2; x < n - 2; x++)
         {
-            edge |= !floor(i+d);
-            stair |= std::abs(level[i]-level[i+d])>.79f;
+            int i = z * n + x;
+            if (!floor(i))
+            {
+                continue;
+            }
+            bool edge = false, stair = false;
+            for (int d : {-2, 2, -2 * n, 2 * n})
+            {
+                edge |= !floor(i + d);
+                stair |= std::abs(level[i] - level[i + d]) > .79f;
+            }
+            float height = std::clamp((level[i] + 1) / 6.f, 0.f, 1.f);
+            Color color = ColorLerp({31, 54, 76, 255}, {75, 113, 144, 255}, height);
+            if (stair)
+            {
+                color = {116, 156, 182, 255};
+            }
+            if (edge)
+            {
+                color = {184, 218, 237, 255};
+            }
+            ImageDrawPixel(&image, x, z, color);
         }
-        float height=std::clamp((level[i]+1)/6.f,0.f,1.f);
-        Color color=ColorLerp({31,54,76,255},{75,113,144,255},height);
-        if(stair) color={116,156,182,255};
-        if(edge) color={184,218,237,255};
-        ImageDrawPixel(&image,x,z,color);
     }
-    Texture plan=LoadTextureFromImage(image);
+    Texture plan = LoadTextureFromImage(image);
     UnloadImage(image);
     GenTextureMipmaps(&plan);
-    SetTextureFilter(plan,TEXTURE_FILTER_TRILINEAR);
+    SetTextureFilter(plan, TEXTURE_FILTER_TRILINEAR);
     return plan;
 }
 
 void minimap(Canvas &c, const HudInfo &h, Texture plan)
 {
-    const auto &map=*h.map;
-    const float x0=35-c.dx, y0=31-c.dy, size=142;
-    float spanX=map.bounds.max.x-map.bounds.min.x, spanZ=map.bounds.max.z-map.bounds.min.z;
-    float k=size/std::max(spanX,spanZ);
-    auto to=[&](Vec3 p){return Vector2{x0+(p.x-map.bounds.min.x)*k,y0+(p.z-map.bounds.min.z)*k};};
-    c.rect(x0-8,y0-8,size+16,size+16,Fade(dark,.88f));
-    for(int i=1;i<=5;i++)
+    const auto &map = *h.map;
+    const float x0 = 35 - c.dx, y0 = 31 - c.dy, size = 142;
+    float spanX = map.bounds.max.x - map.bounds.min.x, spanZ = map.bounds.max.z - map.bounds.min.z;
+    float k = size / std::max(spanX, spanZ);
+    auto to = [&](Vec3 p) { return Vector2{x0 + (p.x - map.bounds.min.x) * k, y0 + (p.z - map.bounds.min.z) * k}; };
+    c.rect(x0 - 8, y0 - 8, size + 16, size + 16, Fade(dark, .88f));
+    for (int i = 1; i <= 5; i++)
     {
-        c.rect(x0+i*size/6,y0,1,size,Fade(muted,.10f));
-        c.rect(x0,y0+i*size/6,size,1,Fade(muted,.10f));
+        c.rect(x0 + i * size / 6, y0, 1, size, Fade(muted, .10f));
+        c.rect(x0, y0 + i * size / 6, size, 1, Fade(muted, .10f));
     }
-    DrawTexturePro(plan,{0,0,float(plan.width),float(plan.height)},{x0,y0,size,size},{},0,WHITE);
-    const auto &me=h.state->fighters[size_t(h.local)];
-    Vector2 at=to(me.motor.position);
-    Vector2 f{std::sin(me.yaw),-std::cos(me.yaw)}, r{-f.y,f.x};
-    auto point=[&](float a,float b){return Vector2{at.x+f.x*a+r.x*b,at.y+f.y*a+r.y*b};};
-    if(me.alive())
+    DrawTexturePro(plan, {0, 0, float(plan.width), float(plan.height)}, {x0, y0, size, size}, {}, 0, WHITE);
+    const auto &me = h.state->fighters[size_t(h.local)];
+    Vector2 at = to(me.motor.position);
+    Vector2 f{std::sin(me.yaw), -std::cos(me.yaw)}, r{-f.y, f.x};
+    auto point = [&](float a, float b) { return Vector2{at.x + f.x * a + r.x * b, at.y + f.y * a + r.y * b}; };
+    if (me.alive())
     {
-        float base=me.yaw-kPi*.5f;
-        float reach=std::min({28.f,at.x-(x0-6),x0+size+6-at.x,at.y-(y0-6),y0+size+6-at.y});
-        if(reach>3)
-            DrawCircleSector(at,reach,base*RAD2DEG-39,base*RAD2DEG+39,15,Fade(cyan,.24f));
+        float base = me.yaw - kPi * .5f;
+        float reach = std::min({28.f, at.x - (x0 - 6), x0 + size + 6 - at.x, at.y - (y0 - 6), y0 + size + 6 - at.y});
+        if (reach > 3)
+        {
+            DrawCircleSector(at, reach, base * RAD2DEG - 39, base * RAD2DEG + 39, 15, Fade(cyan, .24f));
+        }
     }
-    for(size_t n=0;n<map.pickups.size() && n<h.state->pickups.size();n++)
+    for (size_t n = 0; n < map.pickups.size() && n < h.state->pickups.size(); n++)
     {
-        const auto &spot=map.pickups[n];
-        Vector2 centre=to(spot.position);
+        const auto &spot = map.pickups[n];
+        Vector2 centre = to(spot.position);
         bool charge = h.state->match.mode == GameMode::Arsenal && spot.kind != PickupKind::Health;
-        Color colour=gfx::pickupColor(charge ? PickupKind::Assault : spot.kind);
-        bool ready=h.state->pickups[n].available();
-        DrawCircleV(centre,4.2f,dark);
-        if(!ready)
+        Color colour = gfx::pickupColor(charge ? PickupKind::Assault : spot.kind);
+        bool ready = h.state->pickups[n].available();
+        DrawCircleV(centre, 4.2f, dark);
+        if (!ready)
         {
-            float t=1-h.state->pickups[n].respawn/pickupRespawnTime(spot.kind);
-            DrawRing(centre,2.1f,3.55f,-90,-90+std::max(.1f,360*t),18,Fade(colour,.83f));
+            float t = 1 - h.state->pickups[n].respawn / pickupRespawnTime(spot.kind);
+            DrawRing(centre, 2.1f, 3.55f, -90, -90 + std::max(.1f, 360 * t), 18, Fade(colour, .83f));
         }
-        else if(spot.kind==PickupKind::Health)
+        else if (spot.kind == PickupKind::Health)
         {
-            c.rect(centre.x-3.1f,centre.y-1,6.2f,2,colour);
-            c.rect(centre.x-1,centre.y-3.1f,2,6.2f,colour);
+            c.rect(centre.x - 3.1f, centre.y - 1, 6.2f, 2, colour);
+            c.rect(centre.x - 1, centre.y - 3.1f, 2, 6.2f, colour);
         }
-        else DrawPoly(centre,4,3.55f,0,colour);
+        else
+        {
+            DrawPoly(centre, 4, 3.55f, 0, colour);
+        }
     }
-    DrawTriangle(point(9,0),point(-6,-6),point(-6,6),dark);
-    DrawTriangle(point(7,0),point(-4,-4.4f),point(-4,4.4f),me.alive()?cyan:red);
-    DrawRectangleLinesEx({x0-8,y0-8,size+16,size+16},1,line);
-    c.rect(x0-8,y0-8,27,2,cyan);
-    c.rect(x0-8,y0-8,2,15,cyan);
-    c.rect(x0+size-19,y0+size+6,27,2,violet);
-    c.rect(x0+size+6,y0+size-7,2,15,violet);
+    DrawTriangle(point(9, 0), point(-6, -6), point(-6, 6), dark);
+    DrawTriangle(point(7, 0), point(-4, -4.4f), point(-4, 4.4f), me.alive() ? cyan : red);
+    DrawRectangleLinesEx({x0 - 8, y0 - 8, size + 16, size + 16}, 1, line);
+    c.rect(x0 - 8, y0 - 8, 27, 2, cyan);
+    c.rect(x0 - 8, y0 - 8, 2, 15, cyan);
+    c.rect(x0 + size - 19, y0 + size + 6, 27, 2, violet);
+    c.rect(x0 + size + 6, y0 + size - 7, 2, 15, violet);
 }
 
 void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
@@ -392,58 +425,69 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
         }
         DrawCircle(640, 360, 1.8f, cyan);
     }
-    const auto &feedback=h.feedback;
-    float killAge=h.time-feedback.killTime;
-    float damageAge=h.time-feedback.damageTime;
+    const auto &feedback = h.feedback;
+    float killAge = h.time - feedback.killTime;
+    float damageAge = h.time - feedback.damageTime;
     if (p.alive() && h.hitMarker > 0)
     {
-        bool confirmed=killAge<.32f;
-        float gap=6+14*std::pow(std::clamp(h.hitMarker*4,0.f,1.f),3.f);
-        Color mark=Fade(confirmed ? amber : WHITE, std::min(1.f,h.hitMarker*6));
-        for(int i=0;i<4;i++)
+        bool confirmed = killAge < .32f;
+        float gap = 6 + 14 * std::pow(std::clamp(h.hitMarker * 4, 0.f, 1.f), 3.f);
+        Color mark = Fade(confirmed ? amber : WHITE, std::min(1.f, h.hitMarker * 6));
+        for (int i = 0; i < 4; i++)
         {
-            float a=kPi/4+float(i)*kPi/2;
-            Vector2 d{std::cos(a),std::sin(a)};
-            Vector2 start{640+gap*d.x,360+gap*d.y}, end{start.x+9*d.x,start.y+9*d.y};
-            DrawLineEx(start,end,5,Fade(dark,.6f));
-            DrawLineEx(start,end,confirmed?3.5f:2.f,mark);
+            float a = kPi / 4 + float(i) * kPi / 2;
+            Vector2 d{std::cos(a), std::sin(a)};
+            Vector2 start{640 + gap * d.x, 360 + gap * d.y}, end{start.x + 9 * d.x, start.y + 9 * d.y};
+            DrawLineEx(start, end, 5, Fade(dark, .6f));
+            DrawLineEx(start, end, confirmed ? 3.5f : 2.f, mark);
         }
     }
     if (p.alive() && damageAge < .87f)
     {
         // Keep the marker pointing at the source when the player turns.
-        float angle=wrapAngle(feedback.damageYaw-p.yaw)-kPi*.5f;
-        float degrees=angle*RAD2DEG;
-        float alpha=std::min(1.f,(.87f-damageAge)*2);
-        float radius=83+std::exp(-damageAge*19)*19;
-        DrawRing({640,360},radius-1,radius+6,degrees-24,degrees+24,22,Fade(dark,alpha*.67f));
-        DrawRing({640,360},radius,radius+4,degrees-23,degrees+23,22,Fade(red,alpha));
-        DrawRing({640,360},radius+5,radius+9,degrees-7,degrees+7,9,Fade(amber,alpha));
+        float angle = wrapAngle(feedback.damageYaw - p.yaw) - kPi * .5f;
+        float degrees = angle * RAD2DEG;
+        float alpha = std::min(1.f, (.87f - damageAge) * 2);
+        float radius = 83 + std::exp(-damageAge * 19) * 19;
+        DrawRing({640, 360}, radius - 1, radius + 6, degrees - 24, degrees + 24, 22, Fade(dark, alpha * .67f));
+        DrawRing({640, 360}, radius, radius + 4, degrees - 23, degrees + 23, 22, Fade(red, alpha));
+        DrawRing({640, 360}, radius + 5, radius + 9, degrees - 7, degrees + 7, 9, Fade(amber, alpha));
     }
 
-    int rank=1;
-    for(const auto &q:s.fighters)
-        if(q.active && (q.kills>p.kills || (q.kills==p.kills && q.deaths<p.deaths))) ++rank;
+    int rank = 1;
+    for (const auto &q : s.fighters)
+    {
+        if (q.active && (q.kills > p.kills || (q.kills == p.kills && q.deaths < p.deaths)))
+        {
+            ++rank;
+        }
+    }
     // Keep the rank, frag and skull pictograms from the 2017 atlas.
-    float limit=std::max(1,s.match.fragLimit);
-    float progress=std::clamp(float(p.kills)/limit,0.f,1.f);
+    float limit = std::max(1, s.match.fragLimit);
+    float progress = std::clamp(float(p.kills) / limit, 0.f, 1.f);
     rlPushMatrix();
-    rlTranslatef(0,-c.dy,0);
-    c.rect(489,19,302,53,Fade(dark,.84f));
-    c.rect(575,29,1,29,line);
-    c.rect(704,29,1,29,line);
-    c.rect(489,69,302,3,{60,76,108,208});
-    if(progress>0) c.rect(489,69,302*progress,3,cyan);
-    DrawTexturePro(hud,{822,50,59,46},{505,34,27,21},{},0,WHITE);
-    DrawTexturePro(hud,{971,46,61,55},{590,31,29,26},{},0,WHITE);
-    DrawTexturePro(hud,{1120,45,56,54},{721,31,26,25},{},0,WHITE);
-    c.text(std::to_string(rank),551,44,26,WHITE,.5f,true);
-    c.text(std::to_string(p.kills),650,44,31,killAge<.35f ? amber : WHITE,1,true);
-    c.text("/ "+std::to_string(s.match.fragLimit),658,46,18,muted,0,true);
-    c.text(std::to_string(p.deaths),765,44,26,WHITE,.5f,true);
-    rlTranslatef(c.dx,0,0);
-    c.rect(1154,22,98,27,Fade(dark,.78f));
-    c.text(h.demo ? "DEMO" : h.ping>=0 ? std::to_string(h.ping)+" ms" : (h.hosting ? "HOST" : "LOCAL"),1240,35,16,muted,1,true);
+    rlTranslatef(0, -c.dy, 0);
+    c.rect(489, 19, 302, 53, Fade(dark, .84f));
+    c.rect(575, 29, 1, 29, line);
+    c.rect(704, 29, 1, 29, line);
+    c.rect(489, 69, 302, 3, {60, 76, 108, 208});
+    if (progress > 0)
+    {
+        c.rect(489, 69, 302 * progress, 3, cyan);
+    }
+    DrawTexturePro(hud, {822, 50, 59, 46}, {505, 34, 27, 21}, {}, 0, WHITE);
+    DrawTexturePro(hud, {971, 46, 61, 55}, {590, 31, 29, 26}, {}, 0, WHITE);
+    DrawTexturePro(hud, {1120, 45, 56, 54}, {721, 31, 26, 25}, {}, 0, WHITE);
+    c.text(std::to_string(rank), 551, 44, 26, WHITE, .5f, true);
+    c.text(std::to_string(p.kills), 650, 44, 31, killAge < .35f ? amber : WHITE, 1, true);
+    c.text("/ " + std::to_string(s.match.fragLimit), 658, 46, 18, muted, 0, true);
+    c.text(std::to_string(p.deaths), 765, 44, 26, WHITE, .5f, true);
+    rlTranslatef(c.dx, 0, 0);
+    c.rect(1154, 22, 98, 27, Fade(dark, .78f));
+    c.text(h.demo        ? "DEMO"
+           : h.ping >= 0 ? std::to_string(h.ping) + " ms"
+                         : (h.hosting ? "HOST" : "LOCAL"),
+           1240, 35, 16, muted, 1, true);
     // Kill feed.
     if (h.kills)
     {
@@ -468,74 +512,88 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
     rlPopMatrix();
     // The purple backing, chamfered inner corners, lime gauge and white
     // silhouettes echo the old sprite panels. Integer geometry stays crisp at 4K.
-    auto panelAt=[&](float x,float y,float w,bool mirror,Color accent){
-        float cut=16;
-        Color fill{11,19,43,222};
-        c.rect(x,y+cut,w,71-cut,fill);
-        c.rect(mirror?x+cut:x,y,w-cut,cut,fill);
-        if(mirror) DrawTriangle({x,y+cut},{x+cut,y+cut},{x+cut,y},fill);
-        else DrawTriangle({x+w-cut,y},{x+w-cut,y+cut},{x+w,y+cut},fill);
-        c.rect(mirror?x+cut:x,y,w-cut,1,line);
-        c.rect(mirror?x+w-3:x,y,3,71,accent);
-        c.rect(x,y+70,w,1,line);
+    auto panelAt = [&](float x, float y, float w, bool mirror, Color accent) {
+        float cut = 16;
+        Color fill{11, 19, 43, 222};
+        c.rect(x, y + cut, w, 71 - cut, fill);
+        c.rect(mirror ? x + cut : x, y, w - cut, cut, fill);
+        if (mirror)
+        {
+            DrawTriangle({x, y + cut}, {x + cut, y + cut}, {x + cut, y}, fill);
+        }
+        else
+        {
+            DrawTriangle({x + w - cut, y}, {x + w - cut, y + cut}, {x + w, y + cut}, fill);
+        }
+        c.rect(mirror ? x + cut : x, y, w - cut, 1, line);
+        c.rect(mirror ? x + w - 3 : x, y, 3, 71, accent);
+        c.rect(x, y + 70, w, 1, line);
     };
-    auto gauge=[&](float x,float y,int max,int count,float width,Color tone){
-        float stride=width/float(max);
-        for(int n=0;n<max;n++)
-            c.rect(x+n*stride,y,stride-(max>16?1.f:2.f),7,n<count ? tone : Color{64,80,113,196});
+    auto gauge = [&](float x, float y, int max, int count, float width, Color tone) {
+        float stride = width / float(max);
+        for (int n = 0; n < max; n++)
+        {
+            c.rect(x + n * stride, y, stride - (max > 16 ? 1.f : 2.f), 7, n < count ? tone : Color{64, 80, 113, 196});
+        }
     };
-    int health=std::max<int>(0,p.health);
-    Color healthColour=health < 35 ? red : lime;
+    int health = std::max<int>(0, p.health);
+    Color healthColour = health < 35 ? red : lime;
     rlPushMatrix();
-    rlTranslatef(-c.dx,c.dy,0);
-    panelAt(28,614,239,false,healthColour);
-    c.text(std::to_string(health),111,644,40,WHITE,1,true);
-    DrawTexturePro(hud,{1819,511,50,50},{117,628,29,29},{},0,WHITE);
-    c.text("VIDA",159,643,17,muted,0,true,1.9f);
-    gauge(44,666,20,(health+4)/5,209,healthColour);
-    if(p.alive() && !p.motor.grounded)
+    rlTranslatef(-c.dx, c.dy, 0);
+    panelAt(28, 614, 239, false, healthColour);
+    c.text(std::to_string(health), 111, 644, 40, WHITE, 1, true);
+    DrawTexturePro(hud, {1819, 511, 50, 50}, {117, 628, 29, 29}, {}, 0, WHITE);
+    c.text("VIDA", 159, 643, 17, muted, 0, true, 1.9f);
+    gauge(44, 666, 20, (health + 4) / 5, 209, healthColour);
+    if (p.alive() && !p.motor.grounded)
     {
-        bool spare=!p.motor.airJumpUsed;
-        c.rect(28,581,179,26,Fade(dark,.8f));
-        c.text(spare ? "DOBLE SALTO" : "SALTO AGOTADO",42,594,15,spare ? cyan : muted,0,true,1.f);
-        DrawTriangle({186,587},{180,599},{192,599},spare ? cyan : line);
+        bool spare = !p.motor.airJumpUsed;
+        c.rect(28, 581, 179, 26, Fade(dark, .8f));
+        c.text(spare ? "DOBLE SALTO" : "SALTO AGOTADO", 42, 594, 15, spare ? cyan : muted, 0, true, 1.f);
+        DrawTriangle({186, 587}, {180, 599}, {192, 599}, spare ? cyan : line);
     }
-    Weapon w=arsenal.current;
-    int clip=arsenal.clip[size_t(w)], reserve=arsenal.reserve[size_t(w)];
-    Color ammoColour=clip <= spec(w).magazine/4 ? red : cyan;
-    rlTranslatef(2*c.dx,0,0);
-    panelAt(1003,614,249,true,ammoColour);
-    c.text(std::to_string(clip),1076,643,40,clip<=spec(w).magazine/4 ? red : WHITE,1,true);
-    c.text("/ "+std::to_string(reserve),1086,648,19,muted,0,true);
-    auto icon=kIcons[size_t(w)];
-    float iw=std::min(81.f,icon.width*29/icon.height);
-    DrawTexturePro(hud,icon,{1193-iw/2,642-iw*icon.height/icon.width*.5f,iw,iw*icon.height/icon.width},{},0,WHITE);
-    gauge(1022,666,spec(w).magazine,clip,216,ammoColour);
+    Weapon w = arsenal.current;
+    int clip = arsenal.clip[size_t(w)], reserve = arsenal.reserve[size_t(w)];
+    Color ammoColour = clip <= spec(w).magazine / 4 ? red : cyan;
+    rlTranslatef(2 * c.dx, 0, 0);
+    panelAt(1003, 614, 249, true, ammoColour);
+    c.text(std::to_string(clip), 1076, 643, 40, clip <= spec(w).magazine / 4 ? red : WHITE, 1, true);
+    c.text("/ " + std::to_string(reserve), 1086, 648, 19, muted, 0, true);
+    auto icon = kIcons[size_t(w)];
+    float iw = std::min(81.f, icon.width * 29 / icon.height);
+    DrawTexturePro(hud, icon,
+                   {1193 - iw / 2, 642 - iw * icon.height / icon.width * .5f, iw, iw * icon.height / icon.width}, {}, 0,
+                   WHITE);
+    gauge(1022, 666, spec(w).magazine, clip, 216, ammoColour);
 
     bool arsenalMode = s.match.mode == GameMode::Arsenal;
     if (arsenalMode)
     {
-        bool finalFrag = p.kills+1 >= s.match.fragLimit;
-        string next=finalFrag ? "PUNTO DE PARTIDA" : "SIGUIENTE    /    "+string(spec(progressionWeapon(p.kills+1)).name);
-        c.rect(1003,577,249,29,Fade(dark,.88f));
-        c.rect(1003,604,249,2,finalFrag ? amber : violet);
-        c.text(next,1127,591,15,finalFrag ? amber : WHITE,.5f,true,.7f);
+        bool finalFrag = p.kills + 1 >= s.match.fragLimit;
+        string next =
+            finalFrag ? "PUNTO DE PARTIDA" : "SIGUIENTE    /    " + string(spec(progressionWeapon(p.kills + 1)).name);
+        c.rect(1003, 577, 249, 29, Fade(dark, .88f));
+        c.rect(1003, 604, 249, 2, finalFrag ? amber : violet);
+        c.text(next, 1127, 591, 15, finalFrag ? amber : WHITE, .5f, true, .7f);
     }
-    float x=1252;
-    for(int i=kWeaponCount-1;!arsenalMode && i>=0;i--)
+    float x = 1252;
+    for (int i = kWeaponCount - 1; !arsenalMode && i >= 0; i--)
     {
-        if(!arsenal.has(Weapon(i))) continue;
-        x-=58;
-        bool current=Weapon(i)==w;
-        c.rect(x,577,58,29,current ? Color{26,76,99,228} : Fade(dark,.8f));
-        c.rect(x,604,58,2,current ? cyan : line);
-        c.text(std::to_string(i+1),x+11,591,15,current ? cyan : WHITE,.5f,true);
-        auto pic=kIcons[size_t(i)];
-        float width=std::min(31.f,pic.width*18/pic.height);
-        float ht=width*pic.height/pic.width;
-        DrawTexturePro(hud,pic,{x+35-width/2,591-ht/2,width,ht},{},0,
-                       arsenal.ammo(Weapon(i))>0 ? (current ? cyan : WHITE) : Fade(WHITE,.3f));
-        x-=5;
+        if (!arsenal.has(Weapon(i)))
+        {
+            continue;
+        }
+        x -= 58;
+        bool current = Weapon(i) == w;
+        c.rect(x, 577, 58, 29, current ? Color{26, 76, 99, 228} : Fade(dark, .8f));
+        c.rect(x, 604, 58, 2, current ? cyan : line);
+        c.text(std::to_string(i + 1), x + 11, 591, 15, current ? cyan : WHITE, .5f, true);
+        auto pic = kIcons[size_t(i)];
+        float width = std::min(31.f, pic.width * 18 / pic.height);
+        float ht = width * pic.height / pic.width;
+        DrawTexturePro(hud, pic, {x + 35 - width / 2, 591 - ht / 2, width, ht}, {}, 0,
+                       arsenal.ammo(Weapon(i)) > 0 ? (current ? cyan : WHITE) : Fade(WHITE, .3f));
+        x -= 5;
     }
     rlPopMatrix();
     if (arsenal.reloading > 0)
@@ -551,29 +609,34 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
     }
     if (p.protection > 0 && p.alive())
     {
-        c.text("PROTECCIÓN", 640, h.notice>0 ? 544 : 529, 20, cyan, .5f, true);
+        c.text("PROTECCIÓN", 640, h.notice > 0 ? 544 : 529, 20, cyan, .5f, true);
     }
-    if(p.alive() && killAge<1.67f && !feedback.defeated.empty())
+    if (p.alive() && killAge < 1.67f && !feedback.defeated.empty())
     {
-        float alpha=std::min(1.f,(1.67f-killAge)*3);
-        float y=471-std::exp(-killAge*22)*11.f;
-        string badge=feedback.multi>=3 ? std::to_string(feedback.multi)+" BAJAS" : feedback.multi==2 ? "DOBLE BAJA" : "BAJA";
-        string text=feedback.defeated;
-        if(feedback.streak>=3) text+="   /   RACHA "+std::to_string(feedback.streak);
-        float left=c.width(badge,17,true,1)+26, right=c.width(text,20)+26;
-        float x0=640-(left+right)*.5f;
-        Color highlight=feedback.multi>1 ? amber : cyan;
-        c.rect(x0,y-16,left,32,Fade(highlight,alpha));
-        c.rect(x0+left,y-16,right,32,Fade(dark,alpha*.9f));
-        c.text(badge,x0+left*.5f,y,17,Fade(dark,alpha),.5f,true,1);
-        c.text(text,x0+left+right*.5f,y,20,Fade(WHITE,alpha),.5f);
+        float alpha = std::min(1.f, (1.67f - killAge) * 3);
+        float y = 471 - std::exp(-killAge * 22) * 11.f;
+        string badge = feedback.multi >= 3   ? std::to_string(feedback.multi) + " BAJAS"
+                       : feedback.multi == 2 ? "DOBLE BAJA"
+                                             : "BAJA";
+        string text = feedback.defeated;
+        if (feedback.streak >= 3)
+        {
+            text += "   /   RACHA " + std::to_string(feedback.streak);
+        }
+        float left = c.width(badge, 17, true, 1) + 26, right = c.width(text, 20) + 26;
+        float x0 = 640 - (left + right) * .5f;
+        Color highlight = feedback.multi > 1 ? amber : cyan;
+        c.rect(x0, y - 16, left, 32, Fade(highlight, alpha));
+        c.rect(x0 + left, y - 16, right, 32, Fade(dark, alpha * .9f));
+        c.text(badge, x0 + left * .5f, y, 17, Fade(dark, alpha), .5f, true, 1);
+        c.text(text, x0 + left + right * .5f, y, 20, Fade(WHITE, alpha), .5f);
     }
-    if(h.notice>0 && s.match.phase==Phase::Playing && p.alive())
+    if (h.notice > 0 && s.match.phase == Phase::Playing && p.alive())
     {
-        float alpha=std::min(1.f,h.notice*2);
-        float width=c.width(h.noticeText,19,true)+34;
-        c.rect(640-width/2,500,width,28,Fade(dark,alpha*.82f));
-        c.text(h.noticeText,640,514,19,Fade(cyan,alpha),.5f,true);
+        float alpha = std::min(1.f, h.notice * 2);
+        float width = c.width(h.noticeText, 19, true) + 34;
+        c.rect(640 - width / 2, 500, width, 28, Fade(dark, alpha * .82f));
+        c.text(h.noticeText, 640, 514, 19, Fade(cyan, alpha), .5f, true);
     }
     if (s.match.phase == Phase::Countdown || (!p.alive() && s.match.phase == Phase::Playing))
     {
@@ -608,7 +671,10 @@ Interface::~Interface()
     UnloadShader(header);
     UnloadFont(title);
     UnloadFont(body);
-    if (plan.id) UnloadTexture(plan);
+    if (plan.id)
+    {
+        UnloadTexture(plan);
+    }
     for (Texture t : {logo, hud, scope, splash})
     {
         UnloadTexture(t);
@@ -652,7 +718,7 @@ void Interface::demoCard(bool credits, bool hint)
     Canvas c(title, body);
     if (credits)
     {
-        DrawRectangleGradientH(int(-c.dx), int(-c.dy), int(778+c.dx), int(721+2*c.dy), Fade(dark,.93f), BLANK);
+        DrawRectangleGradientH(int(-c.dx), int(-c.dy), int(778 + c.dx), int(721 + 2 * c.dy), Fade(dark, .93f), BLANK);
         BeginShaderMode(header);
         DrawTexturePro(logo, {364, 11, 549, 85}, {79, 284, 502, 78}, {}, 0, WHITE);
         EndShaderMode();
@@ -662,8 +728,8 @@ void Interface::demoCard(bool credits, bool hint)
     }
     else if (hint)
     {
-        c.rect(50,632,220,43,Fade(dark,.78f));
-        c.text("ESC    /    VOLVER",160,654,16,WHITE,.5f,true,1.3f);
+        c.rect(50, 632, 220, 43, Fade(dark, .78f));
+        c.text("ESC    /    VOLVER", 160, 654, 16, WHITE, .5f, true, 1.3f);
     }
 }
 
@@ -678,7 +744,9 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
         c.rect(170, 88, 940, 544, panel);
         c.rect(170, 88, 940, 3, cyan);
         c.text("SALA DE ESPERA", 211, 147, 35, WHITE, 0, true);
-        c.text((s.match.mode == GameMode::Arsenal ? "ARSENAL    /    " : "LANDING    /    ") + std::to_string(s.match.fragLimit) + " BAJAS", 1065, 147, 21, cyan, 1, true, 1);
+        c.text((s.match.mode == GameMode::Arsenal ? "ARSENAL    /    " : "LANDING    /    ") +
+                   std::to_string(s.match.fragLimit) + " BAJAS",
+               1065, 147, 21, cyan, 1, true, 1);
         c.rect(211, 191, 858, 1, line);
         int total = 0;
         for (const auto &p : s.fighters)
@@ -747,7 +815,10 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
         }
         if (minimapVisible && !h->scoped && h->state->match.phase != Phase::Intermission && !IsKeyDown(KEY_TAB))
         {
-            if (!plan.id) plan = floorPlan(*h->map);
+            if (!plan.id)
+            {
+                plan = floorPlan(*h->map);
+            }
             minimap(c, *h, plan);
         }
         if (page == Screen::Match)
@@ -919,7 +990,10 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
         c.text(value + (focus == id && int(GetTime() * 2) % 2 ? "|" : ""), 226, y, 21, WHITE);
     };
     auto nameReady = [&] {
-        if (net::validName(settings.name)) return true;
+        if (net::validName(settings.name))
+        {
+            return true;
+        }
         message = "Escribe un nombre de 1 a 16 caracteres.";
         focus = 1;
         replace = true;
@@ -940,9 +1014,9 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
         c.stepper("Dificultad", kDifficulties[difficulty], difficulty, 0, 3, 419);
         game.difficulty = ai::Difficulty(difficulty);
         c.stepper("Objetivo", std::to_string(game.fragLimit) + " bajas", game.fragLimit, 5, 50, 466, 5);
-        c.text(mode ? "Cada baja cambia tu arma. Conservas el progreso." :
-               solo ? "Partida local    /    ESC para pausar"
-                    : "UDP " + std::to_string(game.port) + "    /    Los bots ceden su plaza a jugadores",
+        c.text(mode   ? "Cada baja cambia tu arma. Conservas el progreso."
+               : solo ? "Partida local    /    ESC para pausar"
+                      : "UDP " + std::to_string(game.port) + "    /    Los bots ceden su plaza a jugadores",
                80, 515, 18, mode ? cyan : muted);
         if ((c.button(solo ? "INICIAR" : "ABRIR SALA", 80, 550, 300, 53, true) || enter) && nameReady())
         {
@@ -990,11 +1064,17 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
         c.stepper("Calidad", profiles[settings.quality], settings.quality, 0, 3, 420);
         c.stepper("Campo visión", std::to_string(settings.fov) + "°", settings.fov, 70, 110, 466, 5);
         if (c.button(settings.fullscreen ? "VENTANA" : "PANT. COMPLETA", 80, 492, 161, 40, false, true))
+        {
             settings.fullscreen = !settings.fullscreen;
+        }
         if (c.button(settings.invertY ? "Y INVERTIDO" : "Y NORMAL", 247, 492, 124, 40, false, true))
+        {
             settings.invertY = !settings.invertY;
+        }
         if (c.button(settings.reducedMotion ? "CÁMARA FIJA" : "CÁMARA ÁGIL", 377, 492, 151, 40, false, true))
+        {
             settings.reducedMotion = !settings.reducedMotion;
+        }
         if (c.button("GUARDAR", 80, 550, 300, 53, true) || enter)
         {
             settings.save();

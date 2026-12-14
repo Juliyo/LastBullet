@@ -4,8 +4,8 @@
 // bloom and a tone mapping / anti-aliasing composite.
 #include "client/assets.hpp"
 #include "client/effects.hpp"
-#include "sim/world.hpp"
 #include "sim/ragdoll.hpp"
+#include "sim/world.hpp"
 #include <array>
 #include <filesystem>
 #include <memory>
@@ -20,10 +20,10 @@ struct Frame
     int local = -1;
     Camera3D camera{};
     float time = 0, dt = 0;
-    float aimBlend = 0;           // eased local zoom
-    float damage = 0;             // 0..1 red vignette
-    bool viewModel = true;        // draw the local weapon
-    bool scoped = false;          // sniper scope hides the weapon
+    float aimBlend = 0;    // eased local zoom
+    float damage = 0;      // 0..1 red vignette
+    bool viewModel = true; // draw the local weapon
+    bool scoped = false;   // sniper scope hides the weapon
     bool reducedMotion = false;
     bool colliders = false;       // debug: draw the Bullet boxes
     bool instantExposure = false; // scripted captures: no eye adaptation delay

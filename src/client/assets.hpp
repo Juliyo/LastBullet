@@ -65,7 +65,14 @@ struct StaticModel
     BoundingBox bounds{};
     std::vector<Vector4> spheres; // local bounding sphere of each mesh (centre, radius)
     bool emissive = false;
-    enum class Surface { Actor, Station, Prop, Suit, Helmet };
+    enum class Surface
+    {
+        Actor,
+        Station,
+        Prop,
+        Suit,
+        Helmet
+    };
     Surface surface = Surface::Actor;
 };
 
@@ -118,8 +125,17 @@ class VertexAnimation
     {
         return materialList;
     }
-    enum class Part { Other, Helmet, Chest, Legs };
-    Part part(size_t index) const { return parts[index]; }
+    enum class Part
+    {
+        Other,
+        Helmet,
+        Chest,
+        Legs
+    };
+    Part part(size_t index) const
+    {
+        return parts[index];
+    }
 
   private:
     struct Submesh

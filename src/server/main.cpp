@@ -86,7 +86,10 @@ int main(int argc, char **argv)
     {
         lb::net::NetworkSystem network;
         auto assets = lb::findAssets();
-        if (assets.empty()) throw std::runtime_error("Missing assets/maps/landing.json");
+        if (assets.empty())
+        {
+            throw std::runtime_error("Missing assets/maps/landing.json");
+        }
         auto map = std::make_shared<const lb::MapData>(lb::MapData::load(assets / "maps/landing.json"));
         lb::HostSession session(map, settings, "", true);
         std::printf("LastBullet server on UDP %d, map %s, %d bots\n", session.port(), map->name.c_str(), settings.bots);
@@ -94,7 +97,10 @@ int main(int argc, char **argv)
         {
             std::printf("  %s:%d\n", ip.c_str(), session.port());
         }
-        if (waitFor) std::printf("Waiting for %d human player(s)\n", waitFor);
+        if (waitFor)
+        {
+            std::printf("Waiting for %d human player(s)\n", waitFor);
+        }
         std::fflush(stdout);
         using clock = std::chrono::steady_clock;
         auto next = clock::now();
