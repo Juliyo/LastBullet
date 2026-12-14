@@ -321,6 +321,36 @@ void main() {
                 paint *= team*1.04;
                 rough = .53;
                 f0 = vec3(.051);
+            } else if (kind == 21) {
+                // Inlaid panels. Keep gaskets and fasteners band-limited
+                // when looking across several decks at grazing angles.
+                vec2 coord = uv/3.6;
+                vec2 tile = floor(coord);
+                vec2 edge = abs(fract(coord)-.5);
+                float rim = max(edge.x,edge.y);
+                float aa = clamp(fwidth(rim)*.67,.0006,.17);
+                float groove = smoothstep(.494-aa,.494+aa,rim);
+                float cut = smoothstep(.919-aa,.919+aa,edge.x+edge.y);
+                float screw = 1.-smoothstep(.008-aa,.013+aa,length(edge-.436));
+                float line = 1.-smoothstep(.0012,.0038+aa,abs(rim-.469));
+                float tone = fract(dot(tile,vec2(.121,.681)));
+                float mask = 1.-smoothstep(.025,.16,aa);
+                paint *= .87+.15*tone;
+                paint = mix(paint,vec3(.19,.228,.27),mask*max(groove,.69*cut));
+                paint += .087*mask*line-.28*mask*screw;
+                rough = .22+.17*micro+patina*.28+groove*.31;
+                f0 = vec3(.076,.082,.087);
+                gloss = smoothstep(.98,.999,n.y)*(.24+.44*tone)*(1.-groove)*(.99-.75*patina);
+                amount = .002;
+            } else if (kind == 22) {
+                float angle = atan(localPosition.z, localPosition.x);
+                float scroll = localPosition.y*.16-time*.45;
+                float field = .5+.5*cos(angle*15.+sin(scroll*7.));
+                float flare = exp(-abs(fract(scroll+.091*field)-.5)*15.);
+                selfLight = vec3(.045,.59,1.)*(.54+field*.71+flare*2.7);
+                selfLight += vec3(.43,.91,1.)*pow(field,7.);
+                rough = .15;
+                f0 = vec3(.13,.23,.34);
             }
             paint *= clamp(.75+.27*stone+.14*micro,.71,1.11);
             if (kind == 1 || kind == 5 || kind == 9) {
@@ -378,7 +408,7 @@ void main() {
         color += shade(albedo, n, v, l, lightColor[i].rgb * falloff, rough, f0);
     }
 
-    if (surface == 1 && n.y > .45) {
+    if ((surface == 1 || gloss > 0.) && n.y > .45) {
         float contact = 0.;
         for(int i=0; i<bodyCount; i++) {
             vec3 delta = fragPosition-feet[i].xyz;
@@ -437,9 +467,25 @@ in vec2 fragTexCoord;
 in vec4 fragColor;
 uniform sampler2D texture0;
 uniform float intensity;
+uniform float phase;
 out vec4 finalColor;
 void main() {
-    if (intensity < 0.) {
+    if (intensity < -1.5) {
+        vec2 uv=2.*fragTexCoord-1.;
+        float r=length(uv);
+        float swirl=atan(uv.y,uv.x)+phase*1.17+2.6*r;
+        vec2 p=vec2(cos(swirl),sin(swirl))*r;
+        vec3 n=texture(texture0,p*.78+phase*.032).rgb;
+        float mist=dot(n,vec3(.49,.29,.22));
+        float edge=abs(r-.784+.082*(mist-.5));
+        float ring=exp(-edge*31.) + exp(-edge*112.);
+        float filament=pow(.5+.5*cos(33.*r+mist*6.2+phase*6.),6.);
+        float veil=exp(-abs(r-.59)*3.)*(mist+.35*filament);
+        vec3 c=vec3(.062,.014,.19)+vec3(.52,.09,1.66)*veil;
+        c+=mix(vec3(.33,.64,1.),vec3(.94,.36,1.),n.g)*ring*2.7;
+        float a=(1.-smoothstep(.85,1.,r))*(.33+.53*veil+.55*ring);
+        finalColor=vec4(c,min(.97,a));
+    } else if (intensity < 0.) {
         // Advect three noise scales through the billboards. The blue vertex
         // channel carries normalized age. Fire cools into dense rolling smoke.
         float age=fragColor.b;
@@ -475,6 +521,7 @@ uniform sampler2D earthDay;
 uniform sampler2D earthNight;
 uniform sampler2D clouds;
 uniform sampler2D moonMap;
+uniform int arena;
 uniform vec3 forwardDir, side, vertical, sunDir;
 uniform float time;
 const float PI = 3.14159265;
@@ -571,12 +618,75 @@ vec3 globe(vec3 d,vec3 c,vec3 center,float radius,bool earth) {
     body+=vec3(.71,.196,.075)*exp(-abs(light)*15.)*pow(grazing,2.);
     return body;
 }
+// A tilted disc in the same ray space as the globe. Occlusion is evaluated
+// twice: from the eye for the near/far rings, then along the sunlight ray.
+float discDensity(float r) {
+    float bands = .45+.23*sin(113.*r)+.11*sin(349.*r+1.)+.19*noise(vec2(625.*r,61.));
+    float inner = smoothstep(1.23,1.51,r)*(1.-smoothstep(1.82,1.844,r));
+    float outer = smoothstep(1.88,1.903,r)*(1.-smoothstep(2.15,2.172,r));
+    float slit = 1.-.91*(1.-smoothstep(.004,.012,abs(r-2.067)));
+    return clamp((inner*.89+outer*slit*.62)*(.62+.66*bands),0.,1.);
+}
+vec3 kronos(vec3 d, vec3 c) {
+    vec3 centre = normalize(vec3(.82,.43,-.44));
+    vec3 axis = normalize(vec3(-.263,.917,-.305));
+    const float radius = .353;
+    float t = dot(d,centre);
+    vec3 off = t*d-centre;
+    float h = radius*radius-dot(off,off);
+    float hit = 1000.;
+    if (t>0.) {
+        float edge = length(off)/radius-1.;
+        float day = clamp(dot(off/radius,sunDir)*.78+.58,.14,1.);
+        vec3 air = mix(vec3(.12,.27,.68),vec3(1.,.55,.29),day)*day;
+        if (h>0.) {
+            hit = t-sqrt(h);
+            vec3 n = (hit*d-centre)/radius;
+            float lat = dot(n,axis);
+            vec2 uv = globeUV(n,axis,centre,time*.0006);
+            float swirl = wisps(vec2(uv.x*38.,lat*14.));
+            float alt = lat + .015*(swirl-.55);
+            float clouds = noise(vec2(alt*41.,3.2))*.63+.26*noise(vec2(alt*310.,2.));
+            float thin = (sin(alt*194.+.38)+sin(alt*397.))*.045;
+            vec3 pigment = mix(vec3(.29,.103,.071),vec3(.92,.622,.37),clouds+.24*swirl+thin);
+            pigment = mix(pigment,vec3(.13,.221,.276),smoothstep(.35,.91,abs(lat))*.87);
+            pigment += vec3(.32,.23,.17)*smoothstep(.4,.91,clouds)*(.34+.66*swirl);
+            float ringLight = -lat/dot(axis,sunDir);
+            float shadow = ringLight > 0. ? discDensity(length(n+ringLight*sunDir)) : 0.;
+            float light = max(dot(n,sunDir),0.);
+            float fresnel = 1.-clamp(dot(n,-d),0.,1.);
+            c = pigment*(vec3(.049,.058,.103)+vec3(1.63,1.45,1.31)*pow(light,.69)*(1.-shadow*.86));
+            c += vec3(.005,.012,.043)+air*(.36*pow(fresnel,2.)+1.3*exp(edge*93.));
+        } else {
+            c += air*(1.16*exp(-edge*78.)+.21*exp(-edge*11.));
+        }
+    }
+    float denom = dot(d,axis);
+    if(abs(denom)>.0001){
+        float plane = dot(centre,axis)/denom;
+        if (plane>0. && plane<hit) {
+            vec3 p = (plane*d-centre)/radius;
+            float r = length(p);
+            if(r>1.22 && r<2.18){
+                float alpha = discDensity(r);
+                float behind = max(-dot(sunDir,p),0.);
+                float lit = smoothstep(.967,1.04,length(p+behind*sunDir));
+                vec3 ice = mix(vec3(.33,.21,.157),vec3(1.32,1.076,.814),alpha);
+                c = mix(c,ice*(.086+.85*lit),alpha);
+            }
+        }
+    }
+    return c;
+}
 void main() {
     vec2 uv=2.*fragTexCoord-1.;
     vec3 d=normalize(forwardDir+uv.x*side-uv.y*vertical);
     vec3 c=backdrop(d);
     c=globe(d,c,normalize(vec3(-.51,.49,-.91)),.123,false);
-    c=globe(d,c,normalize(vec3(.869,.437,-.249)),.309,true);
+    if(arena==1) {
+        c += vec3(.20,.067,.046)*exp(-abs(d.y+.07)*4.);
+        c=kronos(d,c);
+    } else c=globe(d,c,normalize(vec3(.869,.437,-.249)),.309,true);
     finalColor=vec4(c,1.);
 }
 )GLSL";

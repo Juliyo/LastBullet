@@ -49,6 +49,15 @@ int main(int argc, char **argv)
             }
             options.name = argv[i];
         }
+        else if (!std::strcmp(argv[i], "--map") && i + 1 < argc)
+        {
+            options.arena = lb::parseArena(argv[++i]);
+            if (!options.arena)
+            {
+                std::fprintf(stderr, "Expected --map landing or --map vertice\n");
+                return 2;
+            }
+        }
         else if (!std::strcmp(argv[i], "--size") && i + 1 < argc)
         {
             int w, h;
@@ -71,8 +80,9 @@ int main(int argc, char **argv)
         }
         else
         {
-            std::fprintf(stderr, "LastBullet [--name NAME] [--connect HOST[:PORT]] [--mute] [--size WxH]\n"
-                                 "           [--demo] [--smoke] [--shots DIR [--quick-shots]]\n");
+            std::fprintf(stderr,
+                         "LastBullet [--name NAME] [--connect HOST[:PORT]] [--mute] [--size WxH]\n"
+                         "           [--map landing|vertice] [--demo] [--smoke] [--shots DIR [--quick-shots]]\n");
             return !std::strcmp(argv[i], "--help") ? 0 : 2;
         }
     }

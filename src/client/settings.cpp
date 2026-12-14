@@ -66,6 +66,7 @@ void Settings::load()
     game.difficulty = ai::Difficulty(integer(values, "difficulty", int(game.difficulty), 0, 3));
     game.fragLimit = integer(values, "fragLimit", game.fragLimit, 5, 50);
     game.mode = GameMode(integer(values, "mode", int(game.mode), 0, 1));
+    arena = Arena(integer(values, "arena", int(arena), 0, 1));
     game.port = integer(values, "port", game.port, 1024, 65535);
     sensitivity = integer(values, "sensitivity", sensitivity, 1, 15);
     volume = integer(values, "volume", volume, 0, 100);
@@ -81,9 +82,9 @@ void Settings::save() const
 {
     std::ofstream out(file());
     out << "name=" << name << "\naddress=" << address << "\nbots=" << game.bots << "\nmode=" << int(game.mode)
-        << "\ndifficulty=" << int(game.difficulty) << "\nfragLimit=" << game.fragLimit << "\nport=" << game.port
-        << "\nsensitivity=" << sensitivity << "\nvolume=" << volume << "\nmusic=" << music << "\nquality=" << quality
-        << "\nfov=" << fov << "\nfullscreen=" << int(fullscreen) << "\ninvertY=" << int(invertY)
-        << "\nreducedMotion=" << int(reducedMotion) << "\n";
+        << "\narena=" << int(arena) << "\ndifficulty=" << int(game.difficulty) << "\nfragLimit=" << game.fragLimit
+        << "\nport=" << game.port << "\nsensitivity=" << sensitivity << "\nvolume=" << volume << "\nmusic=" << music
+        << "\nquality=" << quality << "\nfov=" << fov << "\nfullscreen=" << int(fullscreen)
+        << "\ninvertY=" << int(invertY) << "\nreducedMotion=" << int(reducedMotion) << "\n";
 }
 } // namespace lb::client

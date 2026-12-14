@@ -226,7 +226,7 @@ bool Application::playDemo()
             info.demo = true;
             ui->draw(settings, &info);
         }
-        ui->demoCard(shot == 8, !offline && t < 2.8f);
+        ui->demoCard(shot == 8, !offline && t < 2.8f, map->arena);
         float fade = std::max({.0f, 1.f - t * 2.7f, 1.f - float(duration - t) * 2.12f});
         if (fade > 0)
         {

@@ -1,4 +1,5 @@
 #include "sim/map.hpp"
+#include <array>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <sstream>
@@ -37,6 +38,55 @@ std::string stem(std::string name)
     }
     return name;
 }
+// The original export leaves narrow slots between a few adjacent modules.
+// Grow just the indicated edges into their neighbours. Distances below are
+// in world units, measured between the 2017 OBJ vertices, not texture seams.
+// All of these pieces have centred pivots and axis-aligned X/Z edges.
+void closeLandingJoints(Prop &p, Vec3 size)
+{
+    struct Repair
+    {
+        std::string_view mesh;
+        float west, east, north, south;
+    };
+    static constexpr Repair joints[] = {
+        {"CT21", 0, .15f, 0, 0},      // ptoA17, beside the loading bay
+        {"CT9", 0, .14f, 0, 0},       // window44, above the CT ramp
+        {"CT4", 0, .15f, 0, .06f},    // concrete corner against CT5/window14
+        {"Conector2", 0, .31f, 0, 0}, // end wall behind the Point A sign
+        {"Conector4", .08f, 0, 0, .12f}, {"Conector5", 0, .023f, 0, .18f}, {"Conector3", .094f, 0, 0, 0},
+        {"ptoA16", .094f, 0, .104f, 0}, // lower deck under the Point A rail
+        {"CT12", 0, .37f, 0, 0},        // floor under CT10's recessed face
+        {"CT1", 0, .046f, 0, 0},         {"CT3", 0, .046f, 0, .078f},      {"CT2", .118f, 0, 0, .05f},
+        {"mid5", .145f, 0, 0, 0}, // stair treads against mid8
+        {"mid8", .032f, 0, 0, 0},        {"mid2", 0, 0, 0, .17f},          {"mid4", 0, .065f, 0, .17f}};
+    if (p.mesh == "CT8")
+    {
+        // This is a face, not a solid box. The missing end of CT9 was
+        // authored as a separate plane without a Bullet collider.
+        p.position.x += .051f;
+        p.position.z -= .128f;
+        p.scale.z *= 1.128f;
+    }
+    for (auto &r : joints)
+    {
+        if (p.mesh != r.mesh)
+        {
+            continue;
+        }
+        p.position.x += .5f * (r.east - r.west);
+        p.position.z += .5f * (r.south - r.north);
+        if (size.x > 0)
+        {
+            p.scale.x += (r.west + r.east) / size.x;
+        }
+        if (size.z > 0)
+        {
+            p.scale.z += (r.north + r.south) / size.z;
+        }
+        break;
+    }
+}
 void addProp(MapData &map, const json &o, const std::string &zone)
 {
     Prop p;
@@ -49,12 +99,14 @@ void addProp(MapData &map, const json &o, const std::string &zone)
         // walkway in the original export, leaving a slot down to the pad. Its
         // top is 1 cm below the walkway, so the edge it gains hides under it.
         p.position.z += .6f;
+        p.position.x -= .027f; // tuck the other edge under PtoA10
     }
     p.rotation = {-number(o, "rotX"), -number(o, "rotY"), number(o, "rotZ")};
     p.scale = {number(o, "sizeX", 1), number(o, "sizeY", 1), number(o, "sizeZ", 1)};
     p.basis = Mat3::fromEulerYXZ(p.rotation);
     Vec3 localCenter{number(o, "colliderX"), number(o, "colliderY"), -number(o, "colliderZ")};
     Vec3 size{number(o, "colliderSizeX"), number(o, "colliderSizeY"), number(o, "colliderSizeZ")};
+    closeLandingJoints(p, size);
     p.colliderCenter = p.position + p.basis * (localCenter * p.scale);
     p.colliderHalf = {std::abs(size.x * p.scale.x) * .5f, std::abs(size.y * p.scale.y) * .5f,
                       std::abs(size.z * p.scale.z) * .5f};
@@ -80,78 +132,169 @@ std::optional<PickupKind> pickupFromTag(const std::string &tag)
     }
     return std::nullopt;
 }
+// Vértice uses the same metre, Y-up coordinate system as the simulation.
+// All references between transit zones and the nav graph are node indices.
+Vec3 vector3(const json &a)
+{
+    auto v = a.get<std::array<float, 3>>();
+    for (float f : v)
+    {
+        if (!std::isfinite(f) || std::abs(f) > 4000)
+        {
+            throw std::runtime_error("vertice.json: invalid vector");
+        }
+    }
+    return {v[0], v[1], v[2]};
+}
+void readVertice(MapData &map, const json &root)
+{
+    if (root.at("format") != "vertice-1")
+    {
+        throw std::runtime_error("Unknown arena format");
+    }
+    map.arena = Arena::Vertice;
+    for (const auto &box : root.at("boxes"))
+    {
+        Prop p;
+        p.zone = box.at(0).get<std::string>();
+        p.position = p.colliderCenter = vector3(box.at(1));
+        p.colliderHalf = vector3(box.at(2)) * .5f;
+        p.rotation = vector3(box.at(3));
+        p.basis = Mat3::fromEulerYXZ(p.rotation);
+        if (std::min({p.colliderHalf.x, p.colliderHalf.y, p.colliderHalf.z}) <= 0)
+        {
+            throw std::runtime_error("vertice.json: empty box");
+        }
+        map.props.push_back(p);
+    }
+    for (const auto &node : root.at("nodes"))
+    {
+        map.nav.push_back({vector3(node.at(0)), node.at(1).get<std::vector<int>>()});
+    }
+    auto point = [&](int id) {
+        if (id < 0 || size_t(id) >= map.nav.size())
+        {
+            throw std::runtime_error("vertice.json: invalid node");
+        }
+        return map.nav[size_t(id)].position;
+    };
+    for (const auto &node : map.nav)
+    {
+        for (int id : node.links)
+        {
+            point(id);
+        }
+    }
+    for (int id : root.at("spawns"))
+    {
+        map.spawns.push_back({point(id)});
+    }
+    for (const auto &item : root.at("items"))
+    {
+        int id = item.at(1);
+        auto kind = pickupFromTag(item.at(0).get<std::string>());
+        if (!kind || map.pickups.size() >= 255)
+        {
+            throw std::runtime_error("vertice.json: invalid pickup");
+        }
+        map.pickups.push_back({*kind, point(id), id});
+    }
+    for (const auto &t : root.at("transits"))
+    {
+        int from = t.at(0), to = t.at(1);
+        float radius = t.at(2), flight = t.at(3);
+        if (from == to || radius < 1.f || radius > 4.f || flight < 0 || flight > 3 || (flight > 0 && flight < .5f))
+        {
+            throw std::runtime_error("vertice.json: invalid transit");
+        }
+        map.transits.push_back(
+            {flight > 0 ? TransitKind::Launch : TransitKind::Portal, from, to, point(from), point(to), radius, flight});
+        map.nav[size_t(from)].links = {to};
+    }
+    for (const auto &lamp : root.at("lights"))
+    {
+        map.lights.push_back({vector3(lamp.at(0)), vector3(lamp.at(1)).normalized(), vector3(lamp.at(2))});
+    }
+}
 } // namespace
 
 MapData MapData::parse(const std::string &text, std::string name)
 {
     auto root = json::parse(text);
-    if (!root.is_array())
+    MapData map;
+    map.name = std::move(name);
+    if (map.name == "vertice")
+    {
+        readVertice(map, root);
+    }
+    else if (!root.is_array())
     {
         throw std::runtime_error("landing.json: expected an array of objects");
     }
-    MapData map;
-    map.name = std::move(name);
-    for (const auto &o : root)
+    else
     {
-        const std::string tag = o.value("tag", "");
-        if (tag == "Zona")
+        for (const auto &o : root)
         {
-            for (const auto &child : o.value("o_children", json::array()))
+            const std::string tag = o.value("tag", "");
+            if (tag == "Zona")
             {
-                if (child.value("tag", "") == "PhysicEntity")
+                for (const auto &child : o.value("o_children", json::array()))
                 {
-                    addProp(map, child, o.value("nombre", ""));
-                }
-            }
-        }
-        else if (tag == "PhysicEntity")
-        {
-            addProp(map, o, "");
-        }
-        else if (tag == "Spawn")
-        {
-            map.spawns.push_back({position(o)});
-        }
-        else if (tag == "DirectionalLight" || tag == "PointLight")
-        {
-            MapLight light;
-            light.position = position(o);
-            light.direction =
-                Vec3{number(o, "forwardX"), number(o, "forwardY", -1), -number(o, "forwardZ")}.normalized();
-            light.color = {number(o, "color_r", 1), number(o, "color_g", 1), number(o, "color_b", 1)};
-            map.lights.push_back(light);
-        }
-        else if (tag == "Grafo")
-        {
-            const auto &nodes = o.value("n_children", json::array());
-            map.nav.resize(nodes.size());
-            for (const auto &n : nodes)
-            {
-                size_t id = std::stoul(n.value("name", "0"));
-                if (id >= map.nav.size())
-                {
-                    throw std::runtime_error("landing.json: waypoint id out of range");
-                }
-                auto &node = map.nav[id];
-                node.position = position(n);
-                for (const auto &link : n.value("conexiones", json::array()))
-                {
-                    int to = link.get<int>();
-                    if (to >= 0 && size_t(to) < nodes.size() && size_t(to) != id)
+                    if (child.value("tag", "") == "PhysicEntity")
                     {
-                        node.links.push_back(to);
+                        addProp(map, child, o.value("nombre", ""));
                     }
                 }
-                if (auto kind = pickupFromTag(n.value("extraInfo", "")))
+            }
+            else if (tag == "PhysicEntity")
+            {
+                addProp(map, o, "");
+            }
+            else if (tag == "Spawn")
+            {
+                map.spawns.push_back({position(o)});
+            }
+            else if (tag == "DirectionalLight" || tag == "PointLight")
+            {
+                MapLight light;
+                light.position = position(o);
+                light.direction =
+                    Vec3{number(o, "forwardX"), number(o, "forwardY", -1), -number(o, "forwardZ")}.normalized();
+                light.color = {number(o, "color_r", 1), number(o, "color_g", 1), number(o, "color_b", 1)};
+                map.lights.push_back(light);
+            }
+            else if (tag == "Grafo")
+            {
+                const auto &nodes = o.value("n_children", json::array());
+                map.nav.resize(nodes.size());
+                for (const auto &n : nodes)
                 {
-                    map.pickups.push_back({*kind, node.position, int(id)});
+                    size_t id = std::stoul(n.value("name", "0"));
+                    if (id >= map.nav.size())
+                    {
+                        throw std::runtime_error("landing.json: waypoint id out of range");
+                    }
+                    auto &node = map.nav[id];
+                    node.position = position(n);
+                    for (const auto &link : n.value("conexiones", json::array()))
+                    {
+                        int to = link.get<int>();
+                        if (to >= 0 && size_t(to) < nodes.size() && size_t(to) != id)
+                        {
+                            node.links.push_back(to);
+                        }
+                    }
+                    if (auto kind = pickupFromTag(n.value("extraInfo", "")))
+                    {
+                        map.pickups.push_back({*kind, node.position, int(id)});
+                    }
                 }
             }
         }
     }
     if (map.props.empty() || map.spawns.empty())
     {
-        throw std::runtime_error("landing.json: the map has no geometry or no spawn points");
+        throw std::runtime_error(map.name + ".json: the map has no geometry or no spawn points");
     }
     map.bounds = {{1e9f, 1e9f, 1e9f}, {-1e9f, -1e9f, -1e9f}};
     for (const auto &p : map.props)
@@ -188,6 +331,12 @@ MapData MapData::load(const std::filesystem::path &file)
     std::stringstream text;
     text << in.rdbuf();
     return parse(text.str(), file.stem().string());
+}
+
+MapData MapData::loadArena(const std::filesystem::path &assets, Arena arena)
+{
+    return load(arena == Arena::Vertice ? assets.parent_path() / "art/vertice/vertice.json"
+                                        : assets / "maps/landing.json");
 }
 
 std::filesystem::path findAssets()

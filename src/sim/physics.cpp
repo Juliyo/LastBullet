@@ -74,8 +74,9 @@ struct PhysicsWorld::Impl
     btCapsuleShape capsule{tuning::capsuleRadius, tuning::capsuleHeight - 2 * tuning::capsuleRadius};
     btCollisionObject probe;
     float floorLevel = 0;
+    std::vector<Transit> transits;
 
-    explicit Impl(const MapData &map) : scenery(world, map)
+    explicit Impl(const MapData &map) : scenery(world, map), transits(map.transits)
     {
         probe.setCollisionShape(&capsule);
         floorLevel = map.bounds.min.y;
@@ -130,7 +131,10 @@ struct PhysicsWorld::Impl
             Vec3 n;
             float t = sweep(pos, pos + delta, n);
             float length = delta.length();
-            float advance = std::max(0.f, t - skin / length);
+            // Clearance is only needed against a surface. Subtracting it on
+            // free sweeps steals 1.2 m/s on each axis at 60 Hz and shortens
+            // the predicted flight even when there is no obstacle.
+            float advance = t >= 1 ? 1.f : std::max(0.f, t - skin / length);
             pos += delta * advance;
             if (t >= 1)
             {
@@ -225,6 +229,10 @@ float PhysicsWorld::killHeight() const
 {
     return impl->floorLevel - 25;
 }
+const std::vector<Transit> &PhysicsWorld::transits() const
+{
+    return impl->transits;
+}
 
 MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt) const
 {
@@ -250,10 +258,13 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
     {
         target = target.normalized() * flat.length();
     }
-    flat = lerp(flat, target, 1 - std::exp(-response * dt));
+    if (s.launchTime <= 0)
+    {
+        flat = lerp(flat, target, 1 - std::exp(-response * dt));
+    }
     s.velocity = {flat.x, s.velocity.y, flat.z};
 
-    if (intent.jump)
+    if (intent.jump && s.launchTime <= 0)
     {
         if (s.grounded)
         {
@@ -387,6 +398,47 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
     {
         s.grounded = false;
         s.wedgedTime = 0;
+    }
+    s.launchTime = s.grounded || ceiling ? 0.f : std::max(0.f, s.launchTime - dt);
+    s.portalTime = std::max(0.f, s.portalTime - dt);
+    for (size_t i = 0; i < impl->transits.size(); ++i)
+    {
+        const auto &pad = impl->transits[i];
+        Vec3 delta = s.position - pad.entrance;
+        if (delta.y < -.35f || delta.flat().lengthSq() > pad.radius * pad.radius)
+        {
+            continue;
+        }
+        if (pad.kind == TransitKind::Launch)
+        {
+            if (delta.y > .38f || s.launchTime > 0)
+            {
+                continue;
+            }
+            // Integrator applies gravity before advancing. Compensate half a
+            // tick so approaches from either edge land at the same target.
+            s.velocity = (pad.exit - s.position) / pad.flight;
+            s.velocity.y += gravity * .5f * (pad.flight + dt);
+            s.launchTime = pad.flight - .22f;
+            s.grounded = false;
+        }
+        else
+        {
+            if (delta.y > 3.8f || s.portalTime > 0)
+            {
+                continue;
+            }
+            s.position = pad.exit + Vec3{0, skin, 0};
+            s.velocity = {};
+            s.grounded = true;
+            s.portalTime = .45f;
+            s.launchTime = 0;
+        }
+        s.airJumpUsed = false;
+        s.wedgedTime = 0;
+        result = {};
+        result.transit = int(i);
+        break;
     }
     return result;
 }

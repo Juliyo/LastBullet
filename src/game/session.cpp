@@ -102,8 +102,9 @@ void HostSession::tick(const Command &localCommand)
         }
         server->flush();
         const auto &m = world.state().match;
-        net::setDiscoveryDescription(std::string(m.mode == GameMode::Arsenal ? "Arsenal" : "Classic") + "   " +
-                                     std::to_string(players()) + "/8   " + std::to_string(m.fragLimit));
+        net::setDiscoveryDescription(std::string(world.map().arena == Arena::Vertice ? "Vértice" : "Landing") +
+                                     (m.mode == GameMode::Arsenal ? " / Arsenal   " : " / Clásico   ") +
+                                     std::to_string(players()) + "/8");
     }
     pending.insert(pending.end(), events.begin(), events.end());
 }
@@ -163,7 +164,7 @@ void RemoteSession::pump()
         const auto &w = transport.welcome();
         try
         {
-            mapData = std::make_shared<const MapData>(MapData::load(findAssets() / "maps" / (w.map + ".json")));
+            mapData = std::make_shared<const MapData>(MapData::loadArena(findAssets(), parseArena(w.map).value()));
             physicsWorld = std::make_unique<PhysicsWorld>(*mapData);
             slot = w.slot;
         }

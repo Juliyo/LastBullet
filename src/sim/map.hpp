@@ -1,14 +1,35 @@
 #pragma once
-// The arena description. It is read from the same landing.json the 2017 game
-// exported from the Unity scene, so the layout, spawns, pickups and the bots'
-// waypoint graph are exactly those of the original map.
+// Gameplay geometry, navigation and spawn points, shared by server and client.
 #include "core/math.hpp"
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace lb
 {
+enum class Arena : uint8_t
+{
+    Landing,
+    Vertice
+};
+inline std::optional<Arena> parseArena(std::string_view name)
+{
+    if (name == "landing")
+    {
+        return Arena::Landing;
+    }
+    if (name == "vertice")
+    {
+        return Arena::Vertice;
+    }
+    return std::nullopt;
+}
+inline const char *arenaTitle(Arena arena)
+{
+    return arena == Arena::Vertice ? "VÉRTICE" : "LANDING";
+}
+
 enum class PickupKind : uint8_t
 {
     Health,
@@ -45,18 +66,34 @@ struct Spawn
     Vec3 position;
     float yaw = 0;
 };
+enum class TransitKind : uint8_t
+{
+    Launch,
+    Portal
+};
+struct Transit
+{
+    TransitKind kind;
+    int from, to;
+    Vec3 entrance, exit;
+    float radius;
+    float flight; // seconds for the arc, zero for instantaneous travel
+};
 
 struct MapData
 {
     std::string name;
+    Arena arena = Arena::Landing;
     std::vector<Prop> props;
     std::vector<Spawn> spawns;
     std::vector<PickupSpot> pickups;
     std::vector<NavNode> nav;
     std::vector<MapLight> lights;
+    std::vector<Transit> transits;
     Aabb bounds;
 
     static MapData load(const std::filesystem::path &file);
+    static MapData loadArena(const std::filesystem::path &assets, Arena arena);
     static MapData parse(const std::string &json, std::string name = "landing");
 };
 

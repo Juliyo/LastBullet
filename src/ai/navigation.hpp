@@ -1,7 +1,5 @@
 #pragma once
-// Waypoint navigation over the graph exported with landing.json ("Waypoint
-// Cluster"). Mirrors Graph/SparseGraph, Graph/AStarSearch, Mapa/PathPlanner
-// and IA/PathFollow from the original project.
+// Waypoint navigation for the original Landing graph and directed arena routes.
 #include "sim/world.hpp"
 #include <optional>
 #include <vector>
@@ -22,7 +20,7 @@ class NavGraph
     }
     // Closest node the agent can walk to in a straight line.
     int closestNode(const PhysicsWorld &physics, Vec3 at) const;
-    // A* over node indices (euclidean heuristic). Empty if unreachable.
+    // A* over node indices. Uses a zero heuristic on maps with shortcuts.
     std::vector<int> search(int from, int to) const;
     // Dijkstra from one node: cost to every node, used to pick the nearest item.
     std::vector<float> costsFrom(int from) const;
@@ -40,6 +38,7 @@ class NavGraph
         std::vector<Edge> edges;
     };
     std::vector<Node> nodes;
+    bool shortcuts = false;
 };
 
 using Path = std::vector<Vec3>;

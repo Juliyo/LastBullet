@@ -112,6 +112,8 @@ enum class EventType : uint8_t
     Reload,
     Spawn,
     Land,
+    Launch,
+    Portal,
     Round
 };
 struct GameEvent

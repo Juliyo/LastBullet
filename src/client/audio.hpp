@@ -28,6 +28,8 @@ enum class Cue
     Aim,
     Explosion,
     HitMarker,
+    Launch,
+    Portal,
     Count
 };
 
@@ -70,6 +72,7 @@ class Audio
     void load(Cue cue, const std::filesystem::path &file, int polyphony);
     Sound synthesizeExplosion();
     Sound synthesizeHit();
+    Sound synthesizeTransit(bool portal);
     void start(Voice &v, float volume, float pan, float pitch);
 };
 } // namespace lb::gfx

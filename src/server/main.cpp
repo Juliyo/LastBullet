@@ -17,7 +17,7 @@ void stop(int)
 void usage()
 {
     std::puts("LastBulletServer [--port N] [--bots 0-7] [--difficulty 0-3] [--goal 1-99] [--arsenal]\n"
-              "                 [--lobby | --wait-for 1-8]   (wait for human players before starting)\n"
+              "                 [--map landing|vertice] [--lobby | --wait-for 1-8]\n"
               "                 [--ticks N]   (exit after N ticks, for tests)");
 }
 } // namespace
@@ -25,6 +25,7 @@ void usage()
 int main(int argc, char **argv)
 {
     lb::GameSettings settings;
+    lb::Arena arena = lb::Arena::Landing;
     long long ticks = -1;
     int waitFor = 0;
     for (int i = 1; i < argc; i++)
@@ -42,6 +43,14 @@ int main(int argc, char **argv)
             if (arg == "--port")
             {
                 settings.port = value(1, 65535);
+            }
+            else if (arg == "--map")
+            {
+                if (i + 1 >= argc || !lb::parseArena(argv[i + 1]))
+                {
+                    throw std::invalid_argument("Use --map landing or --map vertice");
+                }
+                arena = lb::parseArena(argv[++i]).value();
             }
             else if (arg == "--bots")
             {
@@ -90,7 +99,7 @@ int main(int argc, char **argv)
         {
             throw std::runtime_error("Missing assets/maps/landing.json");
         }
-        auto map = std::make_shared<const lb::MapData>(lb::MapData::load(assets / "maps/landing.json"));
+        auto map = std::make_shared<const lb::MapData>(lb::MapData::loadArena(assets, arena));
         lb::HostSession session(map, settings, "", true);
         std::printf("LastBullet server on UDP %d, map %s, %d bots\n", session.port(), map->name.c_str(), settings.bots);
         for (const auto &ip : lb::net::localAddresses())

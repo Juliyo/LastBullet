@@ -170,7 +170,8 @@ void scoreboard(Canvas &c, const HudInfo &h)
         title = "VICTORIA  /  " + s.fighters[size_t(s.match.winner)].name;
     }
     c.text(title, 267, 137, 33, cyan, 0, true);
-    c.text("LANDING    /    " + std::to_string(s.match.fragLimit) + " BAJAS", 1012, 137, 18, muted, 1);
+    c.text(string(arenaTitle(h.map->arena)) + "    /    " + std::to_string(s.match.fragLimit) + " BAJAS", 1012, 137, 18,
+           muted, 1);
     c.text("NOMBRE", 295, 202, 18, muted);
     c.text("BAJAS", 702, 202, 18, muted, 1);
     c.text("MUERTES", 855, 202, 18, muted, 1);
@@ -205,9 +206,13 @@ void scoreboard(Canvas &c, const HudInfo &h)
 
 // Rasterize the walkable layer once. Top-down projections of complete boxes
 // include the storage tanks and roofs, obscuring the routes under them.
-Texture floorPlan(const MapData &map)
+Texture floorPlan(const MapData &map, int deck)
 {
     constexpr int n = 384;
+    bool vertical = map.arena == Arena::Vertice;
+    float lower = vertical ? (deck - 1) * 8.f - 4.1f : -6.f;
+    float upper = vertical ? (deck - 1) * 8.f + 4.1f : 5.34f;
+    float cut = vertical ? upper : 6.35f;
     const auto &bounds = map.bounds;
     float span = std::max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
     const float unit = span / n;
@@ -228,7 +233,7 @@ Texture floorPlan(const MapData &map)
             ext += Vec3{std::abs(a.x), std::abs(a.y), std::abs(a.z)} * half[i];
         }
         // The highest Landing walkway is at 4.94, the lowest is underground.
-        if (p.colliderCenter.y - ext.y > 6.35f)
+        if (p.colliderCenter.y - ext.y > cut)
         {
             continue;
         }
@@ -257,15 +262,19 @@ Texture floorPlan(const MapData &map)
                     lo = std::max(lo, std::min(t0, t1));
                     hi = std::min(hi, std::max(t0, t1));
                 }
-                if (hi >= lo && lo < 6.35f)
+                if (hi >= lo && lo < cut)
                 {
+                    if (vertical && p.zone != "deck" && p.zone != "ramp")
+                    {
+                        hi = upper + 1;
+                    }
                     level[z * n + x] = std::max(level[z * n + x], hi);
                 }
             }
         }
     }
     Image image = GenImageColor(n, n, BLANK);
-    auto floor = [&](int i) { return level[i] > -6.f && level[i] < 5.34f; };
+    auto floor = [&](int i) { return level[i] > lower && level[i] < upper; };
     for (int z = 2; z < n - 2; z++)
     {
         for (int x = 2; x < n - 2; x++)
@@ -281,7 +290,7 @@ Texture floorPlan(const MapData &map)
                 edge |= !floor(i + d);
                 stair |= std::abs(level[i] - level[i + d]) > .79f;
             }
-            float height = std::clamp((level[i] + 1) / 6.f, 0.f, 1.f);
+            float height = vertical ? (level[i] - lower) / (upper - lower) : std::clamp((level[i] + 1) / 6.f, 0.f, 1.f);
             Color color = ColorLerp({31, 54, 76, 255}, {75, 113, 144, 255}, height);
             if (stair)
             {
@@ -301,7 +310,7 @@ Texture floorPlan(const MapData &map)
     return plan;
 }
 
-void minimap(Canvas &c, const HudInfo &h, Texture plan)
+void minimap(Canvas &c, const HudInfo &h, Texture plan, int deck)
 {
     const auto &map = *h.map;
     const float x0 = 35 - c.dx, y0 = 31 - c.dy, size = 142;
@@ -328,9 +337,45 @@ void minimap(Canvas &c, const HudInfo &h, Texture plan)
             DrawCircleSector(at, reach, base * RAD2DEG - 39, base * RAD2DEG + 39, 15, Fade(cyan, .24f));
         }
     }
+    if (deck)
+    {
+        c.rect(x0 - 8, y0 + size + 11, size + 16, 24, Fade(dark, .87f));
+        c.text("NIVEL  0" + std::to_string(deck), x0 + 2, y0 + size + 23, 15, WHITE, 0, true, .7f);
+        for (int i = 0; i < 5; i++)
+        {
+            c.rect(x0 + size - 51 + float(i) * 10, y0 + size + 20, 7, 6, i == deck - 1 ? cyan : Fade(muted, .43f));
+        }
+        for (const auto &t : map.transits)
+        {
+            if (std::abs(t.entrance.y - (deck - 1) * 8.f) > 4.f)
+            {
+                continue;
+            }
+            auto p = to(t.entrance);
+            DrawCircleV(p, 5.1f, dark);
+            if (t.kind == TransitKind::Portal)
+            {
+                DrawRing(p, 2.4f, 4.2f, 0, 360, 18, {215, 118, 255, 255});
+            }
+            else
+            {
+                for (int j : {0, 3})
+                {
+                    for (int s : {-1, 1})
+                    {
+                        DrawLineEx({p.x + 3.45f * s, p.y + .5f + j}, {p.x, p.y - 3.f + j}, 1.7f, {63, 255, 217, 255});
+                    }
+                }
+            }
+        }
+    }
     for (size_t n = 0; n < map.pickups.size() && n < h.state->pickups.size(); n++)
     {
         const auto &spot = map.pickups[n];
+        if (deck && std::abs(spot.position.y - (deck - 1) * 8.f) > 4.f)
+        {
+            continue;
+        }
         Vector2 centre = to(spot.position);
         bool charge = h.state->match.mode == GameMode::Arsenal && spot.kind != PickupKind::Health;
         Color colour = gfx::pickupColor(charge ? PickupKind::Assault : spot.kind);
@@ -549,7 +594,10 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
     {
         bool spare = !p.motor.airJumpUsed;
         c.rect(28, 581, 179, 26, Fade(dark, .8f));
-        c.text(spare ? "DOBLE SALTO" : "SALTO AGOTADO", 42, 594, 15, spare ? cyan : muted, 0, true, 1.f);
+        c.text(p.motor.launchTime > 0 ? "IMPULSO"
+               : spare                ? "DOBLE SALTO"
+                                      : "SALTO AGOTADO",
+               42, 594, 15, spare ? cyan : muted, 0, true, 1.f);
         DrawTriangle({186, 587}, {180, 599}, {192, 599}, spare ? cyan : line);
     }
     Weapon w = arsenal.current;
@@ -671,9 +719,12 @@ Interface::~Interface()
     UnloadShader(header);
     UnloadFont(title);
     UnloadFont(body);
-    if (plan.id)
+    for (auto plan : plans)
     {
-        UnloadTexture(plan);
+        if (plan.id)
+        {
+            UnloadTexture(plan);
+        }
     }
     for (Texture t : {logo, hud, scope, splash})
     {
@@ -713,7 +764,7 @@ void Interface::loading(const std::string &text)
     EndDrawing();
 }
 
-void Interface::demoCard(bool credits, bool hint)
+void Interface::demoCard(bool credits, bool hint, Arena arena)
 {
     Canvas c(title, body);
     if (credits)
@@ -723,7 +774,7 @@ void Interface::demoCard(bool credits, bool hint)
         DrawTexturePro(logo, {364, 11, 549, 85}, {79, 284, 502, 78}, {}, 0, WHITE);
         EndShaderMode();
         c.rect(88, 391, 42, 3, cyan);
-        c.text("LANDING", 146, 392, 19, cyan, 0, true, 3.f);
+        c.text(arenaTitle(arena), 146, 392, 19, cyan, 0, true, 3.f);
         c.text("PARADOX STUDIOS", 568, 392, 19, WHITE, 1, true, 2.f);
     }
     else if (hint)
@@ -744,7 +795,8 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
         c.rect(170, 88, 940, 544, panel);
         c.rect(170, 88, 940, 3, cyan);
         c.text("SALA DE ESPERA", 211, 147, 35, WHITE, 0, true);
-        c.text((s.match.mode == GameMode::Arsenal ? "ARSENAL    /    " : "LANDING    /    ") +
+        c.text(string(arenaTitle(h->map->arena)) +
+                   (s.match.mode == GameMode::Arsenal ? "    /    ARSENAL    /    " : "    /    ") +
                    std::to_string(s.match.fragLimit) + " BAJAS",
                1065, 147, 21, cyan, 1, true, 1);
         c.rect(211, 191, 858, 1, line);
@@ -815,11 +867,18 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
         }
         if (minimapVisible && !h->scoped && h->state->match.phase != Phase::Intermission && !IsKeyDown(KEY_TAB))
         {
+            int deck = 0;
+            if (h->map->arena == Arena::Vertice)
+            {
+                auto &player = h->state->fighters[size_t(h->local)];
+                deck = 1 + std::clamp(int(std::round(player.motor.position.y / 8)), 0, 4);
+            }
+            auto &plan = plans[size_t(deck)];
             if (!plan.id)
             {
-                plan = floorPlan(*h->map);
+                plan = floorPlan(*h->map, deck);
             }
-            minimap(c, *h, plan);
+            minimap(c, *h, plan, deck);
         }
         if (page == Screen::Match)
         {
@@ -863,7 +922,7 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
     DrawTexturePro(logo, {364, 11, 549, 85}, {74, 64, 465, 72}, {}, 0, WHITE);
     EndShaderMode();
     c.rect(80, 165, 36, 3, cyan);
-    c.text("LANDING", 131, 166, 19, cyan, 0, true, 2.7f);
+    c.text(arenaTitle(settings.arena), 131, 166, 19, cyan, 0, true, 2.7f);
     c.text(settings.game.mode == GameMode::Arsenal ? "ARSENAL" : "DEATH MATCH", 528, 166, 18, muted, 1, true, 1.8f);
     c.rect(80, 194, 448, 1, line);
     c.text("PARADOX STUDIOS     /     LASTBULLET   3.1", 80, 679, 16, muted, 0, true, 1.2f);
@@ -1007,17 +1066,27 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
         int difficulty = int(game.difficulty);
         int mode = int(game.mode);
         c.text(solo ? "JUGAR CON IA" : "CREAR PARTIDA", 80, 224, 29, WHITE, 0, true);
-        field("Nombre", settings.name, 1, 273, 16);
-        c.stepper("Modo", mode ? "Arsenal" : "Clásico", mode, 0, 1, 325);
+        field("Nombre", settings.name, 1, 269, 16);
+        c.text("Mapa", 80, 317, 22, muted);
+        if (c.button("Landing", 213, 298, 153, 38, settings.arena == Arena::Landing, true))
+        {
+            settings.arena = Arena::Landing;
+        }
+        if (c.button("Vértice", 375, 298, 153, 38, settings.arena == Arena::Vertice, true))
+        {
+            settings.arena = Arena::Vertice;
+        }
+        c.stepper("Modo", mode ? "Arsenal" : "Clásico", mode, 0, 1, 360);
         game.mode = GameMode(mode);
-        c.stepper("Bots", std::to_string(game.bots), game.bots, solo ? 1 : 0, kMaxPlayers - (solo ? 1 : 2), 372);
-        c.stepper("Dificultad", kDifficulties[difficulty], difficulty, 0, 3, 419);
+        c.stepper("Bots", std::to_string(game.bots), game.bots, solo ? 1 : 0, kMaxPlayers - (solo ? 1 : 2), 403);
+        c.stepper("Dificultad", kDifficulties[difficulty], difficulty, 0, 3, 446);
         game.difficulty = ai::Difficulty(difficulty);
-        c.stepper("Objetivo", std::to_string(game.fragLimit) + " bajas", game.fragLimit, 5, 50, 466, 5);
-        c.text(mode   ? "Cada baja cambia tu arma. Conservas el progreso."
+        c.stepper("Objetivo", std::to_string(game.fragLimit) + " bajas", game.fragLimit, 5, 50, 489, 5);
+        c.text(mode                               ? "Cada baja cambia tu arma. Conservas el progreso."
+               : settings.arena == Arena::Vertice ? "Saltos en turquesa    /    Portales en violeta"
                : solo ? "Partida local    /    ESC para pausar"
                       : "UDP " + std::to_string(game.port) + "    /    Los bots ceden su plaza a jugadores",
-               80, 515, 18, mode ? cyan : muted);
+               80, 527, 18, mode ? cyan : muted);
         if ((c.button(solo ? "INICIAR" : "ABRIR SALA", 80, 550, 300, 53, true) || enter) && nameReady())
         {
             settings.save();

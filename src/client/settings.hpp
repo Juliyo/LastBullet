@@ -11,6 +11,7 @@ struct Settings
     std::string name = "Piloto";
     std::string address = "127.0.0.1";
     GameSettings game;
+    Arena arena = Arena::Landing;
     int sensitivity = 5; // 1..15
     int volume = 70;     // 0..100
     int music = 45;      // 0..100

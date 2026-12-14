@@ -100,9 +100,9 @@ Application::Application(Options o) : options(std::move(o))
         UnloadImage(icon);
     }
     ui = std::make_unique<Interface>(assets);
-    ui->loading("CARGANDO LANDING");
-    map = std::make_shared<const MapData>(MapData::load(assets / "maps/landing.json"));
-    menuPhysics = std::make_unique<PhysicsWorld>(*map);
+    settings.arena = options.arena.value_or(settings.arena);
+    ui->loading(std::string("CARGANDO ") + arenaTitle(settings.arena));
+    selectArena(settings.arena);
     renderer = std::make_unique<gfx::Renderer>(assets);
     effects = std::make_unique<gfx::Effects>();
     audio = std::make_unique<gfx::Audio>(assets, options.mute || options.smoke || !options.shots.empty());
@@ -120,6 +120,21 @@ Application::~Application()
     {
         CloseWindow();
     }
+}
+
+void Application::selectArena(Arena choice)
+{
+    if (map && map->arena == choice)
+    {
+        return;
+    }
+    auto &data = maps.at(size_t(choice));
+    if (!data)
+    {
+        data = std::make_shared<const MapData>(MapData::loadArena(assets, choice));
+    }
+    map = data;
+    menuPhysics = std::make_unique<PhysicsWorld>(*map);
 }
 
 void Application::applySettings()
@@ -144,7 +159,10 @@ void Application::leave()
     jumpLatch = reloadLatch = fireLatch = false;
     selectLatch = -1;
     stepTimers.fill(0);
-    EnableCursor();
+    if (!options.smoke && options.shots.empty())
+    {
+        EnableCursor();
+    }
     audio->setMusic(true);
     ui->show(Screen::Home);
 }
@@ -282,7 +300,7 @@ void Application::step(bool active, ai::Bot *pilot)
     {
         eyePrevious = eyeCurrent;
         eyeCurrent = session->state().fighters[size_t(me)].eye();
-        if (!eyeValid)
+        if (!eyeValid || distance(eyePrevious, eyeCurrent) > 6.f)
         {
             eyePrevious = eyeCurrent;
             eyeValid = true;
@@ -401,6 +419,24 @@ void Application::present(const GameEvent &e)
         }
         break;
     }
+    case EventType::Launch:
+        effects->boost(e.a);
+        effects->spawnFlash(e.a, {50, 245, 236, 255});
+        audio->play(gfx::Cue::Launch, e.a);
+        break;
+    case EventType::Portal:
+        effects->spawnFlash(e.a, {175, 72, 255, 255});
+        effects->spawnFlash(e.b, {199, 123, 255, 255});
+        audio->play(gfx::Cue::Portal, e.a, .64f, .85f);
+        if (e.actor == me)
+        {
+            audio->play2D(gfx::Cue::Portal, .8f);
+        }
+        else
+        {
+            audio->play(gfx::Cue::Portal, e.b);
+        }
+        break;
     case EventType::Jump:
         if (e.detail)
         {
@@ -521,7 +557,8 @@ Camera3D Application::menuCamera() const
     float azimuth = .946f + .039f * a;
     float aspect = float(GetScreenWidth()) / std::max(1, GetScreenHeight());
     float setback = std::max(0.f, 1.71f - aspect) * 1.37f;
-    Vec3 at = Vec3{48.7f, 6.32f, -20.1f} - forwardFrom(azimuth) * (2.68f + .16f * a + setback) -
+    Vec3 centre = map->arena == Arena::Vertice ? Vec3{-1.2f, 34.66f, 2.4f} : Vec3{48.7f, 6.32f, -20.1f};
+    Vec3 at = centre - forwardFrom(azimuth) * (2.68f + .16f * a + setback) -
               rightFrom(azimuth) * (1.02f * std::clamp(aspect, 1.3f, 1.92f));
     cam.position = rv(at);
     cam.target = rv(at + forwardFrom(azimuth, .326f));
@@ -755,6 +792,10 @@ int Application::run()
             DrawFPS(10, GetScreenHeight() - 24);
         }
         EndDrawing();
+        if (!session)
+        {
+            selectArena(settings.arena);
+        }
         switch (action)
         {
         case Action::Solo:
@@ -811,9 +852,9 @@ int Application::run()
                     double luminance = renderer->sceneLuminance();
                     std::printf("smoke: %d frames, %.2f ms per frame, luminance %.3f\n", smokeFrames,
                                 1000.0 * smokeTime / smokeFrames, luminance);
-                    std::printf("playing %s, slot %d, humans %d, round %u\n",
+                    std::printf("playing %s, slot %d, humans %d, round %u, map %s\n",
                                 s.match.mode == GameMode::Arsenal ? "Arsenal" : "Classic", session->localSlot(),
-                                mostHumans, s.match.round);
+                                mostHumans, s.match.round, session->map().name.c_str());
                     return std::isfinite(luminance) && luminance > 0 ? 0 : 1;
                 }
             }
@@ -928,6 +969,52 @@ void Application::renderShots()
     }
     self.health = 100;
     self.respawn = 0;
+    if (map->arena == Arena::Vertice)
+    {
+        effects->clear();
+        kills.clear();
+        feedback = {};
+        hitMarker = hurt = notice = viewKick = landDip = roll = 0;
+        self.motor = {};
+        self.arsenal.select(Weapon::Assault);
+        self.arsenal.switching = self.arsenal.reloading = self.protection = 0;
+        auto overlook = [&](const char *name, Vector3 pos, Vector3 aim, float fov) {
+            capture(name, {pos, aim, {0, 1, 0}, fov, CAMERA_PERSPECTIVE}, false);
+        };
+        auto first = [&](const char *name, Vec3 pos, Vec3 aim) {
+            self.motor.position = pos;
+            self.motor.grounded = true;
+            eyeCurrent = eyePrevious = self.eye();
+            eyeValid = true;
+            yaw = self.yaw = yawTowards(aim - eyeCurrent);
+            pitch = self.pitch = pitchTowards(aim - eyeCurrent);
+            capture(name, matchCamera(1), true);
+        };
+        overlook("station.png", {-55, 47, 63}, {1, 15, 0}, 58);
+        overlook("orbit.png", {-52, 22, 44}, {0, 23, 0}, 59);
+        overlook("tiers.png", {-34, 11, 30}, {3, 14, 0}, 69);
+        overlook("vertical.png", {0, 108, 14}, {0, 0, 0}, 53);
+        first("launch.png", {-18, 0, 20}, {-10, 3.8f, 10});
+        first("portal.png", {16, 0, 21}, {17, 2.52f, 32});
+        first("reactor.png", {-10, 0, -10}, {0, 6, 0});
+        first("exchange.png", {0, 16, 19}, {0, 19, 0});
+        first("view.png", {-25, 24, 7}, {0, 25, -2});
+        first("summit.png", {0, 32, -7}, {26, 33, -12});
+        first("slope.png", {30, 8, -8}, {19, 15, -18});
+        first("entry.png", {-7, 16, 24}, {-6, 19, 36});
+        if (!options.quickShots)
+        {
+            for (size_t i = 0; i < map->spawns.size(); ++i)
+            {
+                const auto &s = map->spawns[i];
+                first(("spawn" + std::to_string(i) + ".png").c_str(), s.position,
+                      s.position + forwardFrom(s.yaw) * 24 + Vec3{0, 3.45f, 0});
+            }
+            ui->page = Screen::Lobby;
+            capture("lobby.png", matchCamera(1), true);
+        }
+        return;
+    }
     // Keep references comparable: a view over the landing pad from node 45.
     self.motor.position = map->nav.at(45).position;
     self.motor.position.y = session->physics().floorBelow(self.motor.position + Vec3{0, 1, 0}, 6);

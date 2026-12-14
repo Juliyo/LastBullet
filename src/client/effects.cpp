@@ -141,6 +141,61 @@ void hologram(Vec3 eye, const Pad &pad, float time)
     }
 }
 
+void transitField(Vec3 eye, Vec3 right, Vec3 up, const Transit &pad, float time)
+{
+    const bool warp = pad.kind == TransitKind::Portal;
+    Vec3 p = pad.entrance + Vec3{0, .3f, 0}, axis{0, 1, 0};
+    if ((eye - p).lengthSq() > 85 * 85)
+    {
+        return;
+    }
+    if (warp)
+    {
+        Vec3 centre = p + axis * 2.34f;
+        Vec3 normal{0, 0, 1};
+        for (int i = 0; i < 5; i++)
+        {
+            float a = -time * 1.63f + i * 2 * kPi / 5;
+            arc(centre, normal, 1.914f, .044f, {234, 145, 255, 158}, 12, a, .86f);
+            Vec3 q = centre + Vec3{std::cos(a), std::sin(a), 0} * 1.914f;
+            quad(q, right * .34f, up * .34f, {159, 118, 255, 174});
+        }
+        float angle = time * 1.08f;
+        for (int i = 0; i < 3; i++)
+        {
+            arc(pad.exit + axis * .163f, axis, 1.57f, .051f, {169, 97, 255, 185}, 16, angle + i * 2.0944f, .92f);
+        }
+    }
+    else
+    {
+        Vec3 across = (eye - p).flat().normalized().cross(axis);
+        for (int i = 0; i < 3; i++)
+        {
+            float a = time * .96f + i / 3.f;
+            a -= std::floor(a);
+            Vec3 q = p + axis * (.18f + a * 3.4f);
+            Color c{68, 255, 213, opacity(211 * std::sin(kPi * a))};
+            for (float side : {-1.f, 1.f})
+            {
+                streak(eye, q + across * (side * .66f), q + axis * .46f, .106f, c, .67f);
+            }
+            c.a = opacity(93 * (1.f - a));
+            arc(q, axis, 1.92f - .45f * a, .065f, c, 32);
+        }
+    }
+    for (int i = 0; i < 23; i++)
+    {
+        float k = time * (warp ? .56f : .92f) + i * .38196f;
+        k -= std::floor(k);
+        float a = float(i) * 2.39996f + time * (warp ? 1.32f : .46f);
+        Vec3 outward{std::sin(a), 0, std::cos(a)};
+        Vec3 q = p + outward * (1.67f + .25f * std::cos(float(i)) - .47f * k) + axis * (k * (warp ? 4.7f : 5.2f));
+        Color c = warp ? Color{200, 121, 255, 255} : Color{51, 245, 238, 255};
+        c.a = opacity(158 * std::sin(k * kPi));
+        streak(eye, q - axis * (warp ? .17f : .75f), q, .029f, c);
+    }
+}
+
 void dust(Vec3 right, Vec3 up, Vec3 eye, const MapData &map, float time)
 {
     // Stable positions in world space. Only a few glints pass each lamp.
@@ -615,6 +670,19 @@ void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> p
         rlSetTexture(0);
     };
     BeginBlendMode(BLEND_ALPHA);
+    if (!map.transits.empty())
+    {
+        SetShaderValue(sprite, GetShaderLocation(sprite, "phase"), &time, SHADER_UNIFORM_FLOAT);
+        batch(flame, -2.f);
+        for (const auto &t : map.transits)
+        {
+            if (t.kind == TransitKind::Portal)
+            {
+                quad(t.entrance + Vec3{0, 2.64f, 0}, {2.32f, 0, 0}, {0, 2.44f, 0}, WHITE);
+            }
+        }
+        flush();
+    }
     batch(hole, 1.f);
     for (const auto &d : decals)
     {
@@ -722,6 +790,13 @@ void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> p
     for (const Pad &p : pads)
     {
         hologram(eye, p, time);
+    }
+    for (const auto &t : map.transits)
+    {
+        if ((t.entrance - eye).dot(front) > -3 || (t.exit - eye).dot(front) > -3)
+        {
+            transitField(eye, right, up, t, time);
+        }
     }
     if (quality > 0)
     {

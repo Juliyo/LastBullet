@@ -13,6 +13,28 @@ bool walkable(const PhysicsWorld &physics, Vec3 a, Vec3 b)
     {
         return false;
     }
+    if (!physics.transits().empty())
+    {
+        // Clear sight through a gap does not mean we can walk across it.
+        // Also avoid cutting across an unrelated pad on the way to a goal.
+        int samples = int(std::ceil((a - b).flat().length() / 1.6f));
+        for (int i = 1; i < samples; i++)
+        {
+            Vec3 p = lerp(a, b, float(i) / float(samples));
+            if (!physics.raycast(p + Vec3{0, .65f, 0}, p - Vec3{0, 1.4f, 0}).hit)
+            {
+                return false;
+            }
+            for (const auto &t : physics.transits())
+            {
+                if (std::abs(p.y - t.entrance.y) < 1.f && (p - t.entrance).flat().lengthSq() < t.radius * t.radius &&
+                    distance(t.entrance, b) > .5f && distance(t.entrance, a) > t.radius)
+                {
+                    return false;
+                }
+            }
+        }
+    }
     // Rays along both sides of the capsule too: a line that only grazes a
     // corner is not a way the body fits through.
     Vec3 side = (b - a).flat();
@@ -33,6 +55,7 @@ bool walkable(const PhysicsWorld &physics, Vec3 a, Vec3 b)
 
 NavGraph::NavGraph(const MapData &map)
 {
+    shortcuts = !map.transits.empty();
     nodes.resize(map.nav.size());
     for (size_t i = 0; i < map.nav.size(); i++)
     {
@@ -44,7 +67,15 @@ NavGraph::NavGraph(const MapData &map)
         auto &edges = nodes[size_t(a)].edges;
         if (std::none_of(edges.begin(), edges.end(), [&](const Edge &e) { return e.to == b; }))
         {
-            edges.push_back({b, distance(nodes[size_t(a)].position, nodes[size_t(b)].position)});
+            float cost = distance(nodes[size_t(a)].position, nodes[size_t(b)].position);
+            for (const auto &t : map.transits)
+            {
+                if (a == t.from && b == t.to)
+                {
+                    cost = tuning::runSpeed * (t.flight + .12f);
+                }
+            }
+            edges.push_back({b, cost});
         }
     };
     for (size_t i = 0; i < map.nav.size(); i++)
@@ -52,7 +83,7 @@ NavGraph::NavGraph(const MapData &map)
         for (int to : map.nav[i].links)
         {
             link(int(i), to);
-            if (nodes[i].position.y - nodes[size_t(to)].position.y < 3.8f)
+            if (!shortcuts && nodes[i].position.y - nodes[size_t(to)].position.y < 3.8f)
             {
                 link(to, int(i));
             }
@@ -94,6 +125,9 @@ std::vector<int> NavGraph::search(int from, int to) const
         return {};
     }
     const size_t n = nodes.size();
+    auto estimate = [&](int id) {
+        return shortcuts ? 0.f : distance(nodes[size_t(id)].position, nodes[size_t(to)].position);
+    };
     std::vector<float> g(n, 1e30f);
     std::vector<int> parent(n, -1);
     using Item = std::pair<float, int>;
@@ -108,7 +142,7 @@ std::vector<int> NavGraph::search(int from, int to) const
         {
             break;
         }
-        if (f - distance(nodes[size_t(at)].position, nodes[size_t(to)].position) > g[size_t(at)] + 1e-3f)
+        if (f - estimate(at) > g[size_t(at)] + 1e-3f)
         {
             continue; // stale entry
         }
@@ -119,7 +153,7 @@ std::vector<int> NavGraph::search(int from, int to) const
             {
                 g[size_t(e.to)] = cost;
                 parent[size_t(e.to)] = at;
-                open.push({cost + distance(nodes[size_t(e.to)].position, nodes[size_t(to)].position), e.to});
+                open.push({cost + estimate(e.to), e.to});
             }
         }
     }
@@ -281,11 +315,44 @@ std::optional<Vec3> PathFollower::steer(const PhysicsWorld &physics, const Motor
         return std::nullopt;
     }
     Vec3 at = motor.position;
+    // The trigger fires before we touch the centre of its waypoint. Consume
+    // the entrance on takeoff/arrival so we never steer back into it.
+    if (motor.launchTime > 0 || motor.portalTime > 0)
+    {
+        for (const auto &t : physics.transits())
+        {
+            if (distance(t.entrance, path[index]) < .2f && index + 1 < path.size() &&
+                distance(t.exit, path[index + 1]) < .2f && (motor.launchTime > 0 || distance(t.exit, at) < 4.f))
+            {
+                ++index;
+                break;
+            }
+        }
+        if (motor.launchTime > 0)
+        {
+            return path[index];
+        }
+    }
     // Advance past reached waypoints and the ones we can already cut to.
     while (index < path.size())
     {
         Vec3 d = path[index] - at;
         bool reached = d.flat().length() < 1.4f && std::abs(d.y) < 3.f;
+        if (!physics.transits().empty() && index + 1 < path.size() && std::abs(path[index + 1].y - path[index].y) > 6.f)
+        {
+            bool entrance = false;
+            for (const auto &t : physics.transits())
+            {
+                if (distance(t.entrance, path[index]) < .2f)
+                {
+                    entrance = true;
+                }
+            }
+            if (entrance)
+            {
+                reached = false;
+            }
+        }
         bool shortcut = index + 1 < path.size() && walkable(physics, at, path[index + 1]) &&
                         std::abs(path[index + 1].y - at.y) < 1.f;
         if (!reached && !shortcut)

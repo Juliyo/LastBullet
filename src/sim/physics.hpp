@@ -31,6 +31,8 @@ struct MotorState
     bool grounded = false;
     bool airJumpUsed = false;
     float wedgedTime = 0; // seconds held up by steep faces while falling
+    float launchTime = 0; // initial ballistic flight, then free air control
+    float portalTime = 0; // short lockout at a portal exit
 };
 struct MoveIntent
 {
@@ -41,6 +43,7 @@ struct MoveResult
 {
     bool jumped = false, airJumped = false, landed = false;
     float impactSpeed = 0;
+    int transit = -1;
 };
 struct RayHit
 {
@@ -71,5 +74,6 @@ class PhysicsWorld
     // Finds the floor under a point (used to place pickups and spawns).
     float floorBelow(Vec3 point, float maxDrop = 50) const;
     float killHeight() const;
+    const std::vector<Transit> &transits() const;
 };
 } // namespace lb

@@ -110,7 +110,7 @@ class Renderer
     std::vector<int> propLayer; // depth layer of each prop, against coplanar neighbours
     Texture nebula{}, detail{}, earth{}, night{}, clouds{}, moon{};
     int depthSurface = -1;
-    std::array<int, 9> skyLoc{-1};
+    std::array<int, 10> skyLoc{-1};
     unsigned shadowFbo = 0;
     // The station never moves: its sun depth is drawn once and copied each frame.
     unsigned staticShadowFbo = 0;

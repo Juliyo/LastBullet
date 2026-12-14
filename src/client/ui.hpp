@@ -88,11 +88,12 @@ class Interface
     Action draw(Settings &settings, const HudInfo *hud);
     // Loading screen with the original artwork.
     void loading(const std::string &text);
-    void demoCard(bool credits, bool hint);
+    void demoCard(bool credits, bool hint, Arena arena);
 
   private:
     Font title{}, body{};
-    Texture logo{}, hud{}, scope{}, splash{}, plan{};
+    Texture logo{}, hud{}, scope{}, splash{};
+    std::array<Texture, 6> plans{}; // Landing, then one per level of Vértice
     Shader header{};
     bool minimapVisible = true;
     int focus = 0, ipIndex = 0;

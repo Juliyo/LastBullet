@@ -20,6 +20,7 @@ struct Options
     bool quickShots = false;
     bool demo = false, recordDemo = false;
     std::string connect, name;
+    std::optional<Arena> arena;
 };
 
 class Application
@@ -35,6 +36,7 @@ class Application
     std::filesystem::path assets;
     net::NetworkSystem network;
     std::shared_ptr<const MapData> map;
+    std::array<std::shared_ptr<const MapData>, 2> maps;
     std::unique_ptr<PhysicsWorld> menuPhysics;
     std::unique_ptr<gfx::Renderer> renderer;
     std::unique_ptr<gfx::Effects> effects;
@@ -61,6 +63,7 @@ class Application
     std::array<float, kMaxPlayers> stepTimers{};
 
     void applySettings();
+    void selectArena(Arena choice);
     void startSolo();
     void startHost();
     void startJoin();

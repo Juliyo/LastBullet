@@ -38,6 +38,15 @@ Audio::Audio(const std::filesystem::path &assets, bool mute)
     load(Cue::Pickup, s / "pickup.wav", 2);
     load(Cue::Footstep, s / "footsteps.wav", 8);
     load(Cue::Aim, s / "Aim.mp3", 2);
+    for (auto type : {Cue::Launch, Cue::Portal})
+    {
+        auto &v = voices[size_t(type)];
+        v.base = synthesizeTransit(type == Cue::Portal);
+        for (int i = 0; i < 4; i++)
+        {
+            v.aliases.push_back(LoadSoundAlias(v.base));
+        }
+    }
     auto &explosion = voices[size_t(Cue::Explosion)];
     explosion.base = synthesizeExplosion();
     for (int i = 0; i < 4; i++)
@@ -147,6 +156,27 @@ Sound Audio::synthesizeHit()
     Sound s = LoadSoundFromWave(w);
     UnloadWave(w);
     return s;
+}
+
+Sound Audio::synthesizeTransit(bool portal)
+{
+    constexpr int rate = 44100;
+    const int count = int((portal ? .82f : .74f) * rate);
+    std::vector<short> pcm(count);
+    Random random(941);
+    float phase = 0, wind = 0;
+    for (int i = 0; i < count; i++)
+    {
+        float t = float(i) / rate;
+        float hz = portal ? 174 + 510 * std::exp(-t * 9) + 130 * t : 66 + 266 * t * t;
+        phase += hz * (2 * kPi / rate);
+        wind += (random.range(-1, 1) - wind) * (.045f + .24f * std::exp(-t * 9));
+        float env = std::min(t * 100, 1.f) * std::exp(-t * 5.f) * (1.f - float(i) / count);
+        float signal = portal ? .36f * std::sin(phase) + .28f * std::sin(phase * 1.5f) + wind * .39f
+                              : wind * 1.24f + .53f * std::sin(phase) + .27f * std::sin(phase * 2.013f);
+        pcm[i] = short(std::clamp(signal * env, -1.f, 1.f) * 30000);
+    }
+    return LoadSoundFromWave(Wave{unsigned(count), rate, 16, 1, pcm.data()});
 }
 
 void Audio::listen(Vec3 position, float yaw)

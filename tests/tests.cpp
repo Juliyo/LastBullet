@@ -84,6 +84,13 @@ void mapIsTheOriginal()
     CHECK(counts[int(PickupKind::Rocket)] == 1);
     // Unity's Z axis is flipped: the arena lies on negative Z.
     CHECK(map->bounds.max.z <= 5 && map->bounds.min.z < -90);
+    // Sight lines through two cracked walls and three gaps in the decking.
+    PhysicsWorld physics(*map);
+    CHECK(physics.raycast({38, 7, -12}, {38, 7, -3}).hit);
+    CHECK(physics.raycast({19, 6, -57}, {19, 6, -46}).hit);
+    CHECK(physics.raycast({42.28f, 4, -63}, {42.28f, -5, -63}).hit);
+    CHECK(physics.raycast({64, 4, -44.64f}, {64, -1, -44.64f}).hit);
+    CHECK(physics.raycast({12, 7, -68.70f}, {12, -1, -68.70f}).hit);
 }
 
 void everySpawnHasFloor()
@@ -200,9 +207,8 @@ void weaponsAndRockets()
 
 // Bots must keep moving: over 6 minutes per difficulty, no bot may stay within
 // 2.5 m for 6 s unless it was fighting (standing to shoot is fine).
-void botsDoNotGetStuck()
+void botsDoNotGetStuck(std::shared_ptr<const MapData> map)
 {
-    auto map = landing();
     constexpr int window = kTickRate * 6;
     std::vector<std::pair<Vec3, std::string>> stuck;
     int duels = 0;
@@ -493,7 +499,7 @@ void networkLoopback()
 }
 // Plays as a networked client until the round ends; used by
 // scripts/test-network.ps1 to check the dedicated server with real peers.
-int peer(const char *name, const char *address, GameMode mode)
+int peer(const char *name, const char *address, GameMode mode, Arena expected)
 {
     net::NetworkSystem network;
     net::Endpoint endpoint;
@@ -521,7 +527,7 @@ int peer(const char *name, const char *address, GameMode mode)
         if (session.ready())
         {
             auto &state = session.state();
-            if (state.match.mode != mode ||
+            if (session.map().arena != expected || state.match.mode != mode ||
                 (mode == GameMode::Arsenal && !std::all_of(state.fighters.begin(), state.fighters.end(), validStage)))
             {
                 std::fprintf(stderr, "%s: inconsistent mode or inventory\n", name);
@@ -544,10 +550,26 @@ int peer(const char *name, const char *address, GameMode mode)
 
 int main(int argc, char **argv)
 {
-    if ((argc == 4 || argc == 5) && !std::strcmp(argv[1], "--peer"))
+    if (argc >= 4 && !std::strcmp(argv[1], "--peer"))
     {
-        return peer(argv[2], argv[3],
-                    argc == 5 && !std::strcmp(argv[4], "--arsenal") ? GameMode::Arsenal : GameMode::Classic);
+        auto mode = GameMode::Classic;
+        auto arena = Arena::Landing;
+        for (int i = 4; i < argc; ++i)
+        {
+            if (!std::strcmp(argv[i], "--arsenal"))
+            {
+                mode = GameMode::Arsenal;
+            }
+            else if (!std::strcmp(argv[i], "--expect-map") && i + 1 < argc && parseArena(argv[i + 1]))
+            {
+                arena = parseArena(argv[++i]).value();
+            }
+            else
+            {
+                return 2;
+            }
+        }
+        return peer(argv[2], argv[3], mode, arena);
     }
     std::pair<const char *, std::function<void()>> tests[] = {
         {"fuzzy", fuzzyMatchesOriginalRules},
@@ -560,7 +582,9 @@ int main(int argc, char **argv)
         {"protocol", protocolRoundTrip},
         {"network", networkLoopback},
         {"bots", botsPlayAWholeMatch},
-        {"stuck", botsDoNotGetStuck},
+        {"stuck-landing", [] { botsDoNotGetStuck(landing()); }},
+        {"stuck-vertice",
+         [] { botsDoNotGetStuck(std::make_shared<const MapData>(MapData::loadArena(findAssets(), Arena::Vertice))); }},
     };
     for (auto &[name, test] : tests)
     {

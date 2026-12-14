@@ -46,7 +46,7 @@ std::optional<Welcome> decodeWelcome(Reader &r)
     w.slot = int(r.u8());
     w.name = r.str(16);
     w.map = r.str(32);
-    if (!r.done() || w.slot >= kMaxPlayers || !validName(w.name) || !validName(w.map))
+    if (!r.done() || w.slot >= kMaxPlayers || !validName(w.name) || !parseArena(w.map))
     {
         return std::nullopt;
     }
@@ -133,6 +133,8 @@ std::vector<uint8_t> encodeSnapshot(const WorldState &s)
         w.u8(f.skin);
         w.vec(f.motor.position);
         w.vec(f.motor.velocity);
+        w.f32(f.motor.launchTime);
+        w.f32(f.motor.portalTime);
         w.f32(f.yaw);
         w.f32(f.pitch);
         w.i16(f.health);
@@ -209,6 +211,8 @@ bool decodeSnapshot(Reader &r, size_t pickups, WorldState &out)
         f.skin = uint8_t(r.u8());
         f.motor.position = r.vec(5000);
         f.motor.velocity = r.vec(500);
+        f.motor.launchTime = r.f32(3);
+        f.motor.portalTime = r.f32(1);
         f.yaw = r.f32(7);
         f.pitch = r.f32(2);
         f.health = int16_t(r.i16());

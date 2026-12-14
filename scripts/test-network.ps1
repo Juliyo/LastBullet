@@ -2,14 +2,16 @@
 # clients on loopback. Headless peers must agree on the winner. -Graphics
 # starts the actual OpenGL game twice and verifies that both enter play.
 param([string]$Build = "build", [string]$Server = "", [switch]$WaitForPlayers, [switch]$Arsenal,
-      [switch]$Graphics, [string]$Client = "", [ValidateRange(1,65535)][int]$Port = 39617)
+      [switch]$Graphics, [string]$Client = "", [ValidateRange(1,65535)][int]$Port = 39617,
+      [switch]$Vertice)
 $ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot\.."
 $children = @()
 try {
     if (!$Server) { $Server = "$Build\LastBulletServer.exe" }
     if (!$Client) { $Client = "$Build\LastBullet.exe" }
-    $arguments = "--port $Port --bots 4 --difficulty 3 --goal 3"
+    $map = if ($Vertice) { 'vertice' } else { 'landing' }
+    $arguments = "--port $Port --bots 4 --difficulty 3 --goal 3 --map $map"
     if ($WaitForPlayers) { $arguments += ' --wait-for 2' }
     $mode = if ($Arsenal) { ' --arsenal' } else { '' }
     $arguments += $mode
@@ -24,7 +26,7 @@ try {
             $argsForClient = "--smoke --size 1280x720 --name $name --connect 127.0.0.1:$Port"
         } else {
             $exe = "$Build\LastBulletTests.exe"
-            $argsForClient = "--peer $name 127.0.0.1:$Port$mode"
+            $argsForClient = "--peer $name 127.0.0.1:$Port$mode --expect-map $map"
         }
         $p = Start-Process $exe -ArgumentList $argsForClient -WindowStyle Hidden `
             -PassThru -RedirectStandardOutput "$Build/$name.log" -RedirectStandardError "$Build/$name.err"
@@ -43,8 +45,8 @@ try {
         $modeName = if ($Arsenal) { 'Arsenal' } else { 'Classic' }
         $slots = foreach ($name in 'Alpha', 'Bravo') {
             $log = Get-Content "$Build/$name.log" -Raw
-            if ($log -notmatch "playing $modeName, slot (\d+), humans 2, round ") {
-                throw "$name did not see both players in $modeName"
+            if ($log -notmatch "playing $modeName, slot (\d+), humans 2, round \d+, map $map") {
+                throw "$name did not see both players in $modeName on $map"
             }
             $Matches[1]
         }

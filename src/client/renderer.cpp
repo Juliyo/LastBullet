@@ -460,11 +460,35 @@ void Renderer::drawSkinned(const VertexAnimation &clip, VertexAnimation::Instanc
 void Renderer::drawScene(const Frame &f, Shader shader, bool shadowPass, Layer layer)
 {
     rlDisableBackfaceCulling();
-    if (layeredMap != f.map)
+    const bool vertical = f.map->arena == Arena::Vertice;
+    if (!vertical && layeredMap != f.map)
     {
         layerProps(*f.map);
     }
-    if (layer != Layer::Dynamic)
+    if (vertical)
+    {
+        if (layer != Layer::Dynamic)
+        {
+            for (const char *batch : {"Crown", "East", "West", "ArmourW", "ArmourE", "Switchbacks", "Core", "Perimeter",
+                                      "Boosters", "Portals", "Hull"})
+            {
+                drawStatic(models->get(std::string("art/vertice/") + batch + ".glb"), MatrixIdentity(), shader);
+            }
+            if (!shadowPass)
+            {
+                drawStatic(models->get("art/vertice/Sails.glb"), MatrixIdentity(), shader);
+                drawStatic(models->get("art/landing/Ferry.glb"), compose(ferry.centre, ferry.basis, {1, 1, 1}), shader);
+            }
+        }
+        if (layer != Layer::Static)
+        {
+            float spin = f.reducedMotion ? 0.f : f.time * .54f;
+            auto *rotor = models->get("art/vertice/Rotor.glb");
+            drawStatic(rotor, compose({0, 7.2f, 0}, Mat3::rotationY(spin), {4.65f, 4.65f, 4.65f}), shader);
+            drawStatic(rotor, compose({0, 23.2f, 0}, Mat3::rotationY(-spin), {3.35f, 3.35f, 3.35f}), shader);
+        }
+    }
+    else if (layer != Layer::Dynamic)
     {
         bool layered = shader.id == lit.id;
         // Nearest first, so the depth test rejects hidden fragments before shading.
@@ -677,8 +701,8 @@ void Renderer::drawMenuHero(const Frame &f, Shader shader, bool shadowPass)
     float t;
     looped(clip.frames(), f.reducedMotion ? 0.f : f.time * 17.f, a, b, t);
     clip.pose(pose, a, b, t);
-    Matrix world =
-        compose({48.7f, 3.67f, -20.1f}, Mat3::rotationY(1.165f), {kSoldierScale, kSoldierScale, kSoldierScale});
+    Vec3 origin = f.map->arena == Arena::Vertice ? Vec3{-1.2f, 32.01f, 2.4f} : Vec3{48.7f, 3.67f, -20.1f};
+    Matrix world = compose(origin, Mat3::rotationY(1.165f), {kSoldierScale, kSoldierScale, kSoldierScale});
     if (!shadowPass)
     {
         float hue = .051f;
@@ -687,7 +711,7 @@ void Renderer::drawMenuHero(const Frame &f, Shader shader, bool shadowPass)
         SetShaderValue(lit, loc.rim, edge, SHADER_UNIFORM_VEC4);
     }
     rig::Pose hero;
-    bool ok = samplePilot(clip, pose, {48.7f, 3.67f, -20.1f}, Mat3::rotationY(1.165f), hero);
+    bool ok = samplePilot(clip, pose, origin, Mat3::rotationY(1.165f), hero);
     drawSkinned(clip, pose, world, shader, ok ? &hero : nullptr);
 }
 
@@ -1012,7 +1036,7 @@ void Renderer::shadowPass(const Frame &f)
     light.position = rv(mid + sun * 160);
     light.target = rv(mid);
     light.up = {0, 1, 0};
-    light.fovy = span * 1.15f;
+    light.fovy = span * (f.map->arena == Arena::Vertice ? 1.46f : 1.15f);
     light.projection = CAMERA_ORTHOGRAPHIC;
     shadowBinding = 0;
     rlSetClipPlanes(1, 400);
@@ -1053,6 +1077,15 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
     float skyAmbient[3] = {.162f, .242f, .385f}, groundAmbient[3] = {.064f, .078f, .116f};
     float fogColor[3] = {.065f, .102f, .182f};
     float fogDensity = .0082f, emissive = 2.6f;
+    if (f.map->arena == Arena::Vertice)
+    {
+        fogColor[0] = .184f;
+        fogColor[1] = .093f;
+        fogColor[2] = .132f;
+        sunColor[0] = 3.46f;
+        sunColor[1] = 2.18f;
+        skyAmbient[2] = .445f;
+    }
     SetShaderValue(lit, loc.viewPos, &eye, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, loc.time, &f.time, SHADER_UNIFORM_FLOAT);
     SetShaderValue(lit, loc.sunDir, &sun, SHADER_UNIFORM_VEC3);
@@ -1103,7 +1136,21 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
         color.push_back({c.x, c.y, c.z, 0});
         dir.push_back({l.direction.x, l.direction.y, l.direction.z, std::cos(radians(58))});
     }
-    if (!f.state)
+    for (const auto &t : f.map->transits)
+    {
+        bool portal = t.kind == TransitKind::Portal;
+        Vec3 p = t.entrance + Vec3{0, portal ? 2.45f : 1.04f, 0};
+        pos.push_back({p.x, p.y, p.z, portal ? 8.3f : 4.7f});
+        color.push_back(portal ? Vector4{3.9f, .46f, 8.65f, 0} : Vector4{.09f, 2.31f, 2.78f, 0});
+        dir.push_back({0, -1, 0, -2});
+    }
+    if (!f.state && f.map->arena == Arena::Vertice)
+    {
+        pos.push_back({1.8f, 36, 1.9f, 5.8f});
+        color.push_back({2.45f, 1.2f, .64f, 0});
+        dir.push_back({0, -1, 0, -2});
+    }
+    else if (!f.state)
     {
         pos.push_back({51.7f, 7.77f, -20.46f, 5.8f});
         color.push_back({.32f, 2.38f, 6.67f, 0});
@@ -1192,8 +1239,8 @@ void Renderer::drawSky(const Frame &f)
     right = right * (scale * float(width) / float(height));
     if (skyLoc[0] < 0)
     {
-        const char *names[] = {"forwardDir", "side",       "vertical", "time",   "sunDir",
-                               "earthDay",   "earthNight", "clouds",   "moonMap"};
+        const char *names[] = {"forwardDir", "side",       "vertical", "time",    "sunDir",
+                               "earthDay",   "earthNight", "clouds",   "moonMap", "arena"};
         for (size_t i = 0; i < skyLoc.size(); ++i)
         {
             skyLoc[i] = GetShaderLocation(skyShader, names[i]);
@@ -1204,6 +1251,8 @@ void Renderer::drawSky(const Frame &f)
     SetShaderValue(skyShader, skyLoc[2], &upv, SHADER_UNIFORM_VEC3);
     SetShaderValue(skyShader, skyLoc[3], &f.time, SHADER_UNIFORM_FLOAT);
     SetShaderValue(skyShader, skyLoc[4], &sunDirection, SHADER_UNIFORM_VEC3);
+    int arena = int(f.map->arena);
+    SetShaderValue(skyShader, skyLoc[9], &arena, SHADER_UNIFORM_INT);
     BeginShaderMode(skyShader);
     SetShaderValueTexture(skyShader, skyLoc[5], earth);
     SetShaderValueTexture(skyShader, skyLoc[6], night);
@@ -1606,6 +1655,10 @@ void Renderer::render(const Frame &f, Effects &effects)
     viewEye = vv(f.camera.position);
     pads.clear();
     ferry = Ferry::at(f.reducedMotion ? 0.f : f.time);
+    if (f.map->arena == Arena::Vertice)
+    {
+        ferry.centre += Vec3{-50, 14, 46};
+    }
     if (f.state)
     {
         poseActors(f);

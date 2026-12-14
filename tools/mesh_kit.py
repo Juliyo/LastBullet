@@ -206,7 +206,7 @@ def write_glb(name, vertices, indices):
     print(f'{name:16} {len(vertices):5} vertices  {len(indices)//3:5} triangles  {len(output)//1024:4} KiB')
 
 
-def export(name, fit=True):
+def export(name, fit=True, assembled=False):
     global gallery
     verts, index, lookup = [], [], {}
     collection = bpy.data.collections.new(name)
@@ -289,9 +289,11 @@ def export(name, fit=True):
                 index.append(lookup[vertex])
         evaluated.to_mesh_clear()
         obj.parent = pivot
-        obj.scale = (gallery_scale,) * 3
-        obj.location = -Vector((midpoint.x, -midpoint.z, mn.y))*gallery_scale
-    pivot.location = ((gallery % 6 - 2.5) * 12, (gallery//6 - 1.5) * 14, 0)
-    gallery += 1
+        if not assembled:
+            obj.scale = (gallery_scale,) * 3
+            obj.location = -Vector((midpoint.x, -midpoint.z, mn.y))*gallery_scale
+    if not assembled:
+        pivot.location = ((gallery % 6 - 2.5) * 12, (gallery//6 - 1.5) * 14, 0)
+        gallery += 1
     write_glb(name, verts, index)
     groups.clear()

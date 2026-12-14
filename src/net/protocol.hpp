@@ -10,7 +10,7 @@
 
 namespace lb::net
 {
-inline constexpr uint32_t kProtocol = 0x4C420300; // "LB" 3.0
+inline constexpr uint32_t kProtocol = 0x4C420310; // "LB" 3.1, transit prediction
 inline constexpr int kDefaultPort = 25610;
 inline constexpr int kCommandCopies = 4;
 

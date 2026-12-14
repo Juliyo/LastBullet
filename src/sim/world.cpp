@@ -147,6 +147,13 @@ void World::leave(int slot)
     state_.fighters[slot] = {};
     inbox_[slot] = {};
     std::erase_if(state_.projectiles, [&](const Projectile &p) { return p.owner == slot; });
+    for (auto &other : state_.fighters)
+    {
+        if (other.lastAttacker == slot)
+        {
+            other.lastAttacker = -1;
+        }
+    }
 }
 
 void World::start()
@@ -268,6 +275,12 @@ void World::updateFighter(int slot, const Command &c)
 {
     auto &f = state_.fighters[slot];
     auto move = simulateMovement(*physics_, f, c);
+    if (move.transit >= 0)
+    {
+        const auto &gate = map_->transits[size_t(move.transit)];
+        auto type = gate.kind == TransitKind::Launch ? EventType::Launch : EventType::Portal;
+        emit({type, int8_t(slot), -1, 0, 0, gate.entrance, gate.exit});
+    }
     if (move.jumped)
     {
         emit({EventType::Jump, int8_t(slot), -1, uint8_t(move.airJumped), 0, f.motor.position, {}});
