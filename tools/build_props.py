@@ -17,6 +17,7 @@ from mesh_kit import (ROOT, WHITE, CERAMIC, TEAL, BLUE, YELLOW, ORANGE, RED, DAR
                       LABEL, RUST, TREAD, RUBBER, PAD, LIGHT, ARMOUR, LENS, STATUS,
                       X, Y, Z, finish, box, shape, beam, cyl, tube, rings, loop, elbow,
                       decal, prism_x, bolt, export)
+from hand_kit import fp_hands
 from pilot_kit import hands, leg_kit, soft, curve, loft, WEAVE, SOFT, LEATHER, PALM, WEBBING, COATED
 
 
@@ -754,63 +755,6 @@ def ferry():
     export('Ferry', False)
 
 
-def glove():
-    # The supporting glove is drawn at first-person scale. The forearm has
-    # a flexible inner seal, outer shell and a separate sliding cuff.
-    wrist = Vector((4.,-1.6,-5.7))
-    axis = Vector((.59,-.355,-.726)).normalized()
-    orient = Y.rotation_difference(axis).to_matrix()
-    def local(q):
-        return wrist + orient @ Vector(q)
-
-    rings(wrist,axis,[(-2.,3.21),(1.,4.18),(6.,4.94),(11.,5.42),(19.,6.41),
-                        (24.,6.59),(31.,5.9),(42.,5.24)],RUBBER,28,.32)
-    rings(wrist,axis,[(4.,5.16),(5.5,5.62),(11.3,6.21),(17.65,6.73),
-                        (19.8,6.44)],DARK,20,.17)
-    for k in range(3):
-        loop(local((0,.63+1.12*k,0)),axis,4.12+k*.201,.345,BLACK)
-    for y,r,h,c in [(4.76,5.62,1.21,GUNMETAL),(6.13,5.81,.59,BLUE),
-                    (7.21,6.,1.26,ARMOUR),(16.55,6.88,2.4,ARMOUR),
-                    (18.79,6.76,1.56,BLACK),(19.8,6.66,.53,GUNMETAL)]:
-        cyl(local((0,y,0)),axis,r,h,c,.13)
-    for j in range(8):
-        rot = orient @ Matrix.Rotation(j*pi/4,3,'Y')
-        def panel(off, size, c, bevel):
-            box(wrist + rot @ Vector(off),size,c,bevel,rot @ Matrix.Rotation(.092,3,'X'))
-        panel((0,11.67,6.07),(4.13,7.44,1.73),GUNMETAL,.49)
-        panel((0,11.72,6.89),(3.04,5.73,.54),DARK,.19)
-        for k in range(3):
-            panel((0,10.07+1.58*k,7.09+.142*k),(1.83,.47,.21),
-                  ICE if j%3==0 else BLACK,.066)
-    # Broad palm and tendons between the fabric of the wrist and the hand.
-    soft((2.58,-.06,-.88),(3.68,3.54,5.8),PALM,Matrix.Rotation(-.26,3,'Y'))
-    soft((4.54,.7,-1.59),(2.36,3.03,4.52),LEATHER,Matrix.Rotation(-.27,3,'Y'))
-    soft((4.14,-.94,-4.06),(3.91,3.9,3.96),SOFT)
-    for i in range(4):
-        z=3.28-2.24*i
-        end=-3.85+(.04,-.23,-.04,.69)[i]
-        rad=1.19-i*.052
-        curve([(3.73,-.28,z-.31,rad*1.35),(1.94,-.44,z,rad*1.07),
-               (-1.35,-.67,z+.21,rad),(end,.19,z+.16,rad*.96),
-               (end-.51,2.38,z,rad*.91),(end-.41,4.41-i*.36,z-.3,rad*.88),
-               (end+.28,5.48-i*.46,z-.42,rad*.5),(end+.59,5.65-i*.47,z-.67,.18)])
-        soft((2.06,-1.45,z),(1.79,1.08,1.07),LEATHER)
-        box((1.87,-2.36,z),(2.23,.57,1.51),DARK,.2)
-    # Opposed thumb. Each padding seam follows the joint, leaving a continuous
-    # curved silhouette where the glove runs across the edge of the screen.
-    curve([(4.3,.02,-3.47,2.48),(5.14,2.11,-2.46,2.11),(5.38,4.9,-1.17,1.98),
-           (5.03,6.53,1.11,1.71),(4.36,7.36,3.24,1.54),(3.81,7.68,4.71,1.32),
-           (3.4,7.61,5.36,.91),(3.24,7.47,5.72,.24)],LEATHER,5,20)
-    soft((6.83,3.71,-1.78),(1.03,1.93,1.67),DARK, Matrix.Rotation(.47,3,'X'))
-    soft((6.21,6.81,1.38),(.64,1.46,1.92),RUBBER,Matrix.Rotation(-.57,3,'X'))
-    curve([(5.19,7.52,4.3,.113),(6.,6.81,2.65,.12),(6.74,5.7,.1,.132),
-           (6.97,4.3,-1.93,.117),(6.6,2.81,-3.23,.08)],WEBBING,3,7)
-    box((6.64,.02,-1.),(.83,3.89,5.14),DARK,.26,Matrix.Rotation(-.19,3,'Y'))
-    for k in range(3):
-        box((7.12-.19*k,.59,-2.53+k*1.12),(.39,1.89,.51),ARMOUR,.12,Matrix.Rotation(-.3,3,'X'))
-    export('Glove', False)
-
-
 def charge():
     # One universal energy cell is used for all resupply pads in Arsenal.
     box((0,0,0),(.95,.63,.61),DARK,.084)
@@ -844,7 +788,7 @@ belt()
 knee()
 shoulder()
 bracer()
-glove()
+fp_hands()
 hands()
 leg_kit()
 station()

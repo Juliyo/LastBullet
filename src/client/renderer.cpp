@@ -831,8 +831,8 @@ void Renderer::drawViewModel(const Frame &f)
     // The 2017 view models face +Z with -X to the right. Each one is fitted
     // to a length and placed by its centre in camera space (right, up, ahead).
     static const float lengths[] = {.26f, .82f, 1.f, 1.05f};
-    static const Vec3 hip[] = {{.17f, -.155f, .36f}, {.18f, -.17f, .5f}, {.18f, -.165f, .58f}, {.22f, -.18f, .36f}};
-    static const Vec3 aimed[] = {{.012f, -.139f, .338f}, {.05f, -.159f, .475f}, {.05f, -.142f, .5f}, {.17f, -.178f, .371f}};
+    static const Vec3 hip[] = {{.13f, -.075f, .42f}, {.18f, -.17f, .5f}, {.18f, -.165f, .58f}, {.22f, -.18f, .36f}};
+    static const Vec3 aimed[] = {{.012f, -.112f, .4f}, {.05f, -.159f, .475f}, {.05f, -.142f, .5f}, {.17f, -.178f, .371f}};
     float zExtent = std::max(.01f, model->bounds.max.z - model->bounds.min.z);
     float s0 = lengths[size_t(w)] / zExtent;
     Vec3 c = center(model->bounds) * s0;
@@ -880,17 +880,37 @@ void Renderer::drawViewModel(const Frame &f)
     rlDisableBackfaceCulling();
     drawStatic(model, compose(anchor, basis, {s, s, s}), lit);
 
-    // Pose the pilot's glove in the same local animation frame as the prop.
-    static constexpr Vec3 sockets[] = {{-.012f,-.044f,-.026f}, {0,-.093f,.212f},
-                                       {.011f,-.044f,.122f}, {-.018f,-.087f,.25f}};
-    Vec3 handle = sockets[size_t(w)];
-    handle.y -= .065f * reload;
-    handle.z -= .04f * reload;
-    Vec3 hand = anchor + basis * ((handle+c) * kViewShrink);
-    float gloveScale = (w == Weapon::Pistol ? .0089f : .0106f) * kViewShrink;
+    // Both gloves close around the weapon's own grips. Sockets are in the
+    // weapon's OBJ units: the top centre of the grip and its rake, read from
+    // the original models. The left hand rides the foregrip and drops away
+    // while reloading. The pistol is held with the right hand only.
+    struct Socket
+    {
+        Vec3 at;
+        float rake, size;
+    };
+    static constexpr Socket grips[] = {{{-3.56f, -2.6f, 4.35f}, 20, 1.f},
+                                       {{-1.09f, -1.18f, 1.62f}, 13.5f, 1.12f},
+                                       {{-1.89f, -2.05f, 5.81f}, 16, 1.1f},
+                                       {{-.6f, -.74f, 1.32f}, 5, 1.05f}};
+    static constexpr Socket holds[] = {{{0, 0, 0}, 0, 0},
+                                       {{-1.09f, -1.18f, 3.48f}, 7, 1.12f},
+                                       {{-1.89f, -2.28f, 8.19f}, 0, 1.1f},
+                                       {{-.6f, -.62f, 2.03f}, 0, 1.05f}};
     float hue = kTeamHues[me.skin % kMaxPlayers], noHue = -1;
     SetShaderValue(lit, loc.teamHue, &hue, SHADER_UNIFORM_FLOAT);
-    drawStatic(models->get("art/landing/Glove.glb"), compose(hand, basis, {gloveScale, gloveScale, gloveScale}), lit);
+    auto glove = [&](const char *file, const Socket &socket, Vec3 shift) {
+        float rake = radians(socket.rake);
+        Mat3 tilt = fromColumns({1, 0, 0}, {0, std::cos(rake), std::sin(rake)}, {0, -std::sin(rake), std::cos(rake)});
+        Vec3 at = anchor + basis * (socket.at * s) + shift * kViewShrink;
+        float size = .01f * kViewShrink * socket.size;
+        drawStatic(models->get(file), compose(at, basis * tilt, {size, size, size}), lit);
+    };
+    glove("art/landing/HandGrip.glb", grips[size_t(w)], {});
+    if (holds[size_t(w)].size > 0)
+    {
+        glove("art/landing/HandHold.glb", holds[size_t(w)], (upv * -.07f - fwd * .03f) * reload);
+    }
     SetShaderValue(lit, loc.teamHue, &noHue, SHADER_UNIFORM_FLOAT);
     rlEnableBackfaceCulling();
     rlSetMatrixProjection(previous);
