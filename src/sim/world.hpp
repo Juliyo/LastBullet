@@ -23,6 +23,7 @@ struct Command
     int8_t forward = 0, strafe = 0; // -1, 0 or 1
     int8_t select = -1;             // weapon index, -1 keeps the current one
     bool jump = false, fire = false, reload = false, aim = false;
+    bool portalTurn = false; // reference frame in which this yaw was sampled
 };
 
 struct Fighter
@@ -39,6 +40,7 @@ struct Fighter
     int16_t kills = 0, deaths = 0;
     uint32_t lastCommand = 0;
     bool aiming = false;
+    bool portalTurn = false; // toggles with each half-turn, including during prediction
     int8_t lastAttacker = -1;
     float lastAttackTime = -100;
 

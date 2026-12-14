@@ -114,8 +114,8 @@ for s in SIDES:
     light((28*s, 20, 0), (.31, .66, .99))
     light((0, 13.6, 25*s), (.53, .59, .83))
     transit((0, 16, 24*s), (0, 32, 4.7*s), 1.55)
-    # Paired gates are offset from the landing spots so an exit can always
-    # be left at walking speed, without changing the player's view direction.
+    # The exit of each gate doubles as the approach to its reverse trip.
+    # After the half-turn the player looks into the arena, clear of the arch.
     transit((17*s, 0, 32*s), (-6*s, 16, 29*s), 0)
     transit((-6*s, 16, 36*s), (17*s, 0, 25*s), 0)
     link((0, 32, 8*s), (0, 16, 15*s), False)
@@ -153,11 +153,25 @@ item('RocketLauncherDrop', (22, 0, 0))
 item('AsaltoDrop', (-22, 0, 0))
 
 
+# An explosion or a dodge can put a bot in the narrow service lane between
+# a ramp and the outer railing. Give both ends a way back to the main floor.
+for s in SIDES:
+    for t in SIDES:
+        for z in (8, 18, 25.5, 33):
+            node((37.26*s, 0, z*t))
+
+
 def clear_path(a, b):
     """Support underfoot and room for a full capsule. Ramps link explicitly."""
     d = math.dist(a, b)
     if a[1] != b[1] or d > 16:
         return False
+    # The portals have posts along X. Require a frontal approach from the
+    # centre of the deck. A line to the trigger from its side hits the post.
+    for source, _, _, flight in transits:
+        if not flight and nodes[source][0] == b:
+            if abs(a[0]-b[0]) > 1.6 or abs(a[2]) > abs(b[2])-3.5:
+                return False
     n = math.ceil(d / .6)
     y = a[1]
     for i in range(n+1):
@@ -175,7 +189,7 @@ def clear_path(a, b):
             return False
         for source, _, radius, _ in transits:
             p = nodes[source][0]
-            if p != b and p[1] == y and math.hypot(x-p[0], z-p[2]) < (radius+.55 if radius>2 else 3.42):
+            if p != b and p[1] == y and math.hypot(x-p[0], z-p[2]) < (radius+1.12 if radius>2 else 3.62):
                 return False
     return True
 

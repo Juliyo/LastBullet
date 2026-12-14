@@ -219,7 +219,7 @@ void RemoteSession::rebuildView()
         }
         auto &f = view.fighters[size_t(i)];
         const auto &a = previous.fighters[size_t(i)];
-        if (!f.active || !a.active || distance(a.motor.position, f.motor.position) > 6)
+        if (!f.active || !a.active || f.portalTurn != a.portalTurn || distance(a.motor.position, f.motor.position) > 6)
         {
             continue;
         }

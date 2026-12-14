@@ -527,6 +527,12 @@ Command Bot::think(const World &w)
     const auto &f = me();
     Command c;
     c.sequence = ++sequence;
+    c.portalTurn = f.portalTurn;
+    if (viewPortalTurn != f.portalTurn)
+    {
+        viewPortalTurn = f.portalTurn;
+        viewYaw = f.yaw;
+    }
     if (!f.alive())
     {
         wasAlive = false;

@@ -10,7 +10,8 @@
 param(
     [string]$Media,
     [string]$Repository = 'https://github.com/emf31/LastBullet.git',
-    [int]$MaxSize = 2048
+    [int]$MaxSize = 2048,
+    [string]$Baker
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -21,7 +22,10 @@ if (!$Media) {
     $cache = Join-Path $env:LOCALAPPDATA 'LastBullet\original'
     # git reports progress on stderr, which 'Stop' would treat as a failure.
     $ErrorActionPreference = 'Continue'
-    if (!(Test-Path "$cache\.git\HEAD") -and (Test-Path $cache)) { Remove-Item -Recurse -Force $cache }
+    if ((Test-Path -LiteralPath $cache) -and !(Test-Path -LiteralPath "$cache\.git\HEAD")) {
+        # An interrupted clone or an unrelated directory must be left intact.
+        $cache = Join-Path $env:LOCALAPPDATA ("LastBullet\original-" + [guid]::NewGuid().ToString('N'))
+    }
     if (!(Test-Path "$cache\.git")) {
         git clone --filter=blob:none --no-checkout --depth 1 $Repository $cache
         if ($LASTEXITCODE) { throw 'git clone failed' }
@@ -200,16 +204,18 @@ $animations = [ordered]@{
 foreach ($a in $animations.GetEnumerator()) {
     Import-Model "$soldier\$($a.Value[0]).obj" "characters/soldier_$($a.Key).lbanim" -CatalogOnly
 }
-$baker = Get-ChildItem "$root\build*\LastBulletBake.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+if (!$Baker) {
+    $Baker = Get-ChildItem "$root\build*\LastBulletBake.exe" -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1 -ExpandProperty FullName
+}
 if ($baker) {
     foreach ($a in $animations.GetEnumerator()) {
-        & $baker.FullName $soldier "$out\characters\soldier_$($a.Key).lbanim" $a.Value[1] $a.Value[2]
+        & $Baker $soldier "$out\characters\soldier_$($a.Key).lbanim" $a.Value[1] $a.Value[2]
         if ($LASTEXITCODE) { throw "Baking $($a.Key) failed" }
     }
 } else {
     Write-Warning 'Build LastBulletBake (scripts\build.ps1) and run this script again to bake the soldier.'
 }
-Set-Content -Encoding ascii "$out\characters\frames.txt" $soldier
 
 ($catalog | ConvertTo-Json -Depth 6) | Set-Content -Encoding utf8 "$out\models.json"
 

@@ -1,6 +1,6 @@
 #pragma once
-// Player preferences, stored in %LOCALAPPDATA%\LastBullet\lastbullet.cfg as
-// key=value lines so that new options never invalidate an old file.
+// Preferences in lastbullet.cfg. The Windows ZIP keeps it next to the game,
+// while development builds use %LOCALAPPDATA%\LastBullet.
 #include "game/session.hpp"
 #include <string>
 

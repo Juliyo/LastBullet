@@ -66,7 +66,8 @@ std::vector<uint8_t> encodeCommands(std::span<const Command> commands)
         w.i8(c.forward);
         w.i8(c.strafe);
         w.i8(c.select);
-        w.u8(unsigned(c.jump) | unsigned(c.fire) << 1 | unsigned(c.reload) << 2 | unsigned(c.aim) << 3);
+        w.u8(unsigned(c.jump) | unsigned(c.fire) << 1 | unsigned(c.reload) << 2 | unsigned(c.aim) << 3 |
+             unsigned(c.portalTurn) << 4);
     }
     return std::move(w.bytes);
 }
@@ -91,7 +92,8 @@ std::optional<std::vector<Command>> decodeCommands(Reader &r)
         c.fire = flags & 2;
         c.reload = flags & 4;
         c.aim = flags & 8;
-        if (flags > 15 || std::abs(c.forward) > 1 || std::abs(c.strafe) > 1 || c.select < -1 ||
+        c.portalTurn = flags & 16;
+        if (flags > 31 || std::abs(c.forward) > 1 || std::abs(c.strafe) > 1 || c.select < -1 ||
             c.select >= kWeaponCount)
         {
             return std::nullopt;
@@ -129,7 +131,7 @@ std::vector<uint8_t> encodeSnapshot(const WorldState &s)
         }
         w.str(f.name);
         w.u8(unsigned(f.bot) | unsigned(f.motor.grounded) << 1 | unsigned(f.motor.airJumpUsed) << 2 |
-             unsigned(f.aiming) << 3);
+             unsigned(f.aiming) << 3 | unsigned(f.portalTurn) << 4);
         w.u8(f.skin);
         w.vec(f.motor.position);
         w.vec(f.motor.velocity);
@@ -208,6 +210,7 @@ bool decodeSnapshot(Reader &r, size_t pickups, WorldState &out)
         f.motor.grounded = flags & 2;
         f.motor.airJumpUsed = flags & 4;
         f.aiming = flags & 8;
+        f.portalTurn = flags & 16;
         f.skin = uint8_t(r.u8());
         f.motor.position = r.vec(5000);
         f.motor.velocity = r.vec(500);

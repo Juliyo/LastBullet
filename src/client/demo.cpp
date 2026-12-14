@@ -116,9 +116,9 @@ bool Application::playDemo()
     auto &world = game->simulation();
     ai::NavGraph graph(*map);
     const bool vertical = map->arena == Arena::Vertice;
-    // Deterministic playthroughs. Vértice follows two portal crossings and
+    // Deterministic playthroughs. Vértice follows a portal crossing and
     // a launch, Landing follows a route from CT to the central stairs and A.
-    ai::Bot pilot(game->localSlot(), ai::Difficulty::Nightmare, graph, vertical ? 3 : 108);
+    ai::Bot pilot(game->localSlot(), ai::Difficulty::Nightmare, graph, vertical ? 6 : 108);
     session = std::move(game);
     ui->show(Screen::Match);
     bool wasDebug = debug;
@@ -182,9 +182,9 @@ bool Application::playDemo()
         }
         else if (vertical && t < float(finale))
         {
-            if (t < 15.65f || (t > 17.15f && t < 22.98f) || (t > 25.18f && t < 26.55f))
+            if (t < 15.65f || (t > 17.15f && t < 22.69f) || (t > 24.79f && t < 26.55f))
             {
-                shot = t < 15.65f ? 4 : t < 22.98f ? 6 : 10;
+                shot = t < 15.65f ? 4 : t < 22.69f ? 6 : 10;
                 hud = true;
                 cam = matchCamera(float(simulationTime(elapsed) * kTickRate - tick));
             }
@@ -192,21 +192,26 @@ bool Application::playDemo()
             {
                 shot = 5;
                 float k = (t - 15.65f) / 1.5f;
-                cam = fly(lerp({-8.8f, 21, -16}, {-9, 18, -19}, k), {2, 18, -9}, 58);
+                cam = fly(lerp({33, 30, -14}, {22, 27, -15}, k), f.chest(), 54);
             }
-            else if (t <= 25.18f)
+            else if (t <= 24.79f)
             {
                 shot = 9;
                 Vec3 chest = f.chest();
-                float k = (t - 22.98f) / 2.2f;
-                Vec3 offset = lerp({-6, 1, -2}, {-8, -1, -4}, k);
+                float k = (t - 22.69f) / 2.1f;
+                Vec3 offset = lerp({6.6f, 1, -1}, {3, 1, -7}, k);
                 cam = fly(chest + offset, chest, 61);
             }
             else
             {
                 shot = 7;
                 float k = (t - 26.55f) / float(finale - 26.55);
-                cam = fly(lerp({-5.8f, 20.2f, -16.1f}, {-6.8f, 17.4f, -12.1f}, k), {.5f, 18, -10}, 63);
+                // The runner on the diagonal ramp becomes a Bullet body.
+                // Keep following its chest as it slides away from the contact.
+                auto &runner = world.state().fighters[1];
+                Vec3 lead = renderer->followBody(1, runner.chest());
+                Vec3 offset = lerp({7.3f, 1.5f, -5.3f}, {6.2f, 3.9f, .8f}, k);
+                cam = fly(lead + offset, lead, 50);
             }
         }
         else if (t < 3.35f)

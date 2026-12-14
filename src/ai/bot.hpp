@@ -153,6 +153,7 @@ class Bot
     int targetSlot = -1;
     std::array<float, kWeaponCount> desire{};
     float viewYaw = 0, viewPitch = 0;
+    bool viewPortalTurn = false;
     Vec3 aimNoise, aimNoiseTarget;
     float noiseTimer = 0, strafeTimer = 0, dodgeTimer = 0;
     Vec3 escapeDir; // escape manoeuvre out of nooks

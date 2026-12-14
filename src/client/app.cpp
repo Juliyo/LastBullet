@@ -154,7 +154,7 @@ void Application::leave()
     kills.clear();
     feedback = {};
     effects->clear();
-    eyeValid = false;
+    eyeValid = viewPortalTurn = false;
     accumulator = notice = viewKick = hitMarker = hurt = aimBlend = landDip = roll = 0;
     jumpLatch = reloadLatch = fireLatch = false;
     selectLatch = -1;
@@ -262,6 +262,7 @@ Command Application::sampleInput(bool active)
     c.sequence = ++sequence;
     c.yaw = yaw;
     c.pitch = pitch;
+    c.portalTurn = viewPortalTurn;
     if (active)
     {
         c.forward = int8_t(IsKeyDown(KEY_W) - IsKeyDown(KEY_S));
@@ -298,8 +299,17 @@ void Application::step(bool active, ai::Bot *pilot)
     int me = session->localSlot();
     if (me >= 0)
     {
+        const auto &self = session->state().fighters[size_t(me)];
+        // React to the predicted crossing, not to the later reliable audio
+        // event. The server may confirm the same turn several frames later.
+        if (viewPortalTurn != self.portalTurn)
+        {
+            viewPortalTurn = self.portalTurn;
+            yaw = wrapAngle(yaw + kPi);
+            eyeValid = false;
+        }
         eyePrevious = eyeCurrent;
-        eyeCurrent = session->state().fighters[size_t(me)].eye();
+        eyeCurrent = self.eye();
         if (!eyeValid || distance(eyePrevious, eyeCurrent) > 6.f)
         {
             eyePrevious = eyeCurrent;
@@ -469,6 +479,7 @@ void Application::present(const GameEvent &e)
         if (e.actor == me)
         {
             yaw = s.fighters[size_t(me)].yaw;
+            viewPortalTurn = s.fighters[size_t(me)].portalTurn;
             pitch = 0;
             feedback = {};
             hitMarker = hurt = notice = 0;
@@ -718,6 +729,7 @@ int Application::run()
                     if (session->localSlot() >= 0)
                     {
                         yaw = s.fighters[size_t(session->localSlot())].yaw;
+                        viewPortalTurn = s.fighters[size_t(session->localSlot())].portalTurn;
                         pitch = 0;
                     }
                     ui->show(s.match.phase == Phase::Lobby ? Screen::Lobby : Screen::Match);

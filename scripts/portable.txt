@@ -1,0 +1,8 @@
+LastBullet 3.1 · Modo portátil
+
+Conserva este archivo junto a LastBullet.exe para guardar tus preferencias
+en lastbullet.cfg en esta misma carpeta. Si prefieres usar la configuración
+de tu cuenta de Windows, retira portable.txt con el juego cerrado.
+
+Para compartir el juego envía el ZIP original. Tu archivo lastbullet.cfg
+puede contener tu nombre y la dirección del último servidor.

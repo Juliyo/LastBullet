@@ -234,6 +234,7 @@ void World::spawn(int slot)
         f.arsenal.reset();
     }
     f.aiming = false;
+    f.portalTurn = false;
     f.lastAttacker = -1;
     inbox_[slot].last = {};
     inbox_[slot].last.yaw = f.yaw;
@@ -264,11 +265,19 @@ void World::restartRound()
 
 MoveResult World::simulateMovement(const PhysicsWorld &physics, Fighter &f, const Command &c)
 {
-    f.yaw = wrapAngle(c.yaw);
+    // A held command or a packet already in flight can refer to the old
+    // side of the portal. Convert it once to the pilot's current frame.
+    f.yaw = wrapAngle(c.yaw + (c.portalTurn != f.portalTurn ? kPi : 0.f));
     f.pitch = std::clamp(c.pitch, -1.5f, 1.5f);
     f.lastCommand = c.sequence;
     Vec3 wish = forwardFrom(f.yaw) * float(c.forward) + rightFrom(f.yaw) * float(c.strafe);
-    return physics.move(f.motor, {wish, c.jump}, kTickDt);
+    auto move = physics.move(f.motor, {wish, c.jump}, kTickDt);
+    if (move.transit >= 0 && physics.transits()[size_t(move.transit)].kind == TransitKind::Portal)
+    {
+        f.portalTurn = !f.portalTurn;
+        f.yaw = wrapAngle(f.yaw + kPi);
+    }
+    return move;
 }
 
 void World::updateFighter(int slot, const Command &c)

@@ -120,6 +120,42 @@ void verticalMatch(const std::shared_ptr<const MapData> &map, GameMode mode)
     check(session.state().match.winner >= 0 && boosts > 0 && gates > 0 && falls * 4 < kills, "bot navigation failed");
 }
 
+void portalTurns(const MapData &map, PhysicsWorld &physics)
+{
+    for (const auto &gate : map.transits)
+    {
+        if (gate.kind != TransitKind::Portal)
+        {
+            continue;
+        }
+        for (float angle : {-.4f, 0.f, .4f})
+        {
+            Fighter f;
+            f.motor.position = gate.entrance;
+            Command held;
+            held.forward = 1;
+            held.pitch = -.23f;
+            held.yaw = wrapAngle(yawTowards(Vec3{0, 0, gate.entrance.z}) + angle);
+            auto direction = forwardFrom(held.yaw);
+            auto first = World::simulateMovement(physics, f, held);
+            check(first.transit >= 0 && f.portalTurn, "missing half-turn");
+            // First replay old input (packet latency) then fresh commands
+            // sampled after the camera has turned. Both must keep going out.
+            for (int tick = 0; tick < 18; ++tick)
+            {
+                check(forwardFrom(f.yaw).dot(direction) < -.9999f && f.pitch == held.pitch, "wrong exit heading");
+                if (tick == 4)
+                {
+                    held.portalTurn = f.portalTurn;
+                    held.yaw = f.yaw;
+                }
+                check(World::simulateMovement(physics, f, held).transit < 0, "duplicate crossing");
+            }
+            check((f.motor.position - gate.exit).dot(-direction) > 2.6f, "forward input walked back into portal");
+        }
+    }
+}
+
 // Exercise the actual ENet path. The traveller sees prediction, the other
 // client sees interpolation. Neither should see two activations or a flight
 // across the map between portal entry and exit.
@@ -161,6 +197,7 @@ void remoteRoutes(const std::shared_ptr<const MapData> &map)
     for (const auto &gate : map->transits)
     {
         bool boost = gate.kind == TransitKind::Launch;
+        bool expectedTurn = boost ? player.portalTurn : !player.portalTurn;
         player.motor = {gate.entrance + Vec3{0, .02f, 0}, {}};
         std::array<Session *, 3> sessions{&host, &traveller, &observer};
         int activations[3]{};
@@ -211,7 +248,11 @@ void remoteRoutes(const std::shared_ptr<const MapData> &map)
         for (size_t n = 0; n < sessions.size(); ++n)
         {
             check(activations[n] == 1 && sawMotion[n], "missing or repeated network transit");
-            const auto &end = sessions[n]->state().fighters[slot].motor;
+            const auto &pilot = sessions[n]->state().fighters[slot];
+            check(pilot.portalTurn == expectedTurn &&
+                      std::abs(std::cos(pilot.yaw) - (expectedTurn ? -1.f : 1.f)) < .001f,
+                  "inconsistent portal yaw");
+            const auto &end = pilot.motor;
             check(end.grounded && distance(end.position, player.motor.position) < .05f, "clients disagree at landing");
         }
     }
@@ -282,6 +323,7 @@ int main()
         PhysicsWorld physics(*map);
         routes(*map, physics);
         std::puts("Routes and prediction OK");
+        portalTurns(*map, physics);
         remoteRoutes(map);
         std::puts("Host, remote traveller and observer agree on all ten transits");
         verticalMatch(map, GameMode::Classic);

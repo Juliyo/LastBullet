@@ -17,21 +17,43 @@ bool walkable(const PhysicsWorld &physics, Vec3 a, Vec3 b)
     {
         // Clear sight through a gap does not mean we can walk across it.
         // Also avoid cutting across an unrelated pad on the way to a goal.
-        int samples = int(std::ceil((a - b).flat().length() / 1.6f));
-        for (int i = 1; i < samples; i++)
+        Vec3 delta = (b - a).flat();
+        for (const auto &t : physics.transits())
         {
-            Vec3 p = lerp(a, b, float(i) / float(samples));
-            if (!physics.raycast(p + Vec3{0, .65f, 0}, p - Vec3{0, 1.4f, 0}).hit)
+            // Test the whole swept segment with room for lateral inertia.
+            // Sparse point samples miss tangents to a circular trigger.
+            float u = std::clamp((t.entrance - a).flat().dot(delta) / std::max(.0001f, delta.lengthSq()), 0.f, 1.f);
+            Vec3 nearest = lerp(a, b, u) - t.entrance;
+            if (std::abs(nearest.y) > 2.f)
             {
-                return false;
+                continue;
             }
-            for (const auto &t : physics.transits())
+            bool portal = t.kind == TransitKind::Portal;
+            if (distance(t.entrance, b) < .5f)
             {
-                if (std::abs(p.y - t.entrance.y) < 1.f && (p - t.entrance).flat().lengthSq() < t.radius * t.radius &&
-                    distance(t.entrance, b) > .5f && distance(t.entrance, a) > t.radius)
+                // In Vértice all arches run along X. Align with the opening
+                // before approaching instead of cutting through the frame.
+                if (portal && std::abs(delta.x) > 1.6f)
                 {
                     return false;
                 }
+                continue;
+            }
+            float margin = portal ? 3.62f : t.radius + 1.12f;
+            if (u > .0001f && nearest.flat().lengthSq() < margin * margin)
+            {
+                return false;
+            }
+        }
+        int samples = int(std::ceil(delta.length() / 1.2f));
+        for (int i = 1; i < samples; i++)
+        {
+            Vec3 p = lerp(a, b, float(i) / float(samples));
+            // A ray just seeing ground somewhere below a ramp still allows
+            // a diagonal shortcut into its vertical side. Follow its grade.
+            if (!physics.raycast(p + Vec3{0, .48f, 0}, p - Vec3{0, .48f, 0}).hit)
+            {
+                return false;
             }
         }
     }
@@ -213,8 +235,11 @@ Path PathPlanner::build(Vec3 from, const std::vector<int> &route, Vec3 to) const
     {
         path.push_back(graph.position(n));
     }
-    if (path.empty() || distance(path.back(), to) > .5f)
+    if (path.empty() ||
+        (distance(path.back(), to) > .5f && (physics.transits().empty() || walkable(physics, path.back(), to))))
     {
+        // A chase can end in mid-air, behind a rail or on another deck.
+        // Keep the final reachable waypoint if the last step is impossible.
         path.push_back(to);
     }
     // Skip the first node when the second one is already in reach.
@@ -227,6 +252,16 @@ Path PathPlanner::build(Vec3 from, const std::vector<int> &route, Vec3 to) const
 
 std::optional<Path> PathPlanner::toPosition(Vec3 from, Vec3 to) const
 {
+    if (!physics.transits().empty())
+    {
+        // Never order a pilot to stand at the last airborne position of a
+        // moving target. Prefer the actual deck under that position.
+        auto ground = physics.raycast(to + Vec3{0, .35f, 0}, to - Vec3{0, 55, 0});
+        if (ground.hit)
+        {
+            to.y = ground.point.y;
+        }
+    }
     if (walkable(physics, from, to) && distance(from, to) < 25)
     {
         return Path{to};
@@ -285,7 +320,9 @@ std::optional<Path> PathPlanner::random(Vec3 from, Random &rng) const
         {
             return std::nullopt;
         }
-        if (distance(graph.position(goal), from) < 12)
+        bool entrance = std::any_of(physics.transits().begin(), physics.transits().end(),
+                                    [&](const Transit &t) { return t.from == goal; });
+        if (entrance || distance(graph.position(goal), from) < 12)
         {
             continue;
         }
@@ -337,7 +374,8 @@ std::optional<Vec3> PathFollower::steer(const PhysicsWorld &physics, const Motor
     while (index < path.size())
     {
         Vec3 d = path[index] - at;
-        bool reached = d.flat().length() < 1.4f && std::abs(d.y) < 3.f;
+        bool vertical = !physics.transits().empty();
+        bool reached = d.flat().length() < (vertical ? 1.0f : 1.4f) && std::abs(d.y) < (vertical ? 1.1f : 3.f);
         if (!physics.transits().empty() && index + 1 < path.size() && std::abs(path[index + 1].y - path[index].y) > 6.f)
         {
             bool entrance = false;
@@ -369,7 +407,9 @@ std::optional<Vec3> PathFollower::steer(const PhysicsWorld &physics, const Motor
     // Stuck detection: no progress towards the waypoint for a while.
     Vec3 target = path[index];
     float d = (target - at).flat().length();
-    if (index != lastIndex || d < bestDistance - .05f)
+    // A long drop can spend more than half a second directly above the
+    // goal. The lack of horizontal motion there is intentional.
+    if (index != lastIndex || d < bestDistance - .05f || (!physics.transits().empty() && !motor.grounded))
     {
         bestDistance = d;
         lastIndex = index;
@@ -381,6 +421,21 @@ std::optional<Vec3> PathFollower::steer(const PhysicsWorld &physics, const Motor
     }
     // Jump onto higher waypoints or when blocked, and use the air jump at the
     // top of the first one to reach ledges a single jump cannot.
+    // Vértice's rising edges are ramps. Jumping at every segment
+    // overshoots turns and can leave the pilot on the roof of a portal.
+    if (!physics.transits().empty())
+    {
+        // The original route may have been planned in flight. Once we
+        // touch down, a node above us or right underneath us is stale.
+        // Keep intentional long drops from the observation deck.
+        float rise = target.y - at.y;
+        if (motor.grounded && (rise > 3.55f || (rise < -3.55f && d < 3.f) || stuckTime > .55f))
+        {
+            path.clear();
+            return std::nullopt;
+        }
+        return target;
+    }
     float rise = target.y - at.y;
     if (motor.grounded)
     {

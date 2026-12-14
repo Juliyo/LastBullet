@@ -49,6 +49,7 @@ class Application
     float landDip = 0, roll = 0; // camera dip on landing, lean into strafes
     Vec3 eyePrevious, eyeCurrent;
     bool eyeValid = false;
+    bool viewPortalTurn = false;
     float accumulator = 0, time = 0;
     uint32_t sequence = 0;
     bool jumpLatch = false, reloadLatch = false, fireLatch = false;

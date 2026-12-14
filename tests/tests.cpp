@@ -209,7 +209,8 @@ void weaponsAndRockets()
 // 2.5 m for 6 s unless it was fighting (standing to shoot is fine).
 void botsDoNotGetStuck(std::shared_ptr<const MapData> map)
 {
-    constexpr int window = kTickRate * 6;
+    bool vertical = map->arena == Arena::Vertice;
+    const int window = kTickRate * (vertical ? 2 : 6);
     std::vector<std::pair<Vec3, std::string>> stuck;
     int duels = 0;
     for (int difficulty = 0; difficulty < 4; difficulty++)
@@ -243,7 +244,7 @@ void botsDoNotGetStuck(std::shared_ptr<const MapData> map)
                     lastFight[size_t(i)] = t;
                 }
                 tr.push_back(f.motor.position);
-                if (tr.size() < window)
+                if (tr.size() < size_t(window))
                 {
                     continue;
                 }
@@ -252,7 +253,7 @@ void botsDoNotGetStuck(std::shared_ptr<const MapData> map)
                 {
                     spread = std::max(spread, (tr[k] - f.motor.position).flat().length());
                 }
-                bool idle = spread < 2.5f;
+                bool idle = spread < (vertical ? 1.5f : 2.5f);
                 if (idle && !flagged[size_t(i)])
                 {
                     if (t - lastFight[size_t(i)] < window)
@@ -420,6 +421,7 @@ void protocolRoundTrip()
     {
         world.step();
     }
+    world.state().fighters[1].portalTurn = true;
     auto bytes = net::encodeSnapshot(world.state());
     net::Reader r(bytes);
     CHECK(net::Message(r.u8()) == net::Message::Snapshot);
@@ -428,7 +430,7 @@ void protocolRoundTrip()
     CHECK(copy.tick == world.state().tick);
     CHECK(copy.match.mode == GameMode::Classic && copy.match.fragLimit == 20);
     CHECK(copy.fighters[0].name == "Alpha");
-    CHECK(copy.fighters[1].bot);
+    CHECK(copy.fighters[1].bot && copy.fighters[1].portalTurn);
     CHECK(copy.fighters[0].motor.position == world.state().fighters[0].motor.position);
     CHECK(bytes.size() < 1200);
     // Corrupt input is rejected.
@@ -440,13 +442,14 @@ void protocolRoundTrip()
     Command c;
     c.sequence = 7;
     c.yaw = 1;
-    c.fire = c.aim = true;
+    c.fire = c.aim = c.portalTurn = true;
     c.select = 3;
     auto cb = net::encodeCommands({&c, 1});
     net::Reader cr(cb);
     cr.u8();
     auto decoded = net::decodeCommands(cr);
-    CHECK(decoded && decoded->size() == 1 && (*decoded)[0].fire && (*decoded)[0].select == 3);
+    CHECK(decoded && decoded->size() == 1 && (*decoded)[0].fire && (*decoded)[0].select == 3 &&
+          (*decoded)[0].portalTurn);
     net::Endpoint ep;
     CHECK(net::parseEndpoint("192.168.1.5:3000", ep) && ep.port == 3000);
     CHECK(net::parseEndpoint("amigo-pc", ep) && ep.port == net::kDefaultPort);

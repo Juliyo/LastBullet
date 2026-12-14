@@ -11,9 +11,14 @@ namespace
 {
 std::filesystem::path file()
 {
+    std::error_code ec;
+    const auto assets = findAssets();
+    if (!assets.empty() && std::filesystem::is_regular_file(assets.parent_path() / "portable.txt", ec))
+    {
+        return assets.parent_path() / "lastbullet.cfg";
+    }
     if (const char *base = std::getenv("LOCALAPPDATA"))
     {
-        std::error_code ec;
         auto dir = std::filesystem::path(base) / "LastBullet";
         std::filesystem::create_directories(dir, ec);
         if (!ec)
