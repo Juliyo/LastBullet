@@ -81,11 +81,31 @@ def leg_kit():
     for y,r in [(-9.,6.94),(6.4,8.14)]:
         loft((0,y,0),[(-1.85,r-.77,r+.82),(-1.56,r,r+1.36),
             (1.39,r,r+1.44),(1.83,r-.74,r+.67)],PALM,26,2)
-    prism_x(0,10.36,[(-8.,-6.84),(-6.48,-9.13),(2.6,-10.07),(10.7,-8.6),
-                     (11.4,-5.7),(1.,-5.3)],COATED,.91)
-    box((0,-.17,-9.67),(7.54,10.97,1.64),DARK,.61,Matrix.Rotation(-.079,3,'X'))
+    # Wrap the thigh instead of cutting through the rising quadriceps.
+    # A chamfered lip stands proud even over the upper strap.
+    contours = [(-8.88,5.17,7.63),(-7.93,6.27,9.33),(-5.3,6.49,9.92),
+                (5.74,7.34,11.02),(10.33,6.77,11.44),(11.79,5.88,10.72)]
+    rows = []
+    for y,half,d in contours:
+        rows.append([(u*half,y,-d + .044*(u*half)**2) for u in (-1.,-.66,-.33,0.,.33,.66,1.)] +
+                    [(half*.85,y,-4.58),(-half*.85,y,-4.58)])
+    n = len(rows[0])
+    faces = [(r*n+i,r*n+(i+1)%n,(r+1)*n+(i+1)%n,(r+1)*n+i)
+             for r in range(len(rows)-1) for i in range(n)]
+    faces += [list(range(n)), list(range((len(rows)-1)*n,len(rows)*n))]
+    shape([v for row in rows for v in row],faces,COATED,.45)
+    rot = Matrix.Rotation(-.095,3,'X')
+    box((0,.57,-10.54),(8.64,12.88,1.84),DARK,.68,rot)
+    box((0,1.88,-11.39),(6.36,6.19,.67),GUNMETAL,.25,rot)
     for i in range(3):
-        box((0,1.6*i-3.63,-10.29-.11*i),(5.45,.65,.38),WEBBING,.133,Matrix.Rotation(.1,3,'Z'))
+        box((0,1.41*i+.3,-11.7-.13*i),(4.68,.64,.41),PALM,.133,rot)
+    box((0,-3.17,-11.1),(4.92,1.14,.42),ARMOUR,.13,rot)
+    for s in (-1,1):
+        cyl((s*4.74,8.52,-10.44),Z,.58,.64,GUNMETAL,.12,10)
+        beam((s*6.4,-8.12,-2.61),(s*7.61,8.37,-2.95),1.83,4.03,DARK,.5)
+    box((0,.46,8.08),(9.36,7.09,2.77),SOFT,.91,Matrix.Rotation(.095,3,'X'))
+    for i in range(3):
+        box((0,i*1.72-1.42,9.28+i*.16),(6.92,.68,.77),GUNMETAL,.19)
     for s in (-1,1):
         # Narrow seams on both sides, nothing protrudes between the thighs.
         curve([(s*5.2,-11.89,3.8,.22),(s*5.97,-4.,4.7,.25),

@@ -1024,6 +1024,7 @@ void Application::renderShots()
     hitMarker = hurt = notice = viewKick = landDip = roll = 0;
     effects->clear();
     self.motor.velocity = {};
+    self.motor.grounded = true;
     yaw = self.yaw;
     pitch = .138f;
     eyeValid = false;
@@ -1102,7 +1103,16 @@ void Application::renderShots()
         {
             continue;
         }
-        // Put it in front of the local player, where the view is clear.
+        // Keep other pilots out of the lens during the turntable and fall.
+        const auto live = world.fighters;
+        renderer->resetMatch();
+        for (auto &other : world.fighters)
+        {
+            if (&other != &f && &other != &self)
+            {
+                other.active = false;
+            }
+        }
         f.motor.position = self.motor.position + forwardFrom(self.yaw) * 6.f;
         f.yaw = self.yaw + 2.4f;
         f.motor.position.y = session->physics().floorBelow(f.motor.position + Vec3{0, 1, 0}, 6);
@@ -1124,6 +1134,17 @@ void Application::renderShots()
                 std::string name =
                     std::string("clip_") + (w == Weapon::Rocket ? "rocket_" : "rifle_") + states[k] + ".png";
                 capture(name.c_str(), cam, false);
+                if (w == Weapon::Assault && k == 0)
+                {
+                    auto portrait = [&](const char *photo, float angle, float radius, float height, float fov) {
+                        auto target = f.motor.position + Vec3{0, height, 0};
+                        auto origin = target + forwardFrom(f.yaw + angle) * radius + Vec3{0, .42f, 0};
+                        capture(photo, {rv(origin), rv(target), {0, 1, 0}, fov, CAMERA_PERSPECTIVE}, false);
+                    };
+                    portrait("portrait.png", -.7f, 3.25f, 3.07f, 38);
+                    portrait("profile.png", 1.57f, 6.f, 2.05f, 48);
+                    portrait("back.png", 3.6f, 6.2f, 2.05f, 47);
+                }
             }
         }
         f.motor.grounded = true;
@@ -1144,7 +1165,8 @@ void Application::renderShots()
             capture(names[k], cam, false);
         }
         time = start;
-        f.health = 100;
+        world.fighters = live;
+        renderer->resetMatch();
         break;
     }
     // Pickups.

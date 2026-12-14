@@ -590,7 +590,7 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
     DrawTexturePro(hud, {1819, 511, 50, 50}, {117, 628, 29, 29}, {}, 0, WHITE);
     c.text("VIDA", 159, 643, 17, muted, 0, true, 1.9f);
     gauge(44, 666, 20, (health + 4) / 5, 209, healthColour);
-    if (p.alive() && !p.motor.grounded)
+    if (s.match.phase == Phase::Playing && p.alive() && !p.motor.grounded)
     {
         bool spare = !p.motor.airJumpUsed;
         c.rect(28, 581, 179, 26, Fade(dark, .8f));

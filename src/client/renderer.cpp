@@ -549,7 +549,7 @@ void Renderer::drawScene(const Frame &f, Shader shader, bool shadowPass, Layer l
 void Renderer::resetMatch()
 {
     dynamics.reset();
-    dynamicMap = nullptr;
+    dynamicMap = staticShadowMap = layeredMap = nullptr;
     corpses.clear();
     for (auto &a : actors)
     {
@@ -668,7 +668,9 @@ void Renderer::poseActors(const Frame &f)
         const auto &motor = fighter.motor;
         float speed = motor.velocity.flat().length();
         int set = rocket ? RocketRun : RifleRun;
-        if (!motor.grounded)
+        // The motor has not stepped yet during the pre-match countdown.
+        bool waiting = f.state->match.phase == Phase::Lobby || f.state->match.phase == Phase::Countdown;
+        if (!motor.grounded && !waiting)
         {
             a.clip = set + 2;
             float progress = .5f - motor.velocity.y / (2 * tuning::jumpSpeed);
