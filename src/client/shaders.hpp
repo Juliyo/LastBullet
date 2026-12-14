@@ -66,6 +66,7 @@ uniform vec3 fogColor;
 uniform float fogDensity;
 uniform float emissiveGain;
 uniform float shadowTexel;
+uniform mat4 lightVP;
 uniform int lightCount;
 uniform int bodyCount;
 uniform vec4 feet[8];
@@ -93,9 +94,17 @@ vec3 hsv2rgb(vec3 c) {
 }
 
 float shadowFactor(vec3 n) {
-    vec3 p = fragShadow.xyz / fragShadow.w * 0.5 + 0.5;
+    // Normal offset: look the shadow up from a point lifted off the surface
+    // along its geometric normal, by a few shadow texels and more at grazing
+    // sun. A depth bias alone left regular stripes of self-shadowing (acne)
+    // on walls lit from the side. The normal-mapped n plays no part here.
+    vec3 g = normalize(fragNormal);
+    float nl = clamp(dot(g, sunDir), 0.0, 1.0);
+    float texelWorld = 2.0 * shadowTexel / length(vec3(lightVP[0][0], lightVP[1][0], lightVP[2][0]));
+    vec4 lifted = lightVP * vec4(fragPosition + g * texelWorld * (1.0 + 2.5 * sqrt(1.0 - nl * nl)), 1.0);
+    vec3 p = lifted.xyz / lifted.w * 0.5 + 0.5;
     if (p.x <= 0.0 || p.x >= 1.0 || p.y <= 0.0 || p.y >= 1.0 || p.z >= 1.0) return 1.0;
-    float bias = max(0.0009 * (1.0 - dot(n, sunDir)), 0.00025);
+    float bias = 0.00025;
     float lit = 0.0;
     for (int x = -2; x <= 2; x++)
         for (int y = -2; y <= 2; y++) {
@@ -784,6 +793,15 @@ uniform int atmosphere;
 uniform int shaftCount;
 uniform vec4 shafts[12]; // housing centre and warm/cool mix
 
+// Per-pixel rotation from a 4x4 Bayer matrix: every 4x4 block holds the 16
+// values once, so the 4x4 blur that follows averages it to a flat result.
+// (Gradient noise left vertical bands fixed to the screen after the blur.)
+float bayer() {
+    const int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+    ivec2 p = ivec2(gl_FragCoord.xy) & 3;
+    return (float(m[p.y * 4 + p.x]) + 0.5) / 16.0;
+}
+
 // Reuse the two spare channels of the AO buffer for warm and cool scatter.
 // Integrate the key light against the same shadow map as the opaque scene.
 vec2 volume(vec3 view) {
@@ -792,7 +810,7 @@ vec2 volume(vec3 view) {
     vec3 ray = normalize(view.x*rightDir+view.y*upDir-view.z*forwardDir);
     vec3 a = (lightVP * vec4(eye,1.)).xyz*.5+.5;
     vec3 b = (lightVP * vec4(ray*reach,0.)).xyz*.5;
-    float jitter = fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    float jitter = bayer();
     float wind = 0.;
     const int STEPS = 12;
     for (int i=0;i<STEPS;i++) {
@@ -841,8 +859,8 @@ void main() {
     if (dot(n, p) > 0.0) n = -n;
     vec3 t = normalize(abs(n.y) < 0.99 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
     mat3 basis = mat3(t, cross(n, t), n);
-    // Interleaved gradient noise rotates the spiral per pixel; the blur hides it.
-    float angle = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    // The spiral turns per pixel; the 4x4 blur averages the 16 rotations.
+    float angle = 6.2831853 * bayer();
     float rad = radius * clamp(-p.z * 0.25, 0.35, 1.0);
     const int N = 12;
     float occlusion = 0.0;
@@ -860,7 +878,8 @@ void main() {
     finalColor = vec4(pow(1.0 - occlusion / float(N), 1.77), scatter, 1.0);
 }
 )GLSL";
-// Depth aware 4x4 blur of the occlusion.
+// Depth aware 4x4 blur of the occlusion, on texel centres so that it covers
+// exactly one period of the Bayer rotation.
 constexpr auto ssaoBlur = R"GLSL(#version 330
 in vec2 fragTexCoord;
 uniform sampler2D texture0; // raw occlusion
@@ -878,7 +897,7 @@ void main() {
     vec3 sum = vec3(0.);
     for (int x = -2; x < 2; x++)
         for (int y = -2; y < 2; y++) {
-            vec2 uv = fragTexCoord + (vec2(x, y) + 0.5) * texel;
+            vec2 uv = fragTexCoord + vec2(x, y) * texel;
             float w = exp(-abs(linearDepth(uv) - z) / max(z * 0.05, 0.02));
             sum += texture(texture0, uv).rgb * w;
             weight += w;
