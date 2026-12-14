@@ -441,26 +441,42 @@ void Effects::rocketTrail(Vec3 at, Vec3 velocity, float dt)
     lights.push_back({at + back * .5f, {40, 18, 5}, 9, dt * 1.5f, dt * 1.5f});
 }
 
-void Effects::spawnFlash(Vec3 at)
+void Effects::spawnFlash(Vec3 at, Color team)
 {
-    pulse({at+Vec3{0,.14f,0},{0,1,0},0,.62f,2.f,{114,218,255,202}});
-    lights.push_back({at + Vec3{0, 2, 0}, {10, 30, 40}, 10, .6f, .6f});
-    for (int i = 0; i < 30; i++)
+    // Teleport in: a ring on the floor, a spiral of motes climbing the body,
+    // a brief column of light and a burst of sparks at chest height.
+    Color white{235, 250, 255, 255};
+    pulse({at + Vec3{0, .14f, 0}, {0, 1, 0}, 0, .8f, 2.3f, {team.r, team.g, team.b, 210}});
+    lights.push_back({at + Vec3{0, 2, 0}, Vec3{team.r / 255.f, team.g / 255.f, team.b / 255.f} * 34, 11, .9f, .9f});
+    for (int i = 0; i < 70; i++)
     {
-        float a = random.range(0, 6.28f);
-        emit({at + Vec3{std::cos(a) * .7f, random.range(0, 3.5f), std::sin(a) * .7f},
-              {0, random.range(1, 4), 0},
+        float a = random.range(0, 6.28f), r = random.range(.55f, .95f);
+        Vec3 out{std::cos(a), 0, std::sin(a)};
+        Vec3 swirl = Vec3{-out.z, 0, out.x} * random.range(1.5f, 3.f);
+        emit({at + out * r + Vec3{0, random.range(0, 1.7f), 0},
+              swirl + Vec3{0, random.range(1.5f, 3.5f), 0} - out * .6f,
               0,
-              random.range(.4f, .8f),
-              .12f,
-              -.1f,
-              1,
+              random.range(.7f, 1.3f),
+              random.range(.07f, .12f),
+              -.05f,
+              1.2f,
               0,
               0,
               0,
-              {110, 230, 255, 255},
+              i % 4 ? team : white,
               true,
               false});
+    }
+    for (int i = 0; i < 9; i++)
+    {
+        emit({at + Vec3{0, .25f * float(i), 0}, {0, .6f, 0}, 0, .6f, .6f, .9f, 2, 0, 0, 0,
+              {team.r, team.g, team.b, 170}, true, false});
+    }
+    for (int i = 0; i < 24; i++)
+    {
+        float a = random.range(0, 6.28f);
+        emit({at + Vec3{0, 1.2f, 0}, Vec3{std::cos(a), random.range(-.3f, .8f), std::sin(a)} * random.range(4.f, 7.f),
+              0, random.range(.25f, .45f), .05f, -.05f, 3, 6, 0, 0, white, true, false});
     }
 }
 

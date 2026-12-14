@@ -372,7 +372,10 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
         }
         float w = c.width(label, 17) + 18;
         c.rect(at.x - w / 2, at.y - 11, w, 23, Fade(dark, .75f));
-        c.rect(at.x - w / 2, at.y + 11, w, 2, kColors[i]);
+        // Health bar in the fighter's colour, over a dim track.
+        float life = std::clamp(float(q.health) / 100.f, 0.f, 1.f);
+        c.rect(at.x - w / 2, at.y + 11, w, 3, Fade(BLACK, .55f));
+        c.rect(at.x - w / 2, at.y + 11, w * life, 3, life < .35f ? red : kColors[i]);
         c.text(label, at.x, at.y, 17, q.protection > 0 ? cyan : WHITE, .5f);
     }
     // Crosshair: the gap follows the current spread.

@@ -29,6 +29,9 @@ struct Frame
     bool instantExposure = false; // scripted captures: no eye adaptation delay
 };
 
+// A pilot's suit colour, lightened for glows and particles.
+Color skinColor(int skin);
+
 class Renderer
 {
   public:
@@ -39,7 +42,6 @@ class Renderer
 
     // Renders the 3D scene and composites it to the current framebuffer.
     void render(const Frame &frame, Effects &effects);
-    void reportOverlaps(const MapData &map); // debug: coplanar faces of different props
     void tickRagdolls();
     void fall(int slot, Vec3 velocity);
     void blast(Vec3 point);
@@ -92,6 +94,14 @@ class Renderer
     std::unique_ptr<ModelLibrary> models;
     std::array<std::unique_ptr<VertexAnimation>, kClipCount> clips;
     std::array<Actor, kMaxPlayers> actors;
+    // Bodies left behind when their pilot respawns. Cosmetic only: nothing
+    // collides with them. They lie still, then sink through the floor.
+    struct Corpse
+    {
+        rig::Pose pose{};
+        float hue = -1, since = 0;
+    };
+    std::vector<Corpse> corpses;
     std::unique_ptr<RagdollWorld> dynamics;
     const MapData *dynamicMap = nullptr;
     const MapData *layeredMap = nullptr;

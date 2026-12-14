@@ -24,6 +24,9 @@ constexpr float kNear = .1f, kFar = 480;
 constexpr float kLayerBias = 5e-6f;
 constexpr float kAdaptKey = .094f;        // average luminance kept at the base exposure
 const Vec3 sunDirection = Vec3{-.22f, .81f, .62f}.normalized();
+// Bodies left on the floor: how many, how long they lie, and the final sink.
+constexpr size_t kMaxCorpses = 12;
+constexpr float kCorpseLife = 12.f, kCorpseSink = 2.f;
 // Original blue, then orange, yellow and green teams, then extra colours.
 constexpr float kTeamHues[8] = {.64f, .075f, .14f, .33f, 0, .8f, .5f, .92f};
 
@@ -130,6 +133,12 @@ void clamped(int frames, float progress, int &a, int &b, float &t)
     t = p - std::floor(p);
 }
 } // namespace
+
+Color skinColor(int skin)
+{
+    Vec3 c = hueColor(kTeamHues[size_t(skin) % std::size(kTeamHues)]) * .7f + Vec3{.3f, .3f, .3f};
+    return {uint8_t(c.x * 255), uint8_t(c.y * 255), uint8_t(c.z * 255), 255};
+}
 
 Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
 {
@@ -503,6 +512,7 @@ void Renderer::resetMatch()
 {
     dynamics.reset();
     dynamicMap=nullptr;
+    corpses.clear();
     for(auto &a:actors)
     {
         a.wasAlive=a.fitted=false;
@@ -588,6 +598,15 @@ void Renderer::poseActors(const Frame &f)
             clips[Death]->pose(*a.poses[Death],fa,fb,t);
             continue;
         }
+        if (!a.wasAlive && dynamics->active(i))
+        {
+            // Respawned: the body stays where it fell, detached from the pilot.
+            if (corpses.size() >= kMaxCorpses)
+            {
+                corpses.erase(corpses.begin());
+            }
+            corpses.push_back({a.rig, kTeamHues[fighter.skin % kMaxPlayers], f.time});
+        }
         dynamics->remove(i);
         a.wasAlive=true;
         a.deathTime=-1;
@@ -654,9 +673,9 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
             continue;
         }
         const auto &a = actors[size_t(i)];
-        if (!fighter.alive() && fighter.respawn < .15f)
+        if (!fighter.alive() && fighter.respawn < .15f && !dynamics->active(i))
         {
-            continue; // about to respawn: the body vanishes
+            continue; // about to respawn: the animated death pose vanishes
         }
         Matrix m = compose(fighter.motor.position, Mat3::rotationY(-fighter.yaw),
                            {kSoldierScale, kSoldierScale, kSoldierScale});
@@ -679,6 +698,25 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
             drawPilot(a.rig,shader);
         else
             drawSkinned(*clips[size_t(a.clip)], *a.poses[size_t(a.clip)], m, shader, a.fitted?&a.rig:nullptr);
+    }
+    std::erase_if(corpses, [&](const Corpse &c) { return f.time - c.since > kCorpseLife || f.time < c.since; });
+    for (const auto &c : corpses)
+    {
+        if (tintLoc >= 0)
+        {
+            float tint[4] = {1, 1, 1, 0};
+            SetShaderValue(shader, tintLoc, tint, SHADER_UNIFORM_VEC4);
+            SetShaderValue(shader, loc.teamHue, &c.hue, SHADER_UNIFORM_FLOAT);
+        }
+        // Sink below the floor during the last seconds.
+        float sink = std::clamp((f.time - c.since - (kCorpseLife - kCorpseSink)) / kCorpseSink, 0.f, 1.f);
+        rig::Pose pose = c.pose;
+        for (auto &bone : pose)
+        {
+            bone.centre.y -= sink * .6f;
+            bone.pivot.y -= sink * .6f;
+        }
+        drawPilot(pose, shader);
     }
     if (tintLoc >= 0)
     {
@@ -821,6 +859,11 @@ void Renderer::drawViewModel(const Frame &f)
     sway += f.dt;
     recoil = std::max(0.f, recoil - f.dt * 6);
     lower = f.instantExposure ? 0.f : std::max(0.f, lower - f.dt * 4);
+    // Stay lowered while the new weapon is still being raised (Arsenal swaps).
+    if (!f.instantExposure)
+    {
+        lower = std::max(lower, std::min(1.f, arsenal.switching * 4));
+    }
     float reload = 0;
     if (arsenal.reloading > 0)
     {

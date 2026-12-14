@@ -401,7 +401,7 @@ void World::kill(int attacker, int victim, Weapon weapon)
         if (m.mode == GameMode::Arsenal && a.alive())
         {
             a.arsenal.equipOnly(progressionWeapon(a.kills));
-            a.arsenal.switching = .25f;
+            a.arsenal.switching = rules_.arsenalSwap;
             a.aiming = false;
         }
         if (a.kills >= m.fragLimit && m.phase == Phase::Playing)

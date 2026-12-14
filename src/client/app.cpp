@@ -403,7 +403,7 @@ void Application::present(const GameEvent &e)
         }
         break;
     case EventType::Spawn:
-        effects->spawnFlash(e.a);
+        effects->spawnFlash(e.a, gfx::skinColor(fighter(e.actor) ? fighter(e.actor)->skin : e.actor));
         if (e.actor == me)
         {
             yaw = s.fighters[size_t(me)].yaw;
@@ -1050,6 +1050,12 @@ void Application::renderShots()
         capture("blast.png",cam,false);
         for(int i=0;i<25;i++) effects->update(kTickDt);
         capture("embers.png",cam,false);
+        effects->clear();
+        // A pilot teleporting in, a third of a second after the spawn event.
+        Vec3 pad = centre - Vec3{0, .55f, 0};
+        effects->spawnFlash(pad, gfx::skinColor(1));
+        for (int i = 0; i < 20; i++) effects->update(kTickDt);
+        capture("spawn.png", Camera3D{rv(pad + Vec3{-5, 2.2f, 3}), rv(pad + Vec3{0, 1.2f, 0}), {0, 1, 0}, 55, CAMERA_PERSPECTIVE}, false);
         effects->clear();
     }
     capture("overview.png", Camera3D{rv(mid + Vec3{-45, 55, 45}), rv(mid), {0, 1, 0}, 50, CAMERA_PERSPECTIVE}, false);
