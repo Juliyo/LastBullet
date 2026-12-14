@@ -96,6 +96,12 @@ RenderTexture floatTarget(int w, int h, bool withDepth)
     {
         rt.depth = {rlLoadTextureDepth(w, h, false), w, h, 1, 19}; // sampled by the SSAO pass
         rlFramebufferAttach(rt.id, rt.depth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
+        // Window depth is affine across the screen on any plane, so bilinear
+        // reads give the exact depth between texels. With nearest reads the
+        // occlusion test on walls seen edge-on was off by up to half a texel of
+        // slope, and the error repeating with the sub-texel phase of the
+        // samples drew regular vertical stripes.
+        SetTextureFilter(rt.depth, TEXTURE_FILTER_BILINEAR);
     }
     if (!rlFramebufferComplete(rt.id))
     {
