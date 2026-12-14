@@ -33,6 +33,15 @@ enum class Cue
     Count
 };
 
+struct TimedCue
+{
+    int frame;
+    Cue cue;
+    float volume, pan, pitch;
+};
+void mixDemo(const std::filesystem::path &assets, const std::filesystem::path &target,
+             const std::vector<TimedCue> &events, int frames, int fps, bool vertical);
+
 class Audio
 {
   public:
@@ -58,7 +67,7 @@ class Audio
     {
         Sound base{};
         std::vector<Sound> aliases;
-        std::vector<Sound> variants; // alternative samples (deaths)
+        std::vector<Sound> variants; // alternative deaths and footfalls
         size_t next = 0;
     };
     bool enabled = false;
@@ -69,10 +78,6 @@ class Audio
     Vec3 listener;
     float listenerYaw = 0;
     Random random{4242};
-    void load(Cue cue, const std::filesystem::path &file, int polyphony);
-    Sound synthesizeExplosion();
-    Sound synthesizeHit();
-    Sound synthesizeTransit(bool portal);
     void start(Voice &v, float volume, float pan, float pitch);
 };
 } // namespace lb::gfx

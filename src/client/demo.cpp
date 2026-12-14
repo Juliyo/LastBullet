@@ -87,11 +87,23 @@ bool Application::playDemo()
 {
     const bool offline = options.smoke || !options.shots.empty();
     int index = 0;
+    std::vector<gfx::TimedCue> cues;
     if (options.recordDemo)
     {
         binaryOutput();
+        if (!options.shots.empty())
+        {
+            std::filesystem::create_directories(options.shots);
+        }
         audio->onCue = [&](gfx::Cue cue, float volume, float pan, float pitch) {
-            std::fprintf(stderr, "S %d %d %.5f %.5f %.5f\n", index, int(cue), volume, pan, pitch);
+            if (options.shots.empty())
+            {
+                std::fprintf(stderr, "S %d %d %.5f %.5f %.5f\n", index, int(cue), volume, pan, pitch);
+            }
+            else
+            {
+                cues.push_back({index, cue, volume, pan, pitch});
+            }
         };
     }
     else if (!options.shots.empty())
@@ -103,7 +115,10 @@ bool Application::playDemo()
         map, GameSettings{.bots = 6, .difficulty = ai::Difficulty::Medium, .fragLimit = 30}, "Piloto", false);
     auto &world = game->simulation();
     ai::NavGraph graph(*map);
-    ai::Bot pilot(game->localSlot(), ai::Difficulty::Nightmare, graph, 2);
+    const bool vertical = map->arena == Arena::Vertice;
+    // Deterministic playthroughs. Vértice follows two portal crossings and
+    // a launch, Landing follows a route from CT to the central stairs and A.
+    ai::Bot pilot(game->localSlot(), ai::Difficulty::Nightmare, graph, vertical ? 3 : 108);
     session = std::move(game);
     ui->show(Screen::Match);
     bool wasDebug = debug;
@@ -142,7 +157,59 @@ bool Application::playDemo()
         int shot = 0;
         bool hud = false;
         Camera3D cam{};
-        if (t < 3.35f)
+        if (vertical && t < 3.35f)
+        {
+            float k = t / 3.35f;
+            cam = fly(lerp({-65, 12, 53}, {-42, 31, 42}, k), lerp({0, 29, 0}, {1, 24, 1}, k), 62);
+        }
+        else if (vertical && t < 6.12f)
+        {
+            shot = 1;
+            float k = (t - 3.35f) / 2.77f;
+            cam = fly(lerp({-18, 2, 20}, {-12, 3, 18.3f}, k), {0, 5, 0}, 63);
+        }
+        else if (vertical && t < 8.5f)
+        {
+            shot = 2;
+            float k = (t - 6.12f) / 2.38f;
+            cam = fly(lerp({20.2f, 3.8f, 24.5f}, {14.5f, 2.4f, 25}, k), {17, 2.7f, 32}, 56);
+        }
+        else if (vertical && t < 11.17f)
+        {
+            shot = 3;
+            float k = (t - 8.5f) / 2.67f;
+            cam = fly(lerp({30, 29, 16}, {33.2f, 26.8f, 11.3f}, k), {36, 26.1f, 7}, 59);
+        }
+        else if (vertical && t < float(finale))
+        {
+            if (t < 15.65f || (t > 17.15f && t < 22.98f) || (t > 25.18f && t < 26.55f))
+            {
+                shot = t < 15.65f ? 4 : t < 22.98f ? 6 : 10;
+                hud = true;
+                cam = matchCamera(float(simulationTime(elapsed) * kTickRate - tick));
+            }
+            else if (t <= 17.15f)
+            {
+                shot = 5;
+                float k = (t - 15.65f) / 1.5f;
+                cam = fly(lerp({-8.8f, 21, -16}, {-9, 18, -19}, k), {2, 18, -9}, 58);
+            }
+            else if (t <= 25.18f)
+            {
+                shot = 9;
+                Vec3 chest = f.chest();
+                float k = (t - 22.98f) / 2.2f;
+                Vec3 offset = lerp({-6, 1, -2}, {-8, -1, -4}, k);
+                cam = fly(chest + offset, chest, 61);
+            }
+            else
+            {
+                shot = 7;
+                float k = (t - 26.55f) / float(finale - 26.55);
+                cam = fly(lerp({-5.8f, 20.2f, -16.1f}, {-6.8f, 17.4f, -12.1f}, k), {.5f, 18, -10}, 63);
+            }
+        }
+        else if (t < 3.35f)
         {
             auto craft = gfx::Ferry::at(time);
             float k = t / 3.35f;
@@ -159,7 +226,7 @@ bool Application::playDemo()
         {
             shot = 2;
             float k = (t - 6.12f) / 2.38f;
-            cam = fly(lerp({49.1f, 5.4f, -39.f}, {55.7f, 5.63f, -42.3f}, k), {75.3f, 9.3f, -44.5f}, 63);
+            cam = fly(lerp({55.8f, 4.7f, -37.4f}, {62.7f, 4.03f, -40.5f}, k), {74.3f, 8.f, -49.5f}, 61);
         }
         else if (t < 11.17f)
         {
@@ -177,14 +244,14 @@ bool Application::playDemo()
         {
             shot = 5;
             float k = (t - 16.6f) / 3.52f;
-            cam = fly(lerp({44.f, 9.6f, -38.6f}, {56.4f, 6.6f, -40.2f}, k), {59.2f, 6.04f, -47.6f}, 64);
+            cam = fly(lerp({55, 6, -74}, {47, 5, -77}, k), lerp({43, 1, -70}, {29, 6, -72}, k), 56);
         }
         else if (t < float(finale))
         {
             shot = 7;
             float k = (t - 26.55f) / float(finale - 26.55);
-            cam = fly(lerp({31.f, 9.32f, -50.5f}, {28.6f, 7.27f, -54.4f}, k),
-                      lerp({23, 5.75f, -56.f}, {21.6f, 5.37f, -64.7f}, k), 67);
+            float tracking = std::clamp((k - .38f) * 1.62f, 0.f, 1.f);
+            cam = fly(lerp({50, 7, -24}, {49, 6.5f, -28}, k), lerp({44, 6, -18}, {51.5f, 5.5f, -19}, tracking), 62);
         }
         else
         {
@@ -243,6 +310,10 @@ bool Application::playDemo()
         elapsed = offline ? double(index) / demoRate : elapsed + std::clamp(GetFrameTime(), .00001f, .075f);
     }
     audio->onCue = {};
+    if (options.recordDemo && !options.shots.empty())
+    {
+        gfx::mixDemo(assets, options.shots / "demo.wav", cues, index, demoRate, vertical);
+    }
     leave();
     debug = wasDebug;
     time = menuTime;
