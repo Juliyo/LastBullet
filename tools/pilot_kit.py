@@ -70,46 +70,6 @@ def curve(knots, color=LEATHER, resolution=4, sides=14):
     skin(layers,color)
 
 
-def hands():
-    # Open supporting palm. Index, middle, ring and little finger have
-    # staggered bases, different phalanx lengths, independent curled tips.
-    soft((0,-.96,.79),(4.78,3.35,7.88),LEATHER,Matrix.Rotation(-.144,3,'X'))
-    soft((0,-.29,6.52),(4.04,3.46,4.29),SOFT)
-    soft((.64,.32,-1.02),(3.8,1.56,5.81),PALM)
-    for i,(x,reach,bend) in enumerate([(-2.87,11.38,.22),(-.54,12.54,.48),
-                                        (1.72,11.51,.7),(3.82,9.95,1.02)]):
-        r = 1.24-i*.064
-        curve([(x*.78,-1.61,-2.,r*1.35),(x,-1.51,-5.34,r*1.07),
-               (x+.26,-.97,-reach+2.94,r),(x+.54,.31,-reach+.37,r*.954),
-               (x+.83,2.25+bend,-reach,r*.91),(x+1.06,4.03,-reach+1.22,r*.84),
-               (x+1.21,4.61,-reach+2.11,r*.53),(x+1.24,4.67,-reach+2.55,.14)])
-        soft((x,-2.36,-5.05),(1.05,.82,1.35),DARK)
-    curve([(-1.83,-.82,4.33,2.71),(-3.75,.54,1.54,2.08),(-4.83,2.82,-.36,1.68),
-           (-5.06,4.36,-2.54,1.48),(-4.08,5.36,-4.13,1.21),(-3.31,5.48,-4.78,.32)])
-    soft((-5.1,2.68,-.65),(1.24,1.74,2.41),DARK,Matrix.Rotation(-.49,3,'X'))
-    box((0,-3.78,1.14),(6.47,1.32,5.16),DARK,.5)
-    for j in range(3):
-        box((-1.73+j*1.73,-4.41,1.14),(.91,.42,3.33),COATED,.13,Matrix.Rotation(.25,3,'Y'))
-    export('HandL',False)
-
-    # Curled right hand with the thumb crossing above the knuckles.
-    soft((2.02,.04,.16),(3.23,5.75,7.82),LEATHER)
-    soft((0,-.11,6.19),(3.68,3.86,4.69),SOFT)
-    for i,(y,r,z) in enumerate([(4.24,1.29,-10.9),(1.63,1.34,-10.04),
-                                (-.92,1.25,-9.54),(-3.29,1.14,-8.7)]):
-        curve([(2.,y*.86,-1.,r*1.46),(2.38,y,-5.1,r*1.17),(1.55,y-.21,z+1.7,r),
-               (-.22,y-.31,z,r*.96),(-2.64,y-.34,z+.09,r*.91),
-               (-4.2,y-.26,z+2.57,r*.77),(-4.17,y-.25,z+3.46,.18)])
-        soft((3.19,y,-4.17),(.97,1.16,1.53),DARK)
-    curve([(.58,2.49,4.91,2.26),(-1.56,4.52,3.34,2.15),(-3.56,5.26,.15,1.71),
-           (-4.38,4.23,-3.08,1.42),(-4.67,3.07,-5.2,.92),(-4.6,2.81,-5.81,.17)])
-    box((4.63,.19,.53),(1.47,7.87,6.48),DARK,.55)
-    for j in range(3):
-        box((5.33,-1.76+j*1.93,.44),(.42,1.06,4.27),COATED,.138,Matrix.Rotation(.22,3,'X'))
-    export('HandR',False)
-
-
-
 def leg_kit():
     # Nominal length 40 cm. The two end seals overlap the hip and knee caps.
     loft((0,0,0),[(-24.4,.74,.7),(-22.8,4.81,5.08),(-19.1,5.82,6.17),

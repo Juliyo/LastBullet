@@ -17,8 +17,8 @@ from mesh_kit import (ROOT, WHITE, CERAMIC, TEAL, BLUE, YELLOW, ORANGE, RED, DAR
                       LABEL, RUST, TREAD, RUBBER, PAD, LIGHT, ARMOUR, LENS, STATUS,
                       X, Y, Z, finish, box, shape, beam, cyl, tube, rings, loop, elbow,
                       decal, prism_x, bolt, export)
-from hand_kit import fp_hands
-from pilot_kit import hands, leg_kit, soft, curve, loft, WEAVE, SOFT, LEATHER, PALM, WEBBING, COATED
+from hand_kit import fp_hands, pilot_hands
+from pilot_kit import leg_kit, soft, curve, loft, WEAVE, SOFT, LEATHER, PALM, WEBBING, COATED
 
 
 def drum():
@@ -789,7 +789,7 @@ knee()
 shoulder()
 bracer()
 fp_hands()
-hands()
+pilot_hands()
 leg_kit()
 station()
 outskirts()
