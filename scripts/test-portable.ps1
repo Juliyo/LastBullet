@@ -1,6 +1,6 @@
 # Test the shipping client and server from a fresh directory outside
 # the project, without relying on copies of assets in the build tree.
-param([ValidateRange(1,65532)][int]$Port = 39622)
+param([ValidateRange(1,65530)][int]$Port = 39622)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = Split-Path -Parent $PSScriptRoot
@@ -36,8 +36,8 @@ try {
         WaitForPlayers = $true
     }
     foreach ($vertical in $false,$true) {
-        foreach ($arsenal in $false,$true) {
-            & "$PSScriptRoot\test-network.ps1" @options -Port $Port -Vertice:$vertical -Arsenal:$arsenal
+        foreach ($mode in @{}, @{ Arsenal = $true }, @{ Core = $true }) {
+            & "$PSScriptRoot\test-network.ps1" @options @mode -Port $Port -Vertice:$vertical
             $Port++
         }
     }

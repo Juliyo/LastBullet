@@ -2,7 +2,9 @@
 // Bot agent. Structure follows the 2017 Enemy_Bot: a sensory memory feeds a
 // targeting system, a weapon system aims and picks weapons with fuzzy logic,
 // and a finite state machine (Patrullar, Disparar, Perseguir, BuscarVida,
-// BuscarWeapon) decides where to go. Bots act only through Commands.
+// BuscarWeapon) decides where to go. Núcleo adds a sixth state that fetches
+// the core, hunts its carrier or goes after others while carrying it.
+// Bots act only through Commands.
 #include "ai/fuzzy.hpp"
 #include "ai/navigation.hpp"
 #include <array>
@@ -122,6 +124,8 @@ class Bot
     bool followPathTo(Vec3 where);
     float followPathToItem(PickupKind kind);
     bool seekNearestMissingWeapon();
+    void followObjective(); // Núcleo: keeps a route to what matters now
+    bool shouldDuel() const;
     void stopFollowing()
     {
         follower.clear();
@@ -155,7 +159,8 @@ class Bot
     float viewYaw = 0, viewPitch = 0;
     bool viewPortalTurn = false;
     Vec3 aimNoise, aimNoiseTarget;
-    float noiseTimer = 0, strafeTimer = 0, dodgeTimer = 0;
+    float noiseTimer = 0, strafeTimer = 0, dodgeTimer = 0, objectiveTimer = 0;
+    Vec3 objective;
     Vec3 escapeDir; // escape manoeuvre out of nooks
     float escapeTime = 0;
     int strafeSign = 1;

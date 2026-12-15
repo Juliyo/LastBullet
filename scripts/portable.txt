@@ -1,4 +1,4 @@
-LastBullet 3.1.1 · Modo portátil
+LastBullet 3.2.0 · Modo portátil
 
 Conserva este archivo junto a LastBullet.exe para guardar tus preferencias
 en lastbullet.cfg en esta misma carpeta. Si prefieres usar la configuración

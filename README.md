@@ -1,4 +1,4 @@
-# LastBullet 3.1.1
+# LastBullet 3.2.0
 
 LastBullet nació en 2017 como proyecto de último curso de Ingeniería Multimedia.
 El equipo de Paradox Studios creó el juego, sus recursos, el motor gráfico,
@@ -21,9 +21,17 @@ y bots. [LEEME.txt](LEEME.txt) incluye los controles y los primeros pasos.
 - **Vértice** es una estación de cinco niveles, de 0 a 32 m de altura, con
   diez rampas, seis impulsores turquesa y dos pares de portales violetas.
   Cuando atraviesas un portal, giras 180° y conservas la inclinación de
-  la mirada. Mantén W para seguir avanzando.
+  la mirada. Mantén W para seguir avanzando. En pleno vuelo de un impulsor,
+  **Espacio y una dirección** gastan el doble salto para cambiar de rumbo.
 - En **Clásico** recoges equipo. En **Arsenal** avanzas con cada baja,
   conservas tu progresión al reaparecer y los puntos de equipo dan munición.
+- En **Núcleo** todos pelean por un reactor inestable. Llevarlo da un punto
+  por segundo, 40 de vida al cogerlo y un blindaje que reduce a la mitad el
+  daño, pero toda la sala ve dónde estás. A los 12 segundos explota contigo
+  y con quien tengas cerca. Cada baja con el núcleo suma 5 puntos, te cura
+  y lo enfría 7 segundos. Abatir al portador también da 5 puntos y
+  cualquier otra baja, uno. Si cae al vacío, explota o nadie lo recoge en
+  10 segundos, aparece en otro de los cinco puntos del mapa.
 - En **Ajustes** puedes regular el campo de visión, el sonido y la calidad.
   Cámara fija reduce el movimiento. La calidad Ultra aplica supermuestreo
   hasta 4K. En el menú, **F8** muestra una partida de IA del mapa elegido.
@@ -45,8 +53,7 @@ Para compartir el juego envía el ZIP original.
 El puerto predeterminado es **UDP 25610**. Desde redes distintas podéis
 usar una VPN privada compartida e introducir la IP de esa red. También
 podéis conectar directamente si el anfitrión tiene el puerto accesible.
-Usad todos la misma compilación. El protocolo de esta versión incluye los
-impulsores y la orientación de salida de los portales.
+Usad todos la misma compilación. La 3.2 no conecta con versiones anteriores.
 
 ### Servidor dedicado
 
@@ -66,10 +73,10 @@ Para jugar en el mismo ordenador que el servidor, abre otra consola y ejecuta
 | Opción del servidor | Función |
 | --- | --- |
 | `--map landing` o `--map vertice` | Selecciona la arena. Por defecto se usa Landing. |
-| `--arsenal` | Activa Arsenal. Por defecto se usa Clásico. |
+| `--arsenal` o `--core` | Activa Arsenal o Núcleo. Por defecto se usa Clásico. |
 | `--bots 0` a `--bots 7` | Plazas iniciales de IA. |
 | `--difficulty 0` a `--difficulty 3` | Fácil, Media, Difícil o Pesadilla. |
-| `--goal 1` a `--goal 99` | Bajas para ganar. |
+| `--goal 1` a `--goal 99` | Bajas para ganar. En Núcleo se multiplica por cinco y cuenta puntos. |
 | `--wait-for N` | Espera entre uno y ocho humanos. `--lobby` espera al primero. |
 
 ## Compilar
@@ -114,9 +121,12 @@ reexportar la escena de Blender. Los iconos de Windows se incluyen en
 
 El renderizador OpenGL usa raylib, sombreado HDR, sombras, oclusión ambiental,
 reflejos en pantalla y exposición automática. Las poses originales guían
-quince segmentos articulados por piloto. El ajuste de los brazos emplea
-cinemática inversa y los guantes se generan con metaballs. Al morir, Bullet
-simula la caída localmente sin bloquear el paso de otros jugadores.
+quince segmentos articulados por piloto. Reposo, carrera y salto se mezclan
+según la velocidad real, con zancada en la dirección del movimiento, apoyo
+de los pies en las rampas e inclinación al girar, frenar y aterrizar. Brazos
+y piernas usan cinemática inversa y los guantes se generan con metaballs.
+Al morir, Bullet simula la caída localmente sin bloquear el paso de otros
+jugadores.
 
 ### Verificación
 
@@ -125,6 +135,7 @@ ctest --test-dir build --output-on-failure
 .\build\LastBulletNavigationTests.exe --all
 .\scripts\test-network.ps1 -WaitForPlayers
 .\scripts\test-network.ps1 -WaitForPlayers -Vertice -Arsenal -Graphics
+.\scripts\test-network.ps1 -WaitForPlayers -Vertice -Core
 .\scripts\test-portable.ps1
 ```
 

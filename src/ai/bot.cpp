@@ -69,8 +69,24 @@ struct SeekWeapon final : BotState
     void enter(Bot &b) override;
     void execute(Bot &b) override;
 };
+// New for Núcleo. The weapon system keeps firing at whoever is in sight, so
+// a bot on its way to the core shoots on the run.
+struct SeekCore final : BotState
+{
+    std::string_view name() const override
+    {
+        return "BuscarNucleo";
+    }
+    void enter(Bot &b) override
+    {
+        b.stopFollowing();
+        b.followObjective();
+    }
+    void execute(Bot &b) override;
+};
 Patrol patrol;
 Attack attack;
+SeekCore seekCore;
 Chase chase;
 SeekHealth seekHealth;
 SeekWeapon seekWeapon;
@@ -103,6 +119,16 @@ void Attack::execute(Bot &b)
     {
         b.changeState(chase);
     }
+}
+
+void SeekCore::execute(Bot &b)
+{
+    if (b.targetInFov() && b.targetAlive() && b.shouldDuel())
+    {
+        b.changeState(attack);
+        return;
+    }
+    b.followObjective();
 }
 
 void Chase::enter(Bot &b)
@@ -390,14 +416,71 @@ bool Bot::needsWeapon() const
     {
         return a.ammo(a.current) <= spec(a.current).magazine;
     }
+    bool armed = false;
     for (auto w : {Weapon::Assault, Weapon::Sniper, Weapon::Rocket})
     {
-        if (!a.has(w) || a.ammo(w) == 0)
+        if (a.has(w) && a.ammo(w) > 0)
+        {
+            armed = true;
+        }
+        else if (world->state().match.mode != GameMode::Core)
         {
             return true;
         }
     }
-    return false;
+    // With a core in play one good weapon is enough.
+    return !armed;
+}
+
+void Bot::followObjective()
+{
+    const auto &s = world->state();
+    const auto &core = s.match.core;
+    Vec3 goal = core.position;
+    if (core.carrier == slot)
+    {
+        // Heat only drops with kills: go to the last opponent noticed.
+        if (targetSlot < 0)
+        {
+            if (pathFinished())
+            {
+                followRandomPath();
+            }
+            return;
+        }
+        goal = lastTargetPosition();
+    }
+    // Never replan in the middle of a pad flight, nor on every step of a
+    // moving carrier.
+    objectiveTimer -= kTickDt;
+    bool moved = distance(goal, objective) > 4.f;
+    if (me().motor.grounded && (pathFinished() || (moved && objectiveTimer <= 0)))
+    {
+        objective = goal;
+        objectiveTimer = .9f;
+        if (distance(goal, me().motor.position) > 1.5f && !followPathTo(goal))
+        {
+            followRandomPath();
+        }
+    }
+}
+
+// Standing to fight is right for the carrier, against the carrier, and when
+// the core is still far away. Otherwise grabbing it comes first.
+bool Bot::shouldDuel() const
+{
+    const auto &s = world->state();
+    const auto &core = s.match.core;
+    if (s.match.mode != GameMode::Core || core.carrier == slot)
+    {
+        return true;
+    }
+    float range = distance(me().motor.position, s.fighters[size_t(targetSlot)].motor.position);
+    if (core.carrier >= 0)
+    {
+        return targetSlot == core.carrier || range < 9;
+    }
+    return range < 14 && distance(me().motor.position, core.position) > 18;
 }
 Vec3 Bot::lastTargetPosition() const
 {
@@ -484,6 +567,10 @@ void Bot::updateTargeting()
             continue;
         }
         float d = distance(o.motor.position, me().motor.position) * (memory.record(i).withinFov ? 1.f : 1.6f);
+        if (s.match.carrying(i))
+        {
+            d *= .4f;
+        }
         if (d < closest)
         {
             closest = d;
@@ -563,10 +650,21 @@ Command Bot::think(const World &w)
     }
 
     memory.updateVision(w, slot, now, kFovCos);
+    if (int carrier = w.state().match.core.carrier; carrier >= 0 && carrier != slot)
+    {
+        // The HUD shows the carrier to every pilot, bots included.
+        memory.hear(carrier, w.state().fighters[size_t(carrier)].motor.position, now);
+    }
     updateTargeting();
     if (!inState("BuscarVida") && wantsHealth())
     {
         changeState(seekHealth);
+    }
+    if (w.state().match.mode == GameMode::Core &&
+        (inState("Patrullar") || inState("Perseguir") ||
+         (inState("Disparar") && targetSlot >= 0 && targetAlive() && !shouldDuel())))
+    {
+        changeState(seekCore);
     }
     if (current)
     {

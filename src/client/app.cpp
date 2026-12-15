@@ -407,6 +407,11 @@ void Application::present(const GameEvent &e)
             feedback.killTime = time;
             feedback.defeated = fighter(e.target)->name;
             audio->play2D(gfx::Cue::HitMarker, .54f, 1.26f + .11f * std::min(4, feedback.multi));
+            if (s.match.carrying(me))
+            {
+                notice = 1.6f;
+                noticeText = "NÚCLEO ENFRIADO   +" + std::to_string(core::carrierPoints);
+            }
         }
         break;
     case EventType::Explosion: {
@@ -494,10 +499,93 @@ void Application::present(const GameEvent &e)
             eyeValid = false;
         }
         break;
+    case EventType::Core:
+        presentCore(e);
+        break;
     case EventType::Round:
         notice = 3;
         noticeText = "FIN DE LA RONDA";
         break;
+    }
+}
+
+void Application::presentCore(const GameEvent &e)
+{
+    const auto &s = session->state();
+    const int me = session->localSlot();
+    auto say = [&](std::string text, float seconds = 2.2f) {
+        notice = seconds;
+        noticeText = std::move(text);
+    };
+    const Vec3 heart = e.a + Vec3{0, 1.75f, 0};
+    const Color tone = gfx::coreColor(0);
+    switch (CoreEvent(e.detail))
+    {
+    case CoreEvent::Moved:
+        audio->play(gfx::Cue::Portal, heart, .7f, .7f);
+        break;
+    case CoreEvent::Ready:
+        effects->spawnFlash(e.a, tone);
+        audio->play(gfx::Cue::Launch, heart, 1.f, .8f);
+        say("EL NÚCLEO ESTÁ LIBRE");
+        break;
+    case CoreEvent::Dropped:
+        effects->pickup(heart, tone);
+        audio->play(gfx::Cue::Portal, heart, .9f, 1.3f);
+        say(e.target == me && me >= 0 ? "NÚCLEO ARREBATADO   +" + std::to_string(core::stealPoints) : "NÚCLEO SUELTO");
+        break;
+    case CoreEvent::Taken:
+        effects->pickup(heart, tone);
+        coreBeep = 0;
+        if (e.actor == me)
+        {
+            audio->play2D(gfx::Cue::Pickup, .9f, .8f);
+            say("TIENES EL NÚCLEO");
+        }
+        else if (e.actor >= 0)
+        {
+            audio->play(gfx::Cue::Pickup, heart, 1.f, .8f);
+            say(s.fighters[size_t(e.actor)].name + " TIENE EL NÚCLEO");
+        }
+        break;
+    case CoreEvent::Detonated:
+        effects->coreBlast(e.a);
+        renderer->blast(e.a);
+        audio->play(gfx::Cue::Explosion, e.a, 1.f, .62f);
+        audio->play(gfx::Cue::Explosion, e.a, .8f, 1.1f);
+        if (me >= 0)
+        {
+            effects->addShake(std::clamp(1.5f - distance(e.a, s.fighters[size_t(me)].eye()) / 32.f, 0.f, 1.f));
+        }
+        say("NÚCLEO SOBRECARGADO");
+        break;
+    }
+}
+
+// A beep that quickens with heat, from wherever the carrier is.
+void Application::coreAlarm(float dt)
+{
+    const auto &m = session->state().match;
+    if (m.mode != GameMode::Core || m.phase != Phase::Playing || m.core.carrier < 0 || m.core.heatRatio() < .45f)
+    {
+        coreBeep = 0;
+        return;
+    }
+    coreBeep -= dt;
+    if (coreBeep > 0)
+    {
+        return;
+    }
+    float urgency = (m.core.heatRatio() - .45f) / .55f;
+    coreBeep = std::lerp(.82f, .13f, urgency);
+    float pitch = 1.15f + .75f * urgency;
+    if (m.core.carrier == session->localSlot())
+    {
+        audio->play2D(gfx::Cue::HitMarker, .3f + .35f * urgency, pitch);
+    }
+    else
+    {
+        audio->play(gfx::Cue::HitMarker, session->state().fighters[size_t(m.core.carrier)].eye(), .7f, pitch);
     }
 }
 
@@ -773,6 +861,7 @@ int Application::run()
                         accumulator = 0;
                     }
                     footsteps(dt);
+                    coreAlarm(dt);
                 }
                 int me = session->localSlot();
                 if (me >= 0)
@@ -872,8 +961,10 @@ int Application::run()
                     std::printf("smoke: %d frames, %.2f ms per frame, luminance %.3f\n", smokeFrames,
                                 1000.0 * smokeTime / smokeFrames, luminance);
                     std::printf("playing %s, slot %d, humans %d, round %u, map %s\n",
-                                s.match.mode == GameMode::Arsenal ? "Arsenal" : "Classic", session->localSlot(),
-                                mostHumans, s.match.round, session->map().name.c_str());
+                                s.match.mode == GameMode::Core      ? "Core"
+                                : s.match.mode == GameMode::Arsenal ? "Arsenal"
+                                                                    : "Classic",
+                                session->localSlot(), mostHumans, s.match.round, session->map().name.c_str());
                     return std::isfinite(luminance) && luminance > 0 ? 0 : 1;
                 }
             }
@@ -962,6 +1053,8 @@ void Application::renderShots()
     ui->page = Screen::Host;
     settings.game.mode = GameMode::Arsenal;
     capture("arsenal-menu.png", menuCamera(), true);
+    settings.game.mode = GameMode::Core;
+    capture("core-menu.png", menuCamera(), true);
     settings.game.mode = GameMode::Classic;
     ui->show(Screen::Home);
 
@@ -974,6 +1067,81 @@ void Application::renderShots()
     session = std::move(host);
     ui->show(Screen::Match);
     int me = session->localSlot();
+    // The core at its site, above a carrier close to overheating, and from
+    // the carrier's own eyes. Used for both arenas.
+    auto coreShots = [&](Vec3 stand, Vec3 heading) {
+        auto &w = h->simulation().state();
+        auto &self = w.fighters[size_t(me)];
+        const auto oldMatch = w.match;
+        const auto oldFighters = w.fighters;
+        effects->clear();
+        kills.clear();
+        w.match.mode = GameMode::Core;
+        auto &c = w.match.core;
+        heading = heading.flat().normalized();
+        self.motor = {};
+        self.motor.position = stand;
+        self.motor.grounded = true;
+        self.points = 34;
+        yaw = self.yaw = yawTowards(heading);
+        pitch = self.pitch = 0;
+        eyeCurrent = eyePrevious = self.eye();
+        eyeValid = true;
+        renderer->resetMatch();
+        auto &rival = w.fighters[size_t(me == 0 ? 1 : 0)];
+        for (auto &f : w.fighters)
+        {
+            f.active = &f == &self || &f == &rival;
+        }
+        rival.motor = {};
+        rival.motor.position = stand - heading * 14;
+        rival.health = 100;
+        rival.points = 61;
+        c = {};
+        c.status = CoreStatus::Docked;
+        c.position = stand + heading * 9;
+        capture("core-docked.png", matchCamera(1), true);
+        c.status = CoreStatus::Carried;
+        c.carrier = int8_t(&rival - w.fighters.data());
+        c.heat = uint16_t(core::overheat * .7f);
+        rival.motor.position = stand + heading * 8;
+        rival.motor.grounded = true;
+        rival.motor.velocity = rightFrom(yaw) * tuning::runSpeed;
+        rival.yaw = wrapAngle(yaw + 2.2f);
+        renderer->resetMatch();
+        capture("core-carrier.png", matchCamera(1), true);
+        rival.motor.position = stand - heading * 14 + rightFrom(yaw) * 5.f;
+        capture("core-behind.png", matchCamera(1), true);
+        c.carrier = int8_t(me);
+        c.heat = uint16_t(core::overheat * .82f);
+        notice = 1;
+        noticeText = "NÚCLEO ENFRIADO   +5";
+        capture("core-mine.png", matchCamera(1), true);
+        notice = 0;
+        effects->coreBlast(stand + heading * 12 + Vec3{0, 2, 0});
+        for (int i = 0; i < 9; i++)
+        {
+            effects->update(kTickDt);
+        }
+        c.carrier = -1;
+        c.status = CoreStatus::Charging;
+        c.position = stand + heading * 12;
+        c.timer = core::ignition / 2;
+        capture("core-blast.png", matchCamera(1), true);
+        effects->clear();
+        w.match.phase = Phase::Countdown;
+        w.match.timer = 2.4f;
+        capture("core-countdown.png", matchCamera(1), true);
+        w.match.phase = Phase::Intermission;
+        w.match.winner = me;
+        w.match.timer = 7;
+        self.points = int16_t(w.match.goal());
+        capture("core-victory.png", matchCamera(1), true);
+        w.match = oldMatch;
+        w.fighters = oldFighters;
+        effects->clear();
+        renderer->resetMatch();
+    };
     for (int i = 0; i < 60 * 8; i++)
     {
         step(false);
@@ -990,6 +1158,7 @@ void Application::renderShots()
     self.respawn = 0;
     if (map->arena == Arena::Vertice)
     {
+        coreShots({-16, 24, -10}, {16, 0, 10});
         effects->clear();
         kills.clear();
         feedback = {};
@@ -1042,6 +1211,7 @@ void Application::renderShots()
     feedback = {};
     hitMarker = hurt = notice = viewKick = landDip = roll = 0;
     effects->clear();
+    coreShots(self.motor.position, {27, 0, -9});
     self.motor.velocity = {};
     self.motor.grounded = true;
     yaw = self.yaw;

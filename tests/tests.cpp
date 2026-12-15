@@ -1,6 +1,7 @@
 // Headless tests for the simulation, the AI and the network protocol.
 // Run from the repository root (they read assets/maps/landing.json).
 #include "game/session.hpp"
+#include <bit>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -438,6 +439,186 @@ void arsenalProgression()
     CHECK(server.state().match.winner >= 0);
 }
 
+// Núcleo: every way the core changes hands, the heat and the blast.
+void coreRules()
+{
+    for (auto arena : {Arena::Landing, Arena::Vertice})
+    {
+        auto map = std::make_shared<const MapData>(MapData::loadArena(findAssets(), arena));
+        World world(map, {.fragLimit = 20, .countdown = 0, .respawnDelay = 0, .mode = GameMode::Core});
+        for (const auto &site : map->coreSites)
+        {
+            auto hit = world.physics().raycast(site.position + Vec3{0, 1, 0}, site.position - Vec3{0, 1, 0});
+            CHECK(hit.hit && std::abs(hit.point.y - site.position.y) < .1f && hit.normal.y > .95f);
+            CHECK(world.physics().capsuleClear(site.position + Vec3{0, .05f, 0}, site.position + Vec3{0, .3f, 0}));
+        }
+        for (const char *name : {"Alpha", "Bravo", "Charlie"})
+        {
+            world.join(name, false);
+        }
+        auto &s = world.state();
+        auto &c = s.match.core;
+        auto &a = s.fighters[0], &b = s.fighters[1];
+        auto run = [&](int ticks) {
+            for (int i = 0; i < ticks; i++)
+            {
+                world.step();
+            }
+        };
+        auto put = [&](Fighter &f, Vec3 at) {
+            f.motor = {};
+            f.motor.position = at + Vec3{0, .02f, 0};
+            f.motor.grounded = true;
+        };
+        auto saw = [&](CoreEvent what) {
+            bool found = false;
+            for (const auto &e : world.takeEvents())
+            {
+                found |= e.type == EventType::Core && e.detail == uint8_t(what);
+            }
+            return found;
+        };
+        auto fall = [&](Fighter &victim, int credit) {
+            victim.lastAttacker = int8_t(credit);
+            victim.lastAttackTime = 1e6f;
+            victim.motor.position.y = -10000;
+            world.step();
+        };
+        world.step(); // leaves the countdown
+        CHECK(s.match.goal() == 100 && c.status == CoreStatus::Charging);
+        for (int i = 0; i < 3; i++)
+        {
+            put(s.fighters[size_t(i)], map->coreSites[size_t((c.site + 1 + i) % kCoreSites)].position);
+        }
+        run(core::ignition);
+        CHECK(c.status == CoreStatus::Docked && saw(CoreEvent::Ready));
+
+        // Two seconds alone with it: two points and two seconds of heat.
+        put(a, c.position);
+        a.protection = 1;
+        world.step();
+        CHECK(c.carrier == 0 && a.protection == 0 && saw(CoreEvent::Taken));
+        run(2 * kTickRate);
+        CHECK(a.points == 2 && c.heat == 2 * kTickRate);
+
+        // A kill with the core scores, cools and repairs.
+        c.heat = uint16_t(core::cooling + 60);
+        a.health = 40;
+        int before = a.points;
+        fall(b, 0);
+        CHECK(a.kills == 1 && a.points >= before + core::carrierPoints && c.heat <= 61);
+        CHECK(a.health == 40 + core::carrierRepair);
+        world.step(); // Bravo is back
+
+        // The state survives the wire, and impossible carriers do not.
+        auto bytes = net::encodeSnapshot(s);
+        WorldState copy;
+        net::Reader reader(bytes);
+        reader.u8();
+        CHECK(net::decodeSnapshot(reader, map->pickups.size(), copy));
+        CHECK(copy.match.carrying(0) && copy.match.core.heat == c.heat && copy.fighters[0].points == a.points);
+        auto forged = s;
+        forged.match.core.carrier = 7;
+        bytes = net::encodeSnapshot(forged);
+        net::Reader bad(bytes);
+        bad.u8();
+        CHECK(!net::decodeSnapshot(bad, map->pickups.size(), copy));
+
+        // Falling off the station returns the core to a different site.
+        int site = c.site;
+        fall(a, 1);
+        CHECK(b.points == core::stealPoints && c.carrier < 0);
+        CHECK(c.status == CoreStatus::Charging && c.site != site);
+
+        // Leaving the match drops it on the spot, and it moves on by itself.
+        run(core::ignition + 1);
+        put(b, map->coreSites[size_t(c.site)].position);
+        run(2);
+        CHECK(c.carrier == 1);
+        world.leave(1);
+        CHECK(c.status == CoreStatus::Loose && c.carrier < 0);
+        put(a, map->coreSites[size_t((c.site + 1) % kCoreSites)].position);
+        put(s.fighters[2], map->coreSites[size_t((c.site + 2) % kCoreSites)].position);
+        run(core::looseTime);
+        CHECK(c.status == CoreStatus::Charging);
+
+        // Overheating takes the carrier and a pilot next to them.
+        run(core::ignition);
+        put(a, c.position);
+        world.step();
+        CHECK(c.carrier == 0);
+        auto &near = s.fighters[2];
+        put(near, a.motor.position + Vec3{1.5f, 0, 0});
+        near.protection = 0;
+        near.health = 100;
+        c.heat = core::overheat - 1;
+        before = a.points;
+        int deaths = a.deaths, nearDeaths = near.deaths;
+        world.takeEvents();
+        world.step();
+        CHECK(saw(CoreEvent::Detonated));
+        CHECK(a.deaths == deaths + 1 && near.deaths == nearDeaths + 1);
+        CHECK(a.points >= before + core::carrierPoints && c.status == CoreStatus::Charging);
+
+        // Reaching the goal ends the round, and the next one starts clean.
+        run(core::ignition + 2);
+        put(a, c.position);
+        a.points = int16_t(s.match.goal() - 1);
+        run(kTickRate + 2);
+        CHECK(s.match.phase == Phase::Intermission && s.match.winner == 0 && a.points == s.match.goal());
+        run(kTickRate * 9);
+        CHECK(s.match.round == 2 && a.points == 0 && c.carrier < 0);
+    }
+}
+
+// Bots have to fetch it, fight over it and finish rounds on both maps.
+void coreMatches()
+{
+    for (auto arena : {Arena::Landing, Arena::Vertice})
+    {
+        auto map = std::make_shared<const MapData>(MapData::loadArena(findAssets(), arena));
+        for (int difficulty : {0, 1, 2, 3})
+        {
+            GameSettings settings;
+            settings.bots = difficulty % 2 ? 4 : 7;
+            settings.difficulty = ai::Difficulty(difficulty);
+            settings.mode = GameMode::Core;
+            HostSession session(map, settings, "", false);
+            int taken = 0, stolen = 0, blasts = 0, kills = 0, carried = 0, t = 0, carriers = 0, falls = 0;
+            const auto &m = session.state().match;
+            for (; t < kTickRate * 60 * 12 && m.winner < 0; t++)
+            {
+                session.tick({});
+                carried += m.core.carrier >= 0;
+                for (const auto &e : session.takeEvents())
+                {
+                    kills += e.type == EventType::Kill;
+                    falls += e.type == EventType::Kill && e.a.y < -20;
+                    if (e.type == EventType::Core)
+                    {
+                        taken += e.detail == uint8_t(CoreEvent::Taken);
+                        stolen += e.detail == uint8_t(CoreEvent::Dropped) && e.target >= 0;
+                        blasts += e.detail == uint8_t(CoreEvent::Detonated);
+                        carriers |= e.actor >= 0 ? 1 << e.actor : 0;
+                    }
+                }
+            }
+            std::printf("core %s difficulty %d: %d s, %d taken, %d stolen, %d blasts, %d kills, %d falls, "
+                        "carried %d%%, points",
+                        map->name.c_str(), difficulty, t / kTickRate, taken, stolen, blasts, kills, falls,
+                        carried * 100 / std::max(1, t));
+            for (int i = 0; i < 7; i++)
+            {
+                std::printf(" %d", session.state().fighters[size_t(i)].points);
+            }
+            std::printf("\n");
+            CHECK(m.winner >= 0);
+            CHECK(taken > 5 && stolen > 2 && std::popcount(unsigned(carriers)) >= 3);
+            CHECK(falls * 4 <= kills);
+        }
+    }
+}
+
 void protocolRoundTrip()
 {
     auto map = landing();
@@ -590,6 +771,10 @@ int main(int argc, char **argv)
             {
                 mode = GameMode::Arsenal;
             }
+            else if (!std::strcmp(argv[i], "--core"))
+            {
+                mode = GameMode::Core;
+            }
             else if (!std::strcmp(argv[i], "--expect-map") && i + 1 < argc && parseArena(argv[i + 1]))
             {
                 arena = parseArena(argv[++i]).value();
@@ -601,6 +786,8 @@ int main(int argc, char **argv)
         }
         return peer(argv[2], argv[3], mode, arena);
     }
+    // Run a single test by name while working on it.
+    const char *only = argc == 3 && !std::strcmp(argv[1], "--only") ? argv[2] : nullptr;
     std::pair<const char *, std::function<void()>> tests[] = {
         {"fuzzy", fuzzyMatchesOriginalRules},
         {"map", mapIsTheOriginal},
@@ -610,6 +797,8 @@ int main(int argc, char **argv)
         {"landing-detours", replanAfterKnockback},
         {"weapons", weaponsAndRockets},
         {"arsenal", arsenalProgression},
+        {"core-rules", coreRules},
+        {"core-matches", coreMatches},
         {"protocol", protocolRoundTrip},
         {"network", networkLoopback},
         {"bots", botsPlayAWholeMatch},
@@ -619,6 +808,10 @@ int main(int argc, char **argv)
     };
     for (auto &[name, test] : tests)
     {
+        if (only && !std::strstr(name, only))
+        {
+            continue;
+        }
         auto t0 = std::chrono::steady_clock::now();
         int before = failures;
         try

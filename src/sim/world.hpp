@@ -38,6 +38,7 @@ struct Fighter
     float protection = 0; // spawn protection
     Arsenal arsenal;
     int16_t kills = 0, deaths = 0;
+    int16_t points = 0; // Núcleo only
     uint32_t lastCommand = 0;
     bool aiming = false;
     bool portalTurn = false; // toggles with each half-turn, including during prediction
@@ -78,8 +79,62 @@ struct PickupState
 enum class GameMode : uint8_t
 {
     Classic,
-    Arsenal
+    Arsenal,
+    Core
 };
+inline const char *modeTitle(GameMode mode)
+{
+    return mode == GameMode::Core ? "Núcleo" : mode == GameMode::Arsenal ? "Arsenal" : "Clásico";
+}
+
+// Núcleo: a single unstable reactor core for everybody. Carrying it scores
+// and gives the pilot away to the whole arena while it heats up. Only kills
+// cool it down. At the limit it takes the carrier and everyone close to them.
+namespace core
+{
+inline constexpr int goalScale = 5; // points for each "kill" of the configured goal
+inline constexpr int overheat = 12 * kTickRate;
+inline constexpr int cooling = 7 * kTickRate;
+inline constexpr int ignition = 2 * kTickRate;   // before a site can be used
+inline constexpr int looseTime = 10 * kTickRate; // before a dropped core moves on
+inline constexpr int killPoints = 1, stealPoints = 5, carrierPoints = 5;
+inline constexpr int carrierRepair = 40;    // health for a kill with the core
+inline constexpr float carrierArmour = .5f; // share of the damage that gets through
+inline constexpr float reach = 2.3f;
+inline constexpr float blastRadius = 13.f, blastDamage = 150.f;
+} // namespace core
+
+enum class CoreStatus : uint8_t
+{
+    Charging,
+    Docked,
+    Loose,
+    Carried
+};
+struct CoreState
+{
+    CoreStatus status = CoreStatus::Charging;
+    int8_t carrier = -1;
+    uint8_t site = 0;
+    uint16_t timer = core::ignition; // ticks left while charging or loose
+    uint16_t heat = 0;               // ticks, up to core::overheat
+    Vec3 position;                   // on the floor, or the carrier's feet
+    bool takeable() const
+    {
+        return status == CoreStatus::Docked || status == CoreStatus::Loose;
+    }
+    float heatRatio() const
+    {
+        return float(heat) / core::overheat;
+    }
+};
+
+// Kill events and the kill feed use this in place of a weapon.
+inline constexpr Weapon kCoreBlast = Weapon(kWeaponCount);
+inline const char *weaponTitle(Weapon w)
+{
+    return size_t(w) < size_t(kWeaponCount) ? spec(w).name : "NÚCLEO";
+}
 
 constexpr Weapon progressionWeapon(int kills)
 {
@@ -101,6 +156,33 @@ struct MatchState
     int winner = -1;
     uint32_t round = 1;
     GameMode mode = GameMode::Classic;
+    CoreState core;
+
+    int goal() const
+    {
+        return mode == GameMode::Core ? fragLimit * core::goalScale : fragLimit;
+    }
+    int score(const Fighter &f) const
+    {
+        return mode == GameMode::Core ? f.points : f.kills;
+    }
+    bool ahead(const Fighter &a, const Fighter &b) const
+    {
+        return score(a) != score(b) ? score(a) > score(b) : a.deaths < b.deaths;
+    }
+    bool carrying(int slot) const
+    {
+        return mode == GameMode::Core && slot >= 0 && core.carrier == slot;
+    }
+};
+
+enum class CoreEvent : uint8_t // GameEvent::detail of EventType::Core
+{
+    Moved, // a new site starts charging
+    Ready,
+    Dropped, // actor lost it to target
+    Taken,
+    Detonated
 };
 
 enum class EventType : uint8_t
@@ -116,6 +198,7 @@ enum class EventType : uint8_t
     Land,
     Launch,
     Portal,
+    Core,
     Round
 };
 struct GameEvent
@@ -207,9 +290,17 @@ class World
     std::vector<GameEvent> events_;
     Random random_;
     float time_ = 0;
+    int held_ = 0;        // ticks the current carrier has had the core
+    float coreFloor_ = 0; // where a dropped core comes to rest
 
     void spawn(int slot);
     void restartRound();
+    void finishRound(int winner);
+    void award(int slot, int points);
+    void placeCore();
+    void dropCore(int killer);
+    void updateCore();
+    void detonateCore();
     void updateFighter(int slot, const Command &c);
     void fire(int slot);
     void updateProjectiles();

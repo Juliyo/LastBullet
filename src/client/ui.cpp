@@ -30,7 +30,7 @@ Font loadFont(const std::filesystem::path &file)
     {
         glyphs.push_back(i);
     }
-    for (int i : {161, 191, 193, 201, 205, 211, 218, 209, 220, 225, 233, 237, 243, 250, 241, 252})
+    for (int i : {161, 176, 191, 193, 201, 205, 211, 218, 209, 220, 225, 233, 237, 243, 250, 241, 252})
     {
         glyphs.push_back(i);
     }
@@ -141,6 +141,150 @@ struct Canvas
     }
 };
 
+// Upper case titles in the heading font.
+string modeBanner(GameMode mode)
+{
+    return mode == GameMode::Core ? "NÚCLEO" : mode == GameMode::Arsenal ? "ARSENAL" : "DEATH MATCH";
+}
+string goalText(const MatchState &m)
+{
+    return std::to_string(m.goal()) + (m.mode == GameMode::Core ? " PUNTOS" : " BAJAS");
+}
+
+// Where the core is for the HUD: the carrier is interpolated, the state of
+// the match is not.
+Vec3 corePosition(const WorldState &s)
+{
+    const auto &c = s.match.core;
+    return c.carrier >= 0 ? s.fighters[size_t(c.carrier)].motor.position : c.position;
+}
+
+// Screen marker of the core, visible through walls. Out of view it slides
+// along the border, with an arrow towards the shortest turn.
+void coreMarker(Canvas &c, const HudInfo &h)
+{
+    const auto &s = *h.state;
+    const auto &core = s.match.core;
+    if (s.match.phase != Phase::Playing || s.match.carrying(h.local))
+    {
+        return;
+    }
+    Vec3 target = corePosition(s) + Vec3{0, core.carrier >= 0 ? 6.4f : 3.4f, 0};
+    Vec3 eye{h.camera.position.x, h.camera.position.y, h.camera.position.z};
+    Vec3 fwd = (Vec3{h.camera.target.x, h.camera.target.y, h.camera.target.z} - eye).normalized();
+    Vec3 right = fwd.cross({h.camera.up.x, h.camera.up.y, h.camera.up.z}).normalized(), up = right.cross(fwd);
+    Vec3 d = target - eye;
+    float depth = d.dot(fwd), focal = 360.f / std::tan(radians(h.camera.fovy) * .5f);
+    if (c.dy > 0)
+    {
+        focal *= (720 + 2 * c.dy) / 720; // fovy spans the whole window
+    }
+    float px = d.dot(right), py = -d.dot(up);
+    Vector2 at;
+    const float halfX = 640 + c.dx - 64, top = -(360 + c.dy) + 148, bottom = 360 + c.dy - 170;
+    bool outside = depth < .5f;
+    if (!outside)
+    {
+        at = {px / depth * focal, py / depth * focal};
+        outside = std::abs(at.x) > halfX || at.y < top || at.y > bottom;
+    }
+    if (outside)
+    {
+        // Behind the camera only the side matters, not a mirrored height.
+        Vector2 dir{px, depth < .5f ? 0.f : py};
+        if (depth < .5f && std::abs(px) < .01f)
+        {
+            dir.x = 1;
+        }
+        float k = 1e9f;
+        if (std::abs(dir.x) > 1e-4f)
+        {
+            k = std::min(k, halfX / std::abs(dir.x));
+        }
+        if (std::abs(dir.y) > 1e-4f)
+        {
+            k = std::min(k, (dir.y > 0 ? bottom : -top) / std::abs(dir.y));
+        }
+        at = {dir.x * k, std::clamp(dir.y * k, top, bottom)};
+    }
+    at = {at.x + 640, at.y + 360};
+    bool charging = core.status == CoreStatus::Charging;
+    Color tone = gfx::coreColor(core.heatRatio());
+    // Up close the core itself is enough: keep the crosshair clear.
+    float alpha = outside ? 1.f : std::clamp((d.length() - 8) / 8, 0.f, 1.f);
+    if (alpha <= 0)
+    {
+        return;
+    }
+    Color mark = Fade(tone, (charging ? .55f : 1.f) * alpha);
+    float size = 11 + (core.carrier >= 0 ? 2.5f * std::sin(h.time * (5 + 14 * core.heatRatio())) : 0.f);
+    DrawPoly(at, 4, size + 4, 0, Fade(dark, .82f * alpha));
+    DrawPolyLinesEx(at, 4, size + 2, 0, 2.5f, mark);
+    if (core.carrier >= 0)
+    {
+        DrawPoly(at, 4, size - 4, 0, mark);
+    }
+    if (outside)
+    {
+        Vector2 dir{at.x - 640, at.y - 360};
+        float l = std::max(1.f, std::sqrt(dir.x * dir.x + dir.y * dir.y));
+        dir = {dir.x / l, dir.y / l};
+        Vector2 tip{at.x + dir.x * 28, at.y + dir.y * 28}, base{at.x + dir.x * 18, at.y + dir.y * 18};
+        Vector2 side{-dir.y * 8, dir.x * 8};
+        DrawTriangle(tip, {base.x - side.x, base.y - side.y}, {base.x + side.x, base.y + side.y}, mark);
+    }
+    string label = charging ? std::to_string(int(std::ceil(float(core.timer) / kTickRate))) + " s"
+                            : std::to_string(int(d.length())) + " m";
+    float w = c.width(label, 16, true) + 12;
+    c.rect(at.x - w / 2, at.y + 19, w, 20, Fade(dark, .78f * alpha));
+    c.text(label, at.x, at.y + 29, 16, Fade(WHITE, alpha), .5f, true);
+}
+
+// Who has it, and how long until it goes off.
+void corePanel(Canvas &c, const HudInfo &h)
+{
+    const auto &s = *h.state;
+    const auto &core = s.match.core;
+    const bool mine = s.match.carrying(h.local);
+    const float heat = core.heatRatio();
+    Color tone = gfx::coreColor(heat);
+    string label = "NÚCLEO LIBRE", right;
+    if (core.status == CoreStatus::Charging)
+    {
+        label = "PRÓXIMO NÚCLEO";
+        right = std::to_string(int(std::ceil(float(core.timer) / kTickRate))) + " s";
+    }
+    else if (core.status == CoreStatus::Loose)
+    {
+        label = "NÚCLEO SUELTO";
+        right = std::to_string(int(std::ceil(float(core.timer) / kTickRate))) + " s";
+    }
+    else if (core.carrier >= 0)
+    {
+        label = mine ? "LLEVAS EL NÚCLEO" : "NÚCLEO    " + s.fighters[size_t(core.carrier)].name;
+        right = std::to_string(int(std::ceil(float(core::overheat - core.heat) / kTickRate))) + " s";
+    }
+    c.rect(489, 77, 302, 29, Fade(dark, .84f));
+    if (core.carrier >= 0)
+    {
+        c.rect(489, 77, 3, 29, kColors[core.carrier]);
+    }
+    c.text(label, 503, 91, 16, mine ? tone : WHITE, 0, true, .8f);
+    c.text(right, 779, 91, 17, core.carrier >= 0 ? tone : muted, 1, true);
+    c.rect(489, 104, 302, 4, {60, 76, 108, 208});
+    if (core.carrier >= 0)
+    {
+        c.rect(489, 104, 302 * heat, 4, tone);
+        if (mine && heat > .55f)
+        {
+            string warn = "ELIMINA A ALGUIEN PARA ENFRIARLO";
+            float w = c.width(warn, 17, true, .8f) + 28;
+            c.rect(640 - w / 2, 115, w, 28, Fade(tone, .8f + .18f * std::sin(h.time * 8)));
+            c.text(warn, 640, 129, 17, dark, .5f, true, .8f);
+        }
+    }
+}
+
 std::vector<int> ranking(const WorldState &s)
 {
     std::vector<int> order;
@@ -151,10 +295,8 @@ std::vector<int> ranking(const WorldState &s)
             order.push_back(n);
         }
     }
-    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
-        const auto &p = s.fighters[size_t(a)], &q = s.fighters[size_t(b)];
-        return p.kills != q.kills ? p.kills > q.kills : p.deaths < q.deaths;
-    });
+    std::stable_sort(order.begin(), order.end(),
+                     [&](int a, int b) { return s.match.ahead(s.fighters[size_t(a)], s.fighters[size_t(b)]); });
     return order;
 }
 
@@ -164,18 +306,18 @@ void scoreboard(Canvas &c, const HudInfo &h)
     c.dim(Fade(dark, .6f));
     c.rect(230, 85, 820, 550, panel);
     c.rect(230, 85, 820, 3, cyan);
-    string title = s.match.mode == GameMode::Arsenal ? "ARSENAL" : "DEATH MATCH";
+    const bool coreMode = s.match.mode == GameMode::Core;
+    string title = modeBanner(s.match.mode);
     if (s.match.phase == Phase::Intermission && s.match.winner >= 0)
     {
         title = "VICTORIA  /  " + s.fighters[size_t(s.match.winner)].name;
     }
     c.text(title, 267, 137, 33, cyan, 0, true);
-    c.text(string(arenaTitle(h.map->arena)) + "    /    " + std::to_string(s.match.fragLimit) + " BAJAS", 1012, 137, 18,
-           muted, 1);
+    c.text(string(arenaTitle(h.map->arena)) + "    /    " + goalText(s.match), 1012, 137, 18, muted, 1);
     c.text("NOMBRE", 295, 202, 18, muted);
     c.text("BAJAS", 702, 202, 18, muted, 1);
     c.text("MUERTES", 855, 202, 18, muted, 1);
-    c.text("SCORE", 1009, 202, 18, muted, 1);
+    c.text(coreMode ? "PUNTOS" : "SCORE", 1009, 202, 18, muted, 1);
     float y = 242;
     for (int n : ranking(s))
     {
@@ -195,7 +337,7 @@ void scoreboard(Canvas &c, const HudInfo &h)
         }
         c.text(std::to_string(p.kills), 702, y, 23, color, 1);
         c.text(std::to_string(p.deaths), 855, y, 23, color, 1);
-        c.text(std::to_string(std::max(0, p.kills * 100 - p.deaths * 25)), 1009, y, 23, color, 1);
+        c.text(std::to_string(coreMode ? p.points : std::max(0, p.kills * 100 - p.deaths * 25)), 1009, y, 23, color, 1);
         y += 42;
     }
     c.text(s.match.phase == Phase::Intermission
@@ -396,6 +538,29 @@ void minimap(Canvas &c, const HudInfo &h, Texture plan, int deck)
             DrawPoly(centre, 4, 3.55f, 0, colour);
         }
     }
+    if (h.state->match.mode == GameMode::Core && !h.state->match.carrying(h.local))
+    {
+        const auto &core = h.state->match.core;
+        Vec3 where = corePosition(*h.state);
+        Vector2 centre = to(where);
+        centre.x = std::clamp(centre.x, x0, x0 + size);
+        centre.y = std::clamp(centre.y, y0, y0 + size);
+        bool here = !deck || std::abs(where.y - (deck - 1) * 8.f) <= 4.f;
+        Color tone = Fade(gfx::coreColor(core.heatRatio()), core.status == CoreStatus::Charging ? .5f : 1.f);
+        float k = h.time * 1.1f - std::floor(h.time * 1.1f);
+        DrawRing(centre, 4 + 8 * k, 5.4f + 8 * k, 0, 360, 24, Fade(tone, (1 - k) * .8f));
+        DrawPoly(centre, 4, 6.8f, 0, dark);
+        if (here)
+        {
+            DrawPoly(centre, 4, 5.4f, 0, tone);
+        }
+        else
+        {
+            // On another level: hollow, with a tick above or below.
+            DrawPolyLinesEx(centre, 4, 5.4f, 0, 1.8f, tone);
+            c.rect(centre.x - 4, centre.y + (where.y > me.motor.position.y ? -11.f : 9.f), 8, 2, tone);
+        }
+    }
     DrawTriangle(point(9, 0), point(-6, -6), point(-6, 6), dark);
     DrawTriangle(point(7, 0), point(-4, -4.4f), point(-4, 4.4f), me.alive() ? cyan : red);
     DrawRectangleLinesEx({x0 - 8, y0 - 8, size + 16, size + 16}, 1, line);
@@ -456,6 +621,10 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
         c.rect(at.x - w / 2, at.y + 11, w * life, 3, life < .35f ? red : kColors[i]);
         c.text(label, at.x, at.y, 17, q.protection > 0 ? cyan : WHITE, .5f);
     }
+    if (s.match.mode == GameMode::Core)
+    {
+        coreMarker(c, h);
+    }
     // Crosshair: the gap follows the current spread.
     if (p.alive() && s.match.phase == Phase::Playing && !h.scoped)
     {
@@ -502,14 +671,15 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
     int rank = 1;
     for (const auto &q : s.fighters)
     {
-        if (q.active && (q.kills > p.kills || (q.kills == p.kills && q.deaths < p.deaths)))
+        if (q.active && s.match.ahead(q, p))
         {
             ++rank;
         }
     }
     // Keep the rank, frag and skull pictograms from the 2017 atlas.
-    float limit = std::max(1, s.match.fragLimit);
-    float progress = std::clamp(float(p.kills) / limit, 0.f, 1.f);
+    const bool coreMode = s.match.mode == GameMode::Core;
+    float limit = float(std::max(1, s.match.goal()));
+    float progress = std::clamp(float(s.match.score(p)) / limit, 0.f, 1.f);
     rlPushMatrix();
     rlTranslatef(0, -c.dy, 0);
     c.rect(489, 19, 302, 53, Fade(dark, .84f));
@@ -524,8 +694,19 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
     DrawTexturePro(hud, {971, 46, 61, 55}, {590, 31, 29, 26}, {}, 0, WHITE);
     DrawTexturePro(hud, {1120, 45, 56, 54}, {721, 31, 26, 25}, {}, 0, WHITE);
     c.text(std::to_string(rank), 551, 44, 26, WHITE, .5f, true);
-    c.text(std::to_string(p.kills), 650, 44, 31, killAge < .35f ? amber : WHITE, 1, true);
-    c.text("/ " + std::to_string(s.match.fragLimit), 658, 46, 18, muted, 0, true);
+    if (coreMode)
+    {
+        // Three digits on each side need the room of the pictogram.
+        c.text(std::to_string(s.match.score(p)), 657, 44, s.match.score(p) > 99 ? 22 : 27,
+               killAge < .35f ? amber : WHITE, 1, true);
+        c.text("/" + std::to_string(s.match.goal()), 661, 46, 17, muted, 0, true);
+        corePanel(c, h);
+    }
+    else
+    {
+        c.text(std::to_string(p.kills), 650, 44, 31, killAge < .35f ? amber : WHITE, 1, true);
+        c.text("/ " + std::to_string(s.match.fragLimit), 658, 46, 18, muted, 0, true);
+    }
     c.text(std::to_string(p.deaths), 765, 44, 26, WHITE, .5f, true);
     rlTranslatef(c.dx, 0, 0);
     c.rect(1154, 22, 98, 27, Fade(dark, .78f));
@@ -545,8 +726,10 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
             }
             const auto &killer = it->killerName;
             const auto &victim = it->victimName;
-            string verb = it->killer == it->victim ? "  /  " : "    " + string(spec(it->weapon).name) + "    ";
-            string textLine = it->killer == it->victim ? victim + "  cayó" : killer + verb + victim;
+            string verb = it->killer == it->victim ? "  /  " : "    " + string(weaponTitle(it->weapon)) + "    ";
+            string textLine = it->killer != it->victim   ? killer + verb + victim
+                              : it->weapon == kCoreBlast ? victim + "  sobrecargó el núcleo"
+                                                         : victim + "  cayó";
             float w = c.width(textLine, 18) + 24;
             c.rect(1248 - w, y - 16, w, 32, Fade(dark, .8f));
             c.rect(1248 - w, y - 16, 3, 32, kColors[it->killer]);
@@ -702,7 +885,14 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
         bool countdown = s.match.phase == Phase::Countdown;
         c.rect(435, 275, 410, 136, panel);
         c.rect(435, 275, 410, 3, countdown ? cyan : red);
-        c.text(countdown ? (arsenalMode ? "ARSENAL" : "DEATH MATCH") : "REAPARICIÓN", 640, 310, 24, cyan, .5f, true, 2);
+        c.text(countdown ? modeBanner(s.match.mode) : "REAPARICIÓN", 640, 310, 24, cyan, .5f, true, 2);
+        if (countdown && coreMode)
+        {
+            string hint = "Coge el núcleo y elimina rivales antes de que explote";
+            float w = c.width(hint, 19) + 34;
+            c.rect(640 - w / 2, 424, w, 32, Fade(dark, .84f));
+            c.text(hint, 640, 440, 19, WHITE, .5f);
+        }
         float t = countdown ? s.match.timer : p.respawn;
         c.text(std::to_string(std::max(1, int(std::ceil(t)))), 640, 366, 61, WHITE, .5f, true);
         if (!countdown && p.lastAttacker >= 0 && p.lastAttacker != h.local)
@@ -807,8 +997,8 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
         c.rect(170, 88, 940, 3, cyan);
         c.text("SALA DE ESPERA", 211, 147, 35, WHITE, 0, true);
         c.text(string(arenaTitle(h->map->arena)) +
-                   (s.match.mode == GameMode::Arsenal ? "    /    ARSENAL    /    " : "    /    ") +
-                   std::to_string(s.match.fragLimit) + " BAJAS",
+                   (s.match.mode == GameMode::Classic ? "" : "    /    " + modeBanner(s.match.mode)) + "    /    " +
+                   goalText(s.match),
                1065, 147, 21, cyan, 1, true, 1);
         c.rect(211, 191, 858, 1, line);
         int total = 0;
@@ -934,7 +1124,7 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
     EndShaderMode();
     c.rect(80, 165, 36, 3, cyan);
     c.text(arenaTitle(settings.arena), 131, 166, 19, cyan, 0, true, 2.7f);
-    c.text(settings.game.mode == GameMode::Arsenal ? "ARSENAL" : "DEATH MATCH", 528, 166, 18, muted, 1, true, 1.8f);
+    c.text(modeBanner(settings.game.mode), 528, 166, 18, muted, 1, true, 1.8f);
     c.rect(80, 194, 448, 1, line);
     c.text("PARADOX STUDIOS     /     LASTBULLET   " LB_VERSION, 80, 679, 16, muted, 0, true, 1.2f);
     c.text("F11    PANTALLA COMPLETA", 1201, 679, 16, muted, 1, true, 1.1f);
@@ -1087,13 +1277,18 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
         {
             settings.arena = Arena::Vertice;
         }
-        c.stepper("Modo", mode ? "Arsenal" : "Clásico", mode, 0, 1, 360);
+        c.stepper("Modo", modeTitle(game.mode), mode, 0, 2, 360);
         game.mode = GameMode(mode);
+        const bool coreMode = game.mode == GameMode::Core;
         c.stepper("Bots", std::to_string(game.bots), game.bots, solo ? 1 : 0, kMaxPlayers - (solo ? 1 : 2), 403);
         c.stepper("Dificultad", kDifficulties[difficulty], difficulty, 0, 3, 446);
         game.difficulty = ai::Difficulty(difficulty);
-        c.stepper("Objetivo", std::to_string(game.fragLimit) + " bajas", game.fragLimit, 5, 50, 489, 5);
-        c.text(mode                               ? "Cada baja cambia tu arma. Conservas el progreso."
+        c.stepper("Objetivo",
+                  coreMode ? std::to_string(game.fragLimit * core::goalScale) + " puntos"
+                           : std::to_string(game.fragLimit) + " bajas",
+                  game.fragLimit, 5, 50, 489, 5);
+        c.text(coreMode                           ? "Llévalo para puntuar. Cada baja evita que explote."
+               : mode                             ? "Cada baja cambia tu arma. Conservas el progreso."
                : settings.arena == Arena::Vertice ? "Saltos en turquesa    /    Portales en violeta"
                : solo ? "Partida local    /    ESC para pausar"
                       : "UDP " + std::to_string(game.port) + "    /    Los bots ceden su plaza a jugadores",

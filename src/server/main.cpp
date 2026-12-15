@@ -16,7 +16,8 @@ void stop(int)
 }
 void usage()
 {
-    std::puts("LastBulletServer [--port N] [--bots 0-7] [--difficulty 0-3] [--goal 1-99] [--arsenal]\n"
+    std::puts("LastBulletServer [--port N] [--bots 0-7] [--difficulty 0-3] [--goal 1-99]\n"
+              "                 [--arsenal | --core]\n"
               "                 [--map landing|vertice] [--lobby | --wait-for 1-8]\n"
               "                 [--ticks N]   (exit after N ticks, for tests)");
 }
@@ -67,6 +68,10 @@ int main(int argc, char **argv)
             else if (arg == "--arsenal")
             {
                 settings.mode = lb::GameMode::Arsenal;
+            }
+            else if (arg == "--core")
+            {
+                settings.mode = lb::GameMode::Core;
             }
             else if (arg == "--ticks")
             {

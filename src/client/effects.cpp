@@ -1,5 +1,5 @@
 #include "client/effects.hpp"
-#include "sim/weapons.hpp"
+#include "sim/world.hpp"
 #include <algorithm>
 #include <rlgl.h>
 
@@ -196,6 +196,64 @@ void transitField(Vec3 eye, Vec3 right, Vec3 up, const Transit &pad, float time)
     }
 }
 
+// Three gyroscope rings around the cell, quicker and redder with heat. At
+// its site a landing ring and a tall beam mark it across the arena.
+void coreField(Vec3 eye, Vec3 right, Vec3 up, const CoreGlow &core, float time)
+{
+    const Vec3 axis{0, 1, 0};
+    Color c = coreColor(core.heat);
+    Color hot{255, opacity(214.f - 60 * core.heat), opacity(232.f - 150 * core.heat), 255};
+    if (core.charge < 1)
+    {
+        c.a = 90;
+        arc(core.floor + axis * .12f, axis, 2.1f, .05f, c);
+        c.a = 220;
+        arc(core.floor + axis * .12f, axis, 2.1f, .1f, c, 48, kPi / 2, -core.charge * 2 * kPi);
+    }
+    else
+    {
+        float beat = 1 + (.06f + .16f * core.heat) * std::sin(time * (5 + 17 * core.heat));
+        c.a = opacity(90 + 60 * core.heat);
+        quad(core.centre, right * (1.5f * beat), up * (1.5f * beat), c);
+        quad(core.centre, right * (.52f * beat), up * (.52f * beat), hot);
+        c.a = 235;
+        for (int i = 0; i < 3; i++)
+        {
+            float a = time * (1.3f + 2.6f * core.heat) * (i % 2 ? -1.f : 1.f) + float(i) * 2.0944f;
+            Vec3 normal =
+                Vec3{std::cos(a) * std::sin(1.f + i), std::cos(1.f + i + .4f * a), std::sin(a) * std::sin(1.f + i)}
+                    .normalized();
+            arc(core.centre, normal, .72f + .1f * float(i), .035f, c, 36);
+        }
+        for (int i = 0; i < 12; i++)
+        {
+            float k = time * (.7f + core.heat) + float(i) * .38196f;
+            k -= std::floor(k);
+            float a = float(i) * 2.39996f + time;
+            Vec3 d = Vec3{std::cos(a), std::sin(float(i) * 1.7f), std::sin(a)}.normalized();
+            Vec3 q = core.centre + d * (.5f + 1.1f * k);
+            hot.a = opacity(200 * std::sin(k * kPi));
+            streak(eye, q - d * .22f, q, .03f, hot);
+        }
+    }
+    if (core.beam)
+    {
+        Vec3 across = (eye - core.floor).flat().normalized().cross(axis);
+        float strength = core.charge < 1 ? .35f * core.charge : 1.f;
+        c.a = opacity(92 * strength);
+        ribbon(core.floor + axis * 30, core.floor, across * .55f, across * .55f, c, 0);
+        hot.a = opacity(120 * strength);
+        ribbon(core.floor + axis * 30, core.floor, across * .13f, across * .13f, hot, 0);
+        for (int i = 0; i < 3 && core.charge >= 1; i++)
+        {
+            float k = time * .6f + float(i) / 3.f;
+            k -= std::floor(k);
+            c.a = opacity(190 * (1 - k));
+            arc(core.floor + axis * .12f, axis, .6f + 1.9f * k, .07f, c, 48);
+        }
+    }
+}
+
 void dust(Vec3 right, Vec3 up, Vec3 eye, const MapData &map, float time)
 {
     // Stable positions in world space. Only a few glints pass each lamp.
@@ -244,6 +302,27 @@ Color pickupColor(PickupKind kind)
         return {255, 145, 55, 255};
     }
     return WHITE;
+}
+
+Color coreColor(float heat)
+{
+    heat = std::clamp(heat, 0.f, 1.f);
+    return {255, opacity(std::lerp(72.f, 96.f, heat)), opacity(std::lerp(188.f, 22.f, heat)), 255};
+}
+
+void Effects::coreBlast(Vec3 at)
+{
+    explosion(at, {});
+    pulse({at, {0, 1, 0}, 0, .8f, core::blastRadius, {255, 92, 170, 235}, true});
+    pulse({at, Vec3{1, .25f, 0}.normalized(), 0, .65f, core::blastRadius * .8f, {255, 150, 90, 200}});
+    pulse({at, Vec3{0, .25f, 1}.normalized(), 0, .65f, core::blastRadius * .8f, {255, 150, 90, 200}});
+    lights.push_back({at, {150, 30, 70}, 26, .75f, .75f});
+    for (int i = 0; i < 90; i++)
+    {
+        Vec3 d = Vec3{random.range(-1, 1), random.range(-.4f, 1), random.range(-1, 1)}.normalized();
+        emit({at, d * random.range(14, 30), 0, random.range(.5f, 1.1f), .13f, -.05f, 1.6f, 4, 0, 0,
+              i % 3 ? Color{255, 90, 176, 255} : Color{255, 214, 190, 255}, true, false});
+    }
 }
 
 void Effects::pulse(Pulse effect)
@@ -661,7 +740,7 @@ void Effects::collectLights(std::vector<DynamicLight> &out) const
 }
 
 void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> pads, const MapData &map, float time,
-                   int quality, const Ferry &ferry) const
+                   int quality, const Ferry &ferry, const CoreGlow &core) const
 {
     Vec3 eye{camera.position.x, camera.position.y, camera.position.z};
     Vec3 front = (Vec3{camera.target.x, camera.target.y, camera.target.z} - eye).normalized();
@@ -809,6 +888,10 @@ void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> p
         {
             transitField(eye, right, up, t, time);
         }
+    }
+    if (core.visible)
+    {
+        coreField(eye, right, up, core, time);
     }
     if (quality > 0)
     {

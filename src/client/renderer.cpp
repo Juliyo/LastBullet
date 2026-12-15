@@ -540,6 +540,7 @@ void Renderer::drawScene(const Frame &f, Shader shader, bool shadowPass, Layer l
             drawActors(f, shader, shadowPass);
             drawPickups(f, shader);
             drawProjectiles(f, shader);
+            drawCore(shader);
         }
         else
         {
@@ -898,6 +899,47 @@ void Renderer::drawPickups(const Frame &f, Shader shader)
     }
 }
 
+void Renderer::placeCore(const Frame &f)
+{
+    coreGlow = {};
+    if (!f.state || f.state->match.mode != GameMode::Core)
+    {
+        return;
+    }
+    const auto &core = f.state->match.core;
+    coreGlow.heat = core.heatRatio();
+    float bob = f.reducedMotion ? 0.f : .13f * std::sin(f.time * 2.4f);
+    if (core.carrier >= 0)
+    {
+        // Above the helmet. The local pilot only gets its light and the HUD.
+        const auto &pilot = f.state->fighters[size_t(core.carrier)];
+        coreGlow.floor = pilot.motor.position;
+        coreGlow.centre = coreGlow.floor + Vec3{0, 5.15f + bob * .5f, 0};
+        coreGlow.visible = core.carrier != f.local || !f.viewModel;
+        return;
+    }
+    coreGlow.visible = coreGlow.beam = true;
+    coreGlow.floor = core.position;
+    coreGlow.centre = core.position + Vec3{0, 1.75f + bob, 0};
+    if (core.status == CoreStatus::Charging)
+    {
+        coreGlow.charge = std::min(.999f, 1 - float(core.timer) / core::ignition);
+    }
+}
+
+void Renderer::drawCore(Shader shader)
+{
+    if (!coreGlow.visible || coreGlow.charge < 1)
+    {
+        return;
+    }
+    if (const auto *cell = models->get("art/landing/Charge.glb"))
+    {
+        Mat3 spin = Mat3::rotationY(coreGlow.centre.x + lastSpin * 1.9f) * Mat3::rotationZ(.5f);
+        drawStatic(cell, fitted(cell, coreGlow.centre, spin, .95f / extent(cell->bounds)), shader);
+    }
+}
+
 void Renderer::drawProjectiles(const Frame &f, Shader shader)
 {
     const auto *shell = models->get("items/rocket_shell.obj");
@@ -1213,6 +1255,17 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
             color.push_back({c.x, c.y, c.z, 0});
             dir.push_back({0, -1, 0, -2});
         }
+    }
+    if (f.state && f.state->match.mode == GameMode::Core && coreGlow.charge >= 1)
+    {
+        // Drawn before the event lights so a busy fight never turns it off.
+        Color tone = coreColor(coreGlow.heat);
+        float power = 15 + 9 * coreGlow.heat * (1 + std::sin(f.time * (6 + 16 * coreGlow.heat)));
+        Vec3 c = Vec3{tone.r / 255.f, tone.g / 255.f, tone.b / 255.f};
+        c = c * c * power;
+        pos.push_back({coreGlow.centre.x, coreGlow.centre.y, coreGlow.centre.z, 13});
+        color.push_back({c.x, c.y, c.z, 0});
+        dir.push_back({0, -1, 0, -2});
     }
     std::vector<DynamicLight> dynamic;
     effects.collectLights(dynamic);
@@ -1691,6 +1744,8 @@ void Renderer::render(const Frame &f, Effects &effects)
     {
         ferry.centre += Vec3{-50, 14, 46};
     }
+    lastSpin = f.reducedMotion ? 0.f : f.time;
+    placeCore(f);
     if (f.state)
     {
         poseActors(f);
@@ -1742,7 +1797,7 @@ void Renderer::render(const Frame &f, Effects &effects)
             DrawSphere(rv(n.position), .2f, ORANGE);
         }
     }
-    effects.draw(f.camera, sprite, pads, *f.map, f.time, quality, ferry);
+    effects.draw(f.camera, sprite, pads, *f.map, f.time, quality, ferry, coreGlow);
     stageClock.mark(4, "effects");
     if (f.state)
     {

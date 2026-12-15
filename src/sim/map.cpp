@@ -326,6 +326,19 @@ MapData MapData::parse(const std::string &text, std::string name)
         const auto &p = map.nav[landingReserve].position;
         map.reserveSpawn = Spawn{p, yawTowards(middle - p)};
     }
+    auto site = [&](int node, float floor) {
+        Vec3 at = map.nav.at(size_t(node)).position;
+        at.y = floor;
+        return CoreSite{at, node};
+    };
+    if (map.arena == Arena::Vertice)
+    {
+        map.coreSites = {site(12, 16), site(60, 24), site(170, 0), site(186, 32), site(110, 8)};
+    }
+    else if (map.name == "landing" && map.nav.size() > 83)
+    {
+        map.coreSites = {site(27, 3.66f), site(16, .77f), site(42, 3.66f), site(69, 4.91f), site(83, 2.11f)};
+    }
     return map;
 }
 

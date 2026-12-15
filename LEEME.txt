@@ -1,4 +1,4 @@
-LASTBULLET 3.1.1   /     LANDING + VÉRTICE     /     PARADOX STUDIOS
+LASTBULLET 3.2.0   /     LANDING + VÉRTICE     /     PARADOX STUDIOS
 ===================================================================
 
 Para jugar
@@ -36,23 +36,34 @@ Mapas y modos
 --------------
 
 Landing conserva el trazado original. En Vértice hay cinco alturas.
-Los impulsores turquesa te lanzan hacia arriba. Puedes corregir el rumbo
-al final del vuelo. Los portales violetas te giran 180 grados. Mantén W
-para salir avanzando. Fíjate en el número de planta bajo el minimapa.
+Los impulsores turquesa te lanzan hacia arriba. En cualquier momento del
+vuelo pulsa Espacio y una dirección para cambiar de rumbo. Los portales
+violetas te giran 180 grados. Mantén W para salir avanzando. Fíjate en el
+número de planta bajo el minimapa.
 
 En Clásico, recoge equipo y busca los botiquines. En Arsenal, cada baja
 hace avanzar el arma y los puntos de equipo reponen munición. El aro
 muestra el tiempo que falta para que reaparezca un objeto.
 
+En Núcleo hay un único reactor para todos, marcado en rosa en la pantalla
+y en el minimapa. Pasa por encima para cogerlo.
+
+  - Llevarlo da un punto por segundo, te cura 40 de vida al cogerlo y
+    reduce a la mitad el daño que recibes. A cambio, todos ven dónde estás.
+  - Se calienta y explota a los 12 segundos. Cada baja lo enfría 7
+    segundos, te cura 40 de vida y suma 5 puntos.
+  - Abatir al portador da 5 puntos. Las demás bajas dan uno.
+  - Si cae al vacío, explota o nadie lo recoge, aparece en otro lugar.
+
 Controles
 ---------
 
 WASD                 Moverse
-Espacio              Saltar y volver a saltar en el aire
+Espacio              Saltar, saltar en el aire y redirigir un impulsor
 Clic izquierdo       Disparar
 Clic derecho         Apuntar
 R                    Recargar
-1 a 4 o rueda        Cambiar de arma en Clásico
+1 a 4 o rueda        Cambiar de arma en Clásico y Núcleo
 M                    Mostrar u ocultar el minimapa
 Tab                  Marcador
 Esc                  Pausa local o menú de la partida en red

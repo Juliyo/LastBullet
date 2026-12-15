@@ -10,7 +10,7 @@
 
 namespace lb::net
 {
-inline constexpr uint32_t kProtocol = 0x4C420311; // "LB" 3.1, predicted portal half-turns
+inline constexpr uint32_t kProtocol = 0x4C420320; // "LB" 3.2, directional pad jumps and Núcleo
 inline constexpr int kDefaultPort = 25610;
 inline constexpr int kCommandCopies = 4;
 

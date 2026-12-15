@@ -94,6 +94,10 @@ World::World(std::shared_ptr<const MapData> map, MatchRules rules)
     state_.match.mode = rules_.mode;
     state_.match.phase = rules_.lobby ? Phase::Lobby : Phase::Countdown;
     state_.match.timer = rules_.countdown;
+    if (rules_.mode == GameMode::Core)
+    {
+        placeCore();
+    }
 }
 World::~World() = default;
 
@@ -143,6 +147,10 @@ void World::leave(int slot)
     if (slot < 0 || slot >= kMaxPlayers)
     {
         return;
+    }
+    if (state_.match.carrying(slot))
+    {
+        dropCore(-1);
     }
     state_.fighters[slot] = {};
     inbox_[slot] = {};
@@ -254,6 +262,10 @@ void World::restartRound()
     m.phase = Phase::Countdown;
     m.timer = rules_.countdown;
     m.winner = -1;
+    if (m.mode == GameMode::Core)
+    {
+        placeCore();
+    }
     state_.projectiles.clear();
     for (auto &p : state_.pickups)
     {
@@ -264,9 +276,158 @@ void World::restartRound()
         auto &f = state_.fighters[i];
         if (f.active)
         {
-            f.kills = f.deaths = 0;
+            f.kills = f.deaths = f.points = 0;
             spawn(i);
         }
+    }
+}
+
+void World::finishRound(int winner)
+{
+    auto &m = state_.match;
+    m.phase = Phase::Intermission;
+    m.timer = rules_.intermission;
+    m.winner = winner;
+    emit({EventType::Round, int8_t(winner), -1, 0, 0, {}, {}});
+}
+
+// ------------------------------------------------------------------ núcleo --
+void World::award(int slot, int points)
+{
+    auto &m = state_.match;
+    if (m.phase != Phase::Playing)
+    {
+        return;
+    }
+    auto &f = state_.fighters[slot];
+    f.points = int16_t(std::min(f.points + points, m.goal()));
+    if (f.points >= m.goal())
+    {
+        finishRound(slot);
+    }
+}
+
+// Any site but the last one, so the fight always moves across the arena.
+void World::placeCore()
+{
+    auto &c = state_.match.core;
+    int site = (int(c.site) + 1 + random_.below(kCoreSites - 1)) % kCoreSites;
+    c = {};
+    c.site = uint8_t(site);
+    c.position = map_->coreSites[size_t(site)].position;
+    emit({EventType::Core, -1, -1, uint8_t(CoreEvent::Moved), 0, c.position, {}});
+}
+
+void World::dropCore(int killer)
+{
+    auto &c = state_.match.core;
+    int owner = c.carrier;
+    Vec3 at = state_.fighters[owner].motor.position;
+    c.carrier = -1;
+    // It falls to the deck below. Over the void it returns to a site instead.
+    auto ground = physics_->raycast(at + Vec3{0, .5f, 0}, at - Vec3{0, 60, 0});
+    if (at.y < physics_->killHeight() || !ground.hit)
+    {
+        placeCore();
+        return;
+    }
+    c.status = CoreStatus::Loose;
+    c.timer = core::looseTime;
+    c.heat = 0;
+    c.position = at;
+    coreFloor_ = ground.point.y;
+    emit({EventType::Core, int8_t(owner), int8_t(killer), uint8_t(CoreEvent::Dropped), 0, at, {}});
+}
+
+void World::detonateCore()
+{
+    auto &m = state_.match;
+    int owner = m.core.carrier;
+    Vec3 at = state_.fighters[owner].chest();
+    emit({EventType::Core, int8_t(owner), -1, uint8_t(CoreEvent::Detonated), 0, at, {}});
+    // The carrier still holds the core here: whoever is caught scores for them.
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        auto &f = state_.fighters[i];
+        float d = distance(f.chest(), at);
+        if (i == owner || !f.alive() || d >= core::blastRadius || !physics_->lineOfSight(at, f.chest()))
+        {
+            continue;
+        }
+        float falloff = 1 - d / core::blastRadius;
+        Vec3 push = (f.chest() - at).normalized();
+        push.y = std::max(push.y, .4f);
+        f.motor.velocity += push.normalized() * (rocket::knockback * falloff);
+        f.motor.grounded = false;
+        damage(owner, i, int(core::blastDamage * (.2f + .8f * falloff)), kCoreBlast, f.chest(), at);
+    }
+    if (m.phase != Phase::Playing)
+    {
+        return; // the blast itself won the round
+    }
+    m.core.carrier = -1;
+    kill(owner, owner, kCoreBlast);
+    placeCore();
+}
+
+void World::updateCore()
+{
+    auto &c = state_.match.core;
+    if (c.status == CoreStatus::Carried)
+    {
+        c.position = state_.fighters[c.carrier].motor.position;
+        if (++held_ % kTickRate == 0)
+        {
+            award(c.carrier, 1);
+        }
+        if (++c.heat >= core::overheat && state_.match.phase == Phase::Playing)
+        {
+            detonateCore();
+        }
+        return;
+    }
+    if (c.status == CoreStatus::Charging)
+    {
+        if (--c.timer == 0)
+        {
+            c.status = CoreStatus::Docked;
+            emit({EventType::Core, -1, -1, uint8_t(CoreEvent::Ready), 0, c.position, {}});
+        }
+        return;
+    }
+    if (c.status == CoreStatus::Loose)
+    {
+        c.position.y = std::max(coreFloor_, c.position.y - 22 * kTickDt);
+        if (--c.timer == 0)
+        {
+            placeCore();
+            return;
+        }
+    }
+    // Everyone has already moved, so the closest pilot wins a tie, not the
+    // lowest slot.
+    int taker = -1;
+    float nearest = core::reach;
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        const auto &f = state_.fighters[i];
+        Vec3 d = f.motor.position - c.position;
+        if (f.alive() && d.y > -2.f && d.y < 3.f && d.flat().length() < nearest)
+        {
+            nearest = d.flat().length();
+            taker = i;
+        }
+    }
+    if (taker >= 0)
+    {
+        c.status = CoreStatus::Carried;
+        c.carrier = int8_t(taker);
+        c.timer = c.heat = 0;
+        held_ = 0;
+        auto &f = state_.fighters[taker];
+        f.protection = 0; // same cost as opening fire
+        f.health = int16_t(std::min(100, f.health + core::carrierRepair));
+        emit({EventType::Core, int8_t(taker), -1, uint8_t(CoreEvent::Taken), 0, c.position, {}});
     }
 }
 
@@ -401,6 +562,10 @@ void World::damage(int attacker, int victim, int amount, Weapon weapon, Vec3 poi
     {
         return;
     }
+    if (state_.match.carrying(victim))
+    {
+        amount = std::max(1, int(float(amount) * core::carrierArmour));
+    }
     v.health = int16_t(std::max(0, v.health - amount));
     if (attacker != victim)
     {
@@ -423,7 +588,7 @@ void World::kill(int attacker, int victim, Weapon weapon)
     // The cosmetic simulation consumes momentum via the existing event payload.
     // The dead motor stays still on the server and never obstructs living pilots.
     Vec3 velocity = v.motor.velocity;
-    if (attacker >= 0 && attacker != victim && weapon != Weapon::Rocket)
+    if (attacker >= 0 && attacker != victim && weapon != Weapon::Rocket && weapon != kCoreBlast)
     {
         Vec3 away = (v.motor.position - state_.fighters[attacker].motor.position).flat().normalized();
         velocity += away * 3.4f + Vec3{0, 1.3f, 0};
@@ -440,17 +605,32 @@ void World::kill(int attacker, int victim, Weapon weapon)
             a.arsenal.switching = rules_.arsenalSwap;
             a.aiming = false;
         }
-        if (a.kills >= m.fragLimit && m.phase == Phase::Playing)
+        if (m.mode == GameMode::Core)
         {
-            m.phase = Phase::Intermission;
-            m.timer = rules_.intermission;
-            m.winner = attacker;
-            emit({EventType::Round, int8_t(attacker), -1, 0, 0, {}, {}});
+            if (m.carrying(attacker))
+            {
+                m.core.heat = uint16_t(std::max(0, m.core.heat - core::cooling));
+                if (a.alive())
+                {
+                    a.health = int16_t(std::min(100, a.health + core::carrierRepair));
+                }
+            }
+            award(attacker, m.carrying(attacker) ? core::carrierPoints
+                            : m.carrying(victim) ? core::stealPoints
+                                                 : core::killPoints);
+        }
+        else if (a.kills >= m.fragLimit && m.phase == Phase::Playing)
+        {
+            finishRound(attacker);
         }
     }
     else
     {
         v.kills = int16_t(std::max(0, v.kills - 1));
+    }
+    if (m.carrying(victim))
+    {
+        dropCore(attacker != victim ? attacker : -1);
     }
     emit({EventType::Kill, int8_t(attacker), int8_t(victim), uint8_t(weapon), 0, v.motor.position, velocity});
 }
@@ -653,6 +833,10 @@ void World::step()
     if (m.phase == Phase::Playing)
     {
         updateProjectiles();
+    }
+    if (m.phase == Phase::Playing && m.mode == GameMode::Core)
+    {
+        updateCore();
     }
 }
 } // namespace lb

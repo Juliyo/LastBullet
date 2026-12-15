@@ -1,7 +1,7 @@
 # End-to-end network check: the dedicated server with bots and two real ENet
 # clients on loopback. Headless peers must agree on the winner. -Graphics
 # starts the actual OpenGL game twice and verifies that both enter play.
-param([string]$Build = "build", [string]$Server = "", [switch]$WaitForPlayers, [switch]$Arsenal,
+param([string]$Build = "build", [string]$Server = "", [switch]$WaitForPlayers, [switch]$Arsenal, [switch]$Core,
       [switch]$Graphics, [string]$Client = "", [ValidateRange(1,65535)][int]$Port = 39617,
       [switch]$Vertice, [string]$WorkingDirectory = "")
 $ErrorActionPreference = 'Stop'
@@ -14,7 +14,7 @@ try {
     $map = if ($Vertice) { 'vertice' } else { 'landing' }
     $arguments = "--port $Port --bots 4 --difficulty 3 --goal 3 --map $map"
     if ($WaitForPlayers) { $arguments += ' --wait-for 2' }
-    $mode = if ($Arsenal) { ' --arsenal' } else { '' }
+    $mode = if ($Core) { ' --core' } elseif ($Arsenal) { ' --arsenal' } else { '' }
     $arguments += $mode
     $serverProcess = Start-Process -FilePath $Server -WorkingDirectory $WorkingDirectory -ArgumentList $arguments `
         -WindowStyle Hidden -PassThru -RedirectStandardOutput "$Build/server.log" -RedirectStandardError "$Build/server.err"
@@ -43,7 +43,7 @@ try {
     }
     Get-Content "$Build/Alpha.log", "$Build/Bravo.log"
     if ($Graphics) {
-        $modeName = if ($Arsenal) { 'Arsenal' } else { 'Classic' }
+        $modeName = if ($Core) { 'Core' } elseif ($Arsenal) { 'Arsenal' } else { 'Classic' }
         $slots = foreach ($name in 'Alpha', 'Bravo') {
             $log = Get-Content "$Build/$name.log" -Raw
             if ($log -match '(?m)^(?:ERROR:|WARNING: (?:MODEL|FILEIO|TEXTURE|SHADER):).*$') {

@@ -62,6 +62,7 @@ class Application
     std::deque<KillEntry> kills;
     Feedback feedback;
     std::array<float, kMaxPlayers> stepTimers{};
+    float coreBeep = 0; // time to the next heat alarm
 
     void applySettings();
     void selectArena(Arena choice);
@@ -75,6 +76,8 @@ class Application
     void updatePresentation(float dt);
     void present(const GameEvent &e);
     void footsteps(float dt);
+    void coreAlarm(float dt);
+    void presentCore(const GameEvent &e);
     Camera3D matchCamera(float alpha) const;
     Camera3D menuCamera() const;
     float verticalFov(float horizontalDegrees) const;

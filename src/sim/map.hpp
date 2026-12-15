@@ -1,6 +1,7 @@
 #pragma once
 // Gameplay geometry, navigation and spawn points, shared by server and client.
 #include "core/math.hpp"
+#include <array>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -81,6 +82,15 @@ struct Transit
     float flight; // seconds for the arc, zero for instantaneous travel
 };
 
+// Open, level places where the reactor core of Núcleo can appear. Each one
+// sits on a waypoint, so bots always have a route to it.
+inline constexpr int kCoreSites = 5;
+struct CoreSite
+{
+    Vec3 position; // on the floor
+    int node = -1;
+};
+
 struct MapData
 {
     std::string name;
@@ -92,6 +102,7 @@ struct MapData
     std::vector<NavNode> nav;
     std::vector<MapLight> lights;
     std::vector<Transit> transits;
+    std::array<CoreSite, kCoreSites> coreSites{};
     Aabb bounds;
 
     static MapData load(const std::filesystem::path &file);

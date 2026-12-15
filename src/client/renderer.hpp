@@ -135,8 +135,9 @@ class Renderer
     Matrix lightVP{};
     std::vector<Pad> pads;
     Ferry ferry;
+    CoreGlow coreGlow;
     unsigned shadowBinding = 0;
-    float recoil = 0, bob = 0, sway = 0, lower = 0;
+    float recoil = 0, bob = 0, sway = 0, lower = 0, lastSpin = 0;
     Vec3 lastForward; // view model inertia follows the look direction
     float lagYaw = 0, lagPitch = 0;
     Weapon shownWeapon = Weapon::Pistol;
@@ -164,6 +165,8 @@ class Renderer
     void drawMenuHero(const Frame &f, Shader shader, bool shadowPass);
     void drawPickups(const Frame &f, Shader shader);
     void drawProjectiles(const Frame &f, Shader shader);
+    void placeCore(const Frame &f);
+    void drawCore(Shader shader);
     void drawViewModel(const Frame &f);
     VertexAnimation::Instance &instance(Actor &actor, size_t clip);
     void poseActors(const Frame &f);

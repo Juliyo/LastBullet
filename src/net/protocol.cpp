@@ -113,8 +113,18 @@ std::vector<uint8_t> encodeSnapshot(const WorldState &s)
     w.u32(s.tick);
     w.u8(unsigned(s.match.phase));
     w.f32(s.match.timer);
-    // The limit is capped at 99. Classic snapshots keep the original encoding.
-    w.u8(unsigned(s.match.fragLimit) | (s.match.mode == GameMode::Arsenal ? 0x80u : 0u));
+    w.u8(unsigned(s.match.fragLimit));
+    w.u8(unsigned(s.match.mode));
+    if (s.match.mode == GameMode::Core)
+    {
+        const auto &c = s.match.core;
+        w.u8(unsigned(c.status));
+        w.i8(c.carrier);
+        w.u8(c.site);
+        w.u16(c.timer);
+        w.u16(c.heat);
+        w.vec(c.position);
+    }
     w.i8(s.match.winner);
     w.u32(s.match.round);
     uint8_t active = 0;
@@ -155,6 +165,10 @@ std::vector<uint8_t> encodeSnapshot(const WorldState &s)
         w.f32(a.switching);
         w.i16(f.kills);
         w.i16(f.deaths);
+        if (s.match.mode == GameMode::Core)
+        {
+            w.i16(f.points);
+        }
         w.u32(f.lastCommand);
     }
     w.u8(unsigned(std::min<size_t>(s.projectiles.size(), 64)));
@@ -182,12 +196,28 @@ bool decodeSnapshot(Reader &r, size_t pickups, WorldState &out)
     unsigned phase = r.u8();
     s.match.phase = Phase(phase);
     s.match.timer = r.f32(1000);
-    unsigned goal = r.u8();
-    s.match.mode = (goal & 0x80u) ? GameMode::Arsenal : GameMode::Classic;
-    s.match.fragLimit = int(goal & 0x7fu);
-    if (s.match.fragLimit < 1 || s.match.fragLimit > 99)
+    s.match.fragLimit = int(r.u8());
+    unsigned mode = r.u8();
+    if (s.match.fragLimit < 1 || s.match.fragLimit > 99 || mode > unsigned(GameMode::Core))
     {
         return false;
+    }
+    s.match.mode = GameMode(mode);
+    auto &c = s.match.core;
+    if (s.match.mode == GameMode::Core)
+    {
+        unsigned status = r.u8();
+        c.status = CoreStatus(status);
+        c.carrier = int8_t(r.i8());
+        c.site = uint8_t(r.u8());
+        c.timer = uint16_t(r.u16());
+        c.heat = uint16_t(r.u16());
+        c.position = r.vec(5000);
+        if (status > unsigned(CoreStatus::Carried) || c.carrier < -1 || c.carrier >= kMaxPlayers ||
+            (c.status == CoreStatus::Carried) != (c.carrier >= 0) || c.site >= kCoreSites || c.heat > core::overheat)
+        {
+            return false;
+        }
     }
     s.match.winner = r.i8();
     s.match.round = r.u32();
@@ -196,6 +226,10 @@ bool decodeSnapshot(Reader &r, size_t pickups, WorldState &out)
         return false;
     }
     unsigned active = r.u8();
+    if (c.carrier >= 0 && !(active & (1u << c.carrier)))
+    {
+        return false;
+    }
     for (int i = 0; i < kMaxPlayers; i++)
     {
         if (!(active & (1u << i)))
@@ -236,6 +270,10 @@ bool decodeSnapshot(Reader &r, size_t pickups, WorldState &out)
         a.switching = r.f32(100);
         f.kills = int16_t(r.i16());
         f.deaths = int16_t(r.i16());
+        if (s.match.mode == GameMode::Core)
+        {
+            f.points = int16_t(r.i16());
+        }
         f.lastCommand = r.u32();
         if (!validName(f.name) || f.health < 0 || f.health > 100 || current >= kWeaponCount)
         {
