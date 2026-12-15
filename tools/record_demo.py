@@ -60,7 +60,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--game", type=Path, default=ROOT / "build" / ("LastBullet.exe" if os.name == "nt" else "LastBullet"))
     parser.add_argument("--ffmpeg", default="ffmpeg")
-    parser.add_argument("--map", choices=["landing", "vertice"], default="landing")
+    parser.add_argument("--map", choices=["landing", "vertice", "distrito"], default="landing")
     parser.add_argument("--size", default="1920x1080")
     parser.add_argument("--quality", type=int, choices=range(4), default=3)
     parser.add_argument("--out", type=Path)

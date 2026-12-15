@@ -181,6 +181,11 @@ PhysicsWorld::PhysicsWorld(const MapData &map) : impl(std::make_unique<Impl>(map
 }
 PhysicsWorld::~PhysicsWorld() = default;
 
+void PhysicsWorld::setPanels(const std::vector<uint8_t> &integrity)
+{
+    impl->scenery.sync(integrity);
+}
+
 RayHit PhysicsWorld::raycast(Vec3 from, Vec3 to) const
 {
     btCollisionWorld::ClosestRayResultCallback cb(bt(from), bt(to));
@@ -193,6 +198,7 @@ RayHit PhysicsWorld::raycast(Vec3 from, Vec3 to) const
         hit.distance = cb.m_closestHitFraction * distance(from, to);
         hit.point = vec(cb.m_hitPointWorld);
         hit.normal = vec(cb.m_hitNormalWorld).normalized();
+        hit.panel = cb.m_collisionObject->getUserIndex();
     }
     return hit;
 }

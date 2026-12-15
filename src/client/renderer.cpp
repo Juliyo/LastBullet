@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+#include <numeric>
 #include <raymath.h>
 #include <rlgl.h>
 #include <stdexcept>
@@ -23,7 +24,12 @@ constexpr float kNear = .1f, kFar = 480;
 // About 1 cm at 20 m with the near plane above; far below a wall's thickness.
 constexpr float kLayerBias = 5e-6f;
 constexpr float kAdaptKey = .094f; // average luminance kept at the base exposure
-const Vec3 sunDirection = Vec3{-.22f, .81f, .62f}.normalized();
+const Vec3 orbitSun = Vec3{-.22f, .81f, .62f}.normalized();
+const Vec3 eveningSun = Vec3{-.55f, .46f, .66f}.normalized();
+const Vec3 &sunOver(const MapData &map)
+{
+    return map.arena == Arena::Distrito ? eveningSun : orbitSun;
+}
 // Bodies left on the floor: how many, how long they lie, and the final sink.
 constexpr size_t kMaxCorpses = 12;
 constexpr float kCorpseLife = 12.f, kCorpseSink = 2.f;
@@ -429,7 +435,7 @@ void Renderer::drawPilot(const rig::Pose &pose, Shader shader)
 }
 
 void Renderer::drawSkinned(const VertexAnimation &clip, VertexAnimation::Instance &inst, const Matrix &transform,
-                           Shader shader, const rig::Pose *pilot)
+                           Shader shader, const rig::Pose *pilot, bool unarmed)
 {
     if (pilot)
     {
@@ -442,7 +448,7 @@ void Renderer::drawSkinned(const VertexAnimation &clip, VertexAnimation::Instanc
         // Fall back to the full 2017 clip for differently ordered art imports.
         using Part = VertexAnimation::Part;
         auto part = clip.part(i);
-        if (pilot && part != Part::Other)
+        if (pilot && (unarmed || part != Part::Other))
         {
             continue;
         }
@@ -463,11 +469,15 @@ void Renderer::drawScene(const Frame &f, Shader shader, bool shadowPass, Layer l
 {
     rlDisableBackfaceCulling();
     const bool vertical = f.map->arena == Arena::Vertice;
-    if (!vertical && layeredMap != f.map)
+    if (f.map->arena == Arena::Landing && layeredMap != f.map)
     {
         layerProps(*f.map);
     }
-    if (vertical)
+    if (f.map->arena == Arena::Distrito)
+    {
+        drawDistrito(f, shader, shadowPass, layer);
+    }
+    else if (vertical)
     {
         if (layer != Layer::Dynamic)
         {
@@ -541,6 +551,7 @@ void Renderer::drawScene(const Frame &f, Shader shader, bool shadowPass, Layer l
             drawPickups(f, shader);
             drawProjectiles(f, shader);
             drawCore(shader);
+            drawLoot(f, shader);
         }
         else
         {
@@ -549,6 +560,142 @@ void Renderer::drawScene(const Frame &f, Shader shader, bool shadowPass, Layer l
     }
     rlEnableBackfaceCulling();
 }
+// Everything but the breakable walls is drawn at its place in world space.
+void Renderer::drawDistrito(const Frame &f, Shader shader, bool shadowPass, Layer layer)
+{
+    auto part = [&](const char *name) { return models->get(std::string("art/distrito/") + name + ".glb"); };
+    if (layer != Layer::Dynamic)
+    {
+        for (const char *batch : {"BlockA", "BlockB", "BlockC", "Plazas", "Tower", "Street", "Rim", "Boosters"})
+        {
+            drawStatic(part(batch), MatrixIdentity(), shader);
+        }
+        for (auto [list, name] : {std::pair{&f.map->vaults, "Vault"}, std::pair{&f.map->stations, "Station"}})
+        {
+            for (const auto &m : *list)
+            {
+                Vec3 front = (m.stand - m.position).flat().normalized();
+                drawStatic(part(name), compose(m.position, Mat3::rotationY(std::atan2(front.x, front.z)), {1, 1, 1}),
+                           shader);
+            }
+        }
+        if (!shadowPass)
+        {
+            drawStatic(part("Skyline"), MatrixIdentity(), shader);
+            drawStatic(models->get("art/landing/Ferry.glb"), compose(ferry.centre, ferry.basis, {1, 1, 1}), shader);
+        }
+    }
+    if (layer == Layer::Static)
+    {
+        return;
+    }
+    const auto *wall = part("Panel");
+    for (size_t i = 0; i < f.map->panels.size(); i++)
+    {
+        float left = f.state && i < f.state->panels.size() ? float(f.state->panels[i]) / panel::integrity : 1.f;
+        if (left <= 0)
+        {
+            continue;
+        }
+        const auto &p = f.map->props[size_t(f.map->panels[i])];
+        if (!shadowPass)
+        {
+            float cracks[4] = {1, 1, 1, 1 - left};
+            SetShaderValue(lit, loc.tint, cracks, SHADER_UNIFORM_VEC4);
+        }
+        drawStatic(wall, compose(p.colliderCenter, p.basis, {1, 1, 1}), shader);
+    }
+    if (!shadowPass)
+    {
+        float none[4] = {1, 1, 1, 0};
+        SetShaderValue(lit, loc.tint, none, SHADER_UNIFORM_VEC4);
+    }
+}
+
+// Where everything Atraco cares about is, as seen from one squad.
+void Renderer::placeObjectives(const Frame &f)
+{
+    beacons.clear();
+    if (!f.state || f.state->match.mode != GameMode::Heist)
+    {
+        return;
+    }
+    const auto &h = f.state->match.heist;
+    const auto &fighters = f.state->fighters;
+    const Color gold{255, 196, 70, 255}, open{70, 255, 170, 255};
+    auto machine = [&](const Machine &m, Color colour, float progress, bool tall) {
+        Vec3 front = (m.stand - m.position).flat().normalized();
+        beacons.push_back({m.position, m.position + front * 2.7f, colour, progress, tall});
+    };
+    auto best = [&](Task task) {
+        int most = 0;
+        for (const auto &p : fighters)
+        {
+            most = std::max(most, p.active && p.task == task ? int(p.taskTicks) : 0);
+        }
+        return float(most) / float(taskDuration(task));
+    };
+    switch (h.status)
+    {
+    case LootStatus::Waiting:
+    case LootStatus::Locked:
+        machine(f.map->vaults[h.vault], gold, h.status == LootStatus::Locked ? best(Task::Vault) : 0,
+                h.status == LootStatus::Locked);
+        break;
+    case LootStatus::Loose:
+    case LootStatus::Carried:
+        for (int s : h.station)
+        {
+            machine(f.map->stations[size_t(s)], open, 0, true);
+        }
+        if (h.status == LootStatus::Loose)
+        {
+            beacons.push_back({h.position, h.position - Vec3{0, .4f, 0}, gold, 0, true});
+        }
+        break;
+    case LootStatus::Transfer: {
+        Color c = skinColor(heist::skins[size_t(std::max<int8_t>(0, h.owner))]);
+        machine(f.map->stations[h.station[h.used]], c, 1 - float(h.timer) / heist::transferTicks, true);
+        break;
+    }
+    }
+    // Fallen team mates, for whoever can still reach them.
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        const auto &p = fighters[size_t(i)];
+        if (p.active && !p.alive() && f.state->allied(f.local, i))
+        {
+            float help = 0;
+            for (const auto &o : fighters)
+            {
+                help = std::max(help, o.active && o.task == Task::Revive && o.patient == i
+                                          ? float(o.taskTicks) / heist::reviveTicks
+                                          : 0.f);
+            }
+            beacons.push_back({p.motor.position, p.motor.position, skinColor(p.skin), help, false});
+        }
+    }
+}
+
+void Renderer::drawLoot(const Frame &f, Shader shader)
+{
+    const auto &m = f.state->match;
+    if (m.mode != GameMode::Heist || (m.heist.status != LootStatus::Loose && m.heist.status != LootStatus::Carried) ||
+        (m.hauling(f.local) && f.viewModel))
+    {
+        return;
+    }
+    Vec3 at = m.heist.position;
+    Mat3 turn = Mat3::rotationY(at.x * .35f + at.z * .21f);
+    if (m.heist.carrier >= 0)
+    {
+        const auto &p = f.state->fighters[size_t(m.heist.carrier)];
+        turn = Mat3::rotationY(-p.yaw);
+        at = p.motor.position + Vec3{0, 2.42f, 0} + forwardFrom(p.yaw) * 1.05f;
+    }
+    drawStatic(models->get("art/distrito/Cashbox.glb"), compose(at, turn, {1.3f, 1.3f, 1.3f}), shader);
+}
+
 void Renderer::resetMatch()
 {
     dynamics.reset();
@@ -587,9 +734,15 @@ void Renderer::tickRagdolls()
     {
         dynamics->step(kTickDt);
     }
-    for (auto &a : actors)
+    for (int i = 0; i < kMaxPlayers; ++i)
     {
+        auto &a = actors[size_t(i)];
         a.pendingFall = std::max(0.f, a.pendingFall - kTickDt);
+        if (dynamics && dynamics->active(i))
+        {
+            a.fallen[0] = a.fallen[1];
+            dynamics->read(i, a.fallen[1]);
+        }
     }
 }
 
@@ -649,13 +802,14 @@ void Renderer::poseActors(const Frame &f)
                 if (a.fitted)
                 {
                     dynamics->spawn(i, a.rig, a.pendingFall > 0 ? a.fallVelocity : a.lastVelocity);
+                    a.fallen[0] = a.fallen[1] = a.rig;
                 }
                 a.pendingFall = 0;
             }
             a.wasAlive = false;
             if (dynamics->active(i))
             {
-                dynamics->read(i, a.rig);
+                a.rig = blendPoses(a.fallen[0], a.fallen[1], f.alpha);
                 continue;
             }
             a.clip = Death;
@@ -664,14 +818,14 @@ void Renderer::poseActors(const Frame &f)
             clips[Death]->pose(instance(a, Death), fa, fb, t);
             continue;
         }
-        if (!a.wasAlive && dynamics->active(i))
+        if (!a.wasAlive && dynamics->active(i) && distance(a.rig[rig::Chest].centre, fighter.chest()) > 5)
         {
             // Respawned: the body stays where it fell, detached from the pilot.
             if (corpses.size() >= kMaxCorpses)
             {
                 corpses.erase(corpses.begin());
             }
-            corpses.push_back({a.rig, kTeamHues[fighter.skin % kMaxPlayers], f.time});
+            corpses.push_back({a.rig, kTeamHues[fighter.skin % std::size(kTeamHues)], f.time});
         }
         dynamics->remove(i);
         if (!a.wasAlive)
@@ -730,7 +884,7 @@ void Renderer::drawMenuHero(const Frame &f, Shader shader, bool shadowPass)
     float t;
     looped(clip.frames(), f.reducedMotion ? 0.f : f.time * 17.f, a, b, t);
     clip.pose(pose, a, b, t);
-    Vec3 origin = f.map->arena == Arena::Vertice ? Vec3{-1.2f, 32.01f, 2.4f} : Vec3{48.7f, 3.67f, -20.1f};
+    Vec3 origin = heroStand(f.map->arena);
     Matrix world = compose(origin, Mat3::rotationY(1.165f), {kSoldierScale, kSoldierScale, kSoldierScale});
     if (!shadowPass)
     {
@@ -765,7 +919,7 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
         if (tintLoc >= 0)
         {
             float tint[4] = {1, 1, 1, 0};
-            float hue = kTeamHues[fighter.skin % kMaxPlayers];
+            float hue = kTeamHues[fighter.skin % std::size(kTeamHues)];
             SetShaderValue(shader, loc.teamHue, &hue, SHADER_UNIFORM_FLOAT);
             Vec3 rc = hueColor(hue);
             float rimColor[4] = {rc.x + .07f, rc.y + .09f, rc.z + .16f, .29f};
@@ -784,7 +938,8 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
         else
         {
             const auto &source = a.fitted ? actors.front() : a;
-            drawSkinned(*clips[size_t(a.clip)], *source.poses[size_t(a.clip)], m, shader, a.fitted ? &a.rig : nullptr);
+            drawSkinned(*clips[size_t(a.clip)], *source.poses[size_t(a.clip)], m, shader, a.fitted ? &a.rig : nullptr,
+                        f.state->match.hauling(i));
         }
     }
     std::erase_if(corpses, [&](const Corpse &c) { return f.time - c.since > kCorpseLife || f.time < c.since; });
@@ -979,6 +1134,19 @@ void Renderer::drawViewModel(const Frame &f)
     {
         return;
     }
+    if (f.state->match.hauling(f.local))
+    {
+        // The case held in both hands, with the sway of a run.
+        Vec3 eye = vv(f.camera.position), ahead = (vv(f.camera.target) - eye).normalized();
+        Vec3 side = ahead.cross({0, 1, 0}).normalized(), above = side.cross(ahead);
+        float speed = f.reducedMotion ? 0.f : std::min(1.f, me.motor.velocity.flat().length() / tuning::runSpeed);
+        Vec3 at = eye + ahead * 1.02f - above * (.70f + .025f * speed * std::sin(f.time * 13)) +
+                  side * (.03f * speed * std::sin(f.time * 6.5f));
+        drawStatic(models->get("art/distrito/Cashbox.glb"), compose(at, fromColumns(side, above, -ahead), {1, 1, 1}),
+                   lit);
+        lower = 1;
+        return;
+    }
     const auto &arsenal = me.arsenal;
     Weapon w = arsenal.current;
     if (w != shownWeapon)
@@ -1103,14 +1271,14 @@ void Renderer::drawViewModel(const Frame &f)
 
 void Renderer::shadowPass(const Frame &f)
 {
-    Vec3 sun = sunDirection;
+    Vec3 sun = sunOver(*f.map);
     Vec3 mid = (f.map->bounds.min + f.map->bounds.max) * .5f;
     float span = std::max(f.map->bounds.max.x - f.map->bounds.min.x, f.map->bounds.max.z - f.map->bounds.min.z);
     Camera3D light{};
     light.position = rv(mid + sun * 160);
     light.target = rv(mid);
     light.up = {0, 1, 0};
-    light.fovy = span * (f.map->arena == Arena::Vertice ? 1.46f : 1.15f);
+    light.fovy = span * (f.map->arena == Arena::Vertice ? 1.46f : f.map->arena == Arena::Distrito ? 1.02f : 1.15f);
     light.projection = CAMERA_ORTHOGRAPHIC;
     shadowBinding = 0;
     rlSetClipPlanes(1, 400);
@@ -1146,7 +1314,7 @@ void Renderer::shadowPass(const Frame &f)
 void Renderer::setLights(const Frame &f, const Effects &effects)
 {
     Vec3 eye = vv(f.camera.position);
-    Vec3 sun = sunDirection;
+    Vec3 sun = sunOver(*f.map);
     float sunColor[3] = {2.35f, 1.77f, 1.34f};
     float skyAmbient[3] = {.162f, .242f, .385f}, groundAmbient[3] = {.064f, .078f, .116f};
     float fogColor[3] = {.065f, .102f, .182f};
@@ -1159,6 +1327,15 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
         sunColor[0] = 3.46f;
         sunColor[1] = 2.18f;
         skyAmbient[2] = .445f;
+    }
+    else if (f.map->arena == Arena::Distrito)
+    {
+        // Low sun and a violet sky; the street lamps do the rest.
+        std::copy_n(std::array{3.5f, 1.85f, 1.02f}.data(), 3, sunColor);
+        std::copy_n(std::array{.215f, .215f, .40f}.data(), 3, skyAmbient);
+        std::copy_n(std::array{.125f, .088f, .115f}.data(), 3, groundAmbient);
+        std::copy_n(std::array{.205f, .112f, .165f}.data(), 3, fogColor);
+        fogDensity = .0046f;
     }
     SetShaderValue(lit, loc.viewPos, &eye, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, loc.time, &f.time, SHADER_UNIFORM_FLOAT);
@@ -1218,9 +1395,10 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
         color.push_back(portal ? Vector4{3.9f, .46f, 8.65f, 0} : Vector4{.09f, 2.31f, 2.78f, 0});
         dir.push_back({0, -1, 0, -2});
     }
-    if (!f.state && f.map->arena == Arena::Vertice)
+    if (!f.state && f.map->arena != Arena::Landing)
     {
-        pos.push_back({1.8f, 36, 1.9f, 5.8f});
+        Vec3 key = heroStand(f.map->arena) + Vec3{3, 4, -.5f};
+        pos.push_back({key.x, key.y, key.z, 5.8f});
         color.push_back({2.45f, 1.2f, .64f, 0});
         dir.push_back({0, -1, 0, -2});
     }
@@ -1266,6 +1444,36 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
         pos.push_back({coreGlow.centre.x, coreGlow.centre.y, coreGlow.centre.z, 13});
         color.push_back({c.x, c.y, c.z, 0});
         dir.push_back({0, -1, 0, -2});
+    }
+    for (const auto &b : beacons)
+    {
+        if (b.tall && (b.floor - eye).lengthSq() < 2500)
+        {
+            Vec3 c{b.colour.r / 255.f, b.colour.g / 255.f, b.colour.b / 255.f};
+            c = c * c * (4.2f + .8f * std::sin(f.time * 4));
+            pos.push_back({b.ring.x, b.ring.y + 1.8f, b.ring.z, 9});
+            color.push_back({c.x, c.y, c.z, 0});
+            dir.push_back({0, -1, 0, -2});
+        }
+    }
+    // Big arenas have more fittings than the shader takes: keep the nearest
+    // and leave room for what happens in the match.
+    if (constexpr size_t fixed = 38; pos.size() > fixed)
+    {
+        std::vector<size_t> order(pos.size());
+        std::iota(order.begin(), order.end(), size_t(0));
+        auto reach = [&](size_t i) { return (Vec3{pos[i].x, pos[i].y, pos[i].z} - eye).length() - pos[i].w; };
+        std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return reach(a) < reach(b); });
+        order.resize(fixed);
+        for (auto *list : {&pos, &color, &dir})
+        {
+            std::vector<Vector4> kept;
+            for (size_t i : order)
+            {
+                kept.push_back((*list)[i]);
+            }
+            *list = std::move(kept);
+        }
     }
     std::vector<DynamicLight> dynamic;
     effects.collectLights(dynamic);
@@ -1335,7 +1543,7 @@ void Renderer::drawSky(const Frame &f)
     SetShaderValue(skyShader, skyLoc[1], &right, SHADER_UNIFORM_VEC3);
     SetShaderValue(skyShader, skyLoc[2], &upv, SHADER_UNIFORM_VEC3);
     SetShaderValue(skyShader, skyLoc[3], &f.time, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(skyShader, skyLoc[4], &sunDirection, SHADER_UNIFORM_VEC3);
+    SetShaderValue(skyShader, skyLoc[4], &sunOver(*f.map), SHADER_UNIFORM_VEC3);
     int arena = int(f.map->arena);
     SetShaderValue(skyShader, skyLoc[9], &arena, SHADER_UNIFORM_INT);
     BeginShaderMode(skyShader);
@@ -1415,7 +1623,7 @@ void Renderer::occlusion(const Frame &f)
         blit(scratch.texture, reflected.texture.width, reflected.texture.height);
         EndShaderMode();
         EndTextureMode();
-        vec("sunDir", sunDirection);
+        vec("sunDir", sunOver(*f.map));
         SetShaderValueMatrix(ssao, GetShaderLocation(ssao, "lightVP"), lightVP);
         std::array<Vector4, 12> sources{};
         for (const auto &p : f.map->props)
@@ -1740,15 +1948,17 @@ void Renderer::render(const Frame &f, Effects &effects)
     viewEye = vv(f.camera.position);
     pads.clear();
     ferry = Ferry::at(f.reducedMotion ? 0.f : f.time);
-    if (f.map->arena == Arena::Vertice)
+    if (f.map->arena != Arena::Landing)
     {
         ferry.centre += Vec3{-50, 14, 46};
     }
     lastSpin = f.reducedMotion ? 0.f : f.time;
     placeCore(f);
+    placeObjectives(f);
     if (f.state)
     {
         poseActors(f);
+        dynamics->setPanels(f.state->panels);
     }
     stageClock.mark(0, "pose");
     shadowPass(f);
@@ -1797,7 +2007,7 @@ void Renderer::render(const Frame &f, Effects &effects)
             DrawSphere(rv(n.position), .2f, ORANGE);
         }
     }
-    effects.draw(f.camera, sprite, pads, *f.map, f.time, quality, ferry, coreGlow);
+    effects.draw(f.camera, sprite, pads, *f.map, f.time, quality, ferry, coreGlow, beacons);
     stageClock.mark(4, "effects");
     if (f.state)
     {

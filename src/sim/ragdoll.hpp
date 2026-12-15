@@ -3,7 +3,9 @@
 // Transforms and joints are in world space, lengths in game units.
 #include "core/math.hpp"
 #include <array>
+#include <cstdint>
 #include <memory>
+#include <vector>
 
 namespace lb
 {
@@ -54,5 +56,6 @@ class RagdollWorld
     void step(float dt);
     void read(int slot, rig::Pose &pose) const;
     void impulse(Vec3 origin, float magnitude);
+    void setPanels(const std::vector<uint8_t> &integrity);
 };
 } // namespace lb

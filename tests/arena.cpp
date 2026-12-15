@@ -61,7 +61,8 @@ void routes(const MapData &map, PhysicsWorld &physics)
             auto packet = net::encodeSnapshot(state);
             net::Reader r(packet);
             WorldState copy;
-            check(net::Message(r.u8()) == net::Message::Snapshot && net::decodeSnapshot(r, 0, copy), "failed snapshot");
+            check(net::Message(r.u8()) == net::Message::Snapshot && net::decodeSnapshot(r, MapData{}, copy),
+                  "failed snapshot");
             auto &predicted = copy.fighters[0].motor;
             if (t.kind == TransitKind::Launch)
             {

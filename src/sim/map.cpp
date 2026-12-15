@@ -1,4 +1,5 @@
 #include "sim/map.hpp"
+#include <algorithm>
 #include <array>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -141,18 +142,18 @@ Vec3 vector3(const json &a)
     {
         if (!std::isfinite(f) || std::abs(f) > 4000)
         {
-            throw std::runtime_error("vertice.json: invalid vector");
+            throw std::runtime_error("arena: invalid vector");
         }
     }
     return {v[0], v[1], v[2]};
 }
-void readVertice(MapData &map, const json &root)
+void readArena(MapData &map, const json &root, Arena arena)
 {
-    if (root.at("format") != "vertice-1")
+    if (root.at("format") != std::string(arenaId(arena)) + "-1")
     {
         throw std::runtime_error("Unknown arena format");
     }
-    map.arena = Arena::Vertice;
+    map.arena = arena;
     for (const auto &box : root.at("boxes"))
     {
         Prop p;
@@ -163,7 +164,11 @@ void readVertice(MapData &map, const json &root)
         p.basis = Mat3::fromEulerYXZ(p.rotation);
         if (std::min({p.colliderHalf.x, p.colliderHalf.y, p.colliderHalf.z}) <= 0)
         {
-            throw std::runtime_error("vertice.json: empty box");
+            throw std::runtime_error("arena: empty box");
+        }
+        if (p.zone == "panel")
+        {
+            map.panels.push_back(int(map.props.size()));
         }
         map.props.push_back(p);
     }
@@ -174,7 +179,7 @@ void readVertice(MapData &map, const json &root)
     auto point = [&](int id) {
         if (id < 0 || size_t(id) >= map.nav.size())
         {
-            throw std::runtime_error("vertice.json: invalid node");
+            throw std::runtime_error("arena: invalid node");
         }
         return map.nav[size_t(id)].position;
     };
@@ -195,7 +200,7 @@ void readVertice(MapData &map, const json &root)
         auto kind = pickupFromTag(item.at(0).get<std::string>());
         if (!kind || map.pickups.size() >= 255)
         {
-            throw std::runtime_error("vertice.json: invalid pickup");
+            throw std::runtime_error("arena: invalid pickup");
         }
         map.pickups.push_back({*kind, point(id), id});
     }
@@ -205,7 +210,7 @@ void readVertice(MapData &map, const json &root)
         float radius = t.at(2), flight = t.at(3);
         if (from == to || radius < 1.f || radius > 4.f || flight < 0 || flight > 3 || (flight > 0 && flight < .5f))
         {
-            throw std::runtime_error("vertice.json: invalid transit");
+            throw std::runtime_error("arena: invalid transit");
         }
         map.transits.push_back(
             {flight > 0 ? TransitKind::Launch : TransitKind::Portal, from, to, point(from), point(to), radius, flight});
@@ -215,17 +220,50 @@ void readVertice(MapData &map, const json &root)
     {
         map.lights.push_back({vector3(lamp.at(0)), vector3(lamp.at(1)).normalized(), vector3(lamp.at(2))});
     }
+    if (arena != Arena::Distrito)
+    {
+        return;
+    }
+    // Every third of the arena is the base of one squad.
+    for (size_t i = 0; i < map.spawns.size(); i++)
+    {
+        map.spawns[i].base = int(i * 3 / map.spawns.size());
+    }
+    for (auto [name, list] : {std::pair{"vaults", &map.vaults}, std::pair{"stations", &map.stations}})
+    {
+        for (const auto &m : root.at(name))
+        {
+            int id = m.at(1);
+            list->push_back({vector3(m.at(0)), id, point(id), radians(m.at(2).get<float>())});
+        }
+    }
+    const auto &cores = root.at("cores");
+    if (cores.size() != map.coreSites.size() || map.panels.size() > 255 || !map.hostsHeist())
+    {
+        throw std::runtime_error("arena: invalid objectives");
+    }
+    for (size_t i = 0; i < map.coreSites.size(); i++)
+    {
+        int id = cores[i];
+        map.coreSites[i] = {point(id), id};
+    }
 }
 } // namespace
+
+int MapData::panelOf(size_t prop) const
+{
+    auto it = std::lower_bound(panels.begin(), panels.end(), int(prop));
+    return it != panels.end() && *it == int(prop) ? int(it - panels.begin()) : -1;
+}
 
 MapData MapData::parse(const std::string &text, std::string name)
 {
     auto root = json::parse(text);
     MapData map;
     map.name = std::move(name);
-    if (map.name == "vertice")
+    if (map.name != "landing" && parseArena(map.name))
     {
-        readVertice(map, root);
+        readArena(map, root, parseArena(map.name).value());
     }
     else if (!root.is_array())
     {
@@ -356,8 +394,9 @@ MapData MapData::load(const std::filesystem::path &file)
 
 MapData MapData::loadArena(const std::filesystem::path &assets, Arena arena)
 {
-    return load(arena == Arena::Vertice ? assets.parent_path() / "art/vertice/vertice.json"
-                                        : assets / "maps/landing.json");
+    const std::string id = arenaId(arena);
+    return load(arena == Arena::Landing ? assets / "maps/landing.json"
+                                        : assets.parent_path() / "art" / id / (id + ".json"));
 }
 
 std::filesystem::path findAssets()

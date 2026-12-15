@@ -16,9 +16,9 @@ void stop(int)
 }
 void usage()
 {
-    std::puts("LastBulletServer [--port N] [--bots 0-7] [--difficulty 0-3] [--goal 1-99]\n"
-              "                 [--arsenal | --core]\n"
-              "                 [--map landing|vertice] [--lobby | --wait-for 1-8]\n"
+    std::puts("LastBulletServer [--port N] [--bots 0-8] [--difficulty 0-3] [--goal 1-99]\n"
+              "                 [--arsenal | --core | --heist]   (Atraco always uses distrito)\n"
+              "                 [--map landing|vertice|distrito] [--lobby | --wait-for 1-9]\n"
               "                 [--ticks N]   (exit after N ticks, for tests)");
 }
 } // namespace
@@ -49,13 +49,13 @@ int main(int argc, char **argv)
             {
                 if (i + 1 >= argc || !lb::parseArena(argv[i + 1]))
                 {
-                    throw std::invalid_argument("Use --map landing or --map vertice");
+                    throw std::invalid_argument("Use --map landing, --map vertice or --map distrito");
                 }
                 arena = lb::parseArena(argv[++i]).value();
             }
             else if (arg == "--bots")
             {
-                settings.bots = value(0, 7);
+                settings.bots = value(0, lb::kMaxPlayers - 1);
             }
             else if (arg == "--difficulty")
             {
@@ -72,6 +72,11 @@ int main(int argc, char **argv)
             else if (arg == "--core")
             {
                 settings.mode = lb::GameMode::Core;
+            }
+            else if (arg == "--heist")
+            {
+                settings.mode = lb::GameMode::Heist;
+                arena = lb::Arena::Distrito;
             }
             else if (arg == "--ticks")
             {
@@ -104,6 +109,11 @@ int main(int argc, char **argv)
         {
             throw std::runtime_error("Missing assets/maps/landing.json");
         }
+        if (settings.mode == lb::GameMode::Heist)
+        {
+            arena = lb::Arena::Distrito;
+        }
+        waitFor = std::min(waitFor, lb::capacity(settings.mode));
         auto map = std::make_shared<const lb::MapData>(lb::MapData::loadArena(assets, arena));
         lb::HostSession session(map, settings, "", true);
         std::printf("LastBullet server on UDP %d, map %s, %d bots\n", session.port(), map->name.c_str(), settings.bots);

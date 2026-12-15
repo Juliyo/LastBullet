@@ -31,12 +31,23 @@ class Scenery
     btCollisionWorld &world;
     std::vector<std::unique_ptr<btBoxShape>> shapes;
     std::vector<std::unique_ptr<btCollisionObject>> bodies;
+    std::vector<btCollisionObject *> panels;
+    std::vector<bool> standing;
+
+    void insert(btCollisionObject *body)
+    {
+        world.addCollisionObject(body, btBroadphaseProxy::StaticFilter,
+                                 btBroadphaseProxy::AllFilter ^ btBroadphaseProxy::StaticFilter);
+    }
 
   public:
     Scenery(btCollisionWorld &world, const MapData &map) : world(world)
     {
-        for (const auto &p : map.props)
+        panels.resize(map.panels.size());
+        standing.assign(map.panels.size(), true);
+        for (size_t i = 0; i < map.props.size(); i++)
         {
+            const auto &p = map.props[i];
             if (p.colliderHalf.x < .005f || p.colliderHalf.y < .005f || p.colliderHalf.z < .005f)
             {
                 continue;
@@ -46,16 +57,46 @@ class Scenery
             auto &body = bodies.emplace_back(std::make_unique<btCollisionObject>());
             body->setWorldTransform(btTransform(matrix(p.basis), vector(p.colliderCenter)));
             body->setCollisionShape(shape.get());
-            world.addCollisionObject(body.get(), btBroadphaseProxy::StaticFilter,
-                                     btBroadphaseProxy::AllFilter ^ btBroadphaseProxy::StaticFilter);
+            int panel = map.panelOf(i);
+            body->setUserIndex(panel);
+            if (panel >= 0)
+            {
+                panels[size_t(panel)] = body.get();
+            }
+            insert(body.get());
         }
         world.updateAabbs();
+    }
+    // Removes the walls that have been broken, or puts them back.
+    void sync(const std::vector<uint8_t> &integrity)
+    {
+        for (size_t i = 0; i < panels.size() && i < integrity.size(); i++)
+        {
+            bool up = integrity[i] > 0;
+            if (up == standing[i] || !panels[i])
+            {
+                continue;
+            }
+            standing[i] = up;
+            if (up)
+            {
+                insert(panels[i]);
+                world.updateSingleAabb(panels[i]);
+            }
+            else
+            {
+                world.removeCollisionObject(panels[i]);
+            }
+        }
     }
     ~Scenery()
     {
         for (auto &body : bodies)
         {
-            world.removeCollisionObject(body.get());
+            if (int i = body->getUserIndex(); i < 0 || standing[size_t(i)])
+            {
+                world.removeCollisionObject(body.get());
+            }
         }
     }
 };

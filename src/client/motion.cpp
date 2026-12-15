@@ -156,6 +156,11 @@ void contact(Segment &boot, Vec3 feet, Mat3 facing, const PhysicsWorld *physics,
     boot.pivot.y = std::lerp(boot.pivot.y, offset, weight);
 }
 } // namespace
+rig::Pose blendPoses(const rig::Pose &a, const rig::Pose &b, float t)
+{
+    return mixPoses(a, b, t);
+}
+
 Mount PilotMotion::animate(const PilotTracks &tracks, const Fighter &pilot, bool onGround, const PhysicsWorld *physics,
                            float time, float dt, int slot, rig::Pose &out)
 {

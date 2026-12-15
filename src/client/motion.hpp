@@ -18,6 +18,9 @@ struct Mount
     Mat3 rotation;
 };
 
+// Rigid blend of two nearby poses.
+rig::Pose blendPoses(const rig::Pose &a, const rig::Pose &b, float t);
+
 class PilotMotion
 {
   public:

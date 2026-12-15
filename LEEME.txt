@@ -1,5 +1,5 @@
-LASTBULLET 3.2.0   /     LANDING + VÉRTICE     /     PARADOX STUDIOS
-===================================================================
+LASTBULLET 3.3.0   /     LANDING + VÉRTICE + DISTRITO     /     PARADOX STUDIOS
+==============================================================================
 
 Para jugar
 -----------
@@ -8,21 +8,23 @@ Para jugar
    Mantén assets y art junto a los ejecutables.
 2. Abre LastBullet.exe. Con Windows 10 u 11 de 64 bits y una tarjeta
    compatible con OpenGL 3.3 puedes jugar sin instalar herramientas.
-3. En Jugar con IA elige el mapa, el modo y de uno a siete bots.
+3. En Jugar con IA elige el mapa, el modo y los bots. Atraco se juega
+   en Distrito con ocho bots, para completar las tres escuadras.
    Ver demo o F8 en el menú muestra una partida en el mapa elegido.
 
 Para jugar con amigos
 ----------------------
 
 Comprobad la versión en la parte inferior del menú principal.
-Todos debéis usar la misma versión. Hay sitio para ocho pilotos en total.
+Todos debéis usar la misma versión. Hay sitio para ocho pilotos, o nueve en Atraco.
 
 1. Uno elige Crear partida, escribe su nombre, elige el mapa y pulsa
    Abrir sala. En la sala puede elegir la red y usar Copiar IP.
 2. Los demás eligen Unirse a partida. En la misma red, probad Buscar.
    También podéis pegar la dirección del anfitrión con Ctrl+V y conectar.
 3. Cuando veáis a los compañeros en la lista, el anfitrión pulsa Empezar.
-   Los bots ceden su plaza cuando se llena la sala.
+   Los bots ceden su plaza cuando se llena la sala. En Atraco podéis
+   usar Cambiar de escuadra para jugar juntos.
 
 El puerto predeterminado es UDP 25610. Si estáis en redes distintas,
 podéis usar la misma VPN privada y compartir la IP de esa red. Para
@@ -55,6 +57,25 @@ y en el minimapa. Pasa por encima para cogerlo.
   - Abatir al portador da 5 puntos. Las demás bajas dan uno.
   - Si cae al vacío, explota o nadie lo recoge, aparece en otro lugar.
 
+Atraco
+------
+
+Tres escuadras de tres compiten en Distrito por el mismo botín.
+
+  1. Busca la caja fuerte y mantén E para abrirla.
+  2. Coge el botín pasando por encima y llévalo a una de las dos
+     estaciones marcadas en verde. Con él no puedes disparar, pero el
+     clic izquierdo lo lanza. Si entra en la estación, también vale.
+  3. Defiende la transferencia durante 35 segundos para cobrar 10.000 $.
+     Las demás escuadras pueden robarla manteniendo E en la estación,
+     y entonces cobran ellas si aguantan lo que queda.
+
+  - Cada baja suma 250 $ a la escuadra.
+  - Mantén E junto a un compañero abatido para reanimarlo.
+  - Si cae la escuadra entera, pierde un 4 % de su dinero.
+  - Los tabiques con una marca roja se rompen a tiros o con un cohete.
+  - Gana la primera escuadra que llega al objetivo.
+
 Controles
 ---------
 
@@ -62,8 +83,9 @@ WASD                 Moverse
 Espacio              Saltar, saltar en el aire y redirigir un impulsor
 Clic izquierdo       Disparar
 Clic derecho         Apuntar
+E                    Abrir, robar o reanimar en Atraco
 R                    Recargar
-1 a 4 o rueda        Cambiar de arma en Clásico y Núcleo
+1 a 4 o rueda        Cambiar de arma, salvo en Arsenal
 M                    Mostrar u ocultar el minimapa
 Tab                  Marcador
 Esc                  Pausa local o menú de la partida en red

@@ -1,9 +1,9 @@
 # End-to-end network check: the dedicated server with bots and two real ENet
 # clients on loopback. Headless peers must agree on the winner. -Graphics
 # starts the actual OpenGL game twice and verifies that both enter play.
-param([string]$Build = "build", [string]$Server = "", [switch]$WaitForPlayers, [switch]$Arsenal, [switch]$Core,
+param([string]$Build = "build", [string]$Server = "", [switch]$WaitForPlayers, [switch]$Arsenal, [switch]$Core, [switch]$Heist,
       [switch]$Graphics, [string]$Client = "", [ValidateRange(1,65535)][int]$Port = 39617,
-      [switch]$Vertice, [string]$WorkingDirectory = "")
+      [switch]$Vertice, [switch]$Distrito, [string]$WorkingDirectory = "")
 $ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot\.."
 $children = @()
@@ -11,10 +11,11 @@ try {
     if (!$WorkingDirectory) { $WorkingDirectory = $PWD.Path }
     if (!$Server) { $Server = "$Build\LastBulletServer.exe" }
     if (!$Client) { $Client = "$Build\LastBullet.exe" }
-    $map = if ($Vertice) { 'vertice' } else { 'landing' }
-    $arguments = "--port $Port --bots 4 --difficulty 3 --goal 3 --map $map"
+    # Atraco needs the vaults of Distrito.
+    $map = if ($Heist -or $Distrito) { 'distrito' } elseif ($Vertice) { 'vertice' } else { 'landing' }
+    $arguments = "--port $Port --bots $(if ($Heist) { 7 } else { 4 }) --difficulty 3 --goal 3 --map $map"
     if ($WaitForPlayers) { $arguments += ' --wait-for 2' }
-    $mode = if ($Core) { ' --core' } elseif ($Arsenal) { ' --arsenal' } else { '' }
+    $mode = if ($Heist) { ' --heist' } elseif ($Core) { ' --core' } elseif ($Arsenal) { ' --arsenal' } else { '' }
     $arguments += $mode
     $serverProcess = Start-Process -FilePath $Server -WorkingDirectory $WorkingDirectory -ArgumentList $arguments `
         -WindowStyle Hidden -PassThru -RedirectStandardOutput "$Build/server.log" -RedirectStandardError "$Build/server.err"
@@ -36,14 +37,14 @@ try {
         $p
     }
     foreach ($p in $clients) {
-        if (!$p.WaitForExit(60000) -or $p.ExitCode -ne 0) {
+        if (!$p.WaitForExit($(if ($Heist) { 210000 } else { 60000 })) -or $p.ExitCode -ne 0) {
             Get-Content "$Build/Alpha.err", "$Build/Bravo.err"
             throw 'Network check failed'
         }
     }
     Get-Content "$Build/Alpha.log", "$Build/Bravo.log"
     if ($Graphics) {
-        $modeName = if ($Core) { 'Core' } elseif ($Arsenal) { 'Arsenal' } else { 'Classic' }
+        $modeName = if ($Heist) { 'Heist' } elseif ($Core) { 'Core' } elseif ($Arsenal) { 'Arsenal' } else { 'Classic' }
         $slots = foreach ($name in 'Alpha', 'Bravo') {
             $log = Get-Content "$Build/$name.log" -Raw
             if ($log -match '(?m)^(?:ERROR:|WARNING: (?:MODEL|FILEIO|TEXTURE|SHADER):).*$') {

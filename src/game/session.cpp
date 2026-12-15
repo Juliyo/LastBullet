@@ -5,7 +5,7 @@ namespace lb
 {
 namespace
 {
-constexpr const char *kBotNames[] = {"Vega", "Atlas", "Lyra", "Orion", "Nova", "Io", "Zenit"};
+constexpr const char *kBotNames[] = {"Vega", "Atlas", "Lyra", "Orion", "Nova", "Io", "Zenit", "Altair"};
 } // namespace
 
 // -------------------------------------------------------------------- host --
@@ -18,9 +18,9 @@ HostSession::HostSession(std::shared_ptr<const MapData> map, const GameSettings 
     {
         local = world.join(localName, false);
     }
-    for (int i = 0; i < std::clamp(settings.bots, 0, kMaxPlayers - 1); i++)
+    for (int i = 0; i < std::clamp(settings.bots, 0, capacity(settings.mode) - 1); i++)
     {
-        int slot = world.join(kBotNames[i % 7], true);
+        int slot = world.join(kBotNames[size_t(i) % std::size(kBotNames)], true);
         if (slot >= 0)
         {
             bots.add(slot);
@@ -102,8 +102,8 @@ void HostSession::tick(const Command &localCommand)
         }
         server->flush();
         const auto &m = world.state().match;
-        net::setDiscoveryDescription(std::string(world.map().arena == Arena::Vertice ? "Vértice" : "Landing") + " / " +
-                                     modeTitle(m.mode) + "   " + std::to_string(players()) + "/8");
+        net::setDiscoveryDescription(std::string(arenaName(world.map().arena)) + " / " + modeTitle(m.mode) + "   " +
+                                     std::to_string(players()) + "/" + std::to_string(capacity(m.mode)));
     }
     pending.insert(pending.end(), events.begin(), events.end());
 }
@@ -145,7 +145,7 @@ void RemoteSession::pump()
         if (type == net::Message::Snapshot)
         {
             WorldState s;
-            if (net::decodeSnapshot(r, mapData->pickups.size(), s) && (!received || s.tick > latest.tick))
+            if (net::decodeSnapshot(r, *mapData, s) && (!received || s.tick > latest.tick))
             {
                 onSnapshot(std::move(s));
             }
@@ -176,12 +176,9 @@ void RemoteSession::pump()
 
 void RemoteSession::onSnapshot(WorldState s)
 {
-    if (received)
-    {
-        snapshotInterval = std::clamp(float(s.tick - latest.tick) * kTickDt, kTickDt, .25f);
-    }
-    previous = received ? latest : s;
+    buffer.push(s);
     latest = std::move(s);
+    physicsWorld->setPanels(latest.panels);
     received = true;
     sinceSnapshot = 0;
     rebuildView();
@@ -208,23 +205,13 @@ void RemoteSession::rebuildView()
             }
         }
     }
-    // Remote fighters: interpolate between the last two snapshots.
-    float t = std::clamp(sinceSnapshot / snapshotInterval, 0.f, 1.f);
+    // Remote fighters: their own clock, a little behind the server.
     for (int i = 0; i < kMaxPlayers; i++)
     {
-        if (i == slot)
+        if (i != slot && view.fighters[size_t(i)].active)
         {
-            continue;
+            buffer.sample(i, view.fighters[size_t(i)]);
         }
-        auto &f = view.fighters[size_t(i)];
-        const auto &a = previous.fighters[size_t(i)];
-        if (!f.active || !a.active || f.portalTurn != a.portalTurn || distance(a.motor.position, f.motor.position) > 6)
-        {
-            continue;
-        }
-        f.motor.position = lerp(a.motor.position, f.motor.position, t);
-        f.yaw = a.yaw + wrapAngle(f.yaw - a.yaw) * t;
-        f.pitch = a.pitch + (f.pitch - a.pitch) * t;
     }
     for (auto &p : view.projectiles)
     {
@@ -240,6 +227,7 @@ void RemoteSession::tick(const Command &local)
         return;
     }
     sinceSnapshot += kTickDt;
+    buffer.advance();
     Command c = local;
     c.sequence = ++sequence;
     history[sequence % history.size()] = c;

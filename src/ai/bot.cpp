@@ -75,7 +75,7 @@ struct SeekCore final : BotState
 {
     std::string_view name() const override
     {
-        return "BuscarNucleo";
+        return "Objetivo";
     }
     void enter(Bot &b) override
     {
@@ -221,7 +221,7 @@ void SensoryMemory::updateVision(const World &world, int self, float now, float 
     {
         auto &r = records[size_t(i)];
         const auto &o = s.fighters[size_t(i)];
-        if (i == self || !o.alive())
+        if (i == self || !o.alive() || s.allied(self, i))
         {
             r.withinFov = r.shootable = false;
             continue;
@@ -423,17 +423,176 @@ bool Bot::needsWeapon() const
         {
             armed = true;
         }
-        else if (world->state().match.mode != GameMode::Core)
+        else if (world->state().match.mode < GameMode::Core)
         {
             return true;
         }
     }
-    // With a core in play one good weapon is enough.
+    // With an objective in play one good weapon is enough.
     return !armed;
+}
+
+// Never replan in the middle of a pad flight, nor on every step of a moving
+// carrier.
+void Bot::walkTo(Vec3 goal, float tolerance)
+{
+    objectiveTimer -= kTickDt;
+    bool moved = distance(goal, objective) > 4.f;
+    if (me().motor.grounded && (pathFinished() || (moved && objectiveTimer <= 0)))
+    {
+        objective = goal;
+        objectiveTimer = .9f;
+        if (distance(goal, me().motor.position) > tolerance && !followPathTo(goal))
+        {
+            followRandomPath();
+        }
+    }
+}
+
+// Only one pilot of the squad does each job; the others cover.
+bool Bot::closestMate(Vec3 where) const
+{
+    const auto &s = world->state();
+    float mine = distance(me().motor.position, where);
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        const auto &o = s.fighters[size_t(i)];
+        if (s.allied(slot, i) && o.alive() && !s.match.hauling(i))
+        {
+            float d = distance(o.motor.position, where);
+            if (d < mine - .4f || (d < mine + .4f && i < slot))
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+void Bot::followHeist()
+{
+    const auto &s = world->state();
+    const auto &h = s.match.heist;
+    const auto &map = world->map();
+    const auto &f = me();
+    const Vec3 at = f.motor.position;
+    const bool threatened = targetInFov() && targetAlive();
+    auto within = [&](Vec3 where, float reach) {
+        return std::abs(where.y - at.y) < 2.8f && (where - at).flat().length() < reach;
+    };
+    auto work = [&] {
+        stopFollowing();
+        interact = true;
+    };
+    auto guard = [&](Vec3 where, float radius) {
+        if (distance(at, where) > radius + 4)
+        {
+            walkTo(where, 1.5f);
+        }
+        else if (pathFinished() && f.motor.grounded)
+        {
+            objective = where;
+            if (auto p = planner().around(at, where, radius, rng))
+            {
+                follower.set(std::move(*p));
+            }
+        }
+    };
+    if (s.match.hauling(slot))
+    {
+        // Compare the walk to both stations once for each trip.
+        if (chosenStation < 0)
+        {
+            int nodes[2] = {map.stations[h.station[0]].node, map.stations[h.station[1]].node};
+            chosenStation = planner().cost(at, nodes[0]) <= planner().cost(at, nodes[1]) ? 0 : 1;
+            stopFollowing();
+        }
+        walkTo(map.stations[h.station[size_t(chosenStation)]].stand, .5f);
+        return;
+    }
+    chosenStation = -1;
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        const auto &o = s.fighters[size_t(i)];
+        if (!s.allied(slot, i) || o.alive() || !o.active)
+        {
+            continue;
+        }
+        Vec3 body = o.motor.position;
+        float d = distance(at, body);
+        if (d > 24 || o.respawn < float(heist::reviveTicks) / kTickRate + d / tuning::runSpeed || !closestMate(body))
+        {
+            continue;
+        }
+        if (within(body, heist::reviveReach - .7f))
+        {
+            work();
+        }
+        else
+        {
+            walkTo(body, .5f);
+        }
+        return;
+    }
+    const auto &vault = map.vaults[h.vault];
+    switch (h.status)
+    {
+    case LootStatus::Waiting:
+        guard(vault.stand, 12);
+        break;
+    case LootStatus::Locked:
+        if (!closestMate(vault.stand))
+        {
+            guard(vault.stand, 9);
+        }
+        else if (within(vault.position, heist::reach - .5f))
+        {
+            work();
+        }
+        else
+        {
+            walkTo(vault.stand, .4f);
+        }
+        break;
+    case LootStatus::Loose:
+        walkTo(h.position, .3f);
+        break;
+    case LootStatus::Carried:
+        if (s.fighters[size_t(h.carrier)].squad == f.squad)
+        {
+            guard(h.position, 7);
+        }
+        else
+        {
+            walkTo(h.position, 1.5f);
+        }
+        break;
+    case LootStatus::Transfer: {
+        const auto &station = map.stations[h.station[h.used]];
+        if (h.owner == int(f.squad) || (!closestMate(station.stand) && !threatened))
+        {
+            guard(station.stand, 10);
+        }
+        else if (within(station.position, heist::reach - .5f))
+        {
+            work();
+        }
+        else
+        {
+            walkTo(station.stand, .4f);
+        }
+        break;
+    }
+    }
 }
 
 void Bot::followObjective()
 {
+    if (world->state().match.mode == GameMode::Heist)
+    {
+        followHeist();
+        return;
+    }
     const auto &s = world->state();
     const auto &core = s.match.core;
     Vec3 goal = core.position;
@@ -450,19 +609,7 @@ void Bot::followObjective()
         }
         goal = lastTargetPosition();
     }
-    // Never replan in the middle of a pad flight, nor on every step of a
-    // moving carrier.
-    objectiveTimer -= kTickDt;
-    bool moved = distance(goal, objective) > 4.f;
-    if (me().motor.grounded && (pathFinished() || (moved && objectiveTimer <= 0)))
-    {
-        objective = goal;
-        objectiveTimer = .9f;
-        if (distance(goal, me().motor.position) > 1.5f && !followPathTo(goal))
-        {
-            followRandomPath();
-        }
-    }
+    walkTo(goal, 1.5f);
 }
 
 // Standing to fight is right for the carrier, against the carrier, and when
@@ -471,11 +618,31 @@ bool Bot::shouldDuel() const
 {
     const auto &s = world->state();
     const auto &core = s.match.core;
-    if (s.match.mode != GameMode::Core || core.carrier == slot)
+    if (s.match.mode < GameMode::Core || core.carrier == slot)
     {
         return true;
     }
     float range = distance(me().motor.position, s.fighters[size_t(targetSlot)].motor.position);
+    if (s.match.mode == GameMode::Heist)
+    {
+        const auto &h = s.match.heist;
+        if (h.carrier == slot)
+        {
+            return false; // no hand free to shoot
+        }
+        if (h.carrier == targetSlot)
+        {
+            return range < 32;
+        }
+        // Almost done: better finish than turn round.
+        if (me().task != Task::None && me().taskTicks > taskDuration(me().task) * 2 / 3)
+        {
+            return false;
+        }
+        bool rush = (h.status == LootStatus::Loose && distance(me().motor.position, h.position) < 12) ||
+                    (h.status == LootStatus::Transfer && h.owner != int(me().squad) && h.timer < 10 * kTickRate);
+        return range < (rush ? 9.f : 26.f);
+    }
     if (core.carrier >= 0)
     {
         return targetSlot == core.carrier || range < 9;
@@ -562,12 +729,12 @@ void Bot::updateTargeting()
     for (int i = 0; i < kMaxPlayers; i++)
     {
         const auto &o = s.fighters[size_t(i)];
-        if (i == slot || !o.alive() || !memory.recentlySensed(i, now))
+        if (i == slot || !o.alive() || s.allied(slot, i) || !memory.recentlySensed(i, now))
         {
             continue;
         }
         float d = distance(o.motor.position, me().motor.position) * (memory.record(i).withinFov ? 1.f : 1.6f);
-        if (s.match.carrying(i))
+        if (s.match.carrying(i) || s.match.hauling(i))
         {
             d *= .4f;
         }
@@ -584,6 +751,10 @@ void Bot::onEvent(const World &w, const GameEvent &e)
 {
     world = &w;
     const auto &s = w.state();
+    if (s.allied(slot, e.actor))
+    {
+        return; // no need to turn towards the own squad
+    }
     if (e.type == EventType::Shot && e.actor != slot && e.actor >= 0 && distance(e.a, me().motor.position) < kHearing)
     {
         // kTrig_EnemyShootSound: gunfire reveals the shooter.
@@ -655,13 +826,20 @@ Command Bot::think(const World &w)
         // The HUD shows the carrier to every pilot, bots included.
         memory.hear(carrier, w.state().fighters[size_t(carrier)].motor.position, now);
     }
+    if (int carrier = w.state().match.heist.carrier;
+        carrier >= 0 && carrier != slot && !w.state().allied(slot, carrier))
+    {
+        memory.hear(carrier, w.state().fighters[size_t(carrier)].motor.position, now);
+    }
+    interact = false;
+    const bool hauling = w.state().match.hauling(slot);
     updateTargeting();
-    if (!inState("BuscarVida") && wantsHealth())
+    if (!inState("BuscarVida") && !hauling && wantsHealth())
     {
         changeState(seekHealth);
     }
-    if (w.state().match.mode == GameMode::Core &&
-        (inState("Patrullar") || inState("Perseguir") ||
+    if (w.state().match.mode >= GameMode::Core &&
+        (hauling || inState("Patrullar") || inState("Perseguir") ||
          (inState("Disparar") && targetSlot >= 0 && targetAlive() && !shouldDuel())))
     {
         changeState(seekCore);
@@ -756,7 +934,7 @@ Command Bot::think(const World &w)
 
     // ----- weapon system (WeaponSystem::TakeAimAndShoot) -----------------
     bool aiming = false;
-    if (targetSlot >= 0 && targetInFov() && targetAlive() &&
+    if (!hauling && !interact && targetSlot >= 0 && targetInFov() && targetAlive() &&
         memory.timeVisible(targetSlot, now) >= profile.reactionTime)
     {
         const auto &t = w.state().fighters[size_t(targetSlot)];
@@ -799,6 +977,13 @@ Command Bot::think(const World &w)
     if (f.arsenal.loaded() == 0 || (!aiming && f.arsenal.loaded() < spec(f.arsenal.current).magazine / 3))
     {
         c.reload = true;
+    }
+
+    if (interact)
+    {
+        c.use = true;
+        c.fire = c.jump = false;
+        move = {};
     }
 
     // Smooth turning with a speed that depends on difficulty.

@@ -16,8 +16,8 @@ namespace lb::net
 {
 namespace
 {
-constexpr char kQuery[] = "LastBullet/3.2 find";
-constexpr char kAnswer[] = "LastBullet/3.2 here|";
+constexpr char kQuery[] = "LastBullet/3.3 find";
+constexpr char kAnswer[] = "LastBullet/3.3 here|";
 constexpr int kPeerLimit = kMaxPlayers + 2; // room to refuse politely when full
 
 std::mutex descriptionMutex;

@@ -33,6 +33,16 @@ struct CoreGlow
 };
 Color coreColor(float heat);
 
+// A place that matters in Atraco: the vault, the stations, the loot on the
+// floor or a fallen team mate.
+struct Beacon
+{
+    Vec3 floor, ring;
+    Color colour;
+    float progress = 0; // of whatever is being done here, 0..1
+    bool tall = false;  // with a column of light to find it from afar
+};
+
 // The cargo craft only exists in presentation space. The opaque hull and
 // the additive exhaust share a transform; neither enters the physics world.
 struct Ferry
@@ -61,6 +71,8 @@ class Effects
     void spawnFlash(Vec3 at, Color team);
     void pickup(Vec3 at, Color color);
     void coreBlast(Vec3 at);
+    void collapse(Vec3 at, const Mat3 &basis); // a breakable wall comes down
+    void cash(Vec3 at, Color colour);
     void addShake(float amount)
     {
         shake = std::min(1.f, shake + amount);
@@ -69,7 +81,7 @@ class Effects
     void clear();
     void update(float dt);
     void draw(const Camera3D &camera, Shader sprite, std::span<const Pad> pads, const MapData &map, float time,
-              int quality, const Ferry &ferry, const CoreGlow &core) const;
+              int quality, const Ferry &ferry, const CoreGlow &core, std::span<const Beacon> beacons) const;
     void collectLights(std::vector<DynamicLight> &out) const;
     float shakeAmount() const
     {

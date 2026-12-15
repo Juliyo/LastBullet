@@ -13,23 +13,33 @@ namespace lb
 enum class Arena : uint8_t
 {
     Landing,
-    Vertice
+    Vertice,
+    Distrito
 };
+inline constexpr int kArenaCount = 3;
+inline const char *arenaId(Arena arena)
+{
+    return arena == Arena::Distrito ? "distrito" : arena == Arena::Vertice ? "vertice" : "landing";
+}
 inline std::optional<Arena> parseArena(std::string_view name)
 {
-    if (name == "landing")
+    for (int i = 0; i < kArenaCount; i++)
     {
-        return Arena::Landing;
-    }
-    if (name == "vertice")
-    {
-        return Arena::Vertice;
+        if (name == arenaId(Arena(i)))
+        {
+            return Arena(i);
+        }
     }
     return std::nullopt;
 }
 inline const char *arenaTitle(Arena arena)
 {
-    return arena == Arena::Vertice ? "VÉRTICE" : "LANDING";
+    return arena == Arena::Distrito ? "DISTRITO" : arena == Arena::Vertice ? "VÉRTICE" : "LANDING";
+}
+// The same names as the player reads them inside a sentence.
+inline const char *arenaName(Arena arena)
+{
+    return arena == Arena::Distrito ? "Distrito" : arena == Arena::Vertice ? "Vértice" : "Landing";
 }
 
 enum class PickupKind : uint8_t
@@ -67,6 +77,7 @@ struct Spawn
 {
     Vec3 position;
     float yaw = 0;
+    int base = -1; // squad that starts the round here
 };
 enum class TransitKind : uint8_t
 {
@@ -91,6 +102,15 @@ struct CoreSite
     int node = -1;
 };
 
+// A machine of Atraco: a vault or a cash station. Solid, always in place.
+struct Machine
+{
+    Vec3 position; // on the floor
+    int node = -1; // waypoint in front of it
+    Vec3 stand;
+    float yaw = 0;
+};
+
 struct MapData
 {
     std::string name;
@@ -103,7 +123,16 @@ struct MapData
     std::vector<MapLight> lights;
     std::vector<Transit> transits;
     std::array<CoreSite, kCoreSites> coreSites{};
+    std::vector<int> panels; // breakable walls: indices of props
+    std::vector<Machine> vaults, stations;
     Aabb bounds;
+
+    bool hostsHeist() const
+    {
+        return !vaults.empty() && stations.size() > 1;
+    }
+    // Number of panel in props, or -1.
+    int panelOf(size_t prop) const;
 
     static MapData load(const std::filesystem::path &file);
     static MapData loadArena(const std::filesystem::path &assets, Arena arena);

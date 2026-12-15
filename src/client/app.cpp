@@ -157,7 +157,8 @@ void Application::leave()
     kills.clear();
     feedback = {};
     effects->clear();
-    eyeValid = viewPortalTurn = false;
+    eyeValid = viewPortalTurn = blended = false;
+    blendAlpha = 1;
     accumulator = notice = viewKick = hitMarker = hurt = aimBlend = landDip = roll = 0;
     jumpLatch = reloadLatch = fireLatch = false;
     selectLatch = -1;
@@ -274,8 +275,10 @@ Command Application::sampleInput(bool active)
         c.aim = IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
         c.jump = jumpLatch;
         c.reload = reloadLatch;
+        c.use = IsKeyDown(KEY_E);
         c.select = int8_t(selectLatch);
     }
+    c.squad = int8_t(std::exchange(ui->squadRequest, -1));
     jumpLatch = reloadLatch = fireLatch = false;
     selectLatch = -1;
     return c;
@@ -299,6 +302,9 @@ void Application::step(bool active, ai::Bot *pilot)
         }
         present(e);
     }
+    before = blended ? std::move(after) : session->state();
+    after = session->state();
+    blended = true;
     int me = session->localSlot();
     if (me >= 0)
     {
@@ -318,6 +324,15 @@ void Application::step(bool active, ai::Bot *pilot)
             eyePrevious = eyeCurrent;
             eyeValid = true;
         }
+    }
+}
+
+void Application::blendView(float alpha)
+{
+    if (blended)
+    {
+        blendAlpha = std::clamp(alpha, 0.f, 1.f);
+        blendStates(before, after, blendAlpha, kTickDt, shown);
     }
 }
 
@@ -502,6 +517,22 @@ void Application::present(const GameEvent &e)
     case EventType::Core:
         presentCore(e);
         break;
+    case EventType::Heist:
+        presentHeist(e);
+        break;
+    case EventType::Panel:
+        if (size_t(e.value) < session->map().panels.size())
+        {
+            const auto &wall = session->map().props[size_t(session->map().panels[size_t(e.value)])];
+            effects->collapse(e.a, wall.basis);
+            renderer->blast(e.a);
+            audio->play(gfx::Cue::Explosion, e.a, .7f, 1.55f);
+            if (me >= 0)
+            {
+                effects->addShake(std::clamp(.7f - distance(e.a, s.fighters[size_t(me)].eye()) / 24.f, 0.f, .6f));
+            }
+        }
+        break;
     case EventType::Round:
         notice = 3;
         noticeText = "FIN DE LA RONDA";
@@ -562,6 +593,145 @@ void Application::presentCore(const GameEvent &e)
     }
 }
 
+void Application::presentHeist(const GameEvent &e)
+{
+    const auto &s = session->state();
+    const int me = session->localSlot();
+    const int squad = me >= 0 ? s.fighters[size_t(me)].squad : -1;
+    auto say = [&](std::string text, float seconds = 2.4f) {
+        notice = seconds;
+        noticeText = std::move(text);
+    };
+    auto name = [&](int slot) {
+        return slot == me ? std::string("TÚ") : slot >= 0 ? s.fighters[size_t(slot)].name : std::string();
+    };
+    const int group = std::clamp(int(e.value), 0, heist::squads - 1);
+    const std::string team = std::string("ESCUADRA ") + heist::names[group];
+    const Color gold{255, 196, 70, 255}, tone = gfx::skinColor(heist::skins[group]);
+    const bool ours = group == squad, mine = e.actor == me && me >= 0;
+    switch (HeistEvent(e.detail))
+    {
+    case HeistEvent::Vault:
+        effects->spawnFlash(e.a + Vec3{0, 2.6f, 0}, gold);
+        audio->play2D(gfx::Cue::Portal, .6f, .8f);
+        say("CAJA FUERTE LOCALIZADA");
+        break;
+    case HeistEvent::Opened:
+        effects->cash(e.a, gold);
+        audio->play(gfx::Cue::Explosion, e.a, .6f, 1.8f);
+        audio->play(gfx::Cue::Launch, e.a, 1.f, .7f);
+        say(mine ? "CAJA FUERTE ABIERTA" : team + " ABRE LA CAJA FUERTE");
+        break;
+    case HeistEvent::Taken:
+        effects->pickup(e.a, gold);
+        if (mine)
+        {
+            audio->play2D(gfx::Cue::Pickup, .9f, .8f);
+            say("LLEVAS EL BOTÍN    /    DISPARA PARA LANZARLO", 3);
+        }
+        else
+        {
+            audio->play(gfx::Cue::Pickup, e.a, 1.f, .8f);
+            say(ours ? name(e.actor) + " LLEVA EL BOTÍN" : team + " TIENE EL BOTÍN");
+        }
+        break;
+    case HeistEvent::Dropped:
+        effects->pickup(e.a, gold);
+        audio->play(gfx::Cue::Portal, e.a, .9f, 1.3f);
+        say("BOTÍN EN EL SUELO");
+        break;
+    case HeistEvent::Thrown:
+        audio->play(gfx::Cue::Jump, e.a, 1.f, .7f);
+        break;
+    case HeistEvent::Deposited:
+    case HeistEvent::Stolen: {
+        const bool stolen = HeistEvent(e.detail) == HeistEvent::Stolen;
+        effects->cash(e.a, tone);
+        audio->play(gfx::Cue::Launch, e.a, 1.f, stolen ? 1.25f : .8f);
+        audio->play2D(gfx::Cue::Pickup, .7f, ours ? 1.2f : .65f);
+        say(ours ? "DEFENDED LA TRANSFERENCIA"
+                 : team + (stolen ? " ROBA LA TRANSFERENCIA" : " INICIA LA TRANSFERENCIA"),
+            3);
+        break;
+    }
+    case HeistEvent::Paid:
+        effects->cash(e.a, tone);
+        audio->play(gfx::Cue::Explosion, e.a, .5f, 2.f);
+        audio->play2D(gfx::Cue::Health, .9f, ours ? 1.1f : .7f);
+        say(team + "   +" + money(heist::lootValue), 3.4f);
+        break;
+    case HeistEvent::Wiped:
+        audio->play2D(gfx::Cue::Death, .55f, ours ? .7f : 1.3f);
+        say(ours ? "TU ESCUADRA HA CAÍDO" : team + " ELIMINADA");
+        break;
+    case HeistEvent::Revived:
+        effects->spawnFlash(e.a, tone);
+        audio->play(gfx::Cue::Health, e.a);
+        if (e.target == me && me >= 0)
+        {
+            say(name(e.actor) + " TE HA REANIMADO");
+            effects->addShake(.2f);
+            hurt = 0;
+            eyeValid = false;
+            pitch = 0;
+        }
+        else if (mine)
+        {
+            say("HAS REANIMADO A " + name(e.target));
+        }
+        break;
+    }
+}
+
+// Clicks while a machine is being worked on, so it can be heard from the
+// next room, and a countdown for the end of a transfer.
+void Application::heistAlarm(float dt)
+{
+    const auto &s = session->state();
+    const auto &h = s.match.heist;
+    if (s.match.mode != GameMode::Heist || s.match.phase != Phase::Playing)
+    {
+        workBeep = 0;
+        return;
+    }
+    float progress = 0;
+    Vec3 where = h.position;
+    for (const auto &f : s.fighters)
+    {
+        if (f.active && f.alive() && (f.task == Task::Vault || f.task == Task::Station))
+        {
+            float k = float(f.taskTicks) / float(taskDuration(f.task));
+            if (k >= progress)
+            {
+                progress = std::max(k, .01f);
+                where = f.motor.position + Vec3{0, 1.5f, 0};
+            }
+        }
+    }
+    const bool ending = h.status == LootStatus::Transfer && h.timer < 8 * kTickRate;
+    if (progress <= 0 && !ending)
+    {
+        workBeep = 0;
+        return;
+    }
+    workBeep -= dt;
+    if (workBeep > 0)
+    {
+        return;
+    }
+    if (progress > 0)
+    {
+        workBeep = std::lerp(.42f, .13f, progress);
+        audio->play(gfx::Cue::HitMarker, where, .75f, .7f + .6f * progress);
+    }
+    else
+    {
+        float urgency = 1 - float(h.timer) / (8 * kTickRate);
+        workBeep = std::lerp(.9f, .25f, urgency);
+        audio->play(gfx::Cue::HitMarker, where, 1.f, 1.3f + .4f * urgency);
+    }
+}
+
 // A beep that quickens with heat, from wherever the carrier is.
 void Application::coreAlarm(float dt)
 {
@@ -619,7 +789,7 @@ float Application::verticalFov(float horizontal) const
 
 Camera3D Application::matchCamera(float alpha) const
 {
-    const auto &s = session->state();
+    const auto &s = drawn();
     int me = session->localSlot();
     Camera3D cam{};
     cam.up = {0, 1, 0};
@@ -663,7 +833,7 @@ Camera3D Application::menuCamera() const
     float azimuth = .946f + .039f * a;
     float aspect = float(GetScreenWidth()) / std::max(1, GetScreenHeight());
     float setback = std::max(0.f, 1.71f - aspect) * 1.37f;
-    Vec3 centre = map->arena == Arena::Vertice ? Vec3{-1.2f, 34.66f, 2.4f} : Vec3{48.7f, 6.32f, -20.1f};
+    Vec3 centre = gfx::heroStand(map->arena) + Vec3{0, 2.65f, 0};
     Vec3 at = centre - forwardFrom(azimuth) * (2.68f + .16f * a + setback) -
               rightFrom(azimuth) * (1.02f * std::clamp(aspect, 1.3f, 1.92f));
     cam.position = rv(at);
@@ -686,7 +856,8 @@ gfx::Frame Application::frameFor(const Camera3D &camera, float dt) const
     f.viewModel = !spectator;
     if (session && session->ready())
     {
-        f.state = &session->state();
+        f.state = &drawn();
+        f.alpha = blendAlpha;
         f.map = &session->map();
         f.physics = &session->physics();
         f.local = session->localSlot();
@@ -708,7 +879,7 @@ gfx::Frame Application::frameFor(const Camera3D &camera, float dt) const
 HudInfo Application::hudFor(const Camera3D &camera) const
 {
     HudInfo h;
-    h.state = &session->state();
+    h.state = &drawn();
     h.map = &session->map();
     h.physics = &session->physics();
     h.local = session->localSlot();
@@ -778,6 +949,11 @@ int Application::run()
     }
     else if (options.smoke)
     {
+        if (settings.arena == Arena::Distrito)
+        {
+            settings.game.mode = GameMode::Heist;
+            settings.game.bots = kMaxPlayers - 1;
+        }
         startSolo();
     }
     int mostHumans = 0;
@@ -862,6 +1038,7 @@ int Application::run()
                     }
                     footsteps(dt);
                     coreAlarm(dt);
+                    heistAlarm(dt);
                 }
                 int me = session->localSlot();
                 if (me >= 0)
@@ -869,6 +1046,7 @@ int Application::run()
                     const auto &f = s.fighters[size_t(me)];
                     float target = f.aiming && f.alive() ? 1.f : 0.f;
                     aimBlend += (target - aimBlend) * std::min(1.f, dt * 14);
+                    blendView(accumulator / kTickDt);
                     camera = matchCamera(accumulator / kTickDt);
                     audio->listen(vv(camera.position), yaw);
                     inMatch = true;
@@ -961,7 +1139,8 @@ int Application::run()
                     std::printf("smoke: %d frames, %.2f ms per frame, luminance %.3f\n", smokeFrames,
                                 1000.0 * smokeTime / smokeFrames, luminance);
                     std::printf("playing %s, slot %d, humans %d, round %u, map %s\n",
-                                s.match.mode == GameMode::Core      ? "Core"
+                                s.match.mode == GameMode::Heist     ? "Heist"
+                                : s.match.mode == GameMode::Core    ? "Core"
                                 : s.match.mode == GameMode::Arsenal ? "Arsenal"
                                                                     : "Classic",
                                 session->localSlot(), mostHumans, s.match.round, session->map().name.c_str());
@@ -976,6 +1155,173 @@ int Application::run()
         }
     }
     return 0;
+}
+
+// Distrito from outside and from every floor, and each step of Atraco.
+void Application::shootHeist(HostSession &host, const Capture &capture)
+{
+    auto &w = host.simulation().state();
+    const int me = session->localSlot();
+    auto &self = w.fighters[size_t(me)];
+    auto &heist = w.match.heist;
+    effects->clear();
+    kills.clear();
+    feedback = {};
+    hitMarker = hurt = notice = viewKick = landDip = roll = 0;
+    self.arsenal.select(Weapon::Assault);
+    self.arsenal.switching = self.arsenal.reloading = self.protection = 0;
+    for (auto &f : w.fighters)
+    {
+        f.health = 100;
+        f.respawn = f.protection = 0;
+    }
+    w.match.phase = Phase::Playing;
+    auto overlook = [&](const char *name, Vector3 pos, Vector3 aim, float fov) {
+        capture(name, {pos, aim, {0, 1, 0}, fov, CAMERA_PERSPECTIVE}, false);
+    };
+    auto first = [&](const char *name, Vec3 pos, Vec3 aim) {
+        self.motor = {};
+        self.motor.position = pos;
+        self.motor.grounded = true;
+        eyeCurrent = eyePrevious = self.eye();
+        eyeValid = true;
+        yaw = self.yaw = yawTowards(aim - eyeCurrent);
+        pitch = self.pitch = pitchTowards(aim - eyeCurrent);
+        capture(name, matchCamera(1), true);
+    };
+    auto settle = [&](int ticks) {
+        for (int i = 0; i < ticks; i++)
+        {
+            effects->update(kTickDt);
+        }
+    };
+    overlook("district.png", {-96, 62, 92}, {0, 2, 0}, 52);
+    overlook("street.png", {-34, 5, 52}, {0, 8, 10}, 66);
+    overlook("block.png", {22, 13, 66}, {-2, 8, 34}, 62);
+    overlook("plaza.png", {60, 11, 34}, {8, 5, 0}, 64);
+    overlook("top.png", {0, 150, 6}, {0, 0, 0}, 52);
+    overlook("skyline.png", {-8, 21, 44}, {60, 22, -60}, 70);
+
+    const auto &vault = map->vaults[0], &station = map->stations[0];
+    auto &mate = w.fighters[size_t(me == 1 ? 0 : 1)];
+    for (int i = 0, n = 0, mates = 0; i < kMaxPlayers; i++)
+    {
+        auto &f = w.fighters[size_t(i)];
+        f.squad = uint8_t(i == me || mates < 2 ? self.squad : (self.squad + 1 + n++ % 2) % 3);
+        mates += i != me;
+        f.skin = heist::skins[f.squad];
+        f.motor = {};
+        f.motor.grounded = true;
+        f.motor.position = map->spawns[size_t(i) * 2].position;
+    }
+    renderer->resetMatch();
+    heist.cash = {12250, 4500, 10750};
+    heist.status = LootStatus::Locked;
+    heist.vault = 0;
+    Vec3 into = (vault.position - vault.stand).normalized();
+    mate.motor.position = vault.stand - into * 1.f + Vec3{-3.2f, 0, 0};
+    self.task = Task::Vault;
+    self.taskTicks = uint16_t(heist::vaultTicks * .6f);
+    first("vault.png", vault.stand - into * .8f, vault.position + Vec3{0, 1.6f, 0});
+    self.task = Task::None;
+    first("vault-far.png", map->spawns[0].position, vault.position + Vec3{0, 5, 0});
+    heist.status = LootStatus::Loose;
+    heist.timer = heist::looseTicks;
+    heist.station = {0, 3};
+    heist.position = vault.stand + Vec3{0, .5f, 0};
+    first("loot.png", vault.stand - into * 5.f, vault.stand + Vec3{0, 1, 0});
+    heist.status = LootStatus::Carried;
+    heist.carrier = int8_t(me);
+    notice = 1;
+    noticeText = "LLEVAS EL BOTÍN    /    DISPARA PARA LANZARLO";
+    first("carry.png", map->coreSites[0].position, {0, 11, 0});
+    notice = 0;
+    Vec3 use = (station.position - station.stand).normalized();
+    heist.status = LootStatus::Transfer;
+    heist.carrier = -1;
+    heist.owner = int8_t((self.squad + 1) % 3);
+    heist.timer = 14 * kTickRate;
+    heist.position = station.position;
+    self.task = Task::Station;
+    self.taskTicks = uint16_t(heist::stealTicks * .35f);
+    first("station.png", station.stand - use * .7f, station.position + Vec3{0, 1.5f, 0});
+    self.task = Task::None;
+    // Rival with the loot, seen from the street.
+    auto &rival = w.fighters[size_t(me == 3 ? 4 : 3)];
+    rival.squad = uint8_t((self.squad + 1) % 3);
+    rival.skin = heist::skins[rival.squad];
+    Vec3 street = map->spawns[0].position;
+    Vec3 ahead = (Vec3{0, 0, 0} - street).flat().normalized();
+    rival.motor.position = street + ahead * 7.f;
+    rival.yaw = yawTowards(ahead.cross({0, 1, 0}) - ahead * .6f);
+    heist.status = LootStatus::Carried;
+    heist.carrier = int8_t(&rival - w.fighters.data());
+    heist.owner = -1;
+    renderer->resetMatch();
+    first("rival.png", street, rival.motor.position + Vec3{0, 2.4f, 0});
+    // A fallen team mate next to us.
+    heist.status = LootStatus::Waiting;
+    heist.carrier = -1;
+    heist.timer = 120;
+    rival.motor.position = map->spawns[9].position;
+    mate.motor.position = street + ahead * 4.5f;
+    renderer->resetMatch();
+    first("mate.png", street, mate.motor.position + Vec3{0, 2, 0});
+    mate.health = 0;
+    mate.respawn = 5.4f;
+    self.task = Task::Revive;
+    self.patient = int8_t(&mate - w.fighters.data());
+    self.taskTicks = heist::reviveTicks / 2;
+    capture("falling.png", matchCamera(1), true);
+    for (int i = 0; i < 70; i++)
+    {
+        renderer->tickRagdolls();
+    }
+    first("revive.png", street + ahead * 2.f, mate.motor.position);
+    self.task = Task::None;
+    self.patient = -1;
+    mate.health = 100;
+    mate.respawn = 0;
+    // The same wall whole, worn down and broken.
+    const auto &wall = map->props[size_t(map->panels[0])];
+    Vec3 out = wall.colliderCenter.flat().normalized() * -1.f;
+    Vec3 stand = (wall.colliderCenter + out * 8.5f).flat();
+    stand.y = session->physics().floorBelow(stand + Vec3{0, 2, 0}, 6);
+    first("panel.png", stand, wall.colliderCenter);
+    w.panels[0] = 80;
+    first("panel-worn.png", stand, wall.colliderCenter);
+    w.panels[0] = 0;
+    effects->collapse(wall.colliderCenter, wall.basis);
+    settle(14);
+    first("panel-break.png", stand, wall.colliderCenter);
+    settle(200);
+    first("panel-open.png", stand, wall.colliderCenter);
+    effects->clear();
+    for (int level = 0; level < 3; level++)
+    {
+        const auto &p = map->vaults[size_t(level)];
+        first(("interior" + std::to_string(level) + ".png").c_str(), p.stand,
+              p.stand * 2.f - p.position + Vec3{0, 3, 0});
+    }
+    first("bridge.png", map->coreSites[0].position, {0, 11, 0});
+    first("crown.png", {0, 16, 3.4f}, {30, 14, 60});
+    for (size_t i = 0; !options.quickShots && i < map->spawns.size(); i += 3)
+    {
+        const auto &s = map->spawns[i];
+        first(("spawn" + std::to_string(i) + ".png").c_str(), s.position,
+              s.position + forwardFrom(s.yaw) * 24 + Vec3{0, 3.45f, 0});
+    }
+    w.match.phase = Phase::Countdown;
+    w.match.timer = 2.4f;
+    first("countdown.png", street, street + ahead * 20.f + Vec3{0, 3, 0});
+    w.match.phase = Phase::Intermission;
+    w.match.winner = me;
+    w.match.timer = 7;
+    heist.cash[self.squad] = w.match.goal();
+    capture("victory.png", matchCamera(1), true);
+    w.match.phase = Phase::Lobby;
+    ui->page = Screen::Lobby;
+    capture("lobby.png", matchCamera(1), true);
 }
 
 // Scripted captures used to check the port visually: menu, first person with
@@ -1055,11 +1401,22 @@ void Application::renderShots()
     capture("arsenal-menu.png", menuCamera(), true);
     settings.game.mode = GameMode::Core;
     capture("core-menu.png", menuCamera(), true);
+    if (map->arena == Arena::Distrito)
+    {
+        settings.game.mode = GameMode::Heist;
+        settings.game.bots = kMaxPlayers - 1;
+        capture("heist-menu.png", menuCamera(), true);
+    }
     settings.game.mode = GameMode::Classic;
     ui->show(Screen::Home);
 
     GameSettings game = settings.game;
     game.bots = 5;
+    if (map->arena == Arena::Distrito)
+    {
+        game.mode = GameMode::Heist;
+        game.bots = kMaxPlayers - 1;
+    }
     game.difficulty = ai::Difficulty::Medium;
     game.lobby = false;
     auto host = std::make_unique<HostSession>(map, game, "Piloto", false);
@@ -1148,6 +1505,7 @@ void Application::renderShots()
         effects->update(kTickDt);
         time += kTickDt;
     }
+    blended = false; // the captures below edit the simulation directly
     auto &world = h->simulation().state();
     auto &self = world.fighters[size_t(me)];
     for (int w = 0; w < kWeaponCount; w++)
@@ -1156,6 +1514,11 @@ void Application::renderShots()
     }
     self.health = 100;
     self.respawn = 0;
+    if (map->arena == Arena::Distrito)
+    {
+        shootHeist(*h, capture);
+        return;
+    }
     if (map->arena == Arena::Vertice)
     {
         coreShots({-16, 24, -10}, {16, 0, 10});

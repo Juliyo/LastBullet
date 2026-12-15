@@ -10,7 +10,7 @@
 
 namespace lb::net
 {
-inline constexpr uint32_t kProtocol = 0x4C420320; // "LB" 3.2, directional pad jumps and Núcleo
+inline constexpr uint32_t kProtocol = 0x4C420330; // "LB" 3.3, squads, Atraco and breakable walls
 inline constexpr int kDefaultPort = 25610;
 inline constexpr int kCommandCopies = 4;
 
@@ -173,8 +173,8 @@ std::optional<Welcome> decodeWelcome(Reader &r);
 std::vector<uint8_t> encodeCommands(std::span<const Command> commands);
 std::optional<std::vector<Command>> decodeCommands(Reader &r);
 std::vector<uint8_t> encodeSnapshot(const WorldState &state);
-// Pickup count comes from the map the client loaded.
-bool decodeSnapshot(Reader &r, size_t pickups, WorldState &out);
+// Pickups, walls and machines are checked against the map the client loaded.
+bool decodeSnapshot(Reader &r, const MapData &map, WorldState &out);
 std::vector<uint8_t> encodeEvents(uint32_t tick, std::span<const GameEvent> events);
 std::optional<std::vector<GameEvent>> decodeEvents(Reader &r);
 } // namespace lb::net

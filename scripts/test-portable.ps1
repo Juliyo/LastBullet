@@ -18,7 +18,8 @@ try {
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $work)
     $game = Join-Path $work 'LastBullet'
     foreach ($file in 'LastBullet.exe','LastBulletServer.exe','portable.txt','LEEME.txt',
-                      'assets\maps\landing.json','art\vertice\vertice.json','assets\models.json') {
+                      'assets\maps\landing.json','art\vertice\vertice.json',
+                      'art\distrito\distrito.json','art\distrito\Cashbox.glb','assets\models.json') {
         if (!(Test-Path -LiteralPath (Join-Path $game $file) -PathType Leaf)) {
             throw "Missing $file"
         }
@@ -40,6 +41,10 @@ try {
             & "$PSScriptRoot\test-network.ps1" @options @mode -Port $Port -Vertice:$vertical
             $Port++
         }
+    }
+    foreach ($mode in @{ Heist = $true }, @{ Distrito = $true }) {
+        & "$PSScriptRoot\test-network.ps1" @options @mode -Port $Port
+        $Port++
     }
 } finally {
     $path = (Resolve-Path -LiteralPath $work).Path

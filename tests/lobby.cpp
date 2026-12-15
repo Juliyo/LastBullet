@@ -1,10 +1,12 @@
-// An eight-pilot match exercises bot replacement, refusal and hot joining.
+// A full room of every size exercises bot replacement, refusal and hot joining.
 #include "game/session.hpp"
 #include <chrono>
 #include <cstdio>
 #include <set>
+#include <span>
 #include <stdexcept>
 #include <thread>
+#include <vector>
 
 using namespace lb;
 
@@ -18,10 +20,11 @@ void check(bool pass, const char *why)
     }
 }
 
-float checkStarts(const WorldState &state, const PhysicsWorld &physics)
+float checkStarts(const WorldState &state, const PhysicsWorld &physics, float apart = 10)
 {
     float closest = 1e6f;
-    for (int i = 0; i < kMaxPlayers; ++i)
+    const int seats = capacity(state.match.mode);
+    for (int i = 0; i < seats; ++i)
     {
         const auto &pilot = state.fighters[i];
         check(pilot.alive(), "missing pilot in full room");
@@ -36,19 +39,22 @@ float checkStarts(const WorldState &state, const PhysicsWorld &physics)
             closest = std::min(closest, distance(motor.position, state.fighters[j].motor.position));
         }
     }
-    check(closest > 10, "two players share a start");
+    check(closest > apart, "two players share a start");
     return closest;
 }
 
 void fullRoom(Arena arena, GameMode mode)
 {
+    const int seats = capacity(mode);
+    // The three pilots of a squad start together.
+    const float apart = mode == GameMode::Heist ? 3.f : 10.f;
     auto map = std::make_shared<const MapData>(MapData::loadArena(findAssets(), arena));
-    GameSettings settings{.bots = kMaxPlayers - 1, .port = 0, .lobby = true, .mode = mode};
+    GameSettings settings{.bots = seats - 1, .port = 0, .lobby = true, .mode = mode};
     HostSession host(map, settings, "Piloto", true);
     check(host.port() > 0 && host.players() == 1, "host did not open a lobby");
-    float closest = checkStarts(host.state(), host.physics());
+    float closest = checkStarts(host.state(), host.physics(), apart);
     net::Endpoint address{"127.0.0.1", host.port()};
-    std::array<std::unique_ptr<RemoteSession>, kMaxPlayers - 1> guests;
+    std::vector<std::unique_ptr<RemoteSession>> guests(size_t(seats - 1));
     for (auto &guest : guests)
     {
         guest = std::make_unique<RemoteSession>(address, "Piloto");
@@ -75,7 +81,7 @@ void fullRoom(Arena arena, GameMode mode)
         throw std::runtime_error(why);
     };
     auto synced = [&] {
-        if (host.players() != kMaxPlayers)
+        if (host.players() != seats)
         {
             return false;
         }
@@ -86,7 +92,7 @@ void fullRoom(Arena arena, GameMode mode)
                 return false;
             }
             check(guest->map().arena == arena && guest->state().match.mode == mode, "wrong map or rules");
-            for (int i = 0; i < kMaxPlayers; ++i)
+            for (int i = 0; i < seats; ++i)
             {
                 const auto &f = guest->state().fighters[i];
                 if (!f.active || f.bot || f.name != host.state().fighters[i].name)
@@ -97,44 +103,44 @@ void fullRoom(Arena arena, GameMode mode)
         }
         return true;
     };
-    waitUntil(synced, "bots did not yield all seven guest slots");
+    waitUntil(synced, "bots did not yield every guest slot");
     std::set<int> slots{host.localSlot()};
     std::set<std::string> names;
     for (auto &guest : guests)
     {
         slots.insert(guest->localSlot());
     }
-    for (const auto &f : host.state().fighters)
+    for (const auto &f : std::span(host.state().fighters).first(size_t(seats)))
     {
         names.insert(f.name);
     }
-    check(slots.size() == kMaxPlayers && names.size() == kMaxPlayers, "duplicate slot or nickname");
-    checkStarts(host.state(), host.physics());
+    check(int(slots.size()) == seats && int(names.size()) == seats, "duplicate slot or nickname");
+    checkStarts(host.state(), host.physics(), apart);
 
     {
-        RemoteSession ninth(address, "Extra");
+        RemoteSession extra(address, "Extra");
         waitUntil(
             [&] {
-                ninth.pump();
-                return !ninth.error().empty();
+                extra.pump();
+                return !extra.error().empty();
             },
             "extra client never received a refusal");
-        check(!ninth.ready() && ninth.error() == "La sala está llena", "wrong reason for refusal");
+        check(!extra.ready() && extra.error() == "La sala está llena", "wrong reason for refusal");
     }
     host.start();
-    checkStarts(host.state(), host.physics());
+    checkStarts(host.state(), host.physics(), apart);
     waitUntil([&] { return host.state().match.phase == Phase::Playing && synced(); }, "failed countdown");
 
     int freed = guests.front()->localSlot();
     guests.front().reset();
-    waitUntil([&] { return host.players() == kMaxPlayers - 1 && !host.state().fighters[freed].active; },
+    waitUntil([&] { return host.players() == seats - 1 && !host.state().fighters[freed].active; },
               "slot not released on exit");
     guests.front() = std::make_unique<RemoteSession>(address, "Relevo");
     waitUntil(synced, "late join did not reach all players");
     check(guests.front()->localSlot() == freed && host.state().fighters[freed].name == "Relevo",
           "wrong slot after rejoin");
-    checkStarts(host.state(), host.physics());
-    std::printf("%s: eight pilots, minimum separation %.1f m, refusal and rejoin OK\n", map->name.c_str(), closest);
+    checkStarts(host.state(), host.physics(), apart);
+    std::printf("%s: %d pilots, minimum separation %.1f m, refusal and rejoin OK\n", map->name.c_str(), seats, closest);
 }
 } // namespace
 
@@ -145,6 +151,7 @@ int main()
         net::NetworkSystem network;
         fullRoom(Arena::Landing, GameMode::Classic);
         fullRoom(Arena::Vertice, GameMode::Arsenal);
+        fullRoom(Arena::Distrito, GameMode::Heist);
         return 0;
     }
     catch (const std::exception &e)

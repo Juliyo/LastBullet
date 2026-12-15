@@ -254,6 +254,34 @@ void coreField(Vec3 eye, Vec3 right, Vec3 up, const CoreGlow &core, float time)
     }
 }
 
+void beacon(Vec3 eye, const Beacon &b, float time)
+{
+    const Vec3 axis{0, 1, 0};
+    Color c = b.colour;
+    float radius = b.tall ? 1.35f : .95f;
+    c.a = 110;
+    arc(b.ring + axis * .12f, axis, radius, .06f, c, 40);
+    if (b.progress > 0)
+    {
+        c.a = 240;
+        arc(b.ring + axis * .12f, axis, radius, .13f, c, 48, kPi / 2, -std::min(b.progress, .999f) * 2 * kPi);
+    }
+    float k = time * .7f - std::floor(time * .7f);
+    c.a = opacity(170 * (1 - k));
+    arc(b.ring + axis * .12f, axis, radius * (.35f + .65f * k), .05f, c, 40);
+    if (!b.tall)
+    {
+        return;
+    }
+    Vec3 across = (eye - b.floor).flat().normalized().cross(axis);
+    // Thinner up close, where it would only get in the way.
+    float far = std::clamp((b.floor - eye).length() / 24.f, .22f, 1.f);
+    c.a = opacity(74 * far);
+    ribbon(b.floor + axis * 42, b.floor, across * .7f, across * .5f, c, 0);
+    c = {opacity(c.r * .5f + 127), opacity(c.g * .5f + 127), opacity(c.b * .5f + 127), opacity(96 * far)};
+    ribbon(b.floor + axis * 42, b.floor, across * .16f, across * .12f, c, 0);
+}
+
 void dust(Vec3 right, Vec3 up, Vec3 eye, const MapData &map, float time)
 {
     // Stable positions in world space. Only a few glints pass each lamp.
@@ -322,6 +350,56 @@ void Effects::coreBlast(Vec3 at)
         Vec3 d = Vec3{random.range(-1, 1), random.range(-.4f, 1), random.range(-1, 1)}.normalized();
         emit({at, d * random.range(14, 30), 0, random.range(.5f, 1.1f), .13f, -.05f, 1.6f, 4, 0, 0,
               i % 3 ? Color{255, 90, 176, 255} : Color{255, 214, 190, 255}, true, false});
+    }
+}
+
+void Effects::collapse(Vec3 at, const Mat3 &basis)
+{
+    const Vec3 u = basis.column(0), v = basis.column(1), n = basis.column(2);
+    for (int i = 0; i < 46; i++)
+    {
+        Vec3 p = at + u * random.range(-2.9f, 2.9f) + v * random.range(-3.4f, 3.4f);
+        float side = i % 2 ? 1.f : -1.f;
+        emit({p,
+              n * (side * random.range(.6f, 4.f)) + Vec3{0, random.range(-.5f, 1.2f), 0},
+              0,
+              random.range(.9f, 2.1f),
+              random.range(1.1f, 2.3f),
+              1.3f,
+              1.9f,
+              .5f,
+              random.range(-1, 1),
+              random.range(0, 6.28f),
+              {208, 196, 172, 150},
+              false,
+              true});
+    }
+    // Chunks: small dark specks and the sparks of the cut frame.
+    for (int i = 0; i < 90; i++)
+    {
+        Vec3 p = at + u * random.range(-2.9f, 2.9f) + v * random.range(-3.4f, 3.4f);
+        Vec3 d = n * random.range(-9, 9) + u * random.range(-3, 3) + Vec3{0, random.range(-1, 6), 0};
+        bool spark = i % 5 == 0;
+        emit({p, d, 0, random.range(.5f, 1.1f), spark ? .07f : random.range(.12f, .34f), 0, .4f, 24,
+              random.range(-9, 9), random.range(0, 6.28f),
+              spark ? Color{255, 190, 110, 255} : Color{226, 210, 180, 255}, spark, !spark});
+    }
+    pulse({at, n, 0, .35f, 3.6f, {255, 214, 160, 150}});
+    lights.push_back({at, {22, 15, 8}, 9, .2f, .2f});
+}
+
+void Effects::cash(Vec3 at, Color colour)
+{
+    pulse({at + Vec3{0, .2f, 0}, {0, 1, 0}, 0, .9f, 5.5f, colour});
+    lights.push_back(
+        {at + Vec3{0, 2.5f, 0}, Vec3{colour.r / 255.f, colour.g / 255.f, colour.b / 255.f} * 46, 14, 1.f, 1.f});
+    for (int i = 0; i < 80; i++)
+    {
+        float a = random.range(0, 6.28f);
+        Vec3 d{std::cos(a), 0, std::sin(a)};
+        emit({at + d * .8f + Vec3{0, random.range(.6f, 2.8f), 0},
+              d * random.range(1, 6) + Vec3{0, random.range(3, 11), 0}, 0, random.range(.7f, 1.5f), .11f, -.04f, 1.1f,
+              11, 0, 0, i % 3 ? Color{255, 205, 92, 255} : colour, true, false});
     }
 }
 
@@ -740,7 +818,7 @@ void Effects::collectLights(std::vector<DynamicLight> &out) const
 }
 
 void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> pads, const MapData &map, float time,
-                   int quality, const Ferry &ferry, const CoreGlow &core) const
+                   int quality, const Ferry &ferry, const CoreGlow &core, std::span<const Beacon> beacons) const
 {
     Vec3 eye{camera.position.x, camera.position.y, camera.position.z};
     Vec3 front = (Vec3{camera.target.x, camera.target.y, camera.target.z} - eye).normalized();
@@ -892,6 +970,10 @@ void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> p
     if (core.visible)
     {
         coreField(eye, right, up, core, time);
+    }
+    for (const auto &b : beacons)
+    {
+        beacon(eye, b, time);
     }
     if (quality > 0)
     {

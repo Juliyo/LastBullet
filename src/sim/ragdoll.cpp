@@ -222,6 +222,10 @@ void RagdollWorld::read(int slot, rig::Pose &pose) const
         pose[i] = {vector(t.getOrigin()), matrix(t.getBasis()), vector(t * limbs[i].pivot), limbs[i].length};
     }
 }
+void RagdollWorld::setPanels(const std::vector<uint8_t> &integrity)
+{
+    impl->scenery.sync(integrity);
+}
 void RagdollWorld::impulse(Vec3 origin, float magnitude)
 {
     for (auto &d : impl->dolls)

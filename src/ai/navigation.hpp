@@ -53,6 +53,10 @@ class PathPlanner
     // Nearest pickup of one kind that is available, by path cost.
     std::optional<Path> toItem(const World &world, Vec3 from, PickupKind kind, float *cost = nullptr) const;
     std::optional<Path> random(Vec3 from, Random &rng) const;
+    // A waypoint around a place, to keep moving while guarding it.
+    std::optional<Path> around(Vec3 from, Vec3 centre, float radius, Random &rng) const;
+    // Walking distance from a position to a waypoint.
+    float cost(Vec3 from, int node) const;
 
   private:
     const NavGraph &graph;

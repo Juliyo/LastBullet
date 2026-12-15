@@ -394,6 +394,31 @@ std::optional<Path> PathPlanner::random(Vec3 from, Random &rng) const
     return std::nullopt;
 }
 
+std::optional<Path> PathPlanner::around(Vec3 from, Vec3 centre, float radius, Random &rng) const
+{
+    std::vector<int> near;
+    for (int i = 0; i < int(graph.size()); i++)
+    {
+        Vec3 p = graph.position(i);
+        bool entrance = std::any_of(physics.transits().begin(), physics.transits().end(),
+                                    [&](const Transit &t) { return t.from == i; });
+        if (!entrance && std::abs(p.y - centre.y) < 2 && distance(p, centre) < radius && distance(p, from) > 3)
+        {
+            near.push_back(i);
+        }
+    }
+    if (near.empty())
+    {
+        return std::nullopt;
+    }
+    return toPosition(from, graph.position(near[size_t(rng.below(int(near.size())))]));
+}
+
+float PathPlanner::cost(Vec3 from, int node) const
+{
+    return graph.costsFrom(graph.closestNode(physics, from))[size_t(node)];
+}
+
 void PathFollower::set(Path p)
 {
     path = std::move(p);

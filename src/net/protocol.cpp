@@ -67,7 +67,7 @@ std::vector<uint8_t> encodeCommands(std::span<const Command> commands)
         w.i8(c.strafe);
         w.i8(c.select);
         w.u8(unsigned(c.jump) | unsigned(c.fire) << 1 | unsigned(c.reload) << 2 | unsigned(c.aim) << 3 |
-             unsigned(c.portalTurn) << 4);
+             unsigned(c.portalTurn) << 4 | unsigned(c.use) << 5 | unsigned(c.squad + 1) << 6);
     }
     return std::move(w.bytes);
 }
@@ -93,8 +93,9 @@ std::optional<std::vector<Command>> decodeCommands(Reader &r)
         c.reload = flags & 4;
         c.aim = flags & 8;
         c.portalTurn = flags & 16;
-        if (flags > 31 || std::abs(c.forward) > 1 || std::abs(c.strafe) > 1 || c.select < -1 ||
-            c.select >= kWeaponCount)
+        c.use = flags & 32;
+        c.squad = int8_t(int(flags >> 6) - 1);
+        if (std::abs(c.forward) > 1 || std::abs(c.strafe) > 1 || c.select < -1 || c.select >= kWeaponCount)
         {
             return std::nullopt;
         }
@@ -125,14 +126,31 @@ std::vector<uint8_t> encodeSnapshot(const WorldState &s)
         w.u16(c.heat);
         w.vec(c.position);
     }
+    if (s.match.mode == GameMode::Heist)
+    {
+        const auto &h = s.match.heist;
+        w.u8(unsigned(h.status));
+        w.i8(h.carrier);
+        w.i8(h.owner);
+        w.u8(h.vault);
+        w.u8(h.station[0]);
+        w.u8(h.station[1]);
+        w.u8(h.used);
+        w.u16(h.timer);
+        w.vec(h.position);
+        for (int cash : h.cash)
+        {
+            w.u32(uint32_t(cash));
+        }
+    }
     w.i8(s.match.winner);
     w.u32(s.match.round);
-    uint8_t active = 0;
+    unsigned active = 0;
     for (int i = 0; i < kMaxPlayers; i++)
     {
-        active |= uint8_t(s.fighters[size_t(i)].active) << i;
+        active |= unsigned(s.fighters[size_t(i)].active) << i;
     }
-    w.u8(active);
+    w.u16(active);
     for (const auto &f : s.fighters)
     {
         if (!f.active)
@@ -169,6 +187,13 @@ std::vector<uint8_t> encodeSnapshot(const WorldState &s)
         {
             w.i16(f.points);
         }
+        if (s.match.mode == GameMode::Heist)
+        {
+            w.u8(f.squad);
+            w.u8(unsigned(f.task));
+            w.u16(f.taskTicks);
+            w.i8(f.patient);
+        }
         w.u32(f.lastCommand);
     }
     w.u8(unsigned(std::min<size_t>(s.projectiles.size(), 64)));
@@ -186,10 +211,15 @@ std::vector<uint8_t> encodeSnapshot(const WorldState &s)
     {
         w.f32(p.respawn);
     }
+    w.u8(unsigned(s.panels.size()));
+    for (uint8_t p : s.panels)
+    {
+        w.u8(p);
+    }
     return std::move(w.bytes);
 }
 
-bool decodeSnapshot(Reader &r, size_t pickups, WorldState &out)
+bool decodeSnapshot(Reader &r, const MapData &map, WorldState &out)
 {
     WorldState s;
     s.tick = r.u32();
@@ -198,7 +228,7 @@ bool decodeSnapshot(Reader &r, size_t pickups, WorldState &out)
     s.match.timer = r.f32(1000);
     s.match.fragLimit = int(r.u8());
     unsigned mode = r.u8();
-    if (s.match.fragLimit < 1 || s.match.fragLimit > 99 || mode > unsigned(GameMode::Core))
+    if (s.match.fragLimit < 1 || s.match.fragLimit > 99 || mode > unsigned(GameMode::Heist))
     {
         return false;
     }
@@ -219,14 +249,44 @@ bool decodeSnapshot(Reader &r, size_t pickups, WorldState &out)
             return false;
         }
     }
+    auto &h = s.match.heist;
+    if (s.match.mode == GameMode::Heist)
+    {
+        unsigned status = r.u8();
+        h.status = LootStatus(status);
+        h.carrier = int8_t(r.i8());
+        h.owner = int8_t(r.i8());
+        h.vault = uint8_t(r.u8());
+        h.station[0] = uint8_t(r.u8());
+        h.station[1] = uint8_t(r.u8());
+        h.used = uint8_t(r.u8());
+        h.timer = uint16_t(r.u16());
+        h.position = r.vec(5000);
+        for (auto &cash : h.cash)
+        {
+            cash = int32_t(r.u32());
+            if (cash < 0 || cash > s.match.goal())
+            {
+                return false;
+            }
+        }
+        if (status > unsigned(LootStatus::Transfer) || h.carrier < -1 || h.carrier >= kMaxPlayers ||
+            (h.status == LootStatus::Carried) != (h.carrier >= 0) || h.owner < -1 || h.owner >= heist::squads ||
+            (h.status == LootStatus::Transfer) != (h.owner >= 0) || h.vault >= map.vaults.size() ||
+            std::max(h.station[0], h.station[1]) >= map.stations.size() || h.used > 1)
+        {
+            return false;
+        }
+    }
     s.match.winner = r.i8();
     s.match.round = r.u32();
     if (phase > unsigned(Phase::Intermission) || s.match.winner >= kMaxPlayers)
     {
         return false;
     }
-    unsigned active = r.u8();
-    if (c.carrier >= 0 && !(active & (1u << c.carrier)))
+    unsigned active = r.u16();
+    if ((c.carrier >= 0 && !(active & (1u << c.carrier))) || (h.carrier >= 0 && !(active & (1u << h.carrier))) ||
+        active >> kMaxPlayers)
     {
         return false;
     }
@@ -274,6 +334,18 @@ bool decodeSnapshot(Reader &r, size_t pickups, WorldState &out)
         {
             f.points = int16_t(r.i16());
         }
+        if (s.match.mode == GameMode::Heist)
+        {
+            f.squad = uint8_t(r.u8());
+            unsigned task = r.u8();
+            f.task = Task(task);
+            f.taskTicks = uint16_t(r.u16());
+            f.patient = int8_t(r.i8());
+            if (f.squad >= heist::squads || task > unsigned(Task::Revive) || f.patient < -1 || f.patient >= kMaxPlayers)
+            {
+                return false;
+            }
+        }
         f.lastCommand = r.u32();
         if (!validName(f.name) || f.health < 0 || f.health > 100 || current >= kWeaponCount)
         {
@@ -292,7 +364,7 @@ bool decodeSnapshot(Reader &r, size_t pickups, WorldState &out)
         s.projectiles.push_back(p);
     }
     unsigned count = r.u8();
-    if (count != pickups)
+    if (count != map.pickups.size())
     {
         return false;
     }
@@ -300,6 +372,15 @@ bool decodeSnapshot(Reader &r, size_t pickups, WorldState &out)
     for (auto &p : s.pickups)
     {
         p.respawn = r.f32(1000);
+    }
+    if (r.u8() != map.panels.size())
+    {
+        return false;
+    }
+    s.panels.resize(map.panels.size());
+    for (auto &p : s.panels)
+    {
+        p = uint8_t(r.u8());
     }
     if (!r.done())
     {

@@ -21,6 +21,7 @@ struct Frame
     int local = -1;
     Camera3D camera{};
     float time = 0, dt = 0;
+    float alpha = 1;       // position between the last two ticks, for the ragdolls
     float aimBlend = 0;    // eased local zoom
     float damage = 0;      // 0..1 red vignette
     bool viewModel = true; // draw the local weapon
@@ -29,6 +30,14 @@ struct Frame
     bool colliders = false;       // debug: draw the Bullet boxes
     bool instantExposure = false; // scripted captures: no eye adaptation delay
 };
+
+// Where the pilot of the main menu stands in each arena.
+inline Vec3 heroStand(Arena arena)
+{
+    return arena == Arena::Distrito  ? Vec3{5.6f, 16.01f, 44.2f}
+           : arena == Arena::Vertice ? Vec3{-1.2f, 32.01f, 2.4f}
+                                     : Vec3{48.7f, 3.67f, -20.1f};
+}
 
 // A pilot's suit colour, lightened for glows and particles.
 Color skinColor(int skin);
@@ -84,6 +93,7 @@ class Renderer
         float runPhase = 0, idlePhase = 0, deathTime = -1;
         bool wasAlive = false, fitted = false;
         rig::Pose rig{};
+        rig::Pose fallen[2]{}; // body at the last two ticks
         PilotMotion motion;
         Mount mount;
         Vec3 fallVelocity, lastVelocity;
@@ -136,6 +146,7 @@ class Renderer
     std::vector<Pad> pads;
     Ferry ferry;
     CoreGlow coreGlow;
+    std::vector<Beacon> beacons;
     unsigned shadowBinding = 0;
     float recoil = 0, bob = 0, sway = 0, lower = 0, lastSpin = 0;
     Vec3 lastForward; // view model inertia follows the look direction
@@ -152,7 +163,7 @@ class Renderer
     void drawStatic(const StaticModel *m, const Matrix &transform, Shader shader);
     void drawPilot(const rig::Pose &pose, Shader shader);
     void drawSkinned(const VertexAnimation &clip, VertexAnimation::Instance &inst, const Matrix &transform,
-                     Shader shader, const rig::Pose *pilot);
+                     Shader shader, const rig::Pose *pilot, bool unarmed = false);
     enum class Layer
     {
         All,
@@ -167,6 +178,9 @@ class Renderer
     void drawProjectiles(const Frame &f, Shader shader);
     void placeCore(const Frame &f);
     void drawCore(Shader shader);
+    void drawDistrito(const Frame &f, Shader shader, bool shadowPass, Layer layer);
+    void placeObjectives(const Frame &f);
+    void drawLoot(const Frame &f, Shader shader);
     void drawViewModel(const Frame &f);
     VertexAnimation::Instance &instance(Actor &actor, size_t clip);
     void poseActors(const Frame &f);

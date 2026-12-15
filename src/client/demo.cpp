@@ -111,9 +111,13 @@ bool Application::playDemo()
         std::filesystem::create_directories(options.shots);
     }
 
-    auto game = std::make_unique<HostSession>(
-        map, GameSettings{.bots = 6, .difficulty = ai::Difficulty::Medium, .fragLimit = 30}, "Piloto", false);
-    auto &world = game->simulation();
+    const bool city = map->arena == Arena::Distrito;
+    auto game = std::make_unique<HostSession>(map,
+                                              GameSettings{.bots = city ? 8 : 6,
+                                                           .difficulty = ai::Difficulty::Medium,
+                                                           .fragLimit = 30,
+                                                           .mode = city ? GameMode::Heist : GameMode::Classic},
+                                              "Piloto", false);
     ai::NavGraph graph(*map);
     const bool vertical = map->arena == Arena::Vertice;
     // Deterministic playthroughs. Vértice follows a portal crossing and
@@ -150,14 +154,50 @@ bool Application::playDemo()
             step(false, &pilot);
             ++tick;
         }
-        const Fighter &f = world.state().fighters[0];
+        blendView(float(simulationTime(elapsed) * kTickRate - tick));
+        const Fighter &f = drawn().fighters[0];
         yaw = f.yaw;
         pitch = f.pitch;
         aimBlend += ((f.aiming ? 1.f : 0.f) - aimBlend) * std::min(1.f, simDt * 14);
         int shot = 0;
         bool hud = false;
         Camera3D cam{};
-        if (vertical && t < 3.35f)
+        if (city && t < 4.2f)
+        {
+            float k = t / 4.2f;
+            cam = fly(lerp({-104, 46, 84}, {-70, 27, 74}, k), lerp({0, 14, 0}, {0, 6, 8}, k), 58);
+        }
+        else if (city && t < 7.4f)
+        {
+            shot = 1;
+            float k = (t - 4.2f) / 3.2f;
+            cam = fly(lerp({40, 6, 42}, {30, 9, 24}, k), {2, 9, 4}, 64);
+        }
+        else if (city && t < 10.2f)
+        {
+            shot = 2;
+            float k = (t - 7.4f) / 2.8f;
+            Vec3 look = drawn().match.heist.position + Vec3{0, 2, 0};
+            cam = fly(lerp({3, 21, 6}, {-3, 20, 7}, k), look, 60);
+        }
+        else if (city && t < float(finale))
+        {
+            shot = 3;
+            hud = true;
+            cam = matchCamera(float(simulationTime(elapsed) * kTickRate - tick));
+            const auto &pilot = drawn().fighters[size_t(session->localSlot())];
+            if (!pilot.alive() && pilot.respawn < heist::respawn - 1.2f)
+            {
+                // Meanwhile, the fight from the roof of the tower.
+                shot = 2;
+                hud = false;
+                const auto &loot = drawn().match.heist;
+                Vec3 look = (loot.carrier >= 0 ? drawn().fighters[size_t(loot.carrier)].motor.position : loot.position);
+                Vec3 side = look.flat().normalized();
+                cam = fly(side * 7.5f + Vec3{0, 22, 0}, look + Vec3{0, 2, 0}, 50);
+            }
+        }
+        else if (vertical && t < 3.35f)
         {
             float k = t / 3.35f;
             cam = fly(lerp({-65, 12, 53}, {-42, 31, 42}, k), lerp({0, 29, 0}, {1, 24, 1}, k), 62);
@@ -208,7 +248,7 @@ bool Application::playDemo()
                 float k = (t - 26.55f) / float(finale - 26.55);
                 // The runner on the diagonal ramp becomes a Bullet body.
                 // Keep following its chest as it slides away from the contact.
-                auto &runner = world.state().fighters[1];
+                auto &runner = drawn().fighters[1];
                 Vec3 lead = renderer->followBody(1, runner.chest());
                 Vec3 offset = lerp({7.3f, 1.5f, -5.3f}, {6.2f, 3.9f, .8f}, k);
                 cam = fly(lead + offset, lead, 50);

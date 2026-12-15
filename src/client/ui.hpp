@@ -52,6 +52,9 @@ struct Feedback
     std::string defeated;
 };
 
+// 12500 -> "12.500 $"
+std::string money(int amount);
+
 // Everything the HUD shows about the running match.
 struct HudInfo
 {
@@ -83,6 +86,7 @@ class Interface
 
     Screen page = Screen::Home;
     std::string message;
+    int squadRequest = -1; // chosen in the lobby, taken by the next command
     void show(Screen s);
     // Draws the current page (and the HUD when a match is shown).
     Action draw(Settings &settings, const HudInfo *hud);
@@ -93,7 +97,7 @@ class Interface
   private:
     Font title{}, body{};
     Texture logo{}, hud{}, scope{}, splash{};
-    std::array<Texture, 6> plans{}; // Landing, then one per level of Vértice
+    std::array<Texture, 9> plans{}; // Landing, the levels of Vértice and those of Distrito
     Shader header{};
     bool minimapVisible = true;
     int focus = 0, ipIndex = 0;

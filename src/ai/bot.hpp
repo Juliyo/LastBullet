@@ -3,7 +3,8 @@
 // targeting system, a weapon system aims and picks weapons with fuzzy logic,
 // and a finite state machine (Patrullar, Disparar, Perseguir, BuscarVida,
 // BuscarWeapon) decides where to go. Núcleo adds a sixth state that fetches
-// the core, hunts its carrier or goes after others while carrying it.
+// the core, hunts its carrier or goes after others while carrying it. Atraco
+// reuses it for the loot: vault, transport, defence, takeover and revival.
 // Bots act only through Commands.
 #include "ai/fuzzy.hpp"
 #include "ai/navigation.hpp"
@@ -124,7 +125,7 @@ class Bot
     bool followPathTo(Vec3 where);
     float followPathToItem(PickupKind kind);
     bool seekNearestMissingWeapon();
-    void followObjective(); // Núcleo: keeps a route to what matters now
+    void followObjective(); // keeps a route to what matters now
     bool shouldDuel() const;
     void stopFollowing()
     {
@@ -161,6 +162,8 @@ class Bot
     Vec3 aimNoise, aimNoiseTarget;
     float noiseTimer = 0, strafeTimer = 0, dodgeTimer = 0, objectiveTimer = 0;
     Vec3 objective;
+    bool interact = false; // hold the use key and stand still
+    int chosenStation = -1;
     Vec3 escapeDir; // escape manoeuvre out of nooks
     float escapeTime = 0;
     int strafeSign = 1;
@@ -168,6 +171,9 @@ class Bot
     uint32_t sequence = 0;
 
     void createFuzzyRules();
+    void followHeist();
+    void walkTo(Vec3 goal, float tolerance);
+    bool closestMate(Vec3 where) const;
     void updateTargeting();
     Weapon chooseWeapon(float distanceToTarget);
     bool wantsHealth();

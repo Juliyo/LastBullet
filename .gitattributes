@@ -4,3 +4,4 @@
 art/icons/*.png binary
 art/orbit/*.jpg binary
 art/vertice/vertice.json text eol=lf
+art/distrito/distrito.json text eol=lf

@@ -69,7 +69,7 @@ uniform float shadowTexel;
 uniform mat4 lightVP;
 uniform int lightCount;
 uniform int bodyCount;
-uniform vec4 feet[8];
+uniform vec4 feet[9];
 uniform vec4 lightPos[MAX_LIGHTS];   // xyz, range
 uniform vec4 lightColor[MAX_LIGHTS]; // rgb * intensity
 uniform vec4 lightDir[MAX_LIGHTS];   // xyz, cos(outer cone) or -2 for point lights
@@ -351,6 +351,48 @@ void main() {
                 selfLight += vec3(.43,.91,1.)*pow(field,7.);
                 rough = .15;
                 f0 = vec3(.13,.23,.34);
+            } else if (kind == 23) {
+                // Office towers: rows of windows, some of them lit. The grid
+                // turns into its average before it can shimmer.
+                float wall = 1.-step(.6,axis.y/max(length(axis),1e-6));
+                vec2 grid = uv/vec2(2.7,3.5);
+                vec2 cell = floor(grid), inner = abs(fract(grid)-.5);
+                vec2 aa = fwidth(grid);
+                float fade = 1.-smoothstep(.35,1.1,max(aa.x,aa.y));
+                float glass = (1.-smoothstep(.33-aa.x,.33+aa.x,inner.x))*(1.-smoothstep(.29-aa.y,.29+aa.y,inner.y));
+                vec2 seed = cell+floor(fragPosition.xz*.011)*37.;
+                float pick = fract(sin(dot(seed,vec2(12.989,78.233)))*43758.5453);
+                float storey = fract(sin(dot(vec2(cell.y,floor(fragPosition.x*.02)),vec2(39.34,11.13)))*24634.63);
+                float on = step(.62-.2*storey,pick);
+                vec3 tone = mix(vec3(1.,.63,.29),vec3(.55,.79,1.),step(.83,fract(pick*17.3)));
+                selfLight = tone*mix(.17,on*glass*(.34+.75*fract(pick*7.1)),fade)*wall;
+                paint = mix(paint,vec3(.07,.10,.15),glass*fade*wall);
+                rough = mix(.62,.18,glass*wall);
+                f0 = vec3(.05);
+                amount = 0.;
+            } else if (kind == 24) {
+                // Plasterboard. Damage (tint.a) opens a web of cracks.
+                // The cracks follow the borders between random cells.
+                vec2 p = uv*.62+.22*texture(detailMap,uv*.31).rg;
+                vec2 cell = floor(p);
+                float first = 9., second = 9., loose = 0.;
+                for (int i = 0; i < 9; i++) {
+                    vec2 at = cell+vec2(i%3-1,i/3-1);
+                    vec2 seed = fract(sin(vec2(dot(at,vec2(127.1,311.7)),dot(at,vec2(269.5,183.3))))*43758.55);
+                    float far = length(at+seed-p);
+                    if (far < first) { second = first; first = far; loose = seed.x; }
+                    else second = min(second,far);
+                }
+                float wide = .012+.055*tint.a;
+                float soft = fwidth(p.x)+fwidth(p.y)+.006;
+                float crack = (1.-smoothstep(wide,wide+soft,second-first))*smoothstep(.02,.3,tint.a);
+                float hole = step(1.-.42*tint.a,loose)*step(.2,tint.a);
+                paint *= 1.-.13*tint.a-.10*loose*tint.a;
+                paint = mix(paint,vec3(.31,.27,.24)*(.7+.5*micro),hole*.8);
+                paint = mix(paint,vec3(.11,.09,.08),crack*.9);
+                rough = .9;
+                f0 = vec3(.03);
+                amount = .004;
             }
             paint *= clamp(.75+.27*stone+.14*micro,.71,1.11);
             if (kind == 1 || kind == 5 || kind == 9) {
@@ -686,6 +728,28 @@ void main() {
     if(arena==1) {
         c += vec3(.20,.067,.046)*exp(-abs(d.y+.07)*4.);
         c=kronos(d,c);
+    } else if(arena==2) {
+        // The last light over a city. Haze below the horizon, thin clouds
+        // that catch the sun and the first stars at the top.
+        float h=d.y;
+        vec2 towards=normalize(sunDir.xz);
+        // Clamped: rounding below zero would make the powers NaN.
+        float west=clamp(.5+.5*dot(normalize(d.xz+1e-5),towards),0.,1.);
+        vec3 low=mix(vec3(.20,.105,.20),vec3(1.25,.46,.15),pow(west,2.4));
+        vec3 mid=mix(vec3(.052,.052,.155),vec3(.33,.135,.215),west);
+        vec3 dusk=mix(low,mid,smoothstep(0.,.26,h));
+        dusk=mix(dusk,vec3(.012,.022,.072),smoothstep(.16,.82,h));
+        vec2 sheet=d.xz/(abs(h)+.16);
+        float veil=wisps(sheet*1.35+vec2(time*.004,0.));
+        float streaks=wisps(sheet*vec2(3.1,5.2)+7.);
+        float cover=smoothstep(.43,.83,veil*.68+streaks*.36)*smoothstep(.02,.19,h);
+        vec3 lining=mix(vec3(.15,.105,.21),vec3(1.5,.58,.235),pow(west,2.));
+        dusk=mix(dusk,lining*(.55+.6*streaks),cover*(.78-.45*h));
+        float sunset=length(d-sunDir);
+        dusk+=vec3(1.,.52,.2)*(.62*exp(-sunset*5.)+9.*(1.-smoothstep(.034,.039,sunset))*(1.-cover*.7));
+        vec3 haze=mix(vec3(.125,.075,.135),vec3(.34,.16,.12),west);
+        dusk=mix(haze,dusk,smoothstep(-.10,.03,h));
+        c=dusk+c*smoothstep(.22,.75,h)*(1.-cover)*.85;
     } else c=globe(d,c,normalize(vec3(.869,.437,-.249)),.309,true);
     finalColor=vec4(c,1.);
 }

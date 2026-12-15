@@ -54,7 +54,7 @@ int main(int argc, char **argv)
             options.arena = lb::parseArena(argv[++i]);
             if (!options.arena)
             {
-                std::fprintf(stderr, "Expected --map landing or --map vertice\n");
+                std::fprintf(stderr, "Expected --map landing, --map vertice or --map distrito\n");
                 return 2;
             }
         }
@@ -80,9 +80,9 @@ int main(int argc, char **argv)
         }
         else
         {
-            std::fprintf(stderr,
-                         "LastBullet [--name NAME] [--connect HOST[:PORT]] [--mute] [--size WxH]\n"
-                         "           [--map landing|vertice] [--demo] [--smoke] [--shots DIR [--quick-shots]]\n");
+            std::fprintf(stderr, "LastBullet [--name NAME] [--connect HOST[:PORT]] [--mute] [--size WxH]\n"
+                                 "           [--map landing|vertice|distrito] [--demo] [--smoke]\n"
+                                 "           [--shots DIR [--quick-shots]]\n");
             return !std::strcmp(argv[i], "--help") ? 0 : 2;
         }
     }

@@ -411,7 +411,7 @@ void arsenalProgression()
     net::Reader reader(bytes);
     reader.u8();
     WorldState copy;
-    CHECK(net::decodeSnapshot(reader, map->pickups.size(), copy));
+    CHECK(net::decodeSnapshot(reader, *map, copy));
     CHECK(copy.match.mode == GameMode::Arsenal && copy.match.fragLimit == 99);
     CHECK(copy.fighters[0].arsenal.current == Weapon::Rocket && validStage(copy.fighters[0]));
     fall(b, 0);
@@ -515,14 +515,14 @@ void coreRules()
         WorldState copy;
         net::Reader reader(bytes);
         reader.u8();
-        CHECK(net::decodeSnapshot(reader, map->pickups.size(), copy));
+        CHECK(net::decodeSnapshot(reader, *map, copy));
         CHECK(copy.match.carrying(0) && copy.match.core.heat == c.heat && copy.fighters[0].points == a.points);
         auto forged = s;
         forged.match.core.carrier = 7;
         bytes = net::encodeSnapshot(forged);
         net::Reader bad(bytes);
         bad.u8();
-        CHECK(!net::decodeSnapshot(bad, map->pickups.size(), copy));
+        CHECK(!net::decodeSnapshot(bad, *map, copy));
 
         // Falling off the station returns the core to a different site.
         int site = c.site;
@@ -634,7 +634,7 @@ void protocolRoundTrip()
     net::Reader r(bytes);
     CHECK(net::Message(r.u8()) == net::Message::Snapshot);
     WorldState copy;
-    CHECK(net::decodeSnapshot(r, map->pickups.size(), copy));
+    CHECK(net::decodeSnapshot(r, *map, copy));
     CHECK(copy.tick == world.state().tick);
     CHECK(copy.match.mode == GameMode::Classic && copy.match.fragLimit == 20);
     CHECK(copy.fighters[0].name == "Alpha");
@@ -645,7 +645,7 @@ void protocolRoundTrip()
     bytes.resize(bytes.size() - 3);
     net::Reader bad(bytes);
     bad.u8();
-    CHECK(!net::decodeSnapshot(bad, map->pickups.size(), copy));
+    CHECK(!net::decodeSnapshot(bad, *map, copy));
 
     Command c;
     c.sequence = 7;
@@ -721,8 +721,10 @@ int peer(const char *name, const char *address, GameMode mode, Arena expected)
     }
     RemoteSession session(endpoint, name);
     auto t0 = std::chrono::steady_clock::now();
+    // A single transfer of Atraco takes 35 s.
+    const auto patience = std::chrono::seconds(mode == GameMode::Heist ? 200 : 50);
     float yaw = 0;
-    while (std::chrono::steady_clock::now() - t0 < std::chrono::seconds(50))
+    while (std::chrono::steady_clock::now() - t0 < patience)
     {
         session.pump();
         if (!session.error().empty())
@@ -774,6 +776,10 @@ int main(int argc, char **argv)
             else if (!std::strcmp(argv[i], "--core"))
             {
                 mode = GameMode::Core;
+            }
+            else if (!std::strcmp(argv[i], "--heist"))
+            {
+                mode = GameMode::Heist;
             }
             else if (!std::strcmp(argv[i], "--expect-map") && i + 1 < argc && parseArena(argv[i + 1]))
             {

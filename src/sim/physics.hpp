@@ -52,6 +52,7 @@ struct RayHit
     bool hit = false;
     float distance = 0;
     Vec3 point, normal;
+    int panel = -1; // breakable wall that was hit
 };
 
 class PhysicsWorld
@@ -64,6 +65,9 @@ class PhysicsWorld
     ~PhysicsWorld();
     PhysicsWorld(const PhysicsWorld &) = delete;
     PhysicsWorld &operator=(const PhysicsWorld &) = delete;
+
+    // Matches the breakable walls with the state of the round.
+    void setPanels(const std::vector<uint8_t> &integrity);
 
     RayHit raycast(Vec3 from, Vec3 to) const;
     bool lineOfSight(Vec3 from, Vec3 to) const

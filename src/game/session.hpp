@@ -2,6 +2,7 @@
 // A Session is what the client plays: either a match simulated in this process
 // (solo, or hosting for friends) or a connection to a remote server.
 #include "ai/bot.hpp"
+#include "game/interpolation.hpp"
 #include "net/transport.hpp"
 #include <memory>
 #include <optional>
@@ -166,13 +167,14 @@ class RemoteSession final : public Session
     net::ClientTransport transport;
     std::shared_ptr<const MapData> mapData;
     std::unique_ptr<PhysicsWorld> physicsWorld;
-    WorldState latest, previous, view;
+    WorldState latest, view;
+    SnapshotBuffer buffer;
     std::vector<GameEvent> pending;
     std::array<Command, 128> history{};
     uint32_t sequence = 0;
     int slot = -1;
     bool received = false;
-    float sinceSnapshot = 0, snapshotInterval = 2 * kTickDt;
+    float sinceSnapshot = 0;
     std::string failure;
 
     void onSnapshot(WorldState s);

@@ -1,4 +1,4 @@
-# LastBullet 3.2.0
+# LastBullet 3.3.0
 
 LastBullet nació en 2017 como proyecto de último curso de Ingeniería Multimedia.
 El equipo de Paradox Studios creó el juego, sus recursos, el motor gráfico,
@@ -11,7 +11,7 @@ con doble salto, la lógica difusa de los bots y el trazado de Landing.
 Extrae **LastBullet-win64.zip** entero y abre **LastBullet.exe**. Necesitas
 Windows de 64 bits con OpenGL 3.3. El ZIP lleva el servidor, los mapas,
 el audio y los modelos. El juego admite ocho participantes entre humanos
-y bots. [LEEME.txt](LEEME.txt) incluye los controles y los primeros pasos.
+y bots, o nueve en Atraco. [LEEME.txt](LEEME.txt) incluye los controles y los primeros pasos.
 
 - **Landing** conserva las rutas y zonas del mapa original. Sus objetos se
   han remodelado en Blender respetando los pivotes y el tamaño de las piezas.
@@ -23,6 +23,17 @@ y bots. [LEEME.txt](LEEME.txt) incluye los controles y los primeros pasos.
   Cuando atraviesas un portal, giras 180° y conservas la inclinación de
   la mirada. Mantén W para seguir avanzando. En pleno vuelo de un impulsor,
   **Espacio y una dirección** gastan el doble salto para cambiar de rumbo.
+- **Distrito** es una azotea hexagonal de tres alturas sobre una ciudad al
+  anochecer, pensada para tres escuadras. Tiene tres edificios, una torre
+  central, plazas entre ellos, nueve impulsores y tabiques marcados en rojo que se
+  rompen a tiros o de un cohete para abrir un atajo.
+- En **Atraco** juegan tres escuadras de tres en Distrito. Abre la caja
+  fuerte con **E**, lleva el botín a una de las dos estaciones y defiende la
+  transferencia durante 35 segundos. Las rivales pueden robarla con E y
+  cobrarla en tu lugar. Cada transferencia vale 10.000 $ y cada baja, 250 $.
+  Quien lleva el botín no puede disparar, pero sí lanzarlo. A los compañeros
+  abatidos se les reanima con E. Si cae la escuadra entera, pierde un 4 % de
+  su dinero. Gana la primera que llega al objetivo.
 - En **Clásico** recoges equipo. En **Arsenal** avanzas con cada baja,
   conservas tu progresión al reaparecer y los puntos de equipo dan munición.
 - En **Núcleo** todos pelean por un reactor inestable. Llevarlo da un punto
@@ -53,7 +64,7 @@ Para compartir el juego envía el ZIP original.
 El puerto predeterminado es **UDP 25610**. Desde redes distintas podéis
 usar una VPN privada compartida e introducir la IP de esa red. También
 podéis conectar directamente si el anfitrión tiene el puerto accesible.
-Usad todos la misma compilación. La 3.2 no conecta con versiones anteriores.
+Usad todos la misma compilación. La 3.3 no conecta con versiones anteriores.
 
 ### Servidor dedicado
 
@@ -72,12 +83,12 @@ Para jugar en el mismo ordenador que el servidor, abre otra consola y ejecuta
 
 | Opción del servidor | Función |
 | --- | --- |
-| `--map landing` o `--map vertice` | Selecciona la arena. Por defecto se usa Landing. |
-| `--arsenal` o `--core` | Activa Arsenal o Núcleo. Por defecto se usa Clásico. |
-| `--bots 0` a `--bots 7` | Plazas iniciales de IA. |
+| `--map landing`, `--map vertice` o `--map distrito` | Selecciona la arena. Por defecto se usa Landing. |
+| `--arsenal`, `--core` o `--heist` | Activa Arsenal, Núcleo o Atraco, que siempre se juega en Distrito. Por defecto se usa Clásico. |
+| `--bots 0` a `--bots 8` | Plazas iniciales de IA. Fuera de Atraco el máximo es siete. |
 | `--difficulty 0` a `--difficulty 3` | Fácil, Media, Difícil o Pesadilla. |
-| `--goal 1` a `--goal 99` | Bajas para ganar. En Núcleo se multiplica por cinco y cuenta puntos. |
-| `--wait-for N` | Espera entre uno y ocho humanos. `--lobby` espera al primero. |
+| `--goal 1` a `--goal 99` | Bajas para ganar. En Núcleo se multiplica por cinco y cuenta puntos. En Atraco son miles de dólares. |
+| `--wait-for N` | Espera entre uno y ocho humanos, o nueve en Atraco. `--lobby` espera al primero. |
 
 ## Compilar
 
@@ -104,18 +115,20 @@ usar una copia local con `.\scripts\build.ps1 -Media D:\ruta\media`.
 
 ### Arte y presentación
 
-Los modelos de `art/landing/` y `art/vertice/` ya están exportados. Para
+Los modelos de `art/landing/`, `art/vertice/` y `art/distrito/` ya están exportados. Para
 regenerarlos con Blender 4.5 desde la raíz del proyecto
 
 ```powershell
 blender -b --factory-startup --python-exit-code 1 --python tools/build_props.py
 blender -b --factory-startup --python-exit-code 1 --python tools/build_vertice.py
+blender -b --factory-startup --python-exit-code 1 --python tools/build_distrito.py
 ```
 
-Las escenas editables se guardan en `build/Landing.blend` y
-`build/Vertice.blend`. El plano de Vértice, sus colisiones y las conexiones
-de navegación se definen en `tools/vertice_layout.py`. Puedes regenerar
-solo el JSON con Python. Las modificaciones de geometría requieren
+Las escenas editables se guardan en `build/Landing.blend`,
+`build/Vertice.blend` y `build/Distrito.blend`. Los planos de Vértice y
+Distrito, sus colisiones y las conexiones de navegación se definen en
+`tools/vertice_layout.py` y `tools/distrito_layout.py`. Puedes regenerar
+solo los JSON con Python. Las modificaciones de geometría requieren
 reexportar la escena de Blender. Los iconos de Windows se incluyen en
 `art/icons/` y pueden regenerarse con `.\tools\build_icons.ps1`.
 
@@ -125,6 +138,9 @@ quince segmentos articulados por piloto. Reposo, carrera y salto se mezclan
 según la velocidad real, con zancada en la dirección del movimiento, apoyo
 de los pies en las rampas e inclinación al girar, frenar y aterrizar. Brazos
 y piernas usan cinemática inversa y los guantes se generan con metaballs.
+La simulación avanza a 60 pasos por segundo y cada fotograma mezcla los dos
+últimos estados, también los que llegan por red, para que los personajes se
+muevan sin saltos ni imágenes dobles a cualquier frecuencia de pantalla.
 Al morir, Bullet simula la caída localmente sin bloquear el paso de otros
 jugadores.
 
@@ -136,12 +152,14 @@ ctest --test-dir build --output-on-failure
 .\scripts\test-network.ps1 -WaitForPlayers
 .\scripts\test-network.ps1 -WaitForPlayers -Vertice -Arsenal -Graphics
 .\scripts\test-network.ps1 -WaitForPlayers -Vertice -Core
+.\scripts\test-network.ps1 -WaitForPlayers -Heist
 .\scripts\test-portable.ps1
 ```
 
-El primer comando cubre la simulación, el servidor, ambas escenas OpenGL,
+El primer comando cubre la simulación, el servidor, las tres escenas OpenGL,
 los impulsos, los portales, la física de los cuerpos y las rutas de los
-bots. Incluye una sala de ocho pilotos que comprueba la sustitución de
+bots. También juega partidas completas de Atraco y mide la suavidad del
+movimiento. Incluye salas de ocho y nueve pilotos que comprueban la sustitución de
 bots por invitados, el aviso de sala llena y la entrada con la ronda en curso.
 La prueba `--all` recorre todos los pares de destinos donde puede detenerse
 un bot en Vértice. También simula la vuelta al recorrido desde cornisas,
@@ -163,6 +181,7 @@ con libx264 y AAC.
 .\build\LastBullet.exe --map vertice --shots build\capturas --size 1920x1080
 python tools/record_demo.py --map landing
 python tools/record_demo.py --map vertice
+python tools/record_demo.py --map distrito
 ```
 
 ## Créditos

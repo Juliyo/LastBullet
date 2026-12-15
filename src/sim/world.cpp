@@ -1,4 +1,5 @@
 #include "sim/world.hpp"
+#include <stdexcept>
 
 namespace lb
 {
@@ -72,9 +73,9 @@ int hitCapsule(const WorldState &s, Vec3 from, Vec3 dir, float maxDistance, int 
     for (int i = 0; i < kMaxPlayers; i++)
     {
         const auto &f = s.fighters[i];
-        if (i == ignore || !f.alive())
+        if (i == ignore || !f.alive() || s.allied(ignore, i))
         {
-            continue;
+            continue; // shots go through the pilot's own squad
         }
         float t = rayCapsule(from, dir, f.motor.position, tuning::capsuleHeight, hitRadius);
         if (t >= 0 && t < distance)
@@ -89,7 +90,12 @@ int hitCapsule(const WorldState &s, Vec3 from, Vec3 dir, float maxDistance, int 
 World::World(std::shared_ptr<const MapData> map, MatchRules rules)
     : map_(std::move(map)), physics_(std::make_unique<PhysicsWorld>(*map_)), rules_(rules)
 {
+    if (rules_.mode == GameMode::Heist && !map_->hostsHeist())
+    {
+        throw std::invalid_argument("Atraco needs the Distrito arena");
+    }
     state_.pickups.resize(map_->pickups.size());
+    state_.panels.assign(map_->panels.size(), panel::integrity);
     state_.match.fragLimit = std::clamp(rules_.fragLimit, 1, 99);
     state_.match.mode = rules_.mode;
     state_.match.phase = rules_.lobby ? Phase::Lobby : Phase::Countdown;
@@ -97,6 +103,10 @@ World::World(std::shared_ptr<const MapData> map, MatchRules rules)
     if (rules_.mode == GameMode::Core)
     {
         placeCore();
+    }
+    if (rules_.mode == GameMode::Heist)
+    {
+        resetHeist(true);
     }
 }
 World::~World() = default;
@@ -123,23 +133,29 @@ int World::join(std::string name, bool bot)
     {
         unique = name.substr(0, 13) + "_" + std::to_string(suffix);
     }
-    for (int i = 0; i < kMaxPlayers; i++)
+    int vacant = 0;
+    while (vacant < capacity(rules_.mode) && state_.fighters[size_t(vacant)].active)
     {
-        auto &f = state_.fighters[i];
-        if (f.active)
-        {
-            continue;
-        }
+        vacant++;
+    }
+    if (vacant == capacity(rules_.mode))
+    {
+        return -1;
+    }
+    const int squad = chooseSquad(bot);
+    {
+        const int i = vacant;
+        auto &f = state_.fighters[size_t(i)];
         f = {};
+        f.squad = uint8_t(squad);
         f.name = unique;
         f.active = true;
         f.bot = bot;
-        f.skin = uint8_t(i);
-        inbox_[i] = {};
+        f.skin = rules_.mode == GameMode::Heist ? heist::skins[size_t(squad)] : uint8_t(i);
+        inbox_[size_t(i)] = {};
         spawn(i);
-        return i;
     }
-    return -1;
+    return vacant;
 }
 
 void World::leave(int slot)
@@ -151,6 +167,14 @@ void World::leave(int slot)
     if (state_.match.carrying(slot))
     {
         dropCore(-1);
+    }
+    if (state_.match.hauling(slot))
+    {
+        releaseLoot({}, HeistEvent::Dropped);
+    }
+    if (lastHolder_ == slot)
+    {
+        lastHolder_ = -1;
     }
     state_.fighters[slot] = {};
     inbox_[slot] = {};
@@ -193,6 +217,10 @@ void World::submit(int slot, const Command &c)
         {
             next.select = dropped.select;
         }
+        if (next.squad < 0)
+        {
+            next.squad = dropped.squad;
+        }
     }
 }
 
@@ -208,27 +236,40 @@ void World::spawn(int slot)
     const Spawn *best = &map_->spawns.front();
     float bestScore = -1;
     constexpr float clearance = 4.f;
+    const bool squads = rules_.mode == GameMode::Heist;
+    const bool opening = squads && state_.match.phase != Phase::Playing;
     for (const auto &s : map_->spawns)
     {
-        float nearest = 200;
+        float nearest = 200, crowd = 200;
         for (int j = 0; j < kMaxPlayers; j++)
         {
             const auto &o = state_.fighters[j];
             if (j != slot && o.alive())
             {
-                nearest = std::min(nearest, distance(o.motor.position, s.position));
+                float d = distance(o.motor.position, s.position);
+                crowd = std::min(crowd, d);
+                nearest = state_.allied(slot, j) ? nearest : std::min(nearest, d);
             }
         }
         // Randomness must never make an occupied spawn beat a clear one.
         const float noise = random_.range(0, 12);
         float score = nearest < clearance ? nearest : nearest + noise;
+        if (squads)
+        {
+            // Start at the base. Later, far enough from the enemy but not on
+            // the other side of the arena from what is going on.
+            score = crowd < clearance ? crowd * .1f
+                    : opening         ? (s.base == f.squad ? 200.f : 10.f) + noise
+                                      : 100 + std::min(nearest, 45.f) * 2 + noise -
+                                            .5f * distance(state_.match.heist.position, s.position);
+        }
         if (score > bestScore)
         {
             bestScore = score;
             best = &s;
         }
     }
-    if (bestScore < clearance && map_->reserveSpawn)
+    if (!squads && bestScore < clearance && map_->reserveSpawn)
     {
         best = &*map_->reserveSpawn;
     }
@@ -250,6 +291,9 @@ void World::spawn(int slot)
     }
     f.aiming = false;
     f.portalTurn = false;
+    f.task = Task::None;
+    f.taskTicks = 0;
+    f.patient = -1;
     f.lastAttacker = -1;
     inbox_[slot].last = {};
     inbox_[slot].last.yaw = f.yaw;
@@ -266,6 +310,16 @@ void World::restartRound()
     {
         placeCore();
     }
+    if (m.mode == GameMode::Heist)
+    {
+        resetHeist(true);
+        for (auto &f : state_.fighters)
+        {
+            f.health = 0; // nobody blocks a base from the place of the last round
+        }
+    }
+    state_.panels.assign(map_->panels.size(), panel::integrity);
+    physics_->setPanels(state_.panels);
     state_.projectiles.clear();
     for (auto &p : state_.pickups)
     {
@@ -500,6 +554,19 @@ void World::updateFighter(int slot, const Command &c)
     }
     f.aiming = c.aim && arsenal.reloading <= 0;
     collectPickups(slot);
+    if (state_.match.hauling(slot))
+    {
+        // Both hands are busy: fire throws the loot.
+        f.aiming = false;
+        throwArmed_ |= !c.fire;
+        if (c.fire && throwArmed_)
+        {
+            Vec3 impulse = forwardFrom(f.yaw, f.pitch) * heist::throwSpeed + Vec3{0, 4, 0};
+            releaseLoot(impulse + f.motor.velocity.flat() * .5f, HeistEvent::Thrown);
+            arsenal.cooldown = std::max(arsenal.cooldown, .35f);
+        }
+        return;
+    }
     if (c.fire && arsenal.ready())
     {
         fire(slot);
@@ -553,12 +620,17 @@ void World::fire(int slot)
     {
         damage(slot, victim, s.damage, w, end, eye);
     }
+    else if (wall.panel >= 0)
+    {
+        hitPanel(wall.panel, s.damage);
+    }
 }
 
 void World::damage(int attacker, int victim, int amount, Weapon weapon, Vec3 point, Vec3 origin)
 {
     auto &v = state_.fighters[victim];
-    if (!v.alive() || v.protection > 0 || state_.match.phase != Phase::Playing || amount <= 0)
+    if (!v.alive() || v.protection > 0 || state_.match.phase != Phase::Playing || amount <= 0 ||
+        state_.allied(attacker, victim))
     {
         return;
     }
@@ -619,7 +691,7 @@ void World::kill(int attacker, int victim, Weapon weapon)
                             : m.carrying(victim) ? core::stealPoints
                                                  : core::killPoints);
         }
-        else if (a.kills >= m.fragLimit && m.phase == Phase::Playing)
+        else if (m.mode != GameMode::Heist && a.kills >= m.fragLimit && m.phase == Phase::Playing)
         {
             finishRound(attacker);
         }
@@ -633,6 +705,10 @@ void World::kill(int attacker, int victim, Weapon weapon)
         dropCore(attacker != victim ? attacker : -1);
     }
     emit({EventType::Kill, int8_t(attacker), int8_t(victim), uint8_t(weapon), 0, v.motor.position, velocity});
+    if (m.mode == GameMode::Heist)
+    {
+        heistKill(attacker, victim);
+    }
 }
 
 void World::collectPickups(int slot)
@@ -715,10 +791,26 @@ void World::explode(const Projectile &p, Vec3 at, Vec3 normal)
     // b already travels in GameEvent. Clients use the Bullet contact normal
     // to orient the scorch mark. The damage origin stays at the same point.
     emit({EventType::Explosion, p.owner, -1, uint8_t(Weapon::Rocket), 0, at, normal});
+    // The walls go first, so the blast reaches whoever was behind them.
+    for (size_t i = 0; i < map_->panels.size(); i++)
+    {
+        const auto &wall = map_->props[size_t(map_->panels[i])];
+        Vec3 d = at - wall.colliderCenter, near = wall.colliderCenter;
+        for (int axis = 0; axis < 3; axis++)
+        {
+            Vec3 u = wall.basis.column(axis);
+            float h = axis == 0 ? wall.colliderHalf.x : axis == 1 ? wall.colliderHalf.y : wall.colliderHalf.z;
+            near += u * std::clamp(d.dot(u), -h, h);
+        }
+        if (distance(near, at) < panel::blastRadius)
+        {
+            hitPanel(int(i), panel::integrity);
+        }
+    }
     for (int j = 0; j < kMaxPlayers; j++)
     {
         auto &f = state_.fighters[j];
-        if (!f.alive())
+        if (!f.alive() || state_.allied(p.owner, j))
         {
             continue;
         }
@@ -770,7 +862,17 @@ void World::step()
             // Repeat held inputs, never one-shot presses.
             commands[i] = box.last;
             commands[i].jump = commands[i].reload = false;
-            commands[i].select = -1;
+            commands[i].select = commands[i].squad = -1;
+        }
+    }
+    if (m.mode == GameMode::Heist && (m.phase == Phase::Lobby || m.phase == Phase::Countdown))
+    {
+        for (int i = 0; i < kMaxPlayers; i++)
+        {
+            if (commands[size_t(i)].squad >= 0)
+            {
+                changeSquad(i, commands[size_t(i)].squad);
+            }
         }
     }
     if (m.phase == Phase::Lobby)
@@ -837,6 +939,10 @@ void World::step()
     if (m.phase == Phase::Playing && m.mode == GameMode::Core)
     {
         updateCore();
+    }
+    if (m.phase == Phase::Playing && m.mode == GameMode::Heist)
+    {
+        updateHeist(commands);
     }
 }
 } // namespace lb

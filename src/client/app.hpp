@@ -7,6 +7,7 @@
 #include "client/ui.hpp"
 #include <array>
 #include <filesystem>
+#include <functional>
 #include <memory>
 
 namespace lb::client
@@ -36,7 +37,7 @@ class Application
     std::filesystem::path assets;
     net::NetworkSystem network;
     std::shared_ptr<const MapData> map;
-    std::array<std::shared_ptr<const MapData>, 2> maps;
+    std::array<std::shared_ptr<const MapData>, kArenaCount> maps;
     std::unique_ptr<PhysicsWorld> menuPhysics;
     std::unique_ptr<gfx::Renderer> renderer;
     std::unique_ptr<gfx::Effects> effects;
@@ -51,6 +52,10 @@ class Application
     bool eyeValid = false;
     bool viewPortalTurn = false;
     float accumulator = 0, time = 0;
+    // The last two ticks and the blend of both which is drawn this frame.
+    WorldState before, after, shown;
+    bool blended = false;
+    float blendAlpha = 1;
     uint32_t sequence = 0;
     bool jumpLatch = false, reloadLatch = false, fireLatch = false;
     int selectLatch = -1;
@@ -63,6 +68,7 @@ class Application
     Feedback feedback;
     std::array<float, kMaxPlayers> stepTimers{};
     float coreBeep = 0; // time to the next heat alarm
+    float workBeep = 0; // and to the next click of a vault or a station
 
     void applySettings();
     void selectArena(Arena choice);
@@ -73,17 +79,26 @@ class Application
     Command sampleInput(bool active);
     void latchInput(bool active);
     void step(bool active, ai::Bot *pilot = nullptr);
+    void blendView(float alpha);
+    const WorldState &drawn() const
+    {
+        return blended ? shown : session->state();
+    }
     void updatePresentation(float dt);
     void present(const GameEvent &e);
     void footsteps(float dt);
     void coreAlarm(float dt);
     void presentCore(const GameEvent &e);
+    void presentHeist(const GameEvent &e);
+    void heistAlarm(float dt);
     Camera3D matchCamera(float alpha) const;
     Camera3D menuCamera() const;
     float verticalFov(float horizontalDegrees) const;
     gfx::Frame frameFor(const Camera3D &camera, float dt) const;
     HudInfo hudFor(const Camera3D &camera) const;
     void renderShots();
+    using Capture = std::function<void(const char *name, const Camera3D &camera, bool hud)>;
+    void shootHeist(HostSession &host, const Capture &capture);
     bool playDemo();
 };
 } // namespace lb::client
