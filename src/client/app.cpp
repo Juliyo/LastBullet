@@ -1144,12 +1144,18 @@ void Application::renderShots()
         {
             f.arsenal.give(w);
             f.arsenal.select(w);
-            f.arsenal.switching = 0;
-            const char *states[] = {"idle", "run", "jump"};
-            for (int k = 0; k < 3; k++)
+            f.arsenal.switching = f.arsenal.cooldown = 0;
+            const char *states[] = {"idle", "run", "jump", "strafe", "aim", "reload"};
+            for (int k = 0; k < 6; k++)
             {
-                f.motor.grounded = k < 2;
-                f.motor.velocity = k == 1 ? forwardFrom(f.yaw) * tuning::runSpeed : Vec3{0, k == 2 ? 2.f : 0, 0};
+                renderer->resetMatch();
+                f.motor.grounded = k != 2;
+                f.motor.velocity = k == 1   ? forwardFrom(f.yaw) * tuning::runSpeed
+                                   : k == 3 ? rightFrom(f.yaw) * tuning::runSpeed
+                                            : Vec3{0, k == 2 ? 2.f : 0, 0};
+                f.aiming = k == 4;
+                f.pitch = k == 4 ? .53f : 0;
+                f.arsenal.reloading = k == 5 ? .5f * spec(w).reloadTime : 0;
                 std::string name =
                     std::string("clip_") + (w == Weapon::Rocket ? "rocket_" : "rifle_") + states[k] + ".png";
                 capture(name.c_str(), cam, false);
@@ -1166,6 +1172,7 @@ void Application::renderShots()
                 }
             }
         }
+        f.arsenal.reloading = 0;
         f.motor.grounded = true;
         f.motor.velocity = {};
         capture("dying0.png", cam, false);
@@ -1199,18 +1206,18 @@ void Application::renderShots()
         Vec3 at = p.position + Vec3{0, 1, 0};
         Camera3D cam{rv(at + Vec3{4, 2.5f, 4}), rv(at), {0, 1, 0}, 50, CAMERA_PERSPECTIVE};
         std::string name = "pickup" + std::to_string(i) + ".png";
+        float oldTime = world.pickups[i].respawn;
+        world.pickups[i].respawn = 0;
         capture(name.c_str(), cam, false);
         if (p.kind == PickupKind::Rocket)
         {
             world.match.mode = GameMode::Arsenal;
-            float oldTime = world.pickups[i].respawn;
-            world.pickups[i].respawn = 0;
             capture("charge.png", cam, false);
             world.pickups[i].respawn = 4;
             capture("cooldown.png", cam, false);
-            world.pickups[i].respawn = oldTime;
             world.match.mode = GameMode::Classic;
         }
+        world.pickups[i].respawn = oldTime;
     }
     Vec3 mid = (map->bounds.min + map->bounds.max) * .5f;
     // Eye level views from waypoints spread over the arena.

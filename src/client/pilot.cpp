@@ -223,4 +223,20 @@ bool samplePilot(const VertexAnimation &clip, const VertexAnimation::Instance &p
     }
     return true;
 }
+
+std::vector<rig::Pose> bakePoses(const VertexAnimation &clip, VertexAnimation::Instance &inst)
+{
+    std::vector<rig::Pose> frames(size_t(clip.frames()));
+    for (int i = 0; i < clip.frames(); ++i)
+    {
+        clip.pose(inst, i, i, 0);
+        if (!samplePilot(clip, inst, {}, {}, frames[size_t(i)]))
+        {
+            frames.clear();
+            break;
+        }
+    }
+    clip.pose(inst, 0, 0, 0);
+    return frames;
+}
 } // namespace lb::gfx

@@ -4,6 +4,7 @@
 // bloom and a tone mapping / anti-aliasing composite.
 #include "client/assets.hpp"
 #include "client/effects.hpp"
+#include "client/motion.hpp"
 #include "sim/ragdoll.hpp"
 #include "sim/world.hpp"
 #include <array>
@@ -83,6 +84,8 @@ class Renderer
         float runPhase = 0, idlePhase = 0, deathTime = -1;
         bool wasAlive = false, fitted = false;
         rig::Pose rig{};
+        PilotMotion motion;
+        Mount mount;
         Vec3 fallVelocity, lastVelocity;
         float pendingFall = 0;
     };
@@ -94,6 +97,7 @@ class Renderer
     std::unique_ptr<ModelLibrary> models;
     std::array<std::unique_ptr<VertexAnimation>, kClipCount> clips;
     std::array<Actor, kMaxPlayers> actors;
+    std::array<std::vector<rig::Pose>, Death> keys;
     // Bodies left behind when their pilot respawns. Cosmetic only: nothing
     // collides with them. They lie still, then sink through the floor.
     struct Corpse
@@ -161,6 +165,7 @@ class Renderer
     void drawPickups(const Frame &f, Shader shader);
     void drawProjectiles(const Frame &f, Shader shader);
     void drawViewModel(const Frame &f);
+    VertexAnimation::Instance &instance(Actor &actor, size_t clip);
     void poseActors(const Frame &f);
     void shadowPass(const Frame &f);
     void setLights(const Frame &f, const Effects &effects);

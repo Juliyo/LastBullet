@@ -8,4 +8,5 @@ namespace lb::gfx
 // survived, but UV triangle order is stable across all seven vertex clips.
 bool samplePilot(const VertexAnimation &clip, const VertexAnimation::Instance &pose, Vec3 feet, const Mat3 &facing,
                  rig::Pose &out);
+std::vector<rig::Pose> bakePoses(const VertexAnimation &clip, VertexAnimation::Instance &inst);
 } // namespace lb::gfx

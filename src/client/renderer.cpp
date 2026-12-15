@@ -187,9 +187,11 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     for (size_t c = 0; c < kClipCount; ++c)
     {
         clips[c]->prepareSuit(*clips[RifleIdle]);
-        for (auto &a : actors)
+        // Decode the original markers once. Runtime animation only blends
+        // rigid segments; all pilots share the same two carried meshes.
+        if (c < Death)
         {
-            a.poses[c] = clips[c]->instantiate();
+            keys[c] = bakePoses(*clips[c], instance(actors.front(), c));
         }
     }
     detail = textures->get("textures/Barrera_Diffuse.png", textures->gray());
@@ -599,6 +601,16 @@ Vec3 Renderer::followBody(int slot, Vec3 fallback) const
     return actors.at(slot).rig[rig::Chest].centre;
 }
 
+VertexAnimation::Instance &Renderer::instance(Actor &actor, size_t clip)
+{
+    auto &mesh = actor.poses[clip];
+    if (!mesh)
+    {
+        mesh = clips[clip]->instantiate();
+    }
+    return *mesh;
+}
+
 void Renderer::poseActors(const Frame &f)
 {
     if (dynamicMap != f.map)
@@ -629,7 +641,7 @@ void Renderer::poseActors(const Frame &f)
                 {
                     // A client that joined mid-fall has no previous frame.
                     auto &clip = *clips[RifleIdle];
-                    auto &inst = *a.poses[RifleIdle];
+                    auto &inst = instance(actors.front(), RifleIdle);
                     clip.pose(inst, 0, 0, 0);
                     a.fitted = samplePilot(clip, inst, fighter.motor.position, Mat3::rotationY(-fighter.yaw), a.rig);
                 }
@@ -648,7 +660,7 @@ void Renderer::poseActors(const Frame &f)
             a.clip = Death;
             int n = clips[Death]->frames();
             clamped(n, (f.time - a.deathTime) / (float(n) * .025f), fa, fb, t);
-            clips[Death]->pose(*a.poses[Death], fa, fb, t);
+            clips[Death]->pose(instance(a, Death), fa, fb, t);
             continue;
         }
         if (!a.wasAlive && dynamics->active(i))
@@ -661,6 +673,10 @@ void Renderer::poseActors(const Frame &f)
             corpses.push_back({a.rig, kTeamHues[fighter.skin % kMaxPlayers], f.time});
         }
         dynamics->remove(i);
+        if (!a.wasAlive)
+        {
+            a.motion = {};
+        }
         a.wasAlive = true;
         a.deathTime = -1;
         a.lastVelocity = fighter.motor.velocity;
@@ -670,6 +686,16 @@ void Renderer::poseActors(const Frame &f)
         int set = rocket ? RocketRun : RifleRun;
         // The motor has not stepped yet during the pre-match countdown.
         bool waiting = f.state->match.phase == Phase::Lobby || f.state->match.phase == Phase::Countdown;
+        PilotTracks tracks{keys[set + 1], keys[set], keys[set + 2]};
+        if (!tracks.idle.empty() && !tracks.run.empty() && !tracks.jump.empty())
+        {
+            a.clip = set + 1;
+            clips[size_t(a.clip)]->pose(instance(actors.front(), size_t(a.clip)), 0, 0, 0);
+            a.mount = a.motion.animate(tracks, fighter, motor.grounded || waiting, f.physics, f.time, f.dt, i, a.rig);
+            a.fitted = true;
+            continue;
+        }
+        // Fallback for alternate art without the 2017 joint markers.
         if (!motor.grounded && !waiting)
         {
             a.clip = set + 2;
@@ -689,9 +715,9 @@ void Renderer::poseActors(const Frame &f)
             looped(clips[size_t(a.clip)]->frames(), a.idlePhase, fa, fb, t);
         }
         auto &clip = *clips[size_t(a.clip)];
-        auto &inst = *a.poses[size_t(a.clip)];
+        auto &inst = instance(a, size_t(a.clip));
         clip.pose(inst, fa, fb, t);
-        a.fitted = samplePilot(clip, inst, motor.position, Mat3::rotationY(-fighter.yaw), a.rig);
+        a.fitted = false;
     }
 }
 
@@ -732,7 +758,8 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
         {
             continue; // about to respawn: the animated death pose vanishes
         }
-        Matrix m = compose(fighter.motor.position, Mat3::rotationY(-fighter.yaw),
+        Matrix m = compose(a.fitted ? a.mount.origin : fighter.motor.position,
+                           a.fitted ? a.mount.rotation : Mat3::rotationY(-fighter.yaw),
                            {kSoldierScale, kSoldierScale, kSoldierScale});
         if (tintLoc >= 0)
         {
@@ -755,7 +782,8 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
         }
         else
         {
-            drawSkinned(*clips[size_t(a.clip)], *a.poses[size_t(a.clip)], m, shader, a.fitted ? &a.rig : nullptr);
+            const auto &source = a.fitted ? actors.front() : a;
+            drawSkinned(*clips[size_t(a.clip)], *source.poses[size_t(a.clip)], m, shader, a.fitted ? &a.rig : nullptr);
         }
     }
     std::erase_if(corpses, [&](const Corpse &c) { return f.time - c.since > kCorpseLife || f.time < c.since; });

@@ -1,0 +1,34 @@
+#pragma once
+#include "sim/ragdoll.hpp"
+#include "sim/world.hpp"
+#include <span>
+
+namespace lb::gfx
+{
+// Cached, rigid poses in pilot space. The first idle frame also defines
+// contact points on the carried mesh. All pilots share these immutable keys.
+struct PilotTracks
+{
+    std::span<const rig::Pose> idle, run, jump;
+};
+
+struct Mount
+{
+    Vec3 origin;
+    Mat3 rotation;
+};
+
+class PilotMotion
+{
+  public:
+    Mount animate(const PilotTracks &tracks, const Fighter &pilot, bool onGround, const PhysicsWorld *physics,
+                  float time, float dt, int slot, rig::Pose &out);
+
+  private:
+    bool started = false, grounded = false, usedJump = false, portal = false;
+    Vec3 position, velocity, travel{0, 0, -1};
+    float yaw = 0, pitch = 0, phase = 0;
+    float run = 0, flight = 0, arc = 0, aim = 0, bank = 0, lean = 0, twist = 0;
+    float landAge = 1, landForce = 0, kickAge = 1, turn = 0, ready = 0;
+};
+} // namespace lb::gfx
