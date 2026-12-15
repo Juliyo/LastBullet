@@ -160,6 +160,12 @@ for s in SIDES:
         for z in (8, 18, 25.5, 33):
             node((37.26*s, 0, z*t))
 
+# The deck above has a capsule-wide lane between the lift and the railing.
+# Join it at both ends so a pilot dropping off the rail can walk back out.
+for s in SIDES:
+    for t in SIDES:
+        node((38.72*s, 8, 4.7*t))
+
 
 def clear_path(a, b):
     """Support underfoot and room for a full capsule. Ramps link explicitly."""

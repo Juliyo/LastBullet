@@ -234,6 +234,18 @@ const std::vector<Transit> &PhysicsWorld::transits() const
     return impl->transits;
 }
 
+bool PhysicsWorld::supported(Vec3 feet) const
+{
+    Vec3 normal;
+    return impl->ground(feet, .06f, normal);
+}
+
+bool PhysicsWorld::capsuleClear(Vec3 from, Vec3 to) const
+{
+    Vec3 normal;
+    return impl->sweep(from, to, normal) >= 1.f;
+}
+
 MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt) const
 {
     using namespace tuning;

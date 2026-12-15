@@ -165,6 +165,33 @@ void navigationReachesEveryPickup()
     CHECK(!route.empty());
 }
 
+void replanAfterKnockback()
+{
+    auto map = landing();
+    PhysicsWorld physics(*map);
+    ai::NavGraph graph(*map);
+    ai::PathPlanner planner(graph, physics);
+    // Opposite sides of the loading bay, window, connector and CT walls.
+    // The pilot used to keep jumping into the wall until the escape timer.
+    auto checkDetour = [&](Vec3 feet, Vec3 target) {
+        ai::PathFollower follower;
+        follower.set({target});
+        MotorState motor{feet, {}, true};
+        for (int i = 0; i < kTickRate / 2 && !follower.finished(); ++i)
+        {
+            follower.steer(physics, motor);
+            CHECK(!follower.wantsJump());
+        }
+        CHECK(follower.finished());
+        auto detour = planner.toPosition(feet, target);
+        CHECK(detour && detour->size() >= 2 && distance(detour->front(), target) > 2.f);
+    };
+    checkDetour({55.1f, -.78f, -81.4f}, {55.1f, 4.9f, -86.3f});
+    checkDetour({29.2f, 3.67f, -58.4f}, {33.8f, 3.7f, -47.2f});
+    checkDetour({51.1f, 3.65f, -54.9f}, {51, 4, -31});
+    checkDetour({18.8f, 3.71f, -71.5f}, {27, 5, -74});
+}
+
 void weaponsAndRockets()
 {
     auto map = landing();
@@ -580,6 +607,7 @@ int main(int argc, char **argv)
         {"spawns", everySpawnHasFloor},
         {"movement", movementIsDeterministicAndBlocked},
         {"navigation", navigationReachesEveryPickup},
+        {"landing-detours", replanAfterKnockback},
         {"weapons", weaponsAndRockets},
         {"arsenal", arsenalProgression},
         {"protocol", protocolRoundTrip},

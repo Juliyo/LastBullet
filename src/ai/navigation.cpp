@@ -6,6 +6,50 @@ namespace lb::ai
 {
 namespace
 {
+// A centre ray can miss the edge that is still supporting the pilot's feet.
+// Only project to a lower floor when the capsule has actually left the ledge.
+Vec3 onFloor(const PhysicsWorld &physics, Vec3 p, float depth)
+{
+    const auto hit = physics.raycast(p + Vec3{0, .5f, 0}, p - Vec3{0, depth, 0});
+    if (hit.hit && (physics.transits().empty() || p.y - hit.point.y < .5f || !physics.supported(p)))
+    {
+        p.y = hit.point.y;
+    }
+    return p;
+}
+
+// A dodge may finish on a relay cabinet or portal arch, above all the
+// walkable links. Check for a clear way off the roof onto a nearby route.
+bool canDrop(const PhysicsWorld &physics, Vec3 from, Vec3 to)
+{
+    float drop = from.y - to.y;
+    float span = (to - from).flat().lengthSq();
+    if (drop < tuning::stepHeight || drop > 6.f || span < 1.f || span > 12.f * 12.f)
+    {
+        return false;
+    }
+    Vec3 up{0, .08f, 0};
+    Vec3 over{to.x, from.y, to.z};
+    return physics.capsuleClear(from + up, over + up) && physics.capsuleClear(over + up, to + up);
+}
+
+// When stranded outside a rail, a single jump can get back onto the
+// platform. Verify the low obstruction, headroom and floor on its far side.
+bool canVault(const PhysicsWorld &physics, Vec3 from, Vec3 target)
+{
+    Vec3 step = (target - from).flat();
+    float d = step.length();
+    if (d < 1.f)
+    {
+        return false;
+    }
+    step = step * (std::min(d, 2.4f) / d);
+    Vec3 knee = from + Vec3{0, 1, 0};
+    Vec3 high = from + Vec3{0, 2.3f, 0};
+    return !physics.lineOfSight(knee, knee + step) && physics.capsuleClear(from, high) &&
+           physics.capsuleClear(high, high + step) && physics.raycast(knee + step, knee + step - Vec3{0, 2, 0}).hit;
+}
+
 // Two rays, at knee and head height, approximate the capsule's clearance.
 bool walkable(const PhysicsWorld &physics, Vec3 a, Vec3 b)
 {
@@ -117,10 +161,7 @@ int NavGraph::closestNode(const PhysicsWorld &physics, Vec3 at) const
 {
     // Measure from the ground under the agent: in mid jump every node can look
     // too far below to walk to.
-    if (RayHit ground = physics.raycast(at + Vec3{0, .5f, 0}, at - Vec3{0, 30, 0}); ground.hit)
-    {
-        at.y = ground.point.y;
-    }
+    at = onFloor(physics, at, 30.f);
     std::vector<std::pair<float, int>> order;
     order.reserve(nodes.size());
     for (size_t i = 0; i < nodes.size(); i++)
@@ -135,6 +176,29 @@ int NavGraph::closestNode(const PhysicsWorld &physics, Vec3 at) const
         if (walkable(physics, at, nodes[size_t(order[k].second)].position))
         {
             return order[k].second;
+        }
+    }
+    if (shortcuts)
+    {
+        int lower = -1;
+        for (auto [cost, index] : order)
+        {
+            auto goal = nodes[size_t(index)].position;
+            if (canDrop(physics, at, goal))
+            {
+                return index;
+            }
+            // The outside of a lift has a narrow rail. If a corner prevents
+            // a direct drop, slide along it towards the lower end of the lane
+            // instead of repeatedly selecting the floor above our heads.
+            if (lower < 0 && cost < 12.f && goal.y < at.y && at.y - goal.y < 6.f && (goal - at).flat().lengthSq() > 9.f)
+            {
+                lower = index;
+            }
+        }
+        if (lower >= 0)
+        {
+            return lower;
         }
     }
     return order.empty() ? -1 : order.front().second;
@@ -256,11 +320,7 @@ std::optional<Path> PathPlanner::toPosition(Vec3 from, Vec3 to) const
     {
         // Never order a pilot to stand at the last airborne position of a
         // moving target. Prefer the actual deck under that position.
-        auto ground = physics.raycast(to + Vec3{0, .35f, 0}, to - Vec3{0, 55, 0});
-        if (ground.hit)
-        {
-            to.y = ground.point.y;
-        }
+        to = onFloor(physics, to, 55.f);
     }
     if (walkable(physics, from, to) && distance(from, to) < 25)
     {
@@ -429,7 +489,13 @@ std::optional<Vec3> PathFollower::steer(const PhysicsWorld &physics, const Motor
         // touch down, a node above us or right underneath us is stale.
         // Keep intentional long drops from the observation deck.
         float rise = target.y - at.y;
-        if (motor.grounded && (rise > 3.55f || (rise < -3.55f && d < 3.f) || stuckTime > .55f))
+        if (motor.grounded && stuckTime > .35f && canVault(physics, at, target))
+        {
+            jumpRequest = true;
+            return target;
+        }
+        if (motor.grounded &&
+            (rise > 3.55f || (rise < -3.55f && d < 3.f && !canDrop(physics, at, target)) || stuckTime > .55f))
         {
             path.clear();
             return std::nullopt;
@@ -439,6 +505,24 @@ std::optional<Vec3> PathFollower::steer(const PhysicsWorld &physics, const Motor
     float rise = target.y - at.y;
     if (motor.grounded)
     {
+        // A knockback can drop a pilot from Landing's upper walkway into
+        // the loading bay. Replan via the ramp before attempting a jump
+        // if even the theoretical double jump plus a step cannot reach it.
+        constexpr float maxRise =
+            (tuning::jumpSpeed * tuning::jumpSpeed + tuning::airJumpSpeed * tuning::airJumpSpeed) /
+                (2 * tuning::gravity) +
+            tuning::stepHeight;
+        if (stuckTime > .25f)
+        {
+            Vec3 step = (target - at).flat().normalized() * std::min(d, 2.f);
+            Vec3 knee = at + Vec3{0, 1, 0}, peak = at + Vec3{0, maxRise + tuning::capsuleRadius, 0};
+            bool wall = !physics.lineOfSight(knee, knee + step) && !physics.lineOfSight(peak, peak + step);
+            if (rise > maxRise || wall)
+            {
+                path.clear();
+                return std::nullopt;
+            }
+        }
         jumpRequest = stuckTime > .4f || (rise > tuning::stepHeight + .2f && d < 4.5f);
     }
     else

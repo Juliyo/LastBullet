@@ -70,6 +70,9 @@ class PhysicsWorld
     }
     // Sweeps a sphere through the level, for rockets. Returns the first hit.
     RayHit sweepSphere(Vec3 from, Vec3 to, float radius) const;
+    // Ask Bullet about the same capsule and ground tolerance as the motor.
+    bool supported(Vec3 feet) const;
+    bool capsuleClear(Vec3 from, Vec3 to) const;
     MoveResult move(MotorState &state, const MoveIntent &intent, float dt) const;
     // Finds the floor under a point (used to place pickups and spawns).
     float floorBelow(Vec3 point, float maxDrop = 50) const;
