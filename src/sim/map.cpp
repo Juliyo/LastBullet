@@ -318,6 +318,14 @@ MapData MapData::parse(const std::string &text, std::string name)
     {
         s.yaw = yawTowards(middle - s.position);
     }
+    // Landing has seven authored starts but the game supports eight pilots.
+    // Waypoint 29 is a level, three-way junction clear of props and pickups.
+    constexpr size_t landingReserve = 29;
+    if (map.name == "landing" && map.nav.size() > landingReserve)
+    {
+        const auto &p = map.nav[landingReserve].position;
+        map.reserveSpawn = Spawn{p, yawTowards(middle - p)};
+    }
     return map;
 }
 

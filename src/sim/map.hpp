@@ -2,6 +2,7 @@
 // Gameplay geometry, navigation and spawn points, shared by server and client.
 #include "core/math.hpp"
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -86,6 +87,7 @@ struct MapData
     Arena arena = Arena::Landing;
     std::vector<Prop> props;
     std::vector<Spawn> spawns;
+    std::optional<Spawn> reserveSpawn;
     std::vector<PickupSpot> pickups;
     std::vector<NavNode> nav;
     std::vector<MapLight> lights;

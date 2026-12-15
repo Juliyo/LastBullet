@@ -199,6 +199,7 @@ void World::spawn(int slot)
     // Spawn as far as possible from living opponents, with a little noise.
     const Spawn *best = &map_->spawns.front();
     float bestScore = -1;
+    constexpr float clearance = 4.f;
     for (const auto &s : map_->spawns)
     {
         float nearest = 200;
@@ -210,12 +211,18 @@ void World::spawn(int slot)
                 nearest = std::min(nearest, distance(o.motor.position, s.position));
             }
         }
-        float score = nearest + random_.range(0, 12);
+        // Randomness must never make an occupied spawn beat a clear one.
+        const float noise = random_.range(0, 12);
+        float score = nearest < clearance ? nearest : nearest + noise;
         if (score > bestScore)
         {
             bestScore = score;
             best = &s;
         }
+    }
+    if (bestScore < clearance && map_->reserveSpawn)
+    {
+        best = &*map_->reserveSpawn;
     }
     f.motor = {};
     f.motor.position = best->position;
