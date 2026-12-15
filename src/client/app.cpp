@@ -453,7 +453,11 @@ void Application::present(const GameEvent &e)
     case EventType::Jump:
         if (e.detail)
         {
-            effects->boost(e.a);
+            effects->boost(e.a, e.b);
+            if (e.detail == 2)
+            {
+                audio->play(gfx::Cue::Launch, e.a, .62f, 1.48f);
+            }
         }
         audio->play(gfx::Cue::Jump, e.a, e.actor == me ? .45f : .8f, e.detail ? 1.15f : 1.f);
         break;

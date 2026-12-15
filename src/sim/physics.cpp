@@ -276,7 +276,7 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
     }
     s.velocity = {flat.x, s.velocity.y, flat.z};
 
-    if (intent.jump && s.launchTime <= 0)
+    if (intent.jump)
     {
         if (s.grounded)
         {
@@ -286,7 +286,26 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
         }
         else if (!s.airJumpUsed)
         {
-            s.velocity.y = airJumpSpeed;
+            if (s.canRedirect)
+            {
+                // Commit to the new heading immediately, even when reversing.
+                // With no input keep the pad's horizontal momentum. An early
+                // press must never cancel the climb to the upper deck.
+                if (wish.lengthSq() > 0)
+                {
+                    Vec3 impulse = wish.normalized() * redirectSpeed;
+                    s.velocity.x = impulse.x;
+                    s.velocity.z = impulse.z;
+                }
+                s.velocity.y = std::max(s.velocity.y + 2.f, airJumpSpeed);
+                s.launchTime = 0;
+                s.canRedirect = false;
+                result.redirected = true;
+            }
+            else
+            {
+                s.velocity.y = airJumpSpeed;
+            }
             s.airJumpUsed = true;
             result.jumped = result.airJumped = true;
         }
@@ -360,6 +379,7 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
         s.position = probe;
         s.grounded = true;
         s.wedgedTime = 0;
+        s.canRedirect = false;
         s.airJumpUsed = false;
         s.velocity.y = 0;
         if (!wasGrounded)
@@ -423,7 +443,7 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
         }
         if (pad.kind == TransitKind::Launch)
         {
-            if (delta.y > .38f || s.launchTime > 0)
+            if (delta.y > .38f || s.launchTime > 0 || (s.airJumpUsed && s.velocity.y > 0))
             {
                 continue;
             }
@@ -447,6 +467,7 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
             s.launchTime = 0;
         }
         s.airJumpUsed = false;
+        s.canRedirect = pad.kind == TransitKind::Launch;
         s.wedgedTime = 0;
         result = {};
         result.transit = int(i);

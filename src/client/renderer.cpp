@@ -862,8 +862,10 @@ void Renderer::drawPickups(const Frame &f, Shader shader)
         if (item)
         {
             float spin = f.time * 1.4f + float(i);
-            Vec3 at = base + Vec3{0, 1.f + .12f * std::sin(f.time * 2.2f + float(i)), 0};
-            drawStatic(item, fitted(item, at, Mat3::rotationY(spin), size / extent(item->bounds)), shader);
+            Vec3 at = base + Vec3{0, 1.14f + .12f * std::sin(f.time * 2.2f + float(i)), 0};
+            constexpr float pickupScale = 1.22f;
+            drawStatic(item, fitted(item, at, Mat3::rotationY(spin), pickupScale * size / extent(item->bounds)),
+                       shader);
         }
     }
 }

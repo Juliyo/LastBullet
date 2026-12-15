@@ -45,7 +45,7 @@ class Effects
     void impact(Vec3 at, Vec3 normal);
     void hit(Vec3 at);
     void explosion(Vec3 at, Vec3 normal);
-    void boost(Vec3 at);
+    void boost(Vec3 at, Vec3 heading = {});
     void landing(Vec3 at, float speed);
     void rocketTrail(Vec3 at, Vec3 velocity, float dt);
     void spawnFlash(Vec3 at, Color team);

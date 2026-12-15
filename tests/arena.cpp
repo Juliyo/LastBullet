@@ -65,7 +65,7 @@ void routes(const MapData &map, PhysicsWorld &physics)
             auto &predicted = copy.fighters[0].motor;
             if (t.kind == TransitKind::Launch)
             {
-                check(!motor.grounded && motor.launchTime > 0, "missing boost");
+                check(!motor.grounded && motor.launchTime > 0 && predicted.canRedirect, "missing boost");
                 for (int tick = 0; tick < 130 && !motor.grounded; tick++)
                 {
                     MoveIntent input{i == 8 ? Vec3{} : dir, false};
@@ -93,6 +93,42 @@ void routes(const MapData &map, PhysicsWorld &physics)
         }
     }
     check(!errors, "failed landings");
+}
+
+void redirects(const MapData &map, PhysicsWorld &physics)
+{
+    for (const auto &pad : map.transits)
+    {
+        if (pad.kind != TransitKind::Launch)
+        {
+            continue;
+        }
+        for (float progress : {0.f, .55f, .92f})
+        {
+            MotorState flight{pad.entrance, {}};
+            check(physics.move(flight, {}, kTickDt).transit >= 0, "missed takeoff");
+            for (int i = 0; i < int(progress * pad.flight * kTickRate); ++i)
+            {
+                physics.move(flight, {}, kTickDt);
+            }
+            check(flight.canRedirect && !flight.grounded, "lost redirect before landing");
+            Vec3 along = flight.velocity.flat().normalized();
+            for (Vec3 wish : {-along, along.cross({0, 1, 0}), Vec3{}})
+            {
+                MotorState pilot = flight;
+                MoveResult redirect = physics.move(pilot, {wish, true}, kTickDt);
+                check(redirect.redirected && redirect.airJumped && pilot.airJumpUsed && !pilot.canRedirect &&
+                          pilot.launchTime == 0 && redirect.transit < 0,
+                      "pad did not release its flight");
+                check(pilot.velocity.y >=
+                          std::max(flight.velocity.y, tuning::airJumpSpeed) - tuning::gravity * kTickDt - .01f,
+                      "redirect cancelled upward momentum");
+                Vec3 aim = wish.lengthSq() > .5f ? wish : along;
+                check(pilot.velocity.flat().normalized().dot(aim) > .999f, "wrong redirect heading");
+                check(!physics.move(pilot, {wish, true}, kTickDt).jumped, "triple jump");
+            }
+        }
+    }
 }
 
 void verticalMatch(const std::shared_ptr<const MapData> &map, GameMode mode)
@@ -166,9 +202,9 @@ void remoteRoutes(const std::shared_ptr<const MapData> &map)
     HostSession host(map, match, "Host", true);
     RemoteSession traveller({"127.0.0.1", 39613}, "Traveller");
     RemoteSession observer({"127.0.0.1", 39613}, "Observer");
-    auto tick = [&]() {
+    auto tick = [&](Command input = {}) {
         host.tick({});
-        traveller.tick({});
+        traveller.tick(input);
         observer.tick({});
         check(traveller.error().empty() && observer.error().empty(), "client disconnected");
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -253,8 +289,43 @@ void remoteRoutes(const std::shared_ptr<const MapData> &map)
                       std::abs(std::cos(pilot.yaw) - (expectedTurn ? -1.f : 1.f)) < .001f,
                   "inconsistent portal yaw");
             const auto &end = pilot.motor;
-            check(end.grounded && distance(end.position, player.motor.position) < .05f, "clients disagree at landing");
+            check(end.grounded && !end.canRedirect && distance(end.position, player.motor.position) < .05f,
+                  "clients disagree at landing");
         }
+    }
+
+    auto &pad = *std::find_if(map->transits.begin(), map->transits.end(),
+                              [](const Transit &t) { return t.kind == TransitKind::Launch; });
+    player.motor = {pad.entrance, {}};
+    Vec3 reverse = (pad.entrance - pad.exit).flat().normalized();
+    std::array<Session *, 3> sessions{&host, &traveller, &observer};
+    int bursts[3]{};
+    bool turned[3]{};
+    for (int i = 0; i < 53; ++i)
+    {
+        Command input;
+        input.portalTurn = player.portalTurn;
+        input.yaw = yawTowards(reverse);
+        input.forward = 1;
+        input.jump = i == 25 || i == 27;
+        tick(input);
+        for (size_t n = 0; n < sessions.size(); ++n)
+        {
+            for (auto &event : sessions[n]->takeEvents())
+            {
+                if (event.actor == int(slot) && event.type == EventType::Jump && event.detail == 2)
+                {
+                    check(event.b.dot(reverse) > .999f, "redirect event direction");
+                    ++bursts[n];
+                }
+            }
+            const auto &m = sessions[n]->state().fighters[slot].motor;
+            turned[n] |= m.airJumpUsed && !m.canRedirect && m.velocity.dot(reverse) > 10;
+        }
+    }
+    for (size_t n = 0; n < sessions.size(); ++n)
+    {
+        check(turned[n] && bursts[n] == 1, "network redirect was lost or replayed");
     }
 }
 
@@ -322,7 +393,8 @@ int main()
         auto map = std::make_shared<const MapData>(MapData::loadArena(findAssets(), Arena::Vertice));
         PhysicsWorld physics(*map);
         routes(*map, physics);
-        std::puts("Routes and prediction OK");
+        redirects(*map, physics);
+        std::puts("Routes, prediction and directional launch jumps OK");
         portalTurns(*map, physics);
         remoteRoutes(map);
         std::puts("Host, remote traveller and observer agree on all ten transits");

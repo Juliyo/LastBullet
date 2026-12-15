@@ -131,7 +131,7 @@ std::vector<uint8_t> encodeSnapshot(const WorldState &s)
         }
         w.str(f.name);
         w.u8(unsigned(f.bot) | unsigned(f.motor.grounded) << 1 | unsigned(f.motor.airJumpUsed) << 2 |
-             unsigned(f.aiming) << 3 | unsigned(f.portalTurn) << 4);
+             unsigned(f.aiming) << 3 | unsigned(f.portalTurn) << 4 | unsigned(f.motor.canRedirect) << 5);
         w.u8(f.skin);
         w.vec(f.motor.position);
         w.vec(f.motor.velocity);
@@ -211,6 +211,7 @@ bool decodeSnapshot(Reader &r, size_t pickups, WorldState &out)
         f.motor.airJumpUsed = flags & 4;
         f.aiming = flags & 8;
         f.portalTurn = flags & 16;
+        f.motor.canRedirect = flags & 32;
         f.skin = uint8_t(r.u8());
         f.motor.position = r.vec(5000);
         f.motor.velocity = r.vec(500);

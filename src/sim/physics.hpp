@@ -20,6 +20,7 @@ inline constexpr float airResponse = 2.2f;
 inline constexpr float gravity = 32.f;
 inline constexpr float jumpSpeed = 13.f;
 inline constexpr float airJumpSpeed = 11.5f; // the original allowed one jump in the air
+inline constexpr float redirectSpeed = 17.5f;
 inline constexpr float maxFallSpeed = 55.f;
 inline constexpr float walkableNormal = .64f; // about 50 degrees
 } // namespace tuning
@@ -30,9 +31,10 @@ struct MotorState
     Vec3 velocity;
     bool grounded = false;
     bool airJumpUsed = false;
-    float wedgedTime = 0; // seconds held up by steep faces while falling
-    float launchTime = 0; // initial ballistic flight, then free air control
-    float portalTime = 0; // short lockout at a portal exit
+    float wedgedTime = 0;     // seconds held up by steep faces while falling
+    float launchTime = 0;     // initial ballistic flight, then free air control
+    float portalTime = 0;     // short lockout at a portal exit
+    bool canRedirect = false; // stays available in the final, steerable part of a launch
 };
 struct MoveIntent
 {
@@ -41,7 +43,7 @@ struct MoveIntent
 };
 struct MoveResult
 {
-    bool jumped = false, airJumped = false, landed = false;
+    bool jumped = false, airJumped = false, redirected = false, landed = false;
     float impactSpeed = 0;
     int transit = -1;
 };

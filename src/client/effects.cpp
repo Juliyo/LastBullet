@@ -127,7 +127,7 @@ void hologram(Vec3 eye, const Pad &pad, float time)
         k -= std::floor(k);
         float a = float(i) * 2.39996f + phase * .57f;
         Vec3 d{std::sin(a), 0, std::cos(a)};
-        Vec3 q = p + d * (.56f + .16f * k) + up * (1.71f * k);
+        Vec3 q = p + d * (.63f + .21f * k) + up * (1.94f * k);
         c.a = opacity(135 * std::sin(k * kPi));
         streak(eye, q - up * .114f, q, .026f, c);
     }
@@ -255,8 +255,20 @@ void Effects::pulse(Pulse effect)
     pulses.push_back(effect);
 }
 
-void Effects::boost(Vec3 at)
+void Effects::boost(Vec3 at, Vec3 heading)
 {
+    if (heading.lengthSq() > .5f)
+    {
+        Vec3 side = heading.cross({0, 1, 0});
+        for (float sign : {-1.f, 1.f})
+        {
+            Vec3 from = at + side * (.28f * sign);
+            Vec3 trail = -heading * 2.45f + Vec3{0, -1.35f, 0};
+            tracers.push_back({from, from + trail, 0, .22f, .074f, {106, 255, 236, 238}});
+            tracers.push_back({from, from + trail * .63f, 0, .14f, .13f, {134, 218, 255, 196}});
+        }
+        pulse({at, (heading + Vec3{0, .65f, 0}).normalized(), 0, .32f, 2.2f, {88, 255, 210, 218}});
+    }
     pulse({at + Vec3{0, .05f, 0}, {0, 1, 0}, 0, .38f, 1.9f, {109, 231, 255, 192}});
     lights.push_back({at, {.5f, 5.f, 9.f}, 5, .16f, .16f});
     for (int i = 0; i < 16; i++)

@@ -650,6 +650,12 @@ Command Bot::think(const World &w)
         }
     }
 
+    // A dodge or an escape jump must not override a planned pad route.
+    if (f.motor.canRedirect)
+    {
+        c.jump = false;
+    }
+
     // ----- weapon system (WeaponSystem::TakeAimAndShoot) -----------------
     bool aiming = false;
     if (targetSlot >= 0 && targetInFov() && targetAlive() &&

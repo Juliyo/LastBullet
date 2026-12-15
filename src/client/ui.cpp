@@ -593,12 +593,23 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
     if (s.match.phase == Phase::Playing && p.alive() && !p.motor.grounded)
     {
         bool spare = !p.motor.airJumpUsed;
-        c.rect(28, 581, 179, 26, Fade(dark, .8f));
-        c.text(p.motor.launchTime > 0 ? "IMPULSO"
-               : spare                ? "DOBLE SALTO"
-                                      : "SALTO AGOTADO",
-               42, 594, 15, spare ? cyan : muted, 0, true, 1.f);
-        DrawTriangle({186, 587}, {180, 599}, {192, 599}, spare ? cyan : line);
+        if (p.motor.canRedirect)
+        {
+            c.rect(28, 555, 239, 52, Fade(dark, .86f));
+            c.rect(28, 555, 3, 52, cyan);
+            c.text("REDIRIGIR", 42, 570, 17, cyan, 0, true, 1.6f);
+            c.text("Espacio + dirección", 42, 593, 16, WHITE, 0, true);
+            for (float y : {572.f, 581.f})
+            {
+                DrawTriangle({239, y}, {232, y + 7}, {246, y + 7}, cyan);
+            }
+        }
+        else
+        {
+            c.rect(28, 581, 179, 26, Fade(dark, .8f));
+            c.text(spare ? "DOBLE SALTO" : "SALTO AGOTADO", 42, 594, 15, spare ? cyan : muted, 0, true, 1.f);
+            DrawTriangle({186, 587}, {180, 599}, {192, 599}, spare ? cyan : line);
+        }
     }
     Weapon w = arsenal.current;
     int clip = arsenal.clip[size_t(w)], reserve = arsenal.reserve[size_t(w)];

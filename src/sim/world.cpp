@@ -299,7 +299,8 @@ void World::updateFighter(int slot, const Command &c)
     }
     if (move.jumped)
     {
-        emit({EventType::Jump, int8_t(slot), -1, uint8_t(move.airJumped), 0, f.motor.position, {}});
+        emit({EventType::Jump, int8_t(slot), -1, uint8_t(move.redirected ? 2 : move.airJumped), 0, f.motor.position,
+              move.redirected ? f.motor.velocity.flat().normalized() : Vec3{}});
     }
     if (move.landed && move.impactSpeed > 18)
     {
