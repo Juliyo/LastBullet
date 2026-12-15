@@ -1,4 +1,4 @@
-LASTBULLET 3.1     /     LANDING + VÉRTICE     /     PARADOX STUDIOS
+LASTBULLET 3.1.1   /     LANDING + VÉRTICE     /     PARADOX STUDIOS
 ===================================================================
 
 Para jugar
@@ -14,6 +14,7 @@ Para jugar
 Para jugar con amigos
 ----------------------
 
+Comprobad la versión en la parte inferior del menú principal.
 Todos debéis usar la misma versión. Hay sitio para ocho pilotos en total.
 
 1. Uno elige Crear partida, escribe su nombre, elige el mapa y pulsa

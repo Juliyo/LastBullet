@@ -1,4 +1,4 @@
-# LastBullet 3.1
+# LastBullet 3.1.1
 
 LastBullet nació en 2017 como proyecto de último curso de Ingeniería Multimedia.
 El equipo de Paradox Studios creó el juego, sus recursos, el motor gráfico,
@@ -15,7 +15,9 @@ y bots. [LEEME.txt](LEEME.txt) incluye los controles y los primeros pasos.
 
 - **Landing** conserva las rutas y zonas del mapa original. Sus objetos se
   han remodelado en Blender respetando los pivotes y el tamaño de las piezas.
-  Las juntas se ajustan al cargar, sin modificar el JSON de 2017.
+  Las juntas se ajustan al cargar, sin modificar el JSON de 2017. Cuando
+  las siete salidas originales están ocupadas, un punto de reserva en
+  la pasarela evita que dos pilotos aparezcan en el mismo sitio.
 - **Vértice** es una estación de cinco niveles, de 0 a 32 m de altura, con
   diez rampas, seis impulsores turquesa y dos pares de portales violetas.
   Cuando atraviesas un portal, giras 180° y conservas la inclinación de
@@ -127,11 +129,15 @@ ctest --test-dir build --output-on-failure
 ```
 
 El primer comando cubre la simulación, el servidor, ambas escenas OpenGL,
-los impulsos, los portales con dos clientes ENet, la física de los cuerpos
-y los trayectos desde las apariciones. La prueba `--all` recorre todos los
-pares de destinos donde puede detenerse un bot. Las pruebas de red arrancan
-un servidor dedicado con dos clientes locales. Con `-Graphics` lanzan el
-juego y verifican que ambos entran en la misma ronda.
+los impulsos, los portales, la física de los cuerpos y las rutas de los
+bots. Incluye una sala de ocho pilotos que comprueba la sustitución de
+bots por invitados, el aviso de sala llena y la entrada con la ronda en curso.
+La prueba `--all` recorre todos los pares de destinos donde puede detenerse
+un bot en Vértice. También simula la vuelta al recorrido desde cornisas,
+techos y barandillas en Clásico y Arsenal.
+
+Las pruebas de red arrancan un servidor dedicado con dos clientes locales.
+Con `-Graphics` lanzan el juego y verifican que ambos entran en la misma ronda.
 
 Después de compilar con `-Package`, `test-portable.ps1` comprueba la suma
 del ZIP y lo extrae fuera del proyecto. Usa exclusivamente los ejecutables

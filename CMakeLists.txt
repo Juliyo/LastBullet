@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(LastBullet VERSION 3.1.0 LANGUAGES C CXX)
+project(LastBullet VERSION 3.1.1 LANGUAGES C CXX)
 include(FetchContent)
 include(CTest)
 
@@ -107,6 +107,7 @@ if(LB_CLIENT)
 
     file(GLOB client_sources CONFIGURE_DEPENDS src/client/*.cpp)
     add_executable(LastBullet WIN32 ${client_sources})
+    target_compile_definitions(LastBullet PRIVATE LB_VERSION="${PROJECT_VERSION}")
     target_link_libraries(LastBullet PRIVATE lb_game lb_ragdoll raylib nlohmann_json::nlohmann_json)
     target_include_directories(LastBullet SYSTEM PRIVATE ${raylib_SOURCE_DIR}/src)
     lb_warnings(LastBullet)
