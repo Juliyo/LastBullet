@@ -254,6 +254,101 @@ void coreField(Vec3 eye, Vec3 right, Vec3 up, const CoreGlow &core, float time)
     }
 }
 
+constexpr float kScreens = 131.1f; // from the centre to the giant screens, see tools/build_distrito.py
+
+void aura(Vec3 eye, const Aura &a, float time)
+{
+    Color c = a.colour;
+    if (a.kind == Aura::Cone)
+    {
+        // Two crossed ribbons that widen with the distance.
+        Vec3 axis = (a.to - a.from).normalized();
+        Vec3 side = axis.cross(eye - a.from).normalized();
+        c.a = opacity(34 * a.strength);
+        ribbon(a.to, a.from, side * a.radius, side * .5f, c, .12f);
+        ribbon(a.to, a.from, side * (a.radius * .45f), side * .25f, c, .2f);
+        c.a = opacity(190 * a.strength);
+        quad(a.from, side * 2.6f, side.cross(axis) * 2.6f, c);
+        return;
+    }
+    if (a.kind == Aura::Beam)
+    {
+        Vec3 axis = a.to - a.from, way = axis.normalized();
+        Vec3 side = way.cross({0, 1, 0}).normalized(), above = side.cross(way);
+        Vec3 last[2];
+        for (int j = 0; j <= 20; j++)
+        {
+            float k = float(j) / 20, swell = std::sin(k * kPi) * .22f;
+            for (int s = 0; s < 2; s++)
+            {
+                float turn = k * 15 - time * 12 + float(s) * kPi;
+                Vec3 p = a.from + axis * k + side * (std::cos(turn) * swell) + above * (std::sin(turn) * swell);
+                if (j)
+                {
+                    c.a = 210;
+                    streak(eye, last[s], p, .05f, c, 1);
+                    c.a = 60;
+                    streak(eye, last[s], p, .22f, c, 1);
+                }
+                last[s] = p;
+            }
+        }
+        for (int s = 0; s < 3; s++)
+        {
+            c.a = opacity(150 - 40 * float(s));
+            arc(a.to + Vec3{0, -.9f + std::fmod(time * 1.4f + float(s) * .6f, 1.8f), 0}, {0, 1, 0}, .72f, .05f, c, 24);
+        }
+        return;
+    }
+    // A shield: meridians, parallels and a rim that faces the observer.
+    const float r = a.radius;
+    const float flicker = a.strength < .35f ? .65f + .35f * std::sin(time * 34) : 1.f;
+    c.a = opacity(74 * flicker);
+    for (int j = 1; j < 5; j++)
+    {
+        float h = float(j) / 5 * kPi / 2;
+        arc(a.from + Vec3{0, r * std::sin(h), 0}, {0, 1, 0}, r * std::cos(h), .035f, c, 48);
+    }
+    for (int j = 0; j < 8; j++)
+    {
+        float t = float(j) * kPi / 8 + time * .05f;
+        arc(a.from, {std::cos(t), 0, std::sin(t)}, r, .035f, c, 48, 0, 2 * kPi);
+    }
+    // Overlapping bands of light make up the skin.
+    c.a = opacity(34 * flicker);
+    constexpr float step = kPi / 2 / 6;
+    for (int j = 0; j < 6; j++)
+    {
+        const float h = (float(j) + .5f) * step;
+        auto point = [&](int k, Vec3 &tangent) {
+            float t = float(k) * kPi / 16;
+            Vec3 ring{std::cos(t), 0, std::sin(t)};
+            tangent = (ring * -std::sin(h) + Vec3{0, std::cos(h), 0}) * (r * step * 1.1f);
+            return a.from + (ring * std::cos(h) + Vec3{0, std::sin(h), 0}) * r;
+        };
+        for (int k = 0; k < 32; k++)
+        {
+            Vec3 left, right;
+            Vec3 p = point(k, left), q = point(k + 1, right);
+            ribbon(p, q, left, right, c);
+        }
+    }
+    c.a = opacity(190 * flicker);
+    arc(a.from + Vec3{0, .08f, 0}, {0, 1, 0}, r, .10f, c, 64);
+    Vec3 to = eye - a.from;
+    if (to.length() > r * 1.05f)
+    {
+        c.a = opacity((60 + 60 * a.strength) * flicker);
+        arc(a.from, to.normalized(), r, .55f, c, 72);
+        c.a = opacity(26 * flicker);
+        arc(a.from, to.normalized(), r * .7f, r * .42f, c, 48);
+    }
+    // A band of energy runs up the dome.
+    float k = time * .45f - std::floor(time * .45f);
+    c.a = opacity(150 * (1 - k) * flicker);
+    arc(a.from + Vec3{0, r * std::sin(k * kPi / 2), 0}, {0, 1, 0}, r * std::cos(k * kPi / 2), .16f, c, 48);
+}
+
 void beacon(Vec3 eye, const Beacon &b, float time)
 {
     const Vec3 axis{0, 1, 0};
@@ -353,39 +448,119 @@ void Effects::coreBlast(Vec3 at)
     }
 }
 
-void Effects::collapse(Vec3 at, const Mat3 &basis)
+void Effects::collapse(Vec3 at, const Mat3 &basis, Vec3 half, bool floor)
 {
     const Vec3 u = basis.column(0), v = basis.column(1), n = basis.column(2);
-    for (int i = 0; i < 46; i++)
+    auto inside = [&] {
+        return at + u * random.range(-half.x, half.x) + v * random.range(-half.y, half.y) +
+               n * random.range(-half.z, half.z);
+    };
+    for (int i = 0; i < (floor ? 10 : 7); i++)
     {
-        Vec3 p = at + u * random.range(-2.9f, 2.9f) + v * random.range(-3.4f, 3.4f);
-        float side = i % 2 ? 1.f : -1.f;
-        emit({p,
-              n * (side * random.range(.6f, 4.f)) + Vec3{0, random.range(-.5f, 1.2f), 0},
-              0,
-              random.range(.9f, 2.1f),
-              random.range(1.1f, 2.3f),
-              1.3f,
-              1.9f,
-              .5f,
-              random.range(-1, 1),
-              random.range(0, 6.28f),
-              {208, 196, 172, 150},
-              false,
-              true});
+        Vec3 out = floor ? Vec3{random.range(-2, 2), random.range(-3, .6f), random.range(-2, 2)}
+                         : n * random.range(-3.4f, 3.4f) + Vec3{0, random.range(-.8f, 1.f), 0};
+        emit({inside(), out, 0, random.range(1.f, 2.4f), random.range(1.2f, 2.5f), 1.4f, 1.9f, .5f,
+              random.range(-1, 1), random.range(0, 6.28f), {198, 188, 170, 140}, false, true});
     }
-    // Chunks: small dark specks and the sparks of the cut frame.
-    for (int i = 0; i < 90; i++)
+    // Small dark specks, and the sparks of the cut bars.
+    for (int i = 0; i < 12; i++)
     {
-        Vec3 p = at + u * random.range(-2.9f, 2.9f) + v * random.range(-3.4f, 3.4f);
-        Vec3 d = n * random.range(-9, 9) + u * random.range(-3, 3) + Vec3{0, random.range(-1, 6), 0};
-        bool spark = i % 5 == 0;
-        emit({p, d, 0, random.range(.5f, 1.1f), spark ? .07f : random.range(.12f, .34f), 0, .4f, 24,
+        Vec3 d{random.range(-6, 6), random.range(-1, 6), random.range(-6, 6)};
+        bool spark = i % 4 == 0;
+        emit({inside(), d, 0, random.range(.5f, 1.1f), spark ? .07f : random.range(.12f, .3f), 0, .4f, 24,
               random.range(-9, 9), random.range(0, 6.28f),
-              spark ? Color{255, 190, 110, 255} : Color{226, 210, 180, 255}, spark, !spark});
+              spark ? Color{255, 190, 110, 255} : Color{206, 196, 176, 255}, spark, !spark});
     }
-    pulse({at, n, 0, .35f, 3.6f, {255, 214, 160, 150}});
-    lights.push_back({at, {22, 15, 8}, 9, .2f, .2f});
+}
+
+void Effects::burn(Vec3 at, float radius, float dt)
+{
+    auto spot = [&](float share) {
+        float a = random.range(0, 6.28f), r = radius * share * std::sqrt(random.range(0, 1));
+        return at + Vec3{std::cos(a) * r, .1f, std::sin(a) * r};
+    };
+    if (random.range(0, 1) < dt * 34)
+    {
+        emit({spot(.92f), {random.range(-.4f, .4f), random.range(1.2f, 3.4f), random.range(-.4f, .4f)}, 0,
+              random.range(.45f, .9f), random.range(1.5f, 2.7f), -.7f, .6f, -1.5f, random.range(-1, 1),
+              random.range(0, 6.28f), {255, 190, 110, 210}, true, false});
+    }
+    if (random.range(0, 1) < dt * 26)
+    {
+        emit({spot(1), {random.range(-1, 1), random.range(2, 6), random.range(-1, 1)}, 0, random.range(.6f, 1.3f), .07f,
+              0, .6f, -1, 0, 0, {255, 168, 74, 255}, true, false});
+    }
+    if (random.range(0, 1) < dt * 7)
+    {
+        emit({spot(.8f) + Vec3{0, 1.6f, 0}, {.4f, random.range(1.6f, 2.8f), .2f}, 0, random.range(1.4f, 2.4f), 1.6f,
+              1.1f, .3f, -.3f, random.range(-.6f, .6f), random.range(0, 6.28f), {44, 40, 40, 110}, false, true});
+    }
+    if (random.range(0, 1) < dt * 15)
+    {
+        lights.push_back({at + Vec3{0, 1.1f, 0}, {26, 10, 2.6f}, radius * 2.1f, .12f, .12f});
+    }
+}
+
+void Effects::poison(Vec3 at, float radius, float dt)
+{
+    if (random.range(0, 1) < dt * 26)
+    {
+        float a = random.range(0, 6.28f), r = radius * .9f * std::sqrt(random.range(0, 1));
+        emit({at + Vec3{std::cos(a) * r, random.range(.2f, 2.2f), std::sin(a) * r},
+              {random.range(-.5f, .5f), random.range(0, .5f), random.range(-.5f, .5f)}, 0, random.range(1.2f, 2.3f),
+              random.range(2.2f, 3.6f), .5f, .8f, 0, random.range(-.5f, .5f), random.range(0, 6.28f),
+              {138, 214, 62, 105}, false, true});
+    }
+}
+
+void Effects::shellTrail(Vec3 at, Color colour, float dt)
+{
+    if (random.range(0, 1) < dt * 70)
+    {
+        emit({at, {random.range(-.4f, .4f), random.range(-.4f, .4f), random.range(-.4f, .4f)}, 0, .42f, .16f, -.1f, 1,
+              0, 0, 0, colour, true, false});
+    }
+}
+
+void Effects::meteorTrail(Vec3 at, Vec3 velocity, float dt)
+{
+    const Vec3 back = velocity.normalized() * -1.f;
+    for (int i = 0; i < 2; i++)
+    {
+        if (random.range(0, 1) < dt * 70)
+        {
+            emit({at + back * random.range(0, 2.4f), back * 6 + Vec3{random.range(-1, 1), 0, random.range(-1, 1)}, 0,
+                  random.range(.3f, .6f), random.range(1.8f, 3), -1.2f, .8f, 0, random.range(-2, 2),
+                  random.range(0, 6.28f), {255, 178, 90, 230}, true, false});
+        }
+    }
+    if (random.range(0, 1) < dt * 40)
+    {
+        emit({at + back * 2.2f, {random.range(-.6f, .6f), .4f, random.range(-.6f, .6f)}, 0, random.range(1, 2), 1.6f,
+              1.8f, .5f, 0, random.range(-1, 1), random.range(0, 6.28f), {70, 62, 60, 150}, false, true});
+    }
+    if (random.range(0, 1) < dt * 20)
+    {
+        lights.push_back({at, {30, 13, 4}, 16, .08f, .08f});
+    }
+}
+
+void Effects::confetti(Vec3 at, int count)
+{
+    static const Color tones[] = {{90, 225, 255, 255}, {255, 150, 60, 255}, {196, 120, 255, 255}, {255, 224, 120, 255}};
+    for (int i = 0; i < count; i++)
+    {
+        float a = random.range(0, 6.28f), r = random.range(0, 4);
+        emit({at + Vec3{std::cos(a) * r, random.range(0, 1.4f), std::sin(a) * r},
+              {std::cos(a) * random.range(1, 6), random.range(5, 13), std::sin(a) * random.range(1, 6)}, 0,
+              random.range(2, 4), random.range(.10f, .17f), 0, 1.7f, 6, random.range(-9, 9), random.range(0, 6.28f),
+              tones[size_t(i) % 4], true, false});
+    }
+}
+
+void Effects::wave(Vec3 at, Vec3 normal, float radius, Color colour, float time)
+{
+    pulse({at, normal, 0, time, radius, colour});
 }
 
 void Effects::cash(Vec3 at, Color colour)
@@ -818,7 +993,8 @@ void Effects::collectLights(std::vector<DynamicLight> &out) const
 }
 
 void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> pads, const MapData &map, float time,
-                   int quality, const Ferry &ferry, const CoreGlow &core, std::span<const Beacon> beacons) const
+                   int quality, const Ferry &ferry, const CoreGlow &core, std::span<const Beacon> beacons,
+                   std::span<const Aura> auras, Texture screen) const
 {
     Vec3 eye{camera.position.x, camera.position.y, camera.position.z};
     Vec3 front = (Vec3{camera.target.x, camera.target.y, camera.target.z} - eye).normalized();
@@ -848,6 +1024,21 @@ void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> p
             if (t.kind == TransitKind::Portal)
             {
                 quad(t.entrance + Vec3{0, 2.64f, 0}, {2.32f, 0, 0}, {0, 2.44f, 0}, WHITE);
+            }
+        }
+        flush();
+    }
+    if (screen.id && map.arena == Arena::Distrito)
+    {
+        // The giant screens over three of the stands.
+        batch(screen, 1.9f);
+        for (int i = 1; i < 6; i += 2)
+        {
+            float a = float(i) * kPi / 3;
+            Vec3 side{std::cos(a), 0, -std::sin(a)}, out{std::sin(a), 0, std::cos(a)};
+            for (float shift : {-32.f, 32.f})
+            {
+                quad(out * kScreens + side * shift + Vec3{0, 18.2f, 0}, side * -13.9f, {0, 4.4f, 0}, WHITE);
             }
         }
         flush();
@@ -974,6 +1165,10 @@ void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> p
     for (const auto &b : beacons)
     {
         beacon(eye, b, time);
+    }
+    for (const auto &a : auras)
+    {
+        aura(eye, a, time);
     }
     if (quality > 0)
     {

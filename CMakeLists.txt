@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(LastBullet VERSION 3.3.0 LANGUAGES C CXX)
+project(LastBullet VERSION 3.5.0 LANGUAGES C CXX)
 include(FetchContent)
 include(CTest)
 
@@ -61,7 +61,7 @@ endif()
 
 # --------------------------------------------------------------- modules --
 # sim: map, physics, weapons, match rules. Headless and deterministic.
-add_library(lb_sim STATIC src/sim/map.cpp src/sim/physics.cpp src/sim/world.cpp src/sim/heist.cpp)
+add_library(lb_sim STATIC src/sim/map.cpp src/sim/physics.cpp src/sim/world.cpp src/sim/heist.cpp src/sim/kit.cpp src/sim/demolition.cpp)
 target_include_directories(lb_sim PUBLIC src)
 target_include_directories(lb_sim SYSTEM PRIVATE ${bullet_SOURCE_DIR}/src)
 target_link_libraries(lb_sim PRIVATE BulletCollision LinearMath nlohmann_json::nlohmann_json)

@@ -1,6 +1,7 @@
 #pragma once
 // Weapon definitions. Values come from the 2017 sources (Pistola.cpp,
 // Asalto.cpp, Sniper.cpp, RocketLauncher.cpp, RocketBullet.cpp) unless noted.
+#include "core/math.hpp"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -12,9 +13,12 @@ enum class Weapon : uint8_t
     Pistol,
     Assault,
     Sniper,
-    Rocket
+    Rocket,
+    Shotgun, // Atraco only, like the next one
+    Machine
 };
-inline constexpr int kWeaponCount = 4;
+inline constexpr int kWeaponCount = 6;
+inline constexpr int kStages = 4; // weapons that Arsenal goes through
 
 struct WeaponSpec
 {
@@ -29,15 +33,19 @@ struct WeaponSpec
     float range;
     float recoil;  // view kick in radians
     float aimZoom; // field of view multiplier while aiming
+    int heistDamage;
+    int pellets = 1;
 };
 
 inline constexpr std::array<WeaponSpec, kWeaponCount> kWeapons{{
-    {"PISTOLA", 20, 12, 6, .18f, .5f, .012f, .004f, 120, .018f, .8f},
+    {"PISTOLA", 20, 12, 6, .18f, .5f, .012f, .004f, 120, .018f, .8f, 32},
     // The original assault rifle dealt 30 per bullet every 80 ms, which killed
     // in a third of a second once hitscan became reliable. Damage is lowered.
-    {"ASALTO", 17, 30, 4, .08f, 1.45f, .03f, .012f, 120, .012f, .75f},
-    {"SNIPER", 100, 5, 2, 1.5f, 1.f, .05f, 0, 400, .06f, .3f},
-    {"LANZACOHETES", 0, 5, 2, .35f, 1.5f, 0, 0, 0, .05f, .85f},
+    {"ASALTO", 17, 30, 4, .08f, 1.45f, .03f, .012f, 120, .012f, .75f, 20},
+    {"SNIPER", 100, 5, 2, 1.5f, 1.f, .05f, 0, 400, .06f, .3f, 135},
+    {"LANZACOHETES", 0, 5, 2, .35f, 1.5f, 0, 0, 0, .05f, .85f, 0},
+    {"ESCOPETA", 13, 7, 4, .62f, 1.5f, .062f, .045f, 42, .05f, .85f, 13, 10},
+    {"AMETRALLADORA", 15, 70, 3, .092f, 2.6f, .042f, .02f, 130, .011f, .8f, 20},
 }};
 
 namespace rocket
@@ -62,6 +70,7 @@ struct Arsenal
     std::array<int16_t, kWeaponCount> clip{};
     std::array<int16_t, kWeaponCount> reserve{};
     uint8_t owned = 1; // bit per weapon; the pistol stays available in Classic
+    bool endless = false; // Atraco: the magazines never run out
     Weapon current = Weapon::Pistol;
     Weapon pending = Weapon::Pistol;
     float cooldown = 0;  // until the next shot
@@ -92,6 +101,12 @@ struct Arsenal
         owned = 0;
         current = pending = w;
         give(w);
+    }
+    void loadout(Weapon primary, Weapon secondary)
+    {
+        equipOnly(primary);
+        give(secondary);
+        endless = true;
     }
     // Picking up a weapon refills it, as WeaponSystem::setWeapon did.
     void give(Weapon w)
@@ -134,7 +149,7 @@ struct Arsenal
     {
         auto &s = spec(current);
         size_t i = size_t(current);
-        if (reloading > 0 || clip[i] >= s.magazine || reserve[i] <= 0)
+        if (reloading > 0 || clip[i] >= s.magazine || (reserve[i] <= 0 && !endless))
         {
             return false;
         }
@@ -153,9 +168,10 @@ struct Arsenal
             {
                 reloading = 0;
                 size_t i = size_t(current);
-                int add = std::min<int>(reserve[i], spec(current).magazine - clip[i]);
+                int need = spec(current).magazine - clip[i];
+                int add = endless ? need : std::min<int>(reserve[i], need);
                 clip[i] = int16_t(clip[i] + add);
-                reserve[i] = int16_t(reserve[i] - add);
+                reserve[i] = int16_t(reserve[i] - (endless ? 0 : add));
                 return true;
             }
         }

@@ -163,7 +163,11 @@ class Bot
     float noiseTimer = 0, strafeTimer = 0, dodgeTimer = 0, objectiveTimer = 0;
     Vec3 objective;
     bool interact = false; // hold the use key and stand still
-    int chosenStation = -1;
+    int chosenStation = -1, focus = 0; // Atraco: the loot of the squad
+    // A carrier that stops getting closer tries the other station, then throws.
+    float haulBest = 1e9f, haulTime = 0;
+    int haulSwaps = 0;
+    bool heave = false;
     Vec3 escapeDir; // escape manoeuvre out of nooks
     float escapeTime = 0;
     int strafeSign = 1;
@@ -172,8 +176,15 @@ class Bot
 
     void createFuzzyRules();
     void followHeist();
+    void useKit(Command &c); // abilities, gadgets and grenades of Atraco
+    float strength(const Fighter &f) const
+    {
+        return 100.f * float(f.health) / float(f.vitality);
+    }
+    float kitTimer = 0;
     void walkTo(Vec3 goal, float tolerance);
     bool closestMate(Vec3 where) const;
+    int chooseLoot() const;
     void updateTargeting();
     Weapon chooseWeapon(float distanceToTarget);
     bool wantsHealth();

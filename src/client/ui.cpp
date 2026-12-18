@@ -1,5 +1,6 @@
 #include "client/ui.hpp"
 #include "client/effects.hpp"
+#include "client/controls.hpp"
 #include "client/shaders.hpp"
 #include <algorithm>
 #include <cmath>
@@ -29,7 +30,7 @@ Color squadColor(int squad)
 // Floors of 8 m with a plan each; zero for a single one.
 int floorsOf(const MapData &map)
 {
-    return map.arena == Arena::Vertice ? 5 : map.arena == Arena::Distrito ? 3 : 0;
+    return map.arena == Arena::Vertice ? 5 : map.arena == Arena::Distrito ? 6 : 0;
 }
 constexpr const char *kDifficulties[] = {"Fácil", "Media", "Difícil", "Pesadilla"};
 // Weapon icons inside LastBulletHUD2.png (pistol, assault, sniper, rocket launcher).
@@ -75,6 +76,7 @@ struct Canvas
     Vector2 mouse{float(GetMouseX()) / scale - dx, float(GetMouseY()) / scale - dy};
     bool click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
     bool hand = false;
+    std::vector<Rectangle> markerAreas;
     Canvas(Font a, Font b) : heading(a), body(b)
     {
         BeginMode2D({{dx * scale, dy * scale}, {0, 0}, 0, scale});
@@ -109,6 +111,12 @@ struct Canvas
         Font f = big ? heading : body;
         float w = MeasureTextEx(f, s.c_str(), size, spacing).x;
         DrawTextEx(f, s.c_str(), {x - w * align, y - size * .5f}, size, spacing, color);
+    }
+    void fit(const string &s,float x,float y,float maxWidth,float size,Color color,float align=0,bool big=true)
+    {
+        float measured=width(s,size,big);
+        if(measured>maxWidth) size*=maxWidth/measured;
+        text(s,x,y,size,color,align,big);
     }
     bool hover(Rectangle r)
     {
@@ -238,6 +246,33 @@ void worldMarker(Canvas &c, const HudInfo &h, const Marker &m)
     {
         return;
     }
+    string label = m.label.empty() ? std::to_string(int(d.length())) + " m" : m.label;
+    float w = c.width(label, 15, true) + 14;
+    if(h.state->match.mode==GameMode::Heist)
+    {
+        // Several objectives can lie in the same direction. Keep their labels
+        // apart at the edges without moving markers over the sight line.
+        at.x=std::clamp(at.x,w*.5f+6-c.dx,1274.f+c.dx-w*.5f);
+        if(at.x<201-c.dx && at.y<291-c.dy) at.y=310-c.dy;
+        if(std::abs(at.x-640)<274 && at.y<177-c.dy) at.y=183-c.dy;
+        if(std::abs(at.x-640)<70 && std::abs(at.y-360)<66) at.y=290;
+        bool placed=false;
+        for(float offset : {0.f,-63.f,63.f,-126.f,126.f,-189.f,189.f})
+        {
+            float y=at.y+offset;
+            if(y<173-c.dy || y>550+c.dy || (at.x<201-c.dx && y<305-c.dy) ||
+               (std::abs(at.x-640)<92 && std::abs(y-360)<66)) continue;
+            Rectangle area{at.x-w*.5f-4,y-19,w+8,61};
+            if(std::none_of(c.markerAreas.begin(),c.markerAreas.end(),[&](Rectangle r){return CheckCollisionRecs(r,area);}))
+            {
+                at.y=y;
+                c.markerAreas.push_back(area);
+                placed=true;
+                break;
+            }
+        }
+        if(!placed) return;
+    }
     Color mark = Fade(m.tone, m.strength * alpha);
     float size = m.size;
     DrawPoly(at, 4, size + 4, 0, Fade(dark, .82f * alpha));
@@ -255,10 +290,9 @@ void worldMarker(Canvas &c, const HudInfo &h, const Marker &m)
         Vector2 side{-dir.y * 8, dir.x * 8};
         DrawTriangle(tip, {base.x - side.x, base.y - side.y}, {base.x + side.x, base.y + side.y}, mark);
     }
-    string label = m.label.empty() ? std::to_string(int(d.length())) + " m" : m.label;
-    float w = c.width(label, 16, true) + 12;
-    c.rect(at.x - w / 2, at.y + 19, w, 20, Fade(dark, .78f * alpha));
-    c.text(label, at.x, at.y + 29, 16, Fade(WHITE, alpha), .5f, true);
+    float opacity=std::min(1.f,m.strength*1.35f)*alpha;
+    c.rect(at.x - w / 2, at.y + 19, w, 20, Fade(dark, .86f * opacity));
+    c.text(label, at.x, at.y + 29, 15, Fade(WHITE, opacity), .5f, true);
 }
 
 string seconds(int ticks)
@@ -283,9 +317,8 @@ void coreMarker(Canvas &c, const HudInfo &h)
 
 constexpr Color gold{255, 196, 70, 255}, mint{70, 255, 170, 255};
 
-Vec3 lootPosition(const WorldState &s)
+Vec3 lootPosition(const WorldState &s, const Loot &l)
 {
-    const auto &l = s.match.heist;
     return l.carrier >= 0 ? s.fighters[size_t(l.carrier)].motor.position : l.position;
 }
 
@@ -293,50 +326,57 @@ Vec3 lootPosition(const WorldState &s)
 void heistMarkers(Canvas &c, const HudInfo &h)
 {
     const auto &s = *h.state;
-    const auto &l = s.match.heist;
     const int squad = s.fighters[size_t(h.local)].squad;
     if (s.match.phase != Phase::Playing)
     {
         return;
     }
     const Vec3 above{0, 4.4f, 0};
-    auto stations = [&](bool main) {
-        for (int i : l.station)
-        {
-            worldMarker(
-                c, h,
-                {h.map->stations[size_t(i)].position + above, mint, "", main, main ? 1.f : .5f, main ? 11.f : 7.f});
-        }
-    };
-    switch (l.status)
+    const int own = s.match.heist.carriedBy(h.local);
+    for (int box = 0; box < heist::loots; box++)
     {
-    case LootStatus::Waiting:
-    case LootStatus::Locked:
-        worldMarker(c, h,
-                    {h.map->vaults[l.vault].position + above, gold,
-                     l.status == LootStatus::Waiting ? seconds(l.timer) : string(), l.status == LootStatus::Locked,
-                     l.status == LootStatus::Waiting ? .55f : 1.f});
-        break;
-    case LootStatus::Loose:
-        worldMarker(c, h, {l.position + Vec3{0, 2, 0}, gold, "", true, 1, 12, 5});
-        stations(false);
-        break;
-    case LootStatus::Carried: {
-        bool ours = s.fighters[size_t(l.carrier)].squad == squad;
-        stations(ours);
-        if (l.carrier != h.local)
+        const auto &l = s.match.heist.loot[size_t(box)];
+        const string mark(1, char('A' + box));
+        const float fade = own >= 0 && own != box ? .4f : 1.f; // first things first
+        auto stations = [&](bool main) {
+            for (int i = 0; i < int(l.station.size()); i++)
+            {
+                worldMarker(c, h,
+                            {s.station(*h.map, box, i).position + above, mint, main ? mark : string(), main,
+                             main ? 1.f : .4f, main ? 11.f : 6.f});
+            }
+        };
+        switch (l.status)
         {
+        case LootStatus::Waiting:
             worldMarker(c, h,
-                        {lootPosition(s) + Vec3{0, 6.4f, 0}, ours ? gold : pilotColor(s, l.carrier), "", true, 1,
-                         12 + 2.f * std::sin(h.time * 6)});
+                        {s.vault(*h.map, box).position + above, gold, mark + "  " + seconds(l.timer), false,
+                         .55f * fade});
+            break;
+        case LootStatus::Locked:
+            worldMarker(c, h, {s.vault(*h.map, box).position + above, gold, mark, true, fade});
+            break;
+        case LootStatus::Loose:
+            worldMarker(c, h, {l.position + Vec3{0, 2, 0}, gold, mark, true, fade, 12, 5});
+            stations(false);
+            break;
+        case LootStatus::Carried: {
+            const bool ours = s.fighters[size_t(l.carrier)].squad == squad;
+            stations(ours);
+            if (l.carrier != h.local)
+            {
+                worldMarker(c, h,
+                            {lootPosition(s, l) + Vec3{0, 6.4f, 0}, ours ? gold : pilotColor(s, l.carrier), mark, true,
+                             fade, 12 + 2.f * std::sin(h.time * 6)});
+            }
+            break;
         }
-        break;
-    }
-    case LootStatus::Transfer:
-        worldMarker(c, h,
-                    {l.position + above, squadColor(l.owner), seconds(l.timer), true, 1,
-                     l.owner == squad ? 11.f : 12 + 2.f * std::sin(h.time * 7), 4});
-        break;
+        case LootStatus::Transfer:
+            worldMarker(c, h,
+                        {l.position + above, squadColor(l.owner), mark + "  " + seconds(l.timer), true, fade,
+                         l.owner == squad ? 11.f : 12 + 2.f * std::sin(h.time * 7), 4});
+            break;
+        }
     }
     for (int i = 0; i < kMaxPlayers; i++)
     {
@@ -347,6 +387,8 @@ void heistMarkers(Canvas &c, const HudInfo &h)
         }
     }
 }
+
+void showPanel(Canvas &c, const HudInfo &h);
 
 // The money of the three squads against the goal, and what is going on.
 void heistPanel(Canvas &c, const HudInfo &h)
@@ -371,58 +413,314 @@ void heistPanel(Canvas &c, const HudInfo &h)
         c.rect(x + 1, 69,
                (cell - 2) * std::clamp(float(l.cash[size_t(i)]) / float(std::max(1, s.match.goal())), 0.f, 1.f), 3,
                tone);
-        if (l.status == LootStatus::Transfer && l.owner == i)
+        if (const int coming = int(std::count_if(l.loot.begin(), l.loot.end(),
+                                                 [&](const Loot &x) {
+                                                     return x.status == LootStatus::Transfer && x.owner == i;
+                                                 })))
         {
             // What the running transfer would add.
             float from = std::clamp(float(l.cash[size_t(i)]) / float(s.match.goal()), 0.f, 1.f);
-            float to = std::clamp(float(l.cash[size_t(i)] + heist::lootValue) / float(s.match.goal()), 0.f, 1.f);
+            float to = std::clamp(float(l.cash[size_t(i)] + coming * l.prize()) / float(s.match.goal()), 0.f, 1.f);
             c.rect(x + 1 + (cell - 2) * from, 69, (cell - 2) * (to - from), 3,
                    Fade(WHITE, .45f + .35f * std::sin(h.time * 6)));
         }
     }
-    string label, right;
-    Color tone = gold;
-    float progress = 0;
-    bool urgent = false;
-    switch (l.status)
+    // One line for each loot, with the letter of its marker.
+    for (int box = 0; box < heist::loots; box++)
     {
-    case LootStatus::Waiting:
-        label = "PRÓXIMA CAJA FUERTE";
-        right = seconds(l.timer);
-        break;
-    case LootStatus::Locked:
-        label = "ABRE LA CAJA FUERTE";
-        right = money(heist::lootValue);
-        break;
-    case LootStatus::Loose:
-        label = "BOTÍN SUELTO";
-        right = seconds(l.timer);
-        break;
-    case LootStatus::Carried: {
-        const auto &f = s.fighters[size_t(l.carrier)];
-        bool ours = f.squad == squad;
-        tone = pilotColor(s, l.carrier);
-        label = l.carrier == h.local ? "LLÉVALO A UNA ESTACIÓN"
-                : ours               ? "ESCOLTA A " + f.name
-                                     : "QUITA EL BOTÍN A " + f.name;
-        break;
+        const auto &x = l.loot[size_t(box)];
+        const float y = 77 + float(box) * 31;
+        string label, right;
+        Color tone = gold;
+        float progress = 0;
+        bool urgent = false;
+        switch (x.status)
+        {
+        case LootStatus::Waiting:
+            label = "PRÓXIMA CAJA FUERTE";
+            right = seconds(x.timer);
+            break;
+        case LootStatus::Locked:
+            label = x.timer < 20 * kTickRate ? "LA CAJA SE TRASLADA" : "ABRE LA CAJA FUERTE";
+            right = x.timer < 20 * kTickRate ? seconds(x.timer) : money(l.prize());
+            urgent = x.timer < 10 * kTickRate;
+            break;
+        case LootStatus::Loose:
+            label = "BOTÍN SUELTO";
+            right = seconds(x.timer);
+            break;
+        case LootStatus::Carried: {
+            const auto &f = s.fighters[size_t(x.carrier)];
+            bool ours = f.squad == squad;
+            tone = pilotColor(s, x.carrier);
+            label = x.carrier == h.local ? "LLÉVALO A UNA ESTACIÓN"
+                    : ours               ? "ESCOLTA A " + f.name
+                                         : "QUITA EL BOTÍN A " + f.name;
+            break;
+        }
+        case LootStatus::Transfer:
+            tone = squadColor(x.owner);
+            label = x.owner == squad ? "DEFIENDE LA TRANSFERENCIA" : "ROBA LA TRANSFERENCIA";
+            right = seconds(x.timer);
+            progress = 1 - float(x.timer) / heist::transferTicks;
+            urgent = x.timer < 8 * kTickRate;
+            break;
+        }
+        const Vec3 where = x.status <= LootStatus::Locked ? s.vault(*h.map, box).position : lootPosition(s, x);
+        const float away = distance(where, s.fighters[size_t(h.local)].motor.position);
+        c.rect(464, y, 352, 29, Fade(dark, .84f));
+        c.rect(464, y, 27, 29, Fade(tone, .9f));
+        c.text(string(1, char('A' + box)), 477.5f, y + 14, 18, dark, .5f, true);
+        c.text(label, 501, y + 14, 16, urgent && std::sin(h.time * 12) > 0 ? amber : WHITE, 0, true, .8f);
+        c.text(right, 804, y + 14, 17, tone, 1, true);
+        if (x.carrier >= 0)
+        {
+            c.text(std::to_string(int(away)) + " m", 804, y + 14, 15, muted, 1, true);
+        }
+        if (progress > 0)
+        {
+            c.rect(491, y + 26, 325, 3, {60, 76, 108, 208});
+            c.rect(491, y + 26, 325 * progress, 3, tone);
+        }
     }
-    case LootStatus::Transfer:
-        tone = squadColor(l.owner);
-        label = l.owner == squad ? "DEFIENDE LA TRANSFERENCIA" : "ROBA LA TRANSFERENCIA";
-        right = seconds(l.timer);
-        progress = 1 - float(l.timer) / heist::transferTicks;
-        urgent = l.timer < 8 * kTickRate;
-        break;
-    }
-    c.rect(464, 77, 352, 29, Fade(dark, .84f));
-    c.rect(464, 77, 3, 29, tone);
-    c.text(label, 480, 91, 16, urgent && std::sin(h.time * 12) > 0 ? amber : WHITE, 0, true, .8f);
-    c.text(right, 804, 91, 17, tone, 1, true);
-    if (progress > 0)
+    showPanel(c, h);
+}
+
+// Pictures of the kit, drawn in a square of side 2 * r.
+void kitIcon(Build build, int slot, Vector2 o, float r, Color c, Color back)
+{
+    auto at = [&](float x, float y) { return Vector2{o.x + x * r, o.y + y * r}; };
+    auto triangle = [&](Vector2 a, Vector2 b, Vector2 d) {
+        // raylib wants them counter-clockwise on screen.
+        if ((b.x - a.x) * (d.y - a.y) - (b.y - a.y) * (d.x - a.x) > 0)
+        {
+            std::swap(b, d);
+        }
+        DrawTriangle(a, b, d, c);
+    };
+    auto bar = [&](float x, float y, float w, float h) {
+        DrawRectangleRec({o.x + (x - w) * r, o.y + (y - h) * r, 2 * w * r, 2 * h * r}, c);
+    };
+    if (slot == 0)
     {
-        c.rect(464, 104, 352, 4, {60, 76, 108, 208});
-        c.rect(464, 104, 352 * progress, 4, tone);
+        if (build == Build::Medium)
+        {
+            bar(0, 0, .72f, .22f);
+            bar(0, 0, .22f, .72f);
+            return;
+        }
+        for (float x : {-.55f, .15f})
+        {
+            triangle(at(x - .1f, -.62f), at(x + .55f, 0), at(x - .1f, .62f));
+        }
+        if (build == Build::Heavy)
+        {
+            bar(.86f, 0, .12f, .78f);
+        }
+        return;
+    }
+    if (slot == 1)
+    {
+        if (build == Build::Light)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                DrawRing(o, r * .58f, r * .8f, float(i) * 45, float(i) * 45 + 25, 5, c);
+            }
+            DrawCircleV(o, r * .2f, c);
+        }
+        else if (build == Build::Medium)
+        {
+            triangle(at(-.6f, .12f), at(0, -.72f), at(.6f, .12f));
+            bar(0, .3f, .18f, .2f);
+            bar(0, .68f, .78f, .13f);
+        }
+        else
+        {
+            DrawRing(at(0, .45f), r * .72f, r * .92f, 180, 360, 20, c);
+            DrawRing(at(0, .45f), r * .3f, r * .46f, 180, 360, 14, c);
+            bar(0, .58f, .92f, .1f);
+        }
+        return;
+    }
+    if (build == Build::Heavy)
+    {
+        DrawCircleV(at(0, .3f), r * .48f, c);
+        triangle(at(-.46f, .18f), at(.08f, -.9f), at(.46f, .18f));
+        DrawCircleV(at(.04f, .42f), r * .2f, back);
+    }
+    else if (build == Build::Medium)
+    {
+        DrawCircleV(at(-.4f, .2f), r * .38f, c);
+        DrawCircleV(at(.38f, .24f), r * .42f, c);
+        DrawCircleV(at(0, -.2f), r * .46f, c);
+    }
+    else
+    {
+        DrawCircleV(at(0, .18f), r * .58f, c);
+        bar(0, -.5f, .2f, .16f);
+        DrawLineEx(at(.15f, -.62f), at(.62f, -.3f), r * .16f, c);
+    }
+}
+
+// The two weapons that are not in the 2017 atlas are drawn by hand.
+void weaponIcon(Texture hud, Weapon w, Vector2 o, float maxWidth, float maxHeight, Color c)
+{
+    if (size_t(w) < std::size(kIcons))
+    {
+        auto pic = kIcons[size_t(w)];
+        float width = std::min(maxWidth, pic.width * maxHeight / pic.height);
+        float height = width * pic.height / pic.width;
+        DrawTexturePro(hud, pic, {o.x - width / 2, o.y - height / 2, width, height}, {}, 0, c);
+        return;
+    }
+    const float k = std::min(maxWidth / 100, maxHeight / 36);
+    auto part = [&](float x, float y, float width, float height) {
+        DrawRectangleRec({o.x + (x - 50) * k, o.y + (y - 18) * k, width * k, height * k}, c);
+    };
+    if (w == Weapon::Shotgun)
+    {
+        part(0, 12, 24, 13);
+        part(22, 8, 26, 12);
+        part(30, 20, 8, 12);
+        part(48, 8, 52, 5);
+        part(52, 15, 26, 7);
+    }
+    else
+    {
+        part(0, 10, 18, 14);
+        part(18, 6, 40, 17);
+        part(24, 0, 26, 4);
+        part(24, 23, 8, 13);
+        part(40, 23, 16, 12);
+        part(58, 7, 42, 4);
+        part(58, 13, 42, 4);
+        part(72, 5, 5, 14);
+        part(90, 5, 5, 14);
+    }
+}
+
+// Specialization, gadget, grenade and scanner with their keys, and how long
+// each one takes. The one in hand is lit.
+void kitBar(Canvas &c, const HudInfo &h)
+{
+    const auto &s = *h.state;
+    const auto &p = s.fighters[size_t(h.local)];
+    const auto &b = spec(p.build);
+    const char *keys[] = {"Q", "2", "3", "4"};
+    const char *names[] = {b.ability, b.gadget, b.grenade, "ESCÁNER"};
+    constexpr Gear held[] = {Gear::Beam, Gear::Gadget, Gear::Grenade, Gear::Scanner};
+    for (int i = 0; i < 4; i++)
+    {
+        const float x = 640 + (float(i) - 1.5f) * 130 - 62, y = 634;
+        float ready = i == 0   ? std::clamp(p.energy, 0.f, 1.f)
+                      : i == 1 ? 1 - std::clamp(p.gadget / b.gadgetDelay, 0.f, 1.f)
+                      : i == 2 ? 1 - std::clamp(p.grenade / b.grenadeDelay, 0.f, 1.f)
+                               : 1 - std::clamp(p.scanner / kit::scannerDelay, 0.f, 1.f);
+        // The dash keeps several uses in its gauge.
+        const bool usable = i == 0 ? p.energy >= (p.build == Build::Medium ? kit::beamStart : b.cost - .001f)
+                                   : ready >= 1;
+        const bool busy = (i == 0 && (p.beam >= 0 || p.motor.dashTime > 0)) || (i == 1 && p.cloak > 0);
+        const bool inHand = p.gear == held[i];
+        const Color tone = busy ? lime : usable ? cyan : muted;
+        constexpr float w = 124;
+        c.rect(x, y, w, 50, inHand ? Color{24, 62, 86, 236} : Fade(dark, .86f));
+        c.rect(x, y + 47, w, 3, {60, 76, 108, 208});
+        c.rect(x, y + 47, w * (i == 1 && p.cloak > 0 ? p.cloak / kit::cloakTime : ready), 3, tone);
+        if (inHand)
+        {
+            DrawRectangleLinesEx({x, y, w, 50}, 1.5f, cyan);
+        }
+        if (i == 0 && p.build == Build::Light)
+        {
+            for (int k = 1; k < 3; k++)
+            {
+                c.rect(x + w / 3 * float(k) - 1, y + 45, 2, 5, dark);
+            }
+        }
+        const Color ink = usable || busy ? WHITE : Fade(WHITE, .32f);
+        if (i < 3)
+        {
+            kitIcon(p.build, i, {x + 25, y + 22}, 13, ink, {7, 13, 31, 255});
+        }
+        else
+        {
+            // A sweep: rings around a dot.
+            DrawRing({x + 25, y + 22}, 10, 12.5f, 0, 360, 24, ink);
+            DrawRing({x + 25, y + 22}, 4.5f, 6.5f, 0, 360, 18, ink);
+            DrawLineEx({x + 25, y + 22}, {x + 34, y + 13}, 2, ink);
+        }
+        c.rect(x + 48, y + 8, 20, 20, usable || busy ? tone : Color{70, 86, 118, 255});
+        c.text(keys[i], x + 58, y + 18, 16, dark, .5f, true);
+        const float wait = i == 1 ? p.gadget : i == 2 ? p.grenade : i == 3 ? p.scanner : 0;
+        if (!usable && wait > 0)
+        {
+            c.text(std::to_string(int(std::ceil(wait))), x + w - 10, y + 18, 19, WHITE, 1, true);
+        }
+        c.text(names[i], x + 48, y + 37, 11, usable || busy ? WHITE : muted, 0, true, .2f);
+    }
+}
+
+// The three builds side by side: shown while waiting to come out.
+void buildCards(Canvas &c, const HudInfo &h, Texture hud)
+{
+    const auto &p = h.state->fighters[size_t(h.local)];
+    c.text("ELIGE TU CLASE", 640, 494, 16, cyan, .5f, true, 2);
+    for (int i = 0; i < kBuildCount; i++)
+    {
+        const auto &b = kBuilds[size_t(i)];
+        const bool chosen = int(p.wanted) == i;
+        const float x = 640 + float(i - 1) * 262 - 126, y = 510;
+        c.rect(x, y, 252, 116, chosen ? Color{24, 62, 86, 242} : Fade(dark, .88f));
+        c.rect(x, y, 252, 3, chosen ? cyan : line);
+        c.rect(x + 12, y + 14, 22, 22, chosen ? cyan : WHITE);
+        c.text(std::to_string(i + 1), x + 23, y + 24, 17, dark, .5f, true);
+        c.text(b.name, x + 44, y + 25, 20, WHITE, 0, true, 1);
+        c.text(std::to_string(b.health) + " VIDA", x + 240, y + 25, 15, chosen ? cyan : muted, 1, true);
+        weaponIcon(hud, b.primary, {x + 64, y + 58}, 76, 24, WHITE);
+        weaponIcon(hud, b.secondary, {x + 182, y + 58}, 76, 24, WHITE);
+        const char *names[] = {b.ability, b.gadget, b.grenade};
+        for (int k = 0; k < 3; k++)
+        {
+            kitIcon(Build(i), k, {x + 44 + float(k) * 82, y + 86}, 8, chosen ? cyan : muted, {7, 13, 31, 255});
+            c.text(names[k], x + 44 + float(k) * 82, y + 105, 10, muted, .5f, true, 0);
+        }
+    }
+}
+
+// How long is left, the event in progress and, for a moment, its title card.
+void showPanel(Canvas &c, const HudInfo &h)
+{
+    const auto &l = h.state->match.heist;
+    const int left = (l.clock + kTickRate - 1) / kTickRate;
+    const bool late = left <= 60;
+    char clock[16];
+    std::snprintf(clock, sizeof clock, "%d:%02d", left / 60, left % 60);
+    c.rect(410, 77, 52, 29, Fade(dark, .84f));
+    c.text(clock, 436, 91, 17, late && std::sin(h.time * 8) > 0 ? red : WHITE, .5f, true);
+    c.rect(818, 77, 52, 29, Fade(dark, .84f));
+    c.text(std::to_string(l.opened), 844, 91, 17, gold, .5f, true);
+    if (l.show == Show::None || h.state->match.phase != Phase::Playing)
+    {
+        return;
+    }
+    const int passed = heist::showTicks - int(l.showTimer);
+    const string name = showTitle(l.show);
+    const float w = c.width(name, 15, true, 1) + 74;
+    c.rect(640 - w / 2, 141, w, 25, {68, 30, 124, 232});
+    c.rect(640 - w / 2, 164, w * float(l.showTimer) / float(heist::showTicks), 2, violet);
+    c.text(name, 640 - w / 2 + 13, 153, 15, WHITE, 0, true, 1);
+    c.text(seconds(l.showTimer), 640 + w / 2 - 11, 153, 15, violet, 1, true);
+    const float t = float(passed) / float(kTickRate);
+    if (t < 3.4f)
+    {
+        const float in = 1 - std::pow(1 - std::min(1.f, t * 3), 3.f), alpha = std::min(1.f, (3.4f - t) * 2.5f);
+        const float y = 196, full = 1280 + 2 * c.dx;
+        c.rect(640 - full / 2 * in, y - 41, full * in, 82, Fade({48, 16, 96, 255}, .86f * alpha));
+        c.rect(640 - full / 2 * in, y - 41, full * in, 3, Fade(violet, alpha));
+        c.rect(640 - full / 2 * in, y + 38, full * in, 3, Fade(violet, alpha));
+        c.text("EVENTO", 640, y - 22, 15, Fade(violet, alpha), .5f, true, 6);
+        c.text(name, 640, y + 9, 43, Fade(WHITE, alpha), .5f, true, 3 + 5 * (1 - in));
     }
 }
 
@@ -444,7 +742,11 @@ void squadList(Canvas &c, const HudInfo &h, float y)
         c.text(f.name, x + 13, y + 13, 17, f.alive() ? WHITE : red);
         if (f.alive())
         {
-            float life = std::clamp(float(f.health) / 100.f, 0.f, 1.f);
+            float life = std::clamp(float(f.health) / float(std::max<int>(1, f.vitality)), 0.f, 1.f);
+            if (!s.match.hauling(i))
+            {
+                c.text(spec(f.build).name, x + 147, y + 13, 11, muted, 1, true);
+            }
             c.rect(x + 13, y + 26, 133, 3, {64, 80, 113, 196});
             c.rect(x + 13, y + 26, 133 * life, 3, life < .35f ? red : lime);
             if (s.match.hauling(i))
@@ -464,7 +766,6 @@ void squadList(Canvas &c, const HudInfo &h, float y)
 void heistPrompt(Canvas &c, const HudInfo &h)
 {
     const auto &s = *h.state;
-    const auto &l = s.match.heist;
     const auto &me = s.fighters[size_t(h.local)];
     if (!me.alive() || s.match.phase != Phase::Playing)
     {
@@ -476,9 +777,29 @@ void heistPrompt(Canvas &c, const HudInfo &h)
     };
     Task task = me.task;
     string who;
-    if (task == Task::None && s.match.hauling(h.local))
+    if (task == Task::None && (s.match.hauling(h.local) || me.holding >= 0))
     {
         return; // both hands full
+    }
+    // Things to pick up: a figure of the squad, or else a canister.
+    bool figure = false, barrel = false;
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        const auto &f = s.fighters[size_t(i)];
+        figure |= f.active && !f.alive() && s.allied(h.local, i) && near(f.motor.position, kit::grabReach);
+    }
+    for (const auto &b : s.canisters)
+    {
+        barrel |= b.status == CanisterStatus::Resting && near(b.position, kit::grabReach);
+    }
+    if ((figure || barrel) && me.task == Task::None)
+    {
+        string grab = figure ? "LLEVAR" : "COGER EL BIDÓN";
+        float w = c.width(grab, 15, true, .8f) + 46;
+        c.rect(640 - w / 2, 396, w, 28, Fade(dark, .84f));
+        c.rect(640 - w / 2 + 6, 401, 18, 18, WHITE);
+        c.text("V", 640 - w / 2 + 15, 409, 14, dark, .5f, true);
+        c.text(grab, 640 - w / 2 + 34, 409, 15, WHITE, 0, true, .8f);
     }
     for (int i = 0; i < kMaxPlayers && (task == Task::None || task == Task::Revive); i++)
     {
@@ -489,13 +810,17 @@ void heistPrompt(Canvas &c, const HudInfo &h)
             who = f.name;
         }
     }
-    if (task == Task::None && l.status == LootStatus::Locked && near(h.map->vaults[l.vault].position, heist::reach))
+    for (int i = 0; i < heist::loots && task == Task::None; i++)
     {
-        task = Task::Vault;
-    }
-    if (task == Task::None && l.status == LootStatus::Transfer && l.owner != me.squad && near(l.position, heist::reach))
-    {
-        task = Task::Station;
+        const auto &l = s.match.heist.loot[size_t(i)];
+        if (l.status == LootStatus::Locked && near(s.vault(*h.map, i).position, heist::reach))
+        {
+            task = Task::Vault;
+        }
+        if (l.status == LootStatus::Transfer && l.owner != me.squad && near(l.position, heist::reach))
+        {
+            task = Task::Station;
+        }
     }
     if (task == Task::None)
     {
@@ -759,16 +1084,33 @@ void minimap(Canvas &c, const HudInfo &h, Texture plan, int deck)
 {
     const auto &map = *h.map;
     const float x0 = 35 - c.dx, y0 = 31 - c.dy, size = 142;
-    float spanX = map.bounds.max.x - map.bounds.min.x, spanZ = map.bounds.max.z - map.bounds.min.z;
-    float k = size / std::max(spanX, spanZ);
-    auto to = [&](Vec3 p) { return Vector2{x0 + (p.x - map.bounds.min.x) * k, y0 + (p.z - map.bounds.min.z) * k}; };
+    const float span = std::max(map.bounds.max.x - map.bounds.min.x, map.bounds.max.z - map.bounds.min.z);
+    // A big district shows the 150 m around the pilot instead of all of it.
+    const float view = span > 180 ? 150.f : span;
+    const Vec3 mine = h.state->fighters[size_t(h.local)].motor.position;
+    const float vx = view < span ? std::clamp(mine.x - view / 2, map.bounds.min.x, map.bounds.min.x + span - view)
+                                 : map.bounds.min.x;
+    const float vz = view < span ? std::clamp(mine.z - view / 2, map.bounds.min.z, map.bounds.min.z + span - view)
+                                 : map.bounds.min.z;
+    const float k = size / view;
+    auto to = [&](Vec3 p) { return Vector2{x0 + (p.x - vx) * k, y0 + (p.z - vz) * k}; };
+    // What lies outside the window waits on its edge.
+    auto edge = [&](Vector2 q) {
+        return Vector2{std::clamp(q.x, x0 + 6, x0 + size - 6), std::clamp(q.y, y0 + 6, y0 + size - 6)};
+    };
     c.rect(x0 - 8, y0 - 8, size + 16, size + 16, Fade(dark, .88f));
+    BeginScissorMode(int((x0 - 7 + c.dx) * c.scale), int((y0 - 7 + c.dy) * c.scale), int((size + 14) * c.scale),
+                     int((size + 14) * c.scale));
     for (int i = 1; i <= 5; i++)
     {
         c.rect(x0 + i * size / 6, y0, 1, size, Fade(muted, .10f));
         c.rect(x0, y0 + i * size / 6, size, 1, Fade(muted, .10f));
     }
-    DrawTexturePro(plan, {0, 0, float(plan.width), float(plan.height)}, {x0, y0, size, size}, {}, 0, WHITE);
+    {
+        const float u = float(plan.width) / span, v = float(plan.height) / span;
+        DrawTexturePro(plan, {(vx - map.bounds.min.x) * u, (vz - map.bounds.min.z) * v, view * u, view * v},
+                       {x0, y0, size, size}, {}, 0, WHITE);
+    }
     const auto &me = h.state->fighters[size_t(h.local)];
     Vector2 at = to(me.motor.position);
     Vector2 f{std::sin(me.yaw), -std::cos(me.yaw)}, r{-f.y, f.x};
@@ -846,9 +1188,7 @@ void minimap(Canvas &c, const HudInfo &h, Texture plan, int deck)
     {
         const auto &core = h.state->match.core;
         Vec3 where = corePosition(*h.state);
-        Vector2 centre = to(where);
-        centre.x = std::clamp(centre.x, x0, x0 + size);
-        centre.y = std::clamp(centre.y, y0, y0 + size);
+        Vector2 centre = edge(to(where));
         bool here = !deck || std::abs(where.y - (deck - 1) * 8.f) <= 4.f;
         Color tone = Fade(gfx::coreColor(core.heatRatio()), core.status == CoreStatus::Charging ? .5f : 1.f);
         float k = h.time * 1.1f - std::floor(h.time * 1.1f);
@@ -868,9 +1208,8 @@ void minimap(Canvas &c, const HudInfo &h, Texture plan, int deck)
     if (h.state->match.mode == GameMode::Heist)
     {
         const auto &s = *h.state;
-        const auto &l = s.match.heist;
         auto spot = [&](Vec3 where, Color tone, float r, bool solid) {
-            Vector2 q = to(where);
+            Vector2 q = edge(to(where));
             DrawPoly(q, 4, r + 1.6f, 0, dark);
             solid ? DrawPoly(q, 4, r, 0, tone) : DrawPolyLinesEx(q, 4, r, 0, 1.8f, tone);
             if (float rise = where.y - me.motor.position.y; std::abs(rise) > 4)
@@ -887,24 +1226,31 @@ void minimap(Canvas &c, const HudInfo &h, Texture plan, int deck)
                 DrawCircleV(q, 3.3f, f.alive() ? pilotColor(s, i) : red);
             }
         }
-        if (l.status == LootStatus::Loose || l.status == LootStatus::Carried)
+        for (int box = 0; box < heist::loots; box++)
         {
-            for (int i : l.station)
+            const auto &l = s.match.heist.loot[size_t(box)];
+            if (l.status == LootStatus::Loose || l.status == LootStatus::Carried)
             {
-                spot(map.stations[size_t(i)].position, mint, 5, false);
+                for (int i : l.station)
+                {
+                    spot(map.stations[size_t(i)].position, mint, 5, false);
+                }
             }
+            Vec3 where = l.status <= LootStatus::Locked ? map.vaults[l.vault].position : lootPosition(s, l);
+            Color tone = l.status == LootStatus::Transfer ? squadColor(l.owner) : gold;
+            if (l.status != LootStatus::Waiting)
+            {
+                float wave = h.time * 1.1f - std::floor(h.time * 1.1f);
+                DrawRing(edge(to(where)), 4 + 8 * wave, 5.4f + 8 * wave, 0, 360, 24, Fade(tone, (1 - wave) * .8f));
+            }
+            spot(where, tone, 5.4f, l.status != LootStatus::Waiting);
+            Vector2 q = edge(to(where));
+            c.text(string(1, char('A' + box)), q.x + (q.x > x0 + size - 20 ? -12.f : 12.f), q.y, 13, tone, .5f, true);
         }
-        Vec3 where = l.status <= LootStatus::Locked ? map.vaults[l.vault].position : lootPosition(s);
-        Color tone = l.status == LootStatus::Transfer ? squadColor(l.owner) : gold;
-        if (l.status != LootStatus::Waiting)
-        {
-            float wave = h.time * 1.1f - std::floor(h.time * 1.1f);
-            DrawRing(to(where), 4 + 8 * wave, 5.4f + 8 * wave, 0, 360, 24, Fade(tone, (1 - wave) * .8f));
-        }
-        spot(where, tone, 5.4f, l.status != LootStatus::Waiting);
     }
     DrawTriangle(point(9, 0), point(-6, -6), point(-6, 6), dark);
     DrawTriangle(point(7, 0), point(-4, -4.4f), point(-4, 4.4f), me.alive() ? cyan : red);
+    EndScissorMode();
     DrawRectangleLinesEx({x0 - 8, y0 - 8, size + 16, size + 16}, 1, line);
     c.rect(x0 - 8, y0 - 8, 27, 2, cyan);
     c.rect(x0 - 8, y0 - 8, 2, 15, cyan);
@@ -933,7 +1279,7 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
     for (int i = 0; i < kMaxPlayers; i++)
     {
         const auto &q = s.fighters[size_t(i)];
-        if (!q.alive() || i == h.local || h.scoped)
+        if (!q.alive() || i == h.local || h.scoped || (q.cloak > 0 && !s.allied(h.local, i)))
         {
             continue;
         }
@@ -959,7 +1305,7 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
         float w = c.width(label, 17) + 18;
         c.rect(at.x - w / 2, at.y - 11, w, 23, Fade(dark, .75f));
         // Health bar in the fighter's colour, over a dim track.
-        float life = std::clamp(float(q.health) / 100.f, 0.f, 1.f);
+        float life = std::clamp(float(q.health) / float(std::max<int>(1, q.vitality)), 0.f, 1.f);
         c.rect(at.x - w / 2, at.y + 11, w, 3, Fade(BLACK, .55f));
         c.rect(at.x - w / 2, at.y + 11, w * life, 3, life < .35f ? red : pilotColor(s, i));
         c.text(label, at.x, at.y, 17, q.protection > 0 ? cyan : mate ? pilotColor(s, i) : WHITE, .5f);
@@ -990,19 +1336,32 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
     const auto &feedback = h.feedback;
     float killAge = h.time - feedback.killTime;
     float damageAge = h.time - feedback.damageTime;
+    const bool headshot = h.time - feedback.headTime < .3f;
     if (p.alive() && h.hitMarker > 0)
     {
         bool confirmed = killAge < .32f;
         float gap = 6 + 14 * std::pow(std::clamp(h.hitMarker * 4, 0.f, 1.f), 3.f);
-        Color mark = Fade(confirmed ? amber : WHITE, std::min(1.f, h.hitMarker * 6));
+        const Color headTone{255, 92, 58, 255};
+        Color mark = Fade(confirmed ? amber : headshot ? headTone : WHITE, std::min(1.f, h.hitMarker * 6));
+        const float size = headshot ? 12 : 9;
         for (int i = 0; i < 4; i++)
         {
             float a = kPi / 4 + float(i) * kPi / 2;
             Vector2 d{std::cos(a), std::sin(a)};
-            Vector2 start{640 + gap * d.x, 360 + gap * d.y}, end{start.x + 9 * d.x, start.y + 9 * d.y};
+            Vector2 start{640 + gap * d.x, 360 + gap * d.y}, end{start.x + size * d.x, start.y + size * d.y};
             DrawLineEx(start, end, 5, Fade(dark, .6f));
-            DrawLineEx(start, end, confirmed ? 3.5f : 2.f, mark);
+            DrawLineEx(start, end, confirmed || headshot ? 3.5f : 2.f, mark);
         }
+    }
+    // The damage dealt to the same target, added up while the hits keep coming.
+    if (const float age = h.time - feedback.damageNumberTime; p.alive() && age < .75f && feedback.damageNumber > 0)
+    {
+        const float alpha = std::min(1.f, (.75f - age) * 4);
+        const float rise = 6 * age + 10 * std::exp(-age * 18);
+        const bool head = h.time - feedback.headTime < .75f && feedback.headTime >= feedback.damageNumberTime - .65f;
+        const std::string number = std::to_string(feedback.damageNumber);
+        c.text(number, 683, 330 - rise, head ? 25 : 21, Fade(dark, alpha * .7f), 0, true);
+        c.text(number, 681, 328 - rise, head ? 25 : 21, Fade(head ? Color{255, 196, 70, 255} : WHITE, alpha), 0, true);
     }
     if (p.alive() && damageAge < .87f)
     {
@@ -1120,14 +1479,15 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
         }
     };
     int health = std::max<int>(0, p.health);
-    Color healthColour = health < 35 ? red : lime;
+    const int vitality = squads ? std::max<int>(1, p.vitality) : 100;
+    Color healthColour = health * 100 < 35 * vitality ? red : lime;
     rlPushMatrix();
     rlTranslatef(-c.dx, c.dy, 0);
     panelAt(28, 614, 239, false, healthColour);
     c.text(std::to_string(health), 111, 644, 40, WHITE, 1, true);
     DrawTexturePro(hud, {1819, 511, 50, 50}, {117, 628, 29, 29}, {}, 0, WHITE);
-    c.text("VIDA", 159, 643, 17, muted, 0, true, 1.9f);
-    gauge(44, 666, 20, (health + 4) / 5, 209, healthColour);
+    c.text(squads ? spec(p.build).name : "VIDA", 159, 643, 17, muted, 0, true, 1.9f);
+    gauge(44, 666, 20, (health * 20 + vitality - 1) / vitality, 209, healthColour);
     if (s.match.phase == Phase::Playing && p.alive() && !p.motor.grounded)
     {
         bool spare = !p.motor.airJumpUsed;
@@ -1157,18 +1517,26 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
     panelAt(1003, 614, 249, true, loaded ? gold : ammoColour);
     if (loaded)
     {
-        c.text(money(heist::lootValue), 1022, 637, 27, gold, 0, true);
+        c.text(money(s.match.heist.prize()), 1022, 637, 27, gold, 0, true);
         c.text("CLIC    /    LANZAR EL BOTÍN", 1022, 664, 14, WHITE, 0, true, .7f);
+    }
+    else if (p.holding >= 0)
+    {
+        constexpr const char *barrels[] = {"EXPLOSIVO", "INCENDIARIO", "DE GAS"};
+        const bool figure = p.holding < Fighter::kBarrel;
+        c.text(figure ? s.fighters[size_t(p.holding)].name
+                      : "BIDÓN " + string(barrels[size_t(h.map->barrels[size_t(p.holding - Fighter::kBarrel)].kind)]),
+               1022, 637, figure ? 25.f : 20.f, figure ? mint : amber, 0, true);
+        c.text("CLIC   /   LANZAR        V   /   SOLTAR", 1022, 664, 13, WHITE, 0, true, .4f);
     }
     else
     {
         c.text(std::to_string(clip), 1076, 643, 40, clip <= spec(w).magazine / 4 ? red : WHITE, 1, true);
-        c.text("/ " + std::to_string(reserve), 1086, 648, 19, muted, 0, true);
-        auto icon = kIcons[size_t(w)];
-        float iw = std::min(81.f, icon.width * 29 / icon.height);
-        DrawTexturePro(hud, icon,
-                       {1193 - iw / 2, 642 - iw * icon.height / icon.width * .5f, iw, iw * icon.height / icon.width},
-                       {}, 0, WHITE);
+        if (!squads)
+        {
+            c.text("/ " + std::to_string(reserve), 1086, 648, 19, muted, 0, true);
+        }
+        weaponIcon(hud, w, {1193, 642}, 81, 29, WHITE);
         gauge(1022, 666, spec(w).magazine, clip, 216, ammoColour);
     }
 
@@ -1183,8 +1551,10 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
         c.text(next, 1127, 591, 15, finalFrag ? amber : WHITE, .5f, true, .7f);
     }
     float x = 1252;
-    for (int i = kWeaponCount - 1; !arsenalMode && !loaded && i >= 0; i--)
+    const Weapon pair[] = {spec(p.build).primary, spec(p.build).secondary};
+    for (int n = (squads ? 2 : kWeaponCount) - 1; !arsenalMode && !loaded && p.holding < 0 && n >= 0; n--)
     {
+        const int i = squads ? int(pair[n]) : n;
         if (!arsenal.has(Weapon(i)))
         {
             continue;
@@ -1193,27 +1563,31 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
         bool current = Weapon(i) == w;
         c.rect(x, 577, 58, 29, current ? Color{26, 76, 99, 228} : Fade(dark, .8f));
         c.rect(x, 604, 58, 2, current ? cyan : line);
-        c.text(std::to_string(i + 1), x + 11, 591, 15, current ? cyan : WHITE, .5f, true);
-        auto pic = kIcons[size_t(i)];
-        float width = std::min(31.f, pic.width * 18 / pic.height);
-        float ht = width * pic.height / pic.width;
-        DrawTexturePro(hud, pic, {x + 35 - width / 2, 591 - ht / 2, width, ht}, {}, 0,
-                       arsenal.ammo(Weapon(i)) > 0 ? (current ? cyan : WHITE) : Fade(WHITE, .3f));
+        // In Atraco 1 draws the weapon and X swaps the pair.
+        c.text(squads ? (current ? "1" : "X") : std::to_string(n + 1), x + 11, 591, 15, current ? cyan : WHITE, .5f,
+               true);
+        weaponIcon(hud, Weapon(i), {x + 35, 591}, 31, 18,
+                   squads || arsenal.ammo(Weapon(i)) > 0 ? (current ? cyan : WHITE) : Fade(WHITE, .3f));
         x -= 5;
+    }
+    rlTranslatef(-c.dx, 0, 0);
+    if (squads && p.alive() && s.match.phase == Phase::Playing)
+    {
+        kitBar(c, h);
     }
     rlPopMatrix();
     if (squads)
     {
         heistPrompt(c, h);
     }
-    if (arsenal.reloading > 0 && !s.match.hauling(h.local))
+    if (arsenal.reloading > 0 && !s.match.hauling(h.local) && p.holding < 0)
     {
         float k = 1 - arsenal.reloading / spec(w).reloadTime;
         c.rect(583, 447, 114, 4, panel);
         c.rect(583, 447, 114 * k, 4, amber);
         c.text("RECARGANDO", 640, 425, 20, amber, .5f, true);
     }
-    else if (arsenal.ammo(w) == 0 && !loaded)
+    else if (arsenal.ammo(w) == 0 && !loaded && !squads)
     {
         c.text("SIN MUNICIÓN", 640, 425, 20, amber, .5f, true);
     }
@@ -1267,8 +1641,12 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
         c.text(std::to_string(std::max(1, int(std::ceil(t)))), 640, 366, 61, WHITE, .5f, true);
         if (!countdown && p.lastAttacker >= 0 && p.lastAttacker != h.local)
         {
-            c.text("Abatido por " + s.fighters[size_t(p.lastAttacker)].name, 640, squads ? 477.f : 440.f, 20, muted,
+            c.text("Abatido por " + s.fighters[size_t(p.lastAttacker)].name, 640, squads ? 470.f : 440.f, 18, muted,
                    .5f);
+        }
+        if (squads)
+        {
+            buildCards(c, h, hud);
         }
     }
     if (IsKeyDown(KEY_TAB) || s.match.phase == Phase::Intermission)
@@ -1299,6 +1677,10 @@ Interface::Interface(const std::filesystem::path &assets)
 Interface::~Interface()
 {
     UnloadShader(header);
+    if (board.id)
+    {
+        UnloadRenderTexture(board);
+    }
     UnloadFont(title);
     UnloadFont(body);
     for (auto plan : plans)
@@ -1344,6 +1726,78 @@ void Interface::loading(const std::string &text)
         c.text(text, 640, 676, 22, cyan, .5f, true, 2);
     }
     EndDrawing();
+}
+
+// The giant screens of Distrito: the money of each squad and the last news.
+Texture Interface::billboard(const HudInfo *h, float time)
+{
+    constexpr int w = 1264, height = 400;
+    if (!board.id)
+    {
+        board = LoadRenderTexture(w, height);
+        SetTextureFilter(board.texture, TEXTURE_FILTER_BILINEAR);
+    }
+    auto text = [&](const string &s, float x, float y, float size, Color color, float align = .5f, float spacing = 2) {
+        float length = MeasureTextEx(title, s.c_str(), size, spacing).x;
+        DrawTextEx(title, s.c_str(), {x - length * align, y - size * .5f}, size, spacing, color);
+    };
+    BeginTextureMode(board);
+    ClearBackground({8, 12, 30, 255});
+    for (int i = 0; i < 12; i++)
+    {
+        float x = std::fmod(float(i) * 140 + time * 34, 1680.f) - 210;
+        DrawTriangle({x + 90, 0}, {x, height}, {x + 60, height}, {22, 30, 66, 255});
+        DrawTriangle({x + 90, 0}, {x + 60, height}, {x + 150, 0}, {22, 30, 66, 255});
+    }
+    if (h && h->state->match.mode == GameMode::Heist)
+    {
+        const auto &s = *h->state;
+        const auto &l = s.match.heist;
+        const int leader = l.leader();
+        for (int i = 0; i < heist::squads; i++)
+        {
+            const float x = 16 + float(i) * 414;
+            const Color tone = squadColor(i);
+            DrawRectangleRec({x, 18, 404, 206}, {14, 22, 50, 255});
+            DrawRectangleRec({x, 18, 404, 12}, tone);
+            DrawRectangleRec({x, 214, 404 * std::clamp(float(l.cash[size_t(i)]) / float(std::max(1, s.match.goal())),
+                                                       0.f, 1.f), 10}, tone);
+            text(heist::names[i], x + 202, 72, 44, WHITE, .5f, 5);
+            text(money(l.cash[size_t(i)]), x + 202, 146, 64, tone, .5f, 1);
+            if (leader == i)
+            {
+                DrawTriangle({x + 20, 52}, {x + 32, 76}, {x + 44, 52}, {255, 206, 90, 255});
+            }
+        }
+        const int left = (l.clock + kTickRate - 1) / kTickRate;
+        char clock[16];
+        std::snprintf(clock, sizeof clock, "%d:%02d", left / 60, left % 60);
+        DrawRectangleRec({16, 246, 250, 136}, {14, 22, 50, 255});
+        text(clock, 141, 314, 92, WHITE, .5f, 0);
+        // The loot that is furthest along, or each one in turns.
+        const int box = l.loot[0].status == l.loot[1].status ? int(time / 4) % 2
+                        : l.loot[1].status > l.loot[0].status ? 1
+                                                              : 0;
+        const auto &x = l.loot[size_t(box)];
+        const string mark = string("  ") + char('A' + box);
+        string news = l.show != Show::None               ? string(showTitle(l.show))
+                      : x.status == LootStatus::Waiting  ? "PRÓXIMA CAJA" + mark
+                      : x.status == LootStatus::Locked   ? "CAJA DISPONIBLE" + mark
+                      : x.status == LootStatus::Transfer ? "TRANSFERENCIA " + string(heist::names[x.owner])
+                      : x.status == LootStatus::Carried  ? "BOTÍN EN MARCHA" + mark
+                                                         : "BOTÍN SUELTO" + mark;
+        const bool hot = l.show != Show::None;
+        DrawRectangleRec({282, 246, 966, 136}, hot ? Color{74, 26, 140, 255} : Color{20, 34, 72, 255});
+        text(news, 765, 314, std::min(74.f, 1500.f / std::max(1.f, float(news.size())) * 1.15f),
+             hot ? WHITE : Color{255, 214, 120, 255});
+    }
+    else
+    {
+        text("LASTBULLET", w * .5f, 158, 168, WHITE, .5f, 12);
+        text("ATRACO EN DISTRITO", w * .5f, 296, 62, cyan, .5f, 9);
+    }
+    EndTextureMode();
+    return board.texture;
 }
 
 void Interface::demoCard(bool credits, bool hint, Arena arena)
@@ -1407,9 +1861,18 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
             c.text(p.bot ? "IA" : n == h->local ? "TÚ" : "EN RED", 580, y, 17, muted, 1);
             y += squads ? 25.f : 36.f;
         }
-        if (squads && c.button("CAMBIAR DE ESCUADRA", 211, 574, 369, 38, false, true))
+        if (squads && c.button("ESCUADRA", 211, 574, 126, 38, false, true))
         {
             squadRequest = (s.fighters[size_t(h->local)].squad + 1) % heist::squads;
+        }
+        for (int i = 0; squads && i < kBuildCount; i++)
+        {
+            const bool chosen = int(s.fighters[size_t(h->local)].wanted) == i;
+            if (c.button(kBuilds[size_t(i)].name, 343 + float(i) * 80, 574, 77, 38, chosen, true) ||
+                IsKeyPressed(KEY_ONE + i))
+            {
+                buildRequest = i;
+            }
         }
         c.rect(620, 220, 1, 328, line);
         c.text(h->hosting ? "INVITAR A LA PARTIDA" : "SERVIDOR", 664, 229, 21, cyan, 0, true);
@@ -1464,10 +1927,18 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
                 auto &player = h->state->fighters[size_t(h->local)];
                 deck = 1 + std::clamp(int(std::round(player.motor.position.y / 8)), 0, floors - 1);
             }
-            auto &plan = plans[size_t(deck + (h->map->arena == Arena::Distrito ? 5 : 0))];
+            const size_t first = h->map->arena == Arena::Distrito ? 5 : 0;
+            auto &plan = plans[first + size_t(deck)];
             if (!plan.id)
             {
-                plan = floorPlan(*h->map, deck);
+                // Every level at once: climbing a floor must not stall a frame.
+                for (int d = deck > 0 ? 1 : 0, floors = floorsOf(*h->map); d <= floors; d++)
+                {
+                    if (!plans[first + size_t(d)].id)
+                    {
+                        plans[first + size_t(d)] = floorPlan(*h->map, d);
+                    }
+                }
             }
             minimap(c, *h, plan, deck);
             if (h->state->match.mode == GameMode::Heist)
@@ -1499,7 +1970,7 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
             }
         }
         c.text(h->state->match.mode == GameMode::Heist
-                   ? "WASD   Mover    /    E   Abrir, robar y reanimar    /    TAB   Marcador"
+                   ? "E   Usar    /    Q   Habilidad    /    F   Artilugio    /    G   Granada    /    V   Coger"
                    : "WASD   Mover    /    R   Recargar    /    TAB   Marcador",
                640, 368, 17, muted, .5f);
         if (back || enter || c.button("CONTINUAR", 430, 403, 420, 59, true))
@@ -1772,23 +2243,25 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
     {
         c.text("CONTROLES", 80, 232, 29, WHITE, 0, true);
         constexpr const char *keys[] = {
-            "W A S D", "Espacio", "Clic izquierdo", "Clic derecho", "E", "R", "1 - 4  /  Rueda", "Tabulador", "M",
-            "F3",      "Esc"};
+            "W A S D",        "Espacio",   "Clic izquierdo",        "Clic derecho", "R",
+            "1 - 4  /  Rueda", "E",         "Q  /  F  /  G",         "V",            "1 - 3 al reaparecer",
+            "Tabulador  /  M", "F3  /  Esc"};
         constexpr const char *descriptions[] = {"Moverse",
                                                 "Saltar / doble salto",
-                                                "Disparar / lanzar el botín",
+                                                "Disparar / lanzar lo que lleves",
                                                 "Apuntar",
-                                                "Abrir, robar o reanimar",
                                                 "Recargar",
                                                 "Cambiar arma",
-                                                "Marcador",
-                                                "Mostrar u ocultar mapa",
-                                                "Depuración IA",
-                                                "Menú de partida"};
-        for (int i = 0; i < 11; i++)
+                                                "Atraco: abrir, robar o reanimar",
+                                                "Atraco: habilidad, artilugio y granada",
+                                                "Atraco: coger bidón o compañero",
+                                                "Atraco: elegir clase",
+                                                "Marcador / mapa",
+                                                "Depuración IA / menú de partida"};
+        for (int i = 0; i < 12; i++)
         {
-            c.text(keys[i], 80, 262 + float(i) * 26, 20, cyan);
-            c.text(descriptions[i], 528, 262 + float(i) * 26, 20, WHITE, 1);
+            c.text(keys[i], 80, 259 + float(i) * 24, 18, cyan);
+            c.text(descriptions[i], 528, 259 + float(i) * 24, 18, WHITE, 1);
         }
     }
     if (c.button("VOLVER", 395, 550, 133, 53, false, true) || back)

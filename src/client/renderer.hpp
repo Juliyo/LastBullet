@@ -3,6 +3,7 @@
 // animated soldiers, first person weapons, pickups and rockets, followed by
 // bloom and a tone mapping / anti-aliasing composite.
 #include "client/assets.hpp"
+#include "client/city.hpp"
 #include "client/effects.hpp"
 #include "client/motion.hpp"
 #include "sim/ragdoll.hpp"
@@ -29,6 +30,7 @@ struct Frame
     bool reducedMotion = false;
     bool colliders = false;       // debug: draw the Bullet boxes
     bool instantExposure = false; // scripted captures: no eye adaptation delay
+    Texture screen{};             // what the giant screens of Distrito show
 };
 
 // Where the pilot of the main menu stands in each arena.
@@ -130,6 +132,8 @@ class Renderer
     unsigned staticShadowFbo = 0;
     Texture staticShadowColor{}, staticShadowDepth{};
     const MapData *staticShadowMap = nullptr;
+    std::unique_ptr<City> city;
+    std::vector<Aura> auras;
     // Main pass only: skip meshes outside the view frustum.
     bool culling = false;
     std::array<Vector4, 6> frustum{};
@@ -152,16 +156,18 @@ class Renderer
     Vec3 lastForward; // view model inertia follows the look direction
     float lagYaw = 0, lagPitch = 0;
     Weapon shownWeapon = Weapon::Pistol;
+    float viewSprint = 0, viewWork = 0, viewGear = 0; // first person: sprint, busy hands, gadget out
+    Gear shownGear = Gear::Weapon;
     struct Loc
     {
         int viewPos, sunDir, sunColor, skyAmbient, groundAmbient, fogColor, fogDensity, emissiveGain, shadowTexel,
             lightCount, lightPos, lightColor, lightDir, tint, lightVP, teamHue, rim, surface, time, feet, bodyCount,
-            depthBias;
+            depthBias, ghost;
     } loc{};
 
     void resize();
     void drawStatic(const StaticModel *m, const Matrix &transform, Shader shader);
-    void drawPilot(const rig::Pose &pose, Shader shader);
+    void drawPilot(const rig::Pose &pose, Shader shader, float bulk = 1);
     void drawSkinned(const VertexAnimation &clip, VertexAnimation::Instance &inst, const Matrix &transform,
                      Shader shader, const rig::Pose *pilot, bool unarmed = false);
     enum class Layer
@@ -181,6 +187,8 @@ class Renderer
     void drawDistrito(const Frame &f, Shader shader, bool shadowPass, Layer layer);
     void placeObjectives(const Frame &f);
     void drawLoot(const Frame &f, Shader shader);
+    void drawGadgets(const Frame &f, Shader shader);
+    void placeAuras(const Frame &f);
     void drawViewModel(const Frame &f);
     VertexAnimation::Instance &instance(Actor &actor, size_t clip);
     void poseActors(const Frame &f);

@@ -7,6 +7,7 @@ namespace
 {
 constexpr float pickupReach = 2.2f;
 constexpr float hitRadius = .65f;
+} // namespace
 
 // Distance from a ray to a vertical capsule, or a negative value on a miss.
 float rayCapsule(Vec3 ro, Vec3 rd, Vec3 base, float height, float r)
@@ -48,7 +49,6 @@ float rayCapsule(Vec3 ro, Vec3 rd, Vec3 base, float height, float r)
     }
     return best;
 }
-} // namespace
 
 float pickupRespawnTime(PickupKind kind)
 {
@@ -106,7 +106,8 @@ World::World(std::shared_ptr<const MapData> map, MatchRules rules)
     }
     if (rules_.mode == GameMode::Heist)
     {
-        resetHeist(true);
+        resetHeist();
+        resetBarrels();
     }
 }
 World::~World() = default;
@@ -153,6 +154,10 @@ int World::join(std::string name, bool bot)
         f.bot = bot;
         f.skin = rules_.mode == GameMode::Heist ? heist::skins[size_t(squad)] : uint8_t(i);
         inbox_[size_t(i)] = {};
+        if (bot)
+        {
+            f.wanted = missingBuild(i);
+        }
         spawn(i);
     }
     return vacant;
@@ -170,12 +175,23 @@ void World::leave(int slot)
     }
     if (state_.match.hauling(slot))
     {
-        releaseLoot({}, HeistEvent::Dropped);
+        releaseLoot(state_.match.heist.carriedBy(slot), {}, HeistEvent::Dropped);
     }
-    if (lastHolder_ == slot)
+    std::replace(lastHolder_.begin(), lastHolder_.end(), slot, -1);
+    if (state_.fighters[size_t(slot)].holding >= 0)
     {
-        lastHolder_ = -1;
+        toss(slot, 0);
     }
+    for (auto &f : state_.fighters)
+    {
+        f.holding = f.holding == slot ? int8_t(-1) : f.holding;
+        f.beam = f.beam == slot ? int8_t(-1) : f.beam;
+    }
+    for (auto &b : state_.canisters)
+    {
+        b.culprit = b.culprit == slot ? int8_t(-1) : b.culprit;
+    }
+    std::erase_if(state_.devices, [&](const Device &d) { return d.owner == slot; });
     state_.fighters[slot] = {};
     inbox_[slot] = {};
     std::erase_if(state_.projectiles, [&](const Projectile &p) { return p.owner == slot; });
@@ -213,6 +229,16 @@ void World::submit(int slot, const Command &c)
         auto &next = box.queue.front();
         next.jump |= dropped.jump;
         next.reload |= dropped.reload;
+        next.gadget |= dropped.gadget;
+        next.grenade |= dropped.grenade;
+        next.grab |= dropped.grab;
+        next.scan |= dropped.scan;
+        next.ping |= dropped.ping;
+        next.ability |= dropped.ability;
+        if (next.build < 0)
+        {
+            next.build = dropped.build;
+        }
         if (next.select < 0)
         {
             next.select = dropped.select;
@@ -238,6 +264,10 @@ void World::spawn(int slot)
     constexpr float clearance = 4.f;
     const bool squads = rules_.mode == GameMode::Heist;
     const bool opening = squads && state_.match.phase != Phase::Playing;
+    // The first spawn of each base is the middle of the group.
+    const auto base = std::find_if(map_->spawns.begin(), map_->spawns.end(),
+                                   [&](const Spawn &s) { return squads && s.base == f.squad; });
+    const Vec3 home = base != map_->spawns.end() ? base->position : Vec3{};
     for (const auto &s : map_->spawns)
     {
         float nearest = 200, crowd = 200;
@@ -258,10 +288,15 @@ void World::spawn(int slot)
         {
             // Start at the base. Later, far enough from the enemy but not on
             // the other side of the arena from what is going on.
+            Vec3 action = state_.match.heist.loot[0].position;
+            for (const auto &l : state_.match.heist.loot)
+            {
+                action = distance(l.position, s.position) < distance(action, s.position) ? l.position : action;
+            }
             score = crowd < clearance ? crowd * .1f
-                    : opening         ? (s.base == f.squad ? 200.f : 10.f) + noise
+                    : opening         ? (s.base == f.squad ? 400.f - 2 * distance(s.position, home) : 10.f) + noise
                                       : 100 + std::min(nearest, 45.f) * 2 + noise -
-                                            .5f * distance(state_.match.heist.position, s.position);
+                                            .5f * (action - s.position).length();
         }
         if (score > bestScore)
         {
@@ -284,6 +319,10 @@ void World::spawn(int slot)
     if (rules_.mode == GameMode::Arsenal)
     {
         f.arsenal.equipOnly(progressionWeapon(f.kills));
+    }
+    else if (rules_.mode == GameMode::Heist)
+    {
+        equip(slot);
     }
     else
     {
@@ -312,11 +351,14 @@ void World::restartRound()
     }
     if (m.mode == GameMode::Heist)
     {
-        resetHeist(true);
+        resetHeist();
         for (auto &f : state_.fighters)
         {
             f.health = 0; // nobody blocks a base from the place of the last round
+            f.holding = -1;
         }
+        resetBarrels();
+        state_.devices.clear();
     }
     state_.panels.assign(map_->panels.size(), panel::integrity);
     physics_->setPanels(state_.panels);
@@ -493,7 +535,44 @@ MoveResult World::simulateMovement(const PhysicsWorld &physics, Fighter &f, cons
     f.pitch = std::clamp(c.pitch, -1.5f, 1.5f);
     f.lastCommand = c.sequence;
     Vec3 wish = forwardFrom(f.yaw) * float(c.forward) + rightFrom(f.yaw) * float(c.strafe);
-    auto move = physics.move(f.motor, {wish, c.jump}, kTickDt);
+    int dashed = 0;
+    if (f.vitality != 100)
+    {
+        // Builds. The dash and the charge are movement, so they are predicted.
+        const auto &build = spec(f.build);
+        const bool press = c.ability && !f.abilityHeld;
+        f.abilityHeld = c.ability;
+        f.motor.pace = build.pace * (f.loaded ? kit::loadedPace : 1.f);
+        f.gear = f.loaded || c.use || (c.gear==Gear::Beam && f.build!=Build::Medium) ? Gear::Weapon : c.gear;
+        if (f.build != Build::Medium)
+        {
+            f.energy = std::min(1.f, f.energy + build.recharge * kTickDt);
+            if (press && f.energy >= build.cost - .001f && !f.loaded && f.motor.zip < 0)
+            {
+                const bool light = f.build == Build::Light;
+                f.energy -= build.cost;
+                Vec3 dir = light && wish.lengthSq() > .1f ? wish.normalized() : forwardFrom(f.yaw);
+                f.motor.dash = dir * (light ? kit::dashSpeed : kit::chargeSpeed);
+                f.motor.dashTime = light ? kit::dashTime : kit::chargeTime;
+                f.motor.launchTime = 0;
+                dashed = light ? 1 : 2;
+            }
+            else if (f.build == Build::Heavy && f.motor.dashTime > 0)
+            {
+                f.motor.dash = forwardFrom(f.yaw) * kit::chargeSpeed;
+            }
+        }
+    }
+    // Both prediction and the server derive sprint from held input. Carried
+    // objects retain their weight penalty. Jumps inherit takeoff momentum
+    // without gaining speed by tapping Shift during a ballistic flight.
+    auto &motor=f.motor;
+    motor.sprinting=c.sprint && c.forward>0 && motor.grounded && motor.zip<0 && motor.dashTime<=0 &&
+                    motor.launchTime<=0 && !c.aim && !c.fire && !c.use && !c.ability && !c.gadget &&
+                    !c.grenade && !c.scan && !c.grab;
+    auto move = physics.move(motor, {wish, c.jump}, kTickDt);
+    if(!motor.grounded || move.transit>=0) motor.sprinting=false;
+    move.dashed = dashed;
     if (move.transit >= 0 && physics.transits()[size_t(move.transit)].kind == TransitKind::Portal)
     {
         f.portalTurn = !f.portalTurn;
@@ -509,13 +588,23 @@ void World::updateFighter(int slot, const Command &c)
     if (move.transit >= 0)
     {
         const auto &gate = map_->transits[size_t(move.transit)];
-        auto type = gate.kind == TransitKind::Launch ? EventType::Launch : EventType::Portal;
+        auto type = gate.kind == TransitKind::Portal ? EventType::Portal : EventType::Launch;
         emit({type, int8_t(slot), -1, 0, 0, gate.entrance, gate.exit});
     }
     if (move.jumped)
     {
         emit({EventType::Jump, int8_t(slot), -1, uint8_t(move.redirected ? 2 : move.airJumped), 0, f.motor.position,
               move.redirected ? f.motor.velocity.flat().normalized() : Vec3{}});
+    }
+    if (move.dashed)
+    {
+        rammed_[size_t(slot)] = 0;
+        emit({EventType::Kit, int8_t(slot), -1, uint8_t(move.dashed == 1 ? KitEvent::Dash : KitEvent::Charge), 0,
+              f.motor.position, f.motor.dash});
+    }
+    if (move.bounced)
+    {
+        emit({EventType::Kit, int8_t(slot), -1, uint8_t(KitEvent::Bounce), 0, f.motor.position, {}});
     }
     if (move.landed && move.impactSpeed > 18)
     {
@@ -537,7 +626,7 @@ void World::updateFighter(int slot, const Command &c)
     {
         // reload finished; nothing to announce
     }
-    if (c.reload && arsenal.startReload())
+    if (c.reload && f.gear==Gear::Weapon && !f.loaded && arsenal.startReload())
     {
         emit({EventType::Reload, int8_t(slot), -1, uint8_t(arsenal.current), 0, {}, {}});
     }
@@ -552,22 +641,51 @@ void World::updateFighter(int slot, const Command &c)
             arsenal.select(arsenal.next(1));
         }
     }
-    f.aiming = c.aim && arsenal.reloading <= 0;
-    collectPickups(slot);
+    f.aiming = c.aim && arsenal.reloading <= 0 && f.gear==Gear::Weapon && !c.use && f.motor.dashTime<=0;
+    bool hadCase=state_.match.hauling(slot);
+    if (rules_.mode == GameMode::Heist)
+    {
+        updateKit(slot, c);
+        if (!f.alive())
+        {
+            return;
+        }
+    }
+    else
+    {
+        collectPickups(slot);
+    }
     if (state_.match.hauling(slot))
     {
         // Both hands are busy: fire throws the loot.
         f.aiming = false;
-        throwArmed_ |= !c.fire;
-        if (c.fire && throwArmed_)
+        throwArmed_[size_t(slot)] |= !c.fire;
+        if (c.grab && hadCase)
+        {
+            releaseLoot(state_.match.heist.carriedBy(slot),forwardFrom(f.yaw)*3.f,HeistEvent::Dropped);
+            arsenal.cooldown=std::max(arsenal.cooldown,.25f);
+        }
+        else if (c.fire && throwArmed_[size_t(slot)])
         {
             Vec3 impulse = forwardFrom(f.yaw, f.pitch) * heist::throwSpeed + Vec3{0, 4, 0};
-            releaseLoot(impulse + f.motor.velocity.flat() * .5f, HeistEvent::Thrown);
+            releaseLoot(state_.match.heist.carriedBy(slot), impulse + f.motor.velocity.flat() * .5f, HeistEvent::Thrown);
             arsenal.cooldown = std::max(arsenal.cooldown, .35f);
         }
         return;
     }
-    if (c.fire && arsenal.ready())
+    if (f.holding >= 0)
+    {
+        f.aiming = false;
+        throwArmed_[size_t(slot)] |= !c.fire;
+        if (c.fire && throwArmed_[size_t(slot)])
+        {
+            toss(slot, kit::tossSpeed);
+            arsenal.cooldown = std::max(arsenal.cooldown, .35f);
+        }
+        return;
+    }
+    if (c.fire && arsenal.ready() && f.motor.dashTime <= 0 && f.gear==Gear::Weapon &&
+        (rules_.mode!=GameMode::Heist || (!c.grab && !c.gadget && !c.grenade && !c.scan && f.beam<0)))
     {
         fire(slot);
     }
@@ -580,7 +698,8 @@ void World::fire(int slot)
     const Weapon w = arsenal.current;
     const auto &s = spec(w);
     arsenal.consume();
-    f.protection = 0;
+    f.protection = f.cloak = 0;
+    const bool heist = rules_.mode == GameMode::Heist;
     Vec3 eye = f.eye();
     Vec3 forward = forwardFrom(f.yaw, f.pitch);
     if (w == Weapon::Rocket)
@@ -600,33 +719,86 @@ void World::fire(int slot)
     }
     float moving = std::min(1.f, f.motor.velocity.flat().length() / tuning::runSpeed);
     float cone = (f.aiming ? s.aimedSpread : s.spread) * (1 + moving * (f.motor.grounded ? .6f : 1.5f));
-    float angle = random_.unit() * 2 * kPi, radius = std::sqrt(random_.unit()) * cone;
-    Vec3 dir = (forward + rightFrom(f.yaw) * (std::cos(angle) * radius) +
-                forward.cross(rightFrom(f.yaw)) * (std::sin(angle) * radius))
-                   .normalized();
-    auto wall = physics_->raycast(eye, eye + dir * s.range);
-    float wallDistance = wall.hit ? wall.distance : s.range;
-    float hitDistance;
-    int victim = hitCapsule(state_, eye, dir, wallDistance, slot, hitDistance);
-    Vec3 end = eye + dir * (victim >= 0 ? hitDistance : wallDistance);
-    GameEvent shot{
-        EventType::Shot, int8_t(slot), int8_t(victim), uint8_t(w), int16_t(wall.hit && victim < 0), eye, end};
-    if (wall.hit && victim < 0)
+    // The pellets of a shotgun add up to a single hit on each victim.
+    std::array<int, kMaxPlayers> hurt{};
+    std::array<Vec3, kMaxPlayers> where{};
+    std::array<bool, kMaxPlayers> heads{};
+    std::vector<std::pair<int, int>> pieces;
+    int dome = -1, domeDamage = 0, barrel = -1;
+    for (int pellet = 0; pellet < s.pellets; pellet++)
     {
-        shot.b = wall.point;
+        float angle = random_.unit() * 2 * kPi, radius = std::sqrt(random_.unit()) * cone;
+        Vec3 dir = (forward + rightFrom(f.yaw) * (std::cos(angle) * radius) +
+                    forward.cross(rightFrom(f.yaw)) * (std::sin(angle) * radius))
+                       .normalized();
+        auto wall = physics_->raycast(eye, eye + dir * s.range);
+        float reach = wall.hit ? wall.distance : s.range;
+        float hitDistance;
+        int victim = hitCapsule(state_, eye, dir, reach, slot, hitDistance);
+        if (victim >= 0)
+        {
+            reach = hitDistance;
+        }
+        const int drum = heist ? barrelOnRay(eye, dir, reach) : -1;
+        Vec3 end = wall.hit && victim < 0 && drum < 0 ? wall.point : eye + dir * reach;
+        Vec3 shield;
+        const int blocked = heist ? domeAcross(eye, end, &shield) : -1;
+        const int power = heist ? s.heistDamage : s.damage;
+        const bool solid = wall.hit && victim < 0 && drum < 0 && blocked < 0;
+        if (pellet == 0)
+        {
+            emit({EventType::Shot, int8_t(slot), int8_t(blocked < 0 && drum < 0 ? victim : -1), uint8_t(w),
+                  int16_t(solid), eye, blocked >= 0 ? shield : end});
+        }
+        if (blocked >= 0)
+        {
+            dome = blocked;
+            domeDamage += power;
+        }
+        else if (drum >= 0)
+        {
+            barrel = drum;
+        }
+        else if (victim >= 0)
+        {
+            float falloff = s.pellets > 1 ? std::clamp(1.25f - reach / 30.f, .3f, 1.f) : 1.f;
+            // Above the shoulders. In Atraco it hurts more, as in the arena shows.
+            const bool head = end.y > state_.fighters[size_t(victim)].eye().y - .55f;
+            const float bonus = head && heist ? (s.pellets > 1 ? 1.25f : 1.5f) : 1.f;
+            hurt[size_t(victim)] += std::max(1, int(std::lround(float(power) * falloff * bonus)));
+            heads[size_t(victim)] = heads[size_t(victim)] || head;
+            if (!head || where[size_t(victim)].lengthSq() == 0)
+            {
+                where[size_t(victim)] = end;
+            }
+        }
+        else if (wall.panel >= 0)
+        {
+            pieces.push_back({wall.panel, power});
+        }
     }
-    emit(shot);
-    if (victim >= 0)
+    if (dome >= 0)
     {
-        damage(slot, victim, s.damage, w, end, eye);
+        hurtDome(dome, domeDamage);
     }
-    else if (wall.panel >= 0)
+    if (barrel >= 0)
     {
-        hitPanel(wall.panel, s.damage);
+        light(barrel, slot);
+    }
+    for (auto [piece, power] : pieces)
+    {
+        hitPanel(piece, power);
+    }
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        if (hurt[size_t(i)])
+        {
+            damage(slot, i, hurt[size_t(i)], w, where[size_t(i)], eye, heads[size_t(i)]);
+        }
     }
 }
 
-void World::damage(int attacker, int victim, int amount, Weapon weapon, Vec3 point, Vec3 origin)
+void World::damage(int attacker, int victim, int amount, Weapon weapon, Vec3 point, Vec3 origin, bool head)
 {
     auto &v = state_.fighters[victim];
     if (!v.alive() || v.protection > 0 || state_.match.phase != Phase::Playing || amount <= 0 ||
@@ -634,17 +806,20 @@ void World::damage(int attacker, int victim, int amount, Weapon weapon, Vec3 poi
     {
         return;
     }
+    v.quiet = v.cloak = 0;
     if (state_.match.carrying(victim))
     {
         amount = std::max(1, int(float(amount) * core::carrierArmour));
     }
     v.health = int16_t(std::max(0, v.health - amount));
-    if (attacker != victim)
+    if (attacker != victim && attacker >= 0)
     {
         v.lastAttacker = int8_t(attacker);
         v.lastAttackTime = time_;
     }
-    emit({EventType::Hit, int8_t(attacker), int8_t(victim), uint8_t(weapon), int16_t(amount), point, origin});
+    // The top bit of the detail marks a shot to the head.
+    emit({EventType::Hit, int8_t(attacker), int8_t(victim), uint8_t(uint8_t(weapon) | (head ? 0x80 : 0)),
+          int16_t(amount), point, origin});
     if (v.health == 0)
     {
         kill(attacker, victim, weapon);
@@ -660,12 +835,13 @@ void World::kill(int attacker, int victim, Weapon weapon)
     // The cosmetic simulation consumes momentum via the existing event payload.
     // The dead motor stays still on the server and never obstructs living pilots.
     Vec3 velocity = v.motor.velocity;
-    if (attacker >= 0 && attacker != victim && weapon != Weapon::Rocket && weapon != kCoreBlast)
+    if (attacker >= 0 && attacker != victim && weapon < Weapon(kWeaponCount) && weapon != Weapon::Rocket)
     {
         Vec3 away = (v.motor.position - state_.fighters[attacker].motor.position).flat().normalized();
         velocity += away * 3.4f + Vec3{0, 1.3f, 0};
     }
     v.motor.velocity = {};
+    v.motor.sprinting=false;
     auto &m = state_.match;
     if (attacker >= 0 && attacker != victim)
     {
@@ -696,7 +872,7 @@ void World::kill(int attacker, int victim, Weapon weapon)
             finishRound(attacker);
         }
     }
-    else
+    else if (attacker == victim)
     {
         v.kills = int16_t(std::max(0, v.kills - 1));
     }
@@ -707,6 +883,7 @@ void World::kill(int attacker, int victim, Weapon weapon)
     emit({EventType::Kill, int8_t(attacker), int8_t(victim), uint8_t(weapon), 0, v.motor.position, velocity});
     if (m.mode == GameMode::Heist)
     {
+        v.motor.velocity = velocity * .35f + Vec3{0, 5, 0}; // the figure pops out
         heistKill(attacker, victim);
     }
 }
@@ -764,7 +941,35 @@ void World::updateProjectiles()
     {
         auto &p = list[i];
         p.age += kTickDt;
+        const bool thrown = p.kind == Shell::Frag || p.kind == Shell::Gas || p.kind == Shell::Fire;
+        if (thrown)
+        {
+            p.velocity.y -= 30.f * kTickDt * physics_->environment().gravity;
+        }
         Vec3 next = p.position + p.velocity * kTickDt;
+        Vec3 shield;
+        if (int dome = domeAcross(p.position, next, &shield); dome >= 0)
+        {
+            hurtDome(dome, thrown ? 60 : 160);
+            Projectile copy = p;
+            list.erase(list.begin() + std::ptrdiff_t(i));
+            burst(copy, shield - p.velocity.normalized() * .3f, {});
+            continue;
+        }
+        if (p.kind == Shell::Frag)
+        {
+            // It bounces around until the fuse runs out.
+            tumble(p.position, p.velocity, .25f, .45f);
+            if (p.age > kit::fragFuse)
+            {
+                Projectile copy = p;
+                list.erase(list.begin() + std::ptrdiff_t(i));
+                burst(copy, copy.position, {});
+                continue;
+            }
+            i++;
+            continue;
+        }
         auto wall = physics_->sweepSphere(p.position, next, rocket::collisionRadius);
         float travel = distance(p.position, next);
         float limit = wall.hit ? wall.distance : travel;
@@ -778,7 +983,7 @@ void World::updateProjectiles()
                                   : next;
             Projectile copy = p;
             list.erase(list.begin() + std::ptrdiff_t(i));
-            explode(copy, at, victim < 0 && wall.hit ? wall.normal : Vec3{});
+            burst(copy, at, victim < 0 && wall.hit ? wall.normal : Vec3{});
             continue;
         }
         p.position = next;
@@ -786,57 +991,91 @@ void World::updateProjectiles()
     }
 }
 
-void World::explode(const Projectile &p, Vec3 at, Vec3 normal)
+void World::burst(const Projectile &p, Vec3 at, Vec3 normal)
 {
+    switch (p.kind)
+    {
+    case Shell::Rocket:
+        explode({p.owner, at, normal, rocket::radius, rules_.mode == GameMode::Heist ? 165.f : rocket::fullDamage,
+                 panel::rocketRadius, Weapon::Rocket});
+        break;
+    case Shell::Frag:
+        explode({p.owner, at, normal, 7.5f, 150, panel::fragRadius, kFragBlast});
+        break;
+    case Shell::Meteor:
+        explode({-1, at, normal, 7.5f, 130, 4.4f, kMeteorBlast});
+        break;
+    case Shell::Gas:
+    case Shell::Fire: {
+        const bool fire = p.kind == Shell::Fire;
+        Device d{fire ? DeviceKind::Fire : DeviceKind::Gas, p.owner};
+        d.squad = p.owner >= 0 ? state_.fighters[size_t(p.owner)].squad : uint8_t(0);
+        d.left = fire ? kit::fireTime : kit::gasTime;
+        d.position = at + normal * .3f;
+        place(d);
+        emit({EventType::Kit, p.owner, -1, uint8_t(KitEvent::Burst), int16_t(d.kind), at, normal});
+        break;
+    }
+    }
+}
+
+void World::explode(const Blast &b)
+{
+    const Vec3 at = b.at;
     // b already travels in GameEvent. Clients use the Bullet contact normal
     // to orient the scorch mark. The damage origin stays at the same point.
-    emit({EventType::Explosion, p.owner, -1, uint8_t(Weapon::Rocket), 0, at, normal});
+    emit({EventType::Explosion, int8_t(b.owner), -1, uint8_t(b.cause), 0, at, b.normal});
     // The walls go first, so the blast reaches whoever was behind them.
-    for (size_t i = 0; i < map_->panels.size(); i++)
+    breakAround(at, b.breaks);
+    if (rules_.mode == GameMode::Heist)
     {
-        const auto &wall = map_->props[size_t(map_->panels[i])];
-        Vec3 d = at - wall.colliderCenter, near = wall.colliderCenter;
-        for (int axis = 0; axis < 3; axis++)
+        for (size_t k = 0; k < state_.canisters.size(); k++)
         {
-            Vec3 u = wall.basis.column(axis);
-            float h = axis == 0 ? wall.colliderHalf.x : axis == 1 ? wall.colliderHalf.y : wall.colliderHalf.z;
-            near += u * std::clamp(d.dot(u), -h, h);
+            if (distance(state_.canisters[k].position, at) < b.radius * .8f)
+            {
+                light(int(k), b.owner);
+            }
         }
-        if (distance(near, at) < panel::blastRadius)
+        for (int k = int(state_.devices.size()) - 1; k >= 0; k--)
         {
-            hitPanel(int(i), panel::integrity);
+            const auto &d = state_.devices[size_t(k)];
+            if (d.kind == DeviceKind::Dome && distance(d.position, at) < kit::domeRadius + b.radius * .5f)
+            {
+                hurtDome(k, int(b.damage));
+            }
         }
     }
     for (int j = 0; j < kMaxPlayers; j++)
     {
         auto &f = state_.fighters[j];
-        if (!f.alive() || state_.allied(p.owner, j))
+        if (!f.alive() || state_.allied(b.owner, j))
         {
             continue;
         }
         Vec3 center = f.chest();
         float d = distance(center, at);
-        if (d >= rocket::radius || !physics_->lineOfSight(at, center))
+        if (d >= b.radius || !physics_->lineOfSight(at, center) || domeAcross(at, center) >= 0)
         {
             continue;
         }
         // RocketBullet::explosion: full damage within a third of the radius,
         // then a linear falloff to the edge.
-        float amount = d < rocket::radius / 3 ? rocket::fullDamage
-                                              : rocket::fullDamage * (rocket::radius - d) / (2 * rocket::radius / 3);
+        float amount = d < b.radius / 3 ? b.damage : b.damage * (b.radius - d) / (2 * b.radius / 3);
         Vec3 push = (center - at).normalized();
         if (push.lengthSq() < .5f)
         {
             push = {0, 1, 0};
         }
         push.y = std::max(push.y, .35f);
-        f.motor.velocity += push.normalized() * (rocket::knockback * (1 - d / rocket::radius));
+        f.motor.velocity += push.normalized() * (rocket::knockback * (1 - d / b.radius));
+        f.motor.dashTime = 0;
+        f.motor.zip = -1;
         if (f.motor.velocity.y > 0)
         {
             f.motor.grounded = false;
         }
-        bool self = j == p.owner;
-        damage(p.owner, j, int(amount * (self ? rocket::selfDamageScale : 1.f)), Weapon::Rocket, center, at);
+        bool self = j == b.owner;
+        damage(b.owner, j, int(amount * (self ? rocket::selfDamageScale : 1.f)), b.cause, center, at);
     }
 }
 
@@ -862,7 +1101,9 @@ void World::step()
             // Repeat held inputs, never one-shot presses.
             commands[i] = box.last;
             commands[i].jump = commands[i].reload = false;
-            commands[i].select = commands[i].squad = -1;
+        commands[i].gadget = commands[i].grenade = commands[i].grab = false;
+            commands[i].scan = commands[i].ping = false;
+            commands[i].select = commands[i].squad = commands[i].build = -1;
         }
     }
     if (m.mode == GameMode::Heist && (m.phase == Phase::Lobby || m.phase == Phase::Countdown))
@@ -873,6 +1114,13 @@ void World::step()
             {
                 changeSquad(i, commands[size_t(i)].squad);
             }
+        }
+    }
+    for (int i = 0; m.mode == GameMode::Heist && i < kMaxPlayers; i++)
+    {
+        if (commands[size_t(i)].build >= 0)
+        {
+            changeBuild(i, commands[size_t(i)].build);
         }
     }
     if (m.phase == Phase::Lobby)
@@ -908,6 +1156,10 @@ void World::step()
             m.phase = Phase::Playing;
         }
         return;
+    }
+    if (m.mode == GameMode::Heist)
+    {
+        physics_->setEnvironment(state_.environment());
     }
     for (auto &p : state_.pickups)
     {

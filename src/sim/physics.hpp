@@ -15,6 +15,7 @@ inline constexpr float capsuleHeight = 4.f; // the 2017 soldier is 3.8 units tal
 inline constexpr float eyeHeight = 3.45f;
 inline constexpr float stepHeight = .65f;
 inline constexpr float runSpeed = 15.f;
+inline constexpr float sprintScale = 1.27f;
 inline constexpr float groundResponse = 11.f; // 1/s, how fast velocity follows input
 inline constexpr float airResponse = 2.2f;
 inline constexpr float gravity = 32.f;
@@ -35,6 +36,11 @@ struct MotorState
     float launchTime = 0;     // initial ballistic flight, then free air control
     float portalTime = 0;     // short lockout at a portal exit
     bool canRedirect = false; // stays available in the final, steerable part of a launch
+    int8_t zip = -1;          // transit of the cable the pilot hangs from
+    float pace = 1;           // share of the running speed
+    float dashTime = 0;       // seconds left of a dash or a charge
+    Vec3 dash{};              // its horizontal velocity
+    bool sprinting = false;
 };
 struct MoveIntent
 {
@@ -43,7 +49,8 @@ struct MoveIntent
 };
 struct MoveResult
 {
-    bool jumped = false, airJumped = false, redirected = false, landed = false;
+    bool jumped = false, airJumped = false, redirected = false, landed = false, bounced = false;
+    int dashed = 0; // 1 dash, 2 charge
     float impactSpeed = 0;
     int transit = -1;
 };
@@ -53,6 +60,13 @@ struct RayHit
     float distance = 0;
     Vec3 point, normal;
     int panel = -1; // breakable wall that was hit
+};
+
+// What the show changes for everybody. Clients get it with each snapshot.
+struct Environment
+{
+    float gravity = 1, pace = 1;
+    std::vector<Vec3> pads; // trampolines on the floor
 };
 
 class PhysicsWorld
@@ -66,8 +80,11 @@ class PhysicsWorld
     PhysicsWorld(const PhysicsWorld &) = delete;
     PhysicsWorld &operator=(const PhysicsWorld &) = delete;
 
-    // Matches the breakable walls with the state of the round.
+    // Matches the breakable walls with the state of the round. The machines
+    // and crates that stood on a broken floor end up on the one below.
     void setPanels(const std::vector<uint8_t> &integrity);
+    void setEnvironment(Environment e);
+    const Environment &environment() const;
 
     RayHit raycast(Vec3 from, Vec3 to) const;
     bool lineOfSight(Vec3 from, Vec3 to) const

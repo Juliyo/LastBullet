@@ -179,6 +179,7 @@ void RemoteSession::onSnapshot(WorldState s)
     buffer.push(s);
     latest = std::move(s);
     physicsWorld->setPanels(latest.panels);
+    physicsWorld->setEnvironment(latest.environment());
     received = true;
     sinceSnapshot = 0;
     rebuildView();

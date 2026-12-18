@@ -75,6 +75,7 @@ struct PhysicsWorld::Impl
     btCollisionObject probe;
     float floorLevel = 0;
     std::vector<Transit> transits;
+    Environment environment;
 
     explicit Impl(const MapData &map) : scenery(world, map), transits(map.transits)
     {
@@ -186,6 +187,15 @@ void PhysicsWorld::setPanels(const std::vector<uint8_t> &integrity)
     impl->scenery.sync(integrity);
 }
 
+void PhysicsWorld::setEnvironment(Environment e)
+{
+    impl->environment = std::move(e);
+}
+const Environment &PhysicsWorld::environment() const
+{
+    return impl->environment;
+}
+
 RayHit PhysicsWorld::raycast(Vec3 from, Vec3 to) const
 {
     btCollisionWorld::ClosestRayResultCallback cb(bt(from), bt(to));
@@ -256,6 +266,41 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
 {
     using namespace tuning;
     MoveResult result;
+    const float gravity = tuning::gravity * impl->environment.gravity;
+    const float runSpeed = tuning::runSpeed * s.pace * impl->environment.pace *
+                           (s.sprinting ? tuning::sprintScale : 1.f);
+    if (s.zip >= 0)
+    {
+        // Hanging from a cable: straight ahead until its end, or until the jump.
+        const auto &cable = impl->transits[size_t(s.zip)];
+        Vec3 left = cable.exit - s.position, along = cable.exit - cable.entrance;
+        const float speed = along.length() / cable.flight;
+        const float step = speed * dt;
+        s.grounded = false;
+        s.airJumpUsed = false;
+        s.launchTime = .1f;
+        if (left.length() <= step || intent.jump)
+        {
+            s.zip = -1;
+            s.launchTime = 0;
+            s.velocity = along.flat().normalized() * std::min(speed, 11.f);
+            if (intent.jump)
+            {
+                s.velocity = along.normalized() * speed + Vec3{0, jumpSpeed, 0};
+                result.jumped = true;
+            }
+            else
+            {
+                s.position = cable.exit + Vec3{0, skin, 0};
+                s.velocity = s.velocity * .25f;
+            }
+            s.portalTime = .5f;
+            return result;
+        }
+        s.velocity = left.normalized() * speed;
+        s.position += s.velocity * dt;
+        return result;
+    }
     float startY = s.position.y; // before depenetration, which can lift a wedged capsule back
     impl->depenetrate(s.position);
 
@@ -280,7 +325,18 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
     {
         flat = lerp(flat, target, 1 - std::exp(-response * dt));
     }
-    s.velocity = {flat.x, s.velocity.y, flat.z};
+    const bool floating = s.dashTime > 0 && s.dash.lengthSq() > 35.f * 35.f;
+    if (s.dashTime > 0)
+    {
+        s.dashTime -= dt;
+        flat = s.dash;
+        if (s.dashTime <= 0)
+        {
+            s.dashTime = 0;
+            flat = s.dash.normalized() * runSpeed;
+        }
+    }
+    s.velocity = {flat.x, floating ? 0.f : s.velocity.y, flat.z};
 
     if (intent.jump)
     {
@@ -318,7 +374,7 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
     }
     if (!s.grounded)
     {
-        s.velocity.y = std::max(s.velocity.y - gravity * dt, -maxFallSpeed);
+        s.velocity.y = std::max(s.velocity.y - (floating ? 0.f : gravity * dt), -maxFallSpeed);
     }
     else
     {
@@ -439,6 +495,18 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
     }
     s.launchTime = s.grounded || ceiling ? 0.f : std::max(0.f, s.launchTime - dt);
     s.portalTime = std::max(0.f, s.portalTime - dt);
+    for (Vec3 pad : impl->environment.pads)
+    {
+        Vec3 d = s.position - pad;
+        if (d.y > -.5f && d.y < .5f && s.velocity.y <= 0 && d.flat().lengthSq() < 1.7f * 1.7f)
+        {
+            s.velocity.y = 27.f;
+            s.grounded = s.airJumpUsed = false;
+            s.canRedirect = true;
+            result.bounced = true;
+            return result;
+        }
+    }
     for (size_t i = 0; i < impl->transits.size(); ++i)
     {
         const auto &pad = impl->transits[i];
@@ -458,6 +526,19 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
             s.velocity = (pad.exit - s.position) / pad.flight;
             s.velocity.y += gravity * .5f * (pad.flight + dt);
             s.launchTime = pad.flight - .22f;
+            s.grounded = false;
+            s.dashTime = 0;
+        }
+        else if (pad.kind == TransitKind::Zip)
+        {
+            if (delta.y > 1.2f || s.portalTime > 0 || s.dashTime > 0)
+            {
+                continue;
+            }
+            s.zip = int8_t(i);
+            s.position = pad.entrance + Vec3{0, skin, 0};
+            s.velocity = {};
+            s.launchTime = .1f;
             s.grounded = false;
         }
         else

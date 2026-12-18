@@ -127,7 +127,7 @@ int main(int argc, char **argv)
     int slot = world.join("Pathfinder", true);
     world.step();
     auto &pilot = world.state().fighters[size_t(slot)];
-    for (int i = 0; i < kWeaponCount; ++i)
+    for (int i = 0; i < kStages; ++i)
     {
         pilot.arsenal.give(Weapon(i));
     }

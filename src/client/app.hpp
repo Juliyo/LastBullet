@@ -2,6 +2,7 @@
 // The game client: window, main loop, input to Commands, and presentation of
 // the session's state and events through renderer, effects, audio and UI.
 #include "client/audio.hpp"
+#include "client/controls.hpp"
 #include "client/effects.hpp"
 #include "client/renderer.hpp"
 #include "client/ui.hpp"
@@ -15,6 +16,7 @@ namespace lb::client
 struct Options
 {
     bool smoke = false;          // short automatic match, then exit (ctest)
+    float watch = 0;             // with smoke: a bot plays this many seconds of it
     std::filesystem::path shots; // render a set of verification screenshots here
     bool mute = false;
     int width = 1600, height = 900;
@@ -58,6 +60,11 @@ class Application
     float blendAlpha = 1;
     uint32_t sequence = 0;
     bool jumpLatch = false, reloadLatch = false, fireLatch = false;
+    EquipmentControls kitInput;
+    float sprintBlend=0, speedKick=0;
+    float aidBeep=0;
+    int robbing=-1;
+    void warn(const std::string &text);
     int selectLatch = -1;
     bool debug = false;
     bool spectator = false; // scripted cameras: no first person weapon
@@ -90,6 +97,7 @@ class Application
     void coreAlarm(float dt);
     void presentCore(const GameEvent &e);
     void presentHeist(const GameEvent &e);
+    void presentKit(const GameEvent &e);
     void heistAlarm(float dt);
     Camera3D matchCamera(float alpha) const;
     Camera3D menuCamera() const;

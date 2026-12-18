@@ -435,7 +435,7 @@ void arsenalProgression()
             }
         }
     }
-    CHECK(seen == (1 << kWeaponCount) - 1);
+    CHECK(seen == (1 << kStages) - 1);
     CHECK(server.state().match.winner >= 0);
 }
 

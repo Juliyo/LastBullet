@@ -82,7 +82,8 @@ struct Spawn
 enum class TransitKind : uint8_t
 {
     Launch,
-    Portal
+    Portal,
+    Zip // a cable that carries the pilot to the other end
 };
 struct Transit
 {
@@ -102,13 +103,49 @@ struct CoreSite
     int node = -1;
 };
 
-// A machine of Atraco: a vault or a cash station. Solid, always in place.
+// A machine of Atraco: a vault or a cash station.
 struct Machine
 {
     Vec3 position; // on the floor
     int node = -1; // waypoint in front of it
     Vec3 stand;
     float yaw = 0;
+    int loose = -1; // when it stands on a floor that can break
+};
+
+// One piece of a breakable wall or floor.
+struct Cell
+{
+    enum Style : uint8_t
+    {
+        Plain,
+        Window,
+        Marked,
+        Lintel,
+        Floor
+    };
+    int16_t group = 0, column = 0, row = 0;
+    bool anchored = false;
+    Style style = Plain;
+    int support = -1; // floor cell this one stands on
+    std::vector<int> neighbours;
+};
+
+// Something heavy on a breakable floor, and where it can come to rest.
+struct LooseProp
+{
+    int prop;
+    struct Level
+    {
+        float y;
+        int cell; // -1 when it cannot break
+    };
+    std::vector<Level> levels; // from the top
+};
+struct BarrelSpot
+{
+    Vec3 position; // on the floor
+    uint8_t kind;
 };
 
 struct MapData
@@ -123,9 +160,17 @@ struct MapData
     std::vector<MapLight> lights;
     std::vector<Transit> transits;
     std::array<CoreSite, kCoreSites> coreSites{};
-    std::vector<int> panels; // breakable walls: indices of props
+    std::vector<int> panels; // breakable pieces: indices of props
+    std::vector<Cell> cells; // and how each one holds on to the others
+    std::vector<std::vector<int>> groups; // cells of each wall or floor
+    std::vector<LooseProp> loose;
+    std::vector<BarrelSpot> barrels;
     std::vector<Machine> vaults, stations;
     Aabb bounds;
+
+    // How far a loose prop has fallen with these pieces standing.
+    float drop(int loose, const std::vector<uint8_t> &integrity) const;
+    Machine placed(const Machine &m, const std::vector<uint8_t> &integrity) const;
 
     bool hostsHeist() const
     {

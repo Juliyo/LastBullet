@@ -23,17 +23,24 @@ y bots, o nueve en Atraco. [LEEME.txt](LEEME.txt) incluye los controles y los pr
   Cuando atraviesas un portal, giras 180° y conservas la inclinación de
   la mirada. Mantén W para seguir avanzando. En pleno vuelo de un impulsor,
   **Espacio y una dirección** gastan el doble salto para cambiar de rumbo.
-- **Distrito** es una azotea hexagonal de tres alturas sobre una ciudad al
-  anochecer, pensada para tres escuadras. Tiene tres edificios, una torre
-  central, plazas entre ellos, nueve impulsores y tabiques marcados en rojo que se
-  rompen a tiros o de un cohete para abrir un atajo.
-- En **Atraco** juegan tres escuadras de tres en Distrito. Abre la caja
-  fuerte con **E**, lleva el botín a una de las dos estaciones y defiende la
-  transferencia durante 35 segundos. Las rivales pueden robarla con E y
-  cobrarla en tu lugar. Cada transferencia vale 10.000 $ y cada baja, 250 $.
-  Quien lleva el botín no puede disparar, pero sí lanzarlo. A los compañeros
-  abatidos se les reanima con E. Si cae la escuadra entera, pierde un 4 % de
-  su dinero. Gana la primera que llega al objetivo.
+- **Distrito** es un barrio de 256 metros al anochecer, pensado para tres
+  escuadras. Tiene tres rascacielos de cinco plantas con rampas exteriores,
+  un mercado de dos pisos con una obra en la azotea, puentes, tirolinas,
+  impulsores, una torre central y calles con coches y jardineras. Los
+  tabiques marcados en rojo se rompen a tiros o de un cohete.
+- En **Atraco** juegan tres escuadras de tres en Distrito y hay dos botines
+  a la vez, **A** y **B**, en 18 cajas fuertes repartidas a todas las alturas.
+  Abre la caja con **E**, lleva el botín a una de sus dos estaciones y
+  defiende la transferencia durante 35 segundos. Las rivales pueden robarla
+  con E y cobrarla en tu lugar. Cada transferencia vale 10.000 $ y cada
+  baja, 250 $. Quien lleva el botín no puede disparar, pero sí lanzarlo con
+  el clic. A los compañeros abatidos se les reanima con E. Si cae la
+  escuadra entera, pierde un 4 % de su dinero. Una caja que nadie abre en
+  100 segundos se traslada a otro lugar. Gana la primera escuadra que llega
+  al objetivo, 40.000 $ por defecto, o la que más tiene a los 10 minutos.
+  **Mayús** esprinta; **Q** activa la especialidad, **1** saca el arma,
+  **2**, **3** y **4** el artilugio, la granada y el escáner, **X** cambia de
+  arma y **F** coge o suelta objetos.
 - En **Clásico** recoges equipo. En **Arsenal** avanzas con cada baja,
   conservas tu progresión al reaparecer y los puntos de equipo dan munición.
 - En **Núcleo** todos pelean por un reactor inestable. Llevarlo da un punto
@@ -87,7 +94,7 @@ Para jugar en el mismo ordenador que el servidor, abre otra consola y ejecuta
 | `--arsenal`, `--core` o `--heist` | Activa Arsenal, Núcleo o Atraco, que siempre se juega en Distrito. Por defecto se usa Clásico. |
 | `--bots 0` a `--bots 8` | Plazas iniciales de IA. Fuera de Atraco el máximo es siete. |
 | `--difficulty 0` a `--difficulty 3` | Fácil, Media, Difícil o Pesadilla. |
-| `--goal 1` a `--goal 99` | Bajas para ganar. En Núcleo se multiplica por cinco y cuenta puntos. En Atraco son miles de dólares. |
+| `--goal 1` a `--goal 99` | Bajas para ganar. En Núcleo se multiplica por cinco y cuenta puntos. En Atraco cada punto vale 2.000 $. |
 | `--wait-for N` | Espera entre uno y ocho humanos, o nueve en Atraco. `--lobby` espera al primero. |
 
 ## Compilar

@@ -25,18 +25,27 @@ class NavGraph
     // Dijkstra from one node: cost to every node, used to pick the nearest item.
     std::vector<float> costsFrom(int from) const;
     int randomNode(Random &random) const;
+    // Closes the links over broken floors and opens the ones through walls
+    // that are no longer there.
+    void sync(const std::vector<uint8_t> &panels);
 
   private:
     struct Edge
     {
         int to;
         float cost;
+        std::vector<int> floors, walls; // cells under it, cells in its way
+        bool open = true;
     };
     struct Node
     {
         Vec3 position;
         std::vector<Edge> edges;
+        int floor = -1;
+        bool standing = true;
     };
+    std::vector<uint8_t> seen; // pieces at the last update
+    void addBreaches(const MapData &map);
     std::vector<Node> nodes;
     bool shortcuts = false;
 };

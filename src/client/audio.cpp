@@ -1,4 +1,6 @@
 #include "client/audio.hpp"
+#include "client/soundforge.hpp"
+#include <array>
 #include <cmath>
 #include <stdexcept>
 
@@ -6,132 +8,18 @@ namespace lb::gfx
 {
 namespace
 {
-Wave synthesizeExplosion()
+// The same synthesized samples feed the live mixer and the offline camera
+// reel. The latter must work on a machine without an audio device.
+template <class Sink> void sampleBank(Sink sink)
 {
-    constexpr int rate = 44100;
-    const int n = int(rate * 1.6f);
-    auto *pcm = static_cast<short *>(MemAlloc(unsigned(n * 2)));
-    float low = 0, lower = 0, phase = 0;
-    Random r(911);
-    for (int i = 0; i < n; i++)
-    {
-        float t = float(i) / rate;
-        float noise = r.range(-1, 1);
-        low += (noise - low) * .08f;
-        lower += (low - lower) * .02f;
-        phase += (55 * std::exp(-t * 3) + 28) * 2 * kPi / rate;
-        float env = std::min(1.f, t * 300) * std::exp(-t * 2.6f);
-        float crack = std::exp(-t * 30) * noise * .6f;
-        float v = (low * 1.6f + lower * 6 + std::sin(phase) * .55f) * env + crack;
-        pcm[i] = short(std::clamp(v, -1.f, 1.f) * 30000);
-    }
-    Wave w{unsigned(n), rate, 16, 1, pcm};
-    return w;
-}
-
-Wave synthesizeHit()
-{
-    constexpr int rate = 44100;
-    const int n = rate / 12;
-    auto *pcm = static_cast<short *>(MemAlloc(unsigned(n * 2)));
-    for (int i = 0; i < n; i++)
-    {
-        float t = float(i) / rate;
-        float v = std::sin(t * 2 * kPi * 1850) * std::exp(-t * 60) * .5f +
-                  std::sin(t * 2 * kPi * 3100) * std::exp(-t * 90) * .2f;
-        pcm[i] = short(v * 30000);
-    }
-    Wave w{unsigned(n), rate, 16, 1, pcm};
-    return w;
-}
-
-Wave synthesizeTransit(bool portal)
-{
-    constexpr int rate = 44100;
-    const int count = int((portal ? .82f : .74f) * rate);
-    auto *pcm = static_cast<short *>(MemAlloc(unsigned(count * 2)));
-    Random random(941);
-    float phase = 0, wind = 0;
-    for (int i = 0; i < count; i++)
-    {
-        float t = float(i) / rate;
-        float hz = portal ? 174 + 510 * std::exp(-t * 9) + 130 * t : 66 + 266 * t * t;
-        phase += hz * (2 * kPi / rate);
-        wind += (random.range(-1, 1) - wind) * (.045f + .24f * std::exp(-t * 9));
-        float env = std::min(t * 100, 1.f) * std::exp(-t * 5.f) * (1.f - float(i) / count);
-        float signal = portal ? .36f * std::sin(phase) + .28f * std::sin(phase * 1.5f) + wind * .39f
-                              : wind * 1.24f + .53f * std::sin(phase) + .27f * std::sin(phase * 2.013f);
-        pcm[i] = short(std::clamp(signal * env, -1.f, 1.f) * 30000);
-    }
-    return Wave{unsigned(count), rate, 16, 1, pcm};
-}
-
-// Decode and synthesize the same samples for the live mixer and the offline
-// camera reel. The latter must work on a machine without an audio device.
-template <class Sink> void sampleBank(const std::filesystem::path &s, Sink sink)
-{
-    auto emit = [&](Cue cue, Wave w, int polyphony) {
-        if (IsWaveValid(w))
+    forgeSounds([&](Forged &&f) {
+        std::vector<short> pcm(f.samples.size());
+        for (size_t i = 0; i < pcm.size(); i++)
         {
-            sink(cue, w, polyphony);
+            pcm[i] = short(std::clamp(f.samples[i], -1.f, 1.f) * 32000);
         }
-        UnloadWave(w);
-    };
-    auto load = [&](Cue cue, const char *file, int voices) {
-        auto path = (s / file).string();
-        Wave w = LoadWave(path.c_str());
-        if (!IsWaveValid(w))
-        {
-            TraceLog(LOG_WARNING, "AUDIO: falta %s", path.c_str());
-        }
-        emit(cue, w, voices);
-    };
-    load(Cue::ShootPistol, "shootPistola.mp3", 6);
-    load(Cue::ShootAssault, "shoot.mp3", 10);
-    load(Cue::ShootSniper, "shootSniper.mp3", 4);
-    load(Cue::ShootRocket, "shootRocket.mp3", 4);
-    load(Cue::ReloadPistol, "reloadPistola.mp3", 3);
-    load(Cue::ReloadAssault, "reloadAssault.mp3", 3);
-    load(Cue::ReloadSniper, "reloadRifle.mp3", 3);
-    load(Cue::ReloadRocket, "rocketReload.mp3", 3);
-    load(Cue::Jump, "Jump.mp3", 4);
-    for (const char *file : {"death1.wav", "death2.wav", "death3.wav", "death4.wav"})
-    {
-        load(Cue::Death, file, 2);
-    }
-    load(Cue::Health, "health.mp3", 2);
-    load(Cue::Pickup, "pickup.wav", 2);
-    load(Cue::Aim, "Aim.mp3", 2);
-
-    // footsteps.wav is a 15-second walk. A single contact needs a single
-    // transient followed by a short decay, not a new loop of the entire walk.
-    Wave walk = LoadWave((s / "footsteps.wav").string().c_str());
-    if (IsWaveValid(walk))
-    {
-        WaveFormat(&walk, 44100, 16, 1);
-        auto *samples = static_cast<short *>(walk.data);
-        constexpr unsigned length = 11025;
-        for (float start : {.181f, .535f, 2.638f, 3.713f, 5.121f, 8.314f, 9.392f, 13.269f})
-        {
-            unsigned first = unsigned(44100 * start);
-            if (first + length > walk.frameCount)
-            {
-                continue;
-            }
-            std::vector<short> audio(length);
-            for (unsigned i = 0; i < length; i++)
-            {
-                float fade = std::min({1.f, i / 155.f, (length - i) / 2205.f});
-                audio[i] = short(samples[first + i] * fade);
-            }
-            sink(Cue::Footstep, Wave{length, 44100, 16, 1, audio.data()}, 4);
-        }
-        UnloadWave(walk);
-    }
-    emit(Cue::Explosion, synthesizeExplosion(), 4);
-    emit(Cue::HitMarker, synthesizeHit(), 3);
-    emit(Cue::Launch, synthesizeTransit(false), 4);
-    emit(Cue::Portal, synthesizeTransit(true), 4);
+        sink(f.cue, Wave{unsigned(pcm.size()), unsigned(kForgeRate), 16, 1, pcm.data()}, f.voices, f.far);
+    });
 }
 } // namespace
 
@@ -159,7 +47,11 @@ void mixDemo(const std::filesystem::path &assets, const std::filesystem::path &t
     bed("MenuSong.mp3", vertical ? 32 : 0, vertical ? .42f : .68f);
     bed("sonidoAmbiente.mp3", 0, .45f);
     std::array<std::vector<std::vector<float>>, size_t(Cue::Count)> bank;
-    sampleBank(sounds, [&](Cue cue, Wave w, int) {
+    sampleBank([&](Cue cue, Wave w, int, bool far) {
+        if (far)
+        {
+            return;
+        }
         auto *data = LoadWaveSamples(w);
         auto &mono = bank[size_t(cue)].emplace_back();
         size_t length = size_t(w.frameCount) * rate / w.sampleRate;
@@ -228,24 +120,18 @@ Audio::Audio(const std::filesystem::path &assets, bool mute)
         return;
     }
     auto s = assets / "sounds";
-    sampleBank(s, [&](Cue cue, Wave w, int polyphony) {
+    sampleBank([&](Cue cue, Wave w, int polyphony, bool far) {
         Sound sound = LoadSoundFromWave(w);
         if (!IsSoundValid(sound))
         {
             return;
         }
         auto &v = voices[size_t(cue)];
-        if (IsSoundValid(v.base))
+        v.owned.push_back(sound);
+        auto &pool = far ? v.far : v.near;
+        for (int i = 0; i < polyphony; i++)
         {
-            v.variants.push_back(sound);
-        }
-        else
-        {
-            v.base = sound;
-            for (int i = 0; i < polyphony; i++)
-            {
-                v.aliases.push_back(LoadSoundAlias(sound));
-            }
+            pool.push_back(LoadSoundAlias(sound));
         }
     });
     menuSong = LoadMusicStream((s / "MenuSong.mp3").string().c_str());
@@ -265,17 +151,16 @@ Audio::~Audio()
     }
     for (auto &v : voices)
     {
-        for (auto &a : v.aliases)
+        for (auto *pool : {&v.near, &v.far})
         {
-            UnloadSoundAlias(a);
+            for (auto &a : *pool)
+            {
+                UnloadSoundAlias(a);
+            }
         }
-        for (auto &a : v.variants)
+        for (auto &a : v.owned)
         {
             UnloadSound(a);
-        }
-        if (IsSoundValid(v.base))
-        {
-            UnloadSound(v.base);
         }
     }
     if (IsMusicValid(menuSong))
@@ -295,20 +180,27 @@ void Audio::listen(Vec3 position, float yaw)
     listenerYaw = yaw;
 }
 
-void Audio::start(Voice &v, float volume, float pan, float pitch)
+void Audio::start(Cue cue, bool far, float volume, float pan, float pitch)
 {
-    if (v.aliases.empty())
+    auto &v = voices[size_t(cue)];
+    auto &pool = far && !v.far.empty() ? v.far : v.near;
+    if (pool.empty())
     {
         return;
     }
-    Sound s = v.aliases[v.next++ % v.aliases.size()];
-    if (!v.variants.empty())
+    // A random variant that is not already sounding, so repeats never phase.
+    size_t pick = size_t(random.below(int(pool.size())));
+    for (size_t k = 0; k < pool.size() && IsSoundPlaying(pool[pick]); k++)
     {
-        size_t pick = size_t(random.below(int(v.variants.size()) + 1));
-        if (pick > 0)
-        {
-            s = v.variants[pick - 1];
-        }
+        pick = (pick + 1) % pool.size();
+    }
+    Sound s = pool[pick];
+    // Nothing in the world sounds twice the same; the interface does.
+    const bool ui = cue == Cue::Ping || cue == Cue::Alert || cue == Cue::Aid || cue == Cue::Cancel ||
+                    cue == Cue::Ready || cue == Cue::Fanfare;
+    if (!ui)
+    {
+        pitch *= random.range(cue == Cue::Footstep ? .92f : .97f, cue == Cue::Footstep ? 1.08f : 1.03f);
     }
     SetSoundVolume(s, std::clamp(volume, 0.f, 1.f));
     SetSoundPan(s, std::clamp(pan, 0.f, 1.f));
@@ -324,12 +216,25 @@ void Audio::play(Cue cue, Vec3 at, float volume, float pitch)
     }
     Vec3 d = at - listener;
     float dist = d.length();
-    float reference = cue == Cue::Explosion ? 14.f : cue == Cue::Footstep ? 4.f : 8.f;
+    const bool loud = cue == Cue::Explosion || cue == Cue::Crumble || cue == Cue::VaultOpen || cue == Cue::Payout;
+    const bool gun = cue <= Cue::ShootRocket || cue == Cue::ShootShotgun || cue == Cue::ShootMachine;
+    float reference = loud ? 14.f : gun ? 10.f : cue == Cue::Footstep ? 5.f : 8.f;
     float gain = reference / std::max(reference, dist);
-    gain *= gain;
+    // Gunfire and blasts carry across the district: their distant versions
+    // are darker and echoed, and fade more slowly than the rest.
+    const bool far = (gun || cue == Cue::Explosion) && dist > 32;
+    gain = far ? std::pow(gain, 1.25f) * 1.6f : gain * gain;
     if (gain < .01f)
     {
         return;
+    }
+    if (loud && dist < 30)
+    {
+        duck = std::max(duck, .55f * (1 - dist / 30));
+    }
+    else if (gun && dist < 4)
+    {
+        duck = std::max(duck, .22f); // your own gunfire
     }
     // raylib pan: 1 is left, 0 is right.
     float side = dist > .5f ? d.normalized().dot(rightFrom(listenerYaw)) : 0;
@@ -340,7 +245,7 @@ void Audio::play(Cue cue, Vec3 at, float volume, float pitch)
     }
     if (enabled)
     {
-        start(voices[size_t(cue)], volume * gain, pan, pitch);
+        start(cue, far, volume * std::min(1.f, gain), pan, pitch);
     }
 }
 
@@ -352,7 +257,7 @@ void Audio::play2D(Cue cue, float volume, float pitch)
     }
     if (enabled)
     {
-        start(voices[size_t(cue)], volume, .5f, pitch);
+        start(cue, false, volume, .5f, pitch);
     }
 }
 
@@ -385,6 +290,24 @@ void Audio::update()
     {
         UpdateMusicStream(m);
     }
+    if (duck > 0)
+    {
+        duck = std::max(0.f, duck - GetFrameTime() * .35f);
+        updateMusicVolume();
+    }
+}
+
+void Audio::updateMusicVolume()
+{
+    const float music = musicVolume * (1 - duck);
+    if (IsMusicValid(menuSong))
+    {
+        SetMusicVolume(menuSong, music * .6f);
+    }
+    if (IsMusicValid(ambience))
+    {
+        SetMusicVolume(ambience, music * .45f);
+    }
 }
 
 void Audio::setVolumes(float master, float music)
@@ -395,13 +318,6 @@ void Audio::setVolumes(float master, float music)
     }
     SetMasterVolume(std::clamp(master, 0.f, 1.f));
     musicVolume = music;
-    if (IsMusicValid(menuSong))
-    {
-        SetMusicVolume(menuSong, music * .6f);
-    }
-    if (IsMusicValid(ambience))
-    {
-        SetMusicVolume(ambience, music * .45f);
-    }
+    updateMusicVolume();
 }
 } // namespace lb::gfx

@@ -74,6 +74,7 @@ uniform vec4 lightPos[MAX_LIGHTS];   // xyz, range
 uniform vec4 lightColor[MAX_LIGHTS]; // rgb * intensity
 uniform vec4 lightDir[MAX_LIGHTS];   // xyz, cos(outer cone) or -2 for point lights
 uniform vec4 tint;                   // overlay colour (rgb) and strength (a)
+uniform float ghost;                 // share of the pixels left out, for cloaks
 uniform float teamHue;               // < 0: keep the original blue soldier
 uniform vec4 rim;                    // fresnel rim colour (rgb) and strength (a): soldiers read from afar
 uniform int debugMask;               // LASTBULLET_DEBUG: 1 shadows, 2 relief, 4 normal maps
@@ -136,6 +137,7 @@ vec3 shade(vec3 albedo, vec3 n, vec3 v, vec3 l, vec3 radiance, float rough, vec3
 void main() {
     vec4 base = texture(texture0, fragTexCoord) * colDiffuse;
     if (surface != 2 && base.a < 0.4) discard;
+    if (ghost > 0. && fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))) < ghost) discard;
     // 0 original items, 1 architecture, 2 GLB kit, 3 pressure suit, 4 helmet.
     // Keep the artists' colour blocking, independently of props in the same clip.
     float shell = 0.;
@@ -371,7 +373,12 @@ void main() {
                 f0 = vec3(.05);
                 amount = 0.;
             } else if (kind == 24) {
-                // Plasterboard. Damage (tint.a) opens a web of cracks.
+                rough = .9;
+                f0 = vec3(.03);
+                amount = .004;
+            }
+            if (tint.a > .01 && teamHue < 0. && kind != 6 && kind != 12) {
+                // Damage (tint.a) opens a web of cracks in walls and floors.
                 // The cracks follow the borders between random cells.
                 vec2 p = uv*.62+.22*texture(detailMap,uv*.31).rg;
                 vec2 cell = floor(p);
@@ -391,8 +398,6 @@ void main() {
                 paint = mix(paint,vec3(.31,.27,.24)*(.7+.5*micro),hole*.8);
                 paint = mix(paint,vec3(.11,.09,.08),crack*.9);
                 rough = .9;
-                f0 = vec3(.03);
-                amount = .004;
             }
             paint *= clamp(.75+.27*stone+.14*micro,.71,1.11);
             if (kind == 1 || kind == 5 || kind == 9) {

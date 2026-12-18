@@ -29,6 +29,8 @@ inline Mat3 matrix(const btMatrix3x3 &m)
 class Scenery
 {
     btCollisionWorld &world;
+    const MapData &map;
+    std::vector<std::pair<btCollisionObject *, float>> loose; // and how far each one has fallen
     std::vector<std::unique_ptr<btBoxShape>> shapes;
     std::vector<std::unique_ptr<btCollisionObject>> bodies;
     std::vector<btCollisionObject *> panels;
@@ -41,8 +43,9 @@ class Scenery
     }
 
   public:
-    Scenery(btCollisionWorld &world, const MapData &map) : world(world)
+    Scenery(btCollisionWorld &world, const MapData &map) : world(world), map(map)
     {
+        loose.resize(map.loose.size());
         panels.resize(map.panels.size());
         standing.assign(map.panels.size(), true);
         for (size_t i = 0; i < map.props.size(); i++)
@@ -62,6 +65,13 @@ class Scenery
             if (panel >= 0)
             {
                 panels[size_t(panel)] = body.get();
+            }
+            for (size_t k = 0; k < map.loose.size(); k++)
+            {
+                if (map.loose[k].prop == int(i))
+                {
+                    loose[k] = {body.get(), 0.f};
+                }
             }
             insert(body.get());
         }
@@ -86,6 +96,19 @@ class Scenery
             else
             {
                 world.removeCollisionObject(panels[i]);
+            }
+        }
+        for (size_t k = 0; k < loose.size(); k++)
+        {
+            auto &[body, fallen] = loose[k];
+            float now = map.drop(int(k), integrity);
+            if (body && std::abs(now - fallen) > .01f)
+            {
+                btTransform t = body->getWorldTransform();
+                t.setOrigin(t.getOrigin() + btVector3(0, fallen - now, 0));
+                body->setWorldTransform(t);
+                fallen = now;
+                world.updateSingleAabb(body);
             }
         }
     }

@@ -30,6 +30,33 @@ enum class Cue
     HitMarker,
     Launch,
     Portal,
+    ShootShotgun,
+    ShootMachine,
+    Crumble,
+    Ignition,
+    ShieldUp,
+    ShieldDown,
+    Crowd,
+    Fanfare,
+    Bounce,
+    Scan,
+    Ping,
+    Alert,
+    Aid,
+    Cancel,
+    Ready,
+    HitHead,
+    Elimination,
+    VaultOpen,
+    Deposit,
+    Steal,
+    Payout,
+    Revive,
+    Throw,
+    Coins,
+    ReloadShotgun,
+    ReloadMachine,
+    Beep,
     Count
 };
 
@@ -65,11 +92,10 @@ class Audio
   private:
     struct Voice
     {
-        Sound base{};
-        std::vector<Sound> aliases;
-        std::vector<Sound> variants; // alternative deaths and footfalls
-        size_t next = 0;
+        std::vector<Sound> owned;    // one per synthesized variant
+        std::vector<Sound> near, far; // aliases of those, heard close or from afar
     };
+    float duck = 0; // how much the music steps aside for loud moments
     bool enabled = false;
     std::array<Voice, size_t(Cue::Count)> voices;
     Music menuSong{}, ambience{};
@@ -78,6 +104,7 @@ class Audio
     Vec3 listener;
     float listenerYaw = 0;
     Random random{4242};
-    void start(Voice &v, float volume, float pan, float pitch);
+    void start(Cue cue, bool far, float volume, float pan, float pitch);
+    void updateMusicVolume();
 };
 } // namespace lb::gfx

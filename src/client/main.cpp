@@ -1,5 +1,7 @@
 #include "client/app.hpp"
+#include "client/soundforge.hpp"
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <exception>
 #include <raylib.h>
@@ -16,6 +18,17 @@ int main(int argc, char **argv)
         if (!std::strcmp(argv[i], "--smoke"))
         {
             options.smoke = true;
+        }
+        else if (!std::strcmp(argv[i], "--export-sounds") && i + 1 < argc)
+        {
+            // Every synthesized effect as a WAV with its spectrogram.
+            lb::gfx::exportSounds(argv[++i]);
+            return 0;
+        }
+        else if (!std::strcmp(argv[i], "--watch") && i + 1 < argc)
+        {
+            options.smoke = true;
+            options.watch = float(std::atof(argv[++i]));
         }
         else if (!std::strcmp(argv[i], "--demo"))
         {

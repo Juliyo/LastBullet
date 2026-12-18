@@ -72,7 +72,7 @@ void exercise(const PilotTracks &tracks, Weapon item, int hz)
         pilot.pitch = .83f * std::sin(t * 3.f);
         pilot.aiming = t > 6;
         pilot.arsenal.reloading = t < 7 ? 0.f : std::max(0.f, spec(item).reloadTime + 7 - t);
-        Mount mount = motion.animate(tracks, pilot, !airborne, nullptr, t, dt, 1, pose);
+        Mount mount = motion.animate(tracks, pilot, !airborne, false, nullptr, t, dt, 1, pose);
         checkFrame(pose, mount, tracks.idle.front());
         if (i > 0)
         {
@@ -114,7 +114,7 @@ void exercise(const PilotTracks &tracks, Weapon item, int hz)
     pilot.portalTurn = true;
     m.position = {100, 8, 90};
     pilot.yaw = kPi;
-    auto mount = motion.animate(tracks, pilot, true, nullptr, 10, dt, 1, pose);
+    auto mount = motion.animate(tracks, pilot, true, false, nullptr, 10, dt, 1, pose);
     checkFrame(pose, mount, tracks.idle.front());
     check(distance(pose[Head].centre, m.position + Vec3{0, 3.8f, 0}) < 1.6f, "head did not follow teleport");
 }
@@ -134,7 +134,7 @@ void slope(const PilotTracks &tracks)
     for (int i = 0; i < 60; ++i)
     {
         pilot.yaw = .04f * float(i);
-        motion.animate(tracks, pilot, true, &physics, i * kTickDt, kTickDt, 0, pose);
+        motion.animate(tracks, pilot, true, false, &physics, i * kTickDt, kTickDt, 0, pose);
         for (auto foot : {BootL, BootR})
         {
             check(normal.dot(pose[foot].basis.column(1)) > .998f, "boot did not follow a ramp");

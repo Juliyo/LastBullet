@@ -52,6 +52,20 @@ struct Ferry
     static Ferry at(float time);
 };
 
+// Light with a shape: searchlights, shields and healing beams.
+struct Aura
+{
+    enum Kind
+    {
+        Cone,
+        Dome,
+        Beam
+    } kind;
+    Vec3 from, to;
+    float radius, strength; // strength: 0..1
+    Color colour;
+};
+
 class Effects
 {
   public:
@@ -71,7 +85,13 @@ class Effects
     void spawnFlash(Vec3 at, Color team);
     void pickup(Vec3 at, Color color);
     void coreBlast(Vec3 at);
-    void collapse(Vec3 at, const Mat3 &basis); // a breakable wall comes down
+    void collapse(Vec3 at, const Mat3 &basis, Vec3 half, bool floor); // a piece of a building comes down
+    void burn(Vec3 at, float radius, float dt);                       // one frame of a fire
+    void poison(Vec3 at, float radius, float dt);                     // and of a cloud of gas
+    void shellTrail(Vec3 at, Color colour, float dt);
+    void meteorTrail(Vec3 at, Vec3 velocity, float dt);
+    void confetti(Vec3 at, int count);
+    void wave(Vec3 at, Vec3 normal, float radius, Color colour, float time = .5f);
     void cash(Vec3 at, Color colour);
     void addShake(float amount)
     {
@@ -81,7 +101,8 @@ class Effects
     void clear();
     void update(float dt);
     void draw(const Camera3D &camera, Shader sprite, std::span<const Pad> pads, const MapData &map, float time,
-              int quality, const Ferry &ferry, const CoreGlow &core, std::span<const Beacon> beacons) const;
+              int quality, const Ferry &ferry, const CoreGlow &core, std::span<const Beacon> beacons,
+              std::span<const Aura> auras = {}, Texture screen = {}) const;
     void collectLights(std::vector<DynamicLight> &out) const;
     float shakeAmount() const
     {

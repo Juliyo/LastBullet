@@ -69,10 +69,13 @@ void blendStates(const WorldState &from, const WorldState &to, float t, float se
     {
         out.match.core.position = lerp(a.position, b.position, t);
     }
-    const auto &x = from.match.heist, &y = to.match.heist;
-    if (x.status == y.status && x.carrier == y.carrier && distance(x.position, y.position) < 4)
+    for (size_t i = 0; i < from.match.heist.loot.size(); i++)
     {
-        out.match.heist.position = lerp(x.position, y.position, t);
+        const auto &x = from.match.heist.loot[i], &y = to.match.heist.loot[i];
+        if (x.status == y.status && x.carrier == y.carrier && distance(x.position, y.position) < 4)
+        {
+            out.match.heist.loot[i].position = lerp(x.position, y.position, t);
+        }
     }
 }
 

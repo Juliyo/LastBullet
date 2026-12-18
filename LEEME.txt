@@ -60,7 +60,9 @@ y en el minimapa. Pasa por encima para cogerlo.
 Atraco
 ------
 
-Tres escuadras de tres compiten en Distrito por el mismo botín.
+Tres escuadras de tres compiten en Distrito por dos botines, A y B, que
+están en juego a la vez. El minimapa sigue a tu piloto y señala en el
+borde los botines que quedan fuera de la vista.
 
   1. Busca la caja fuerte y mantén E para abrirla.
   2. Coge el botín pasando por encima y llévalo a una de las dos
@@ -74,18 +76,29 @@ Tres escuadras de tres compiten en Distrito por el mismo botín.
   - Mantén E junto a un compañero abatido para reanimarlo.
   - Si cae la escuadra entera, pierde un 4 % de su dinero.
   - Los tabiques con una marca roja se rompen a tiros o con un cohete.
-  - Gana la primera escuadra que llega al objetivo.
+  - Una caja que nadie abre en 100 segundos se traslada a otro lugar.
+  - Gana la primera escuadra que llega al objetivo, 40.000 $ por
+    defecto, o la que más dinero tiene al acabar los 10 minutos.
 
 Controles
 ---------
 
 WASD                 Moverse
+Mayús                Esprintar
 Espacio              Saltar, saltar en el aire y redirigir un impulsor
 Clic izquierdo       Disparar
 Clic derecho         Apuntar
 E                    Abrir, robar o reanimar en Atraco
 R                    Recargar
-1 a 4 o rueda        Cambiar de arma, salvo en Arsenal
+1 a 4 o rueda        Cambiar de arma, salvo en Arsenal y Atraco
+
+En Atraco:
+Q                    Especialidad de tu clase
+1                    Arma
+2, 3 y 4             Artilugio, granada y escáner
+X                    Cambiar entre tus dos armas
+F                    Coger o soltar un objeto
+Clic central         Marcar un punto para tu escuadra
 M                    Mostrar u ocultar el minimapa
 Tab                  Marcador
 Esc                  Pausa local o menú de la partida en red

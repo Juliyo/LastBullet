@@ -177,7 +177,7 @@ bool Application::playDemo()
         {
             shot = 2;
             float k = (t - 7.4f) / 2.8f;
-            Vec3 look = drawn().match.heist.position + Vec3{0, 2, 0};
+            Vec3 look = drawn().match.heist.loot[0].position + Vec3{0, 2, 0};
             cam = fly(lerp({3, 21, 6}, {-3, 20, 7}, k), look, 60);
         }
         else if (city && t < float(finale))
@@ -191,7 +191,7 @@ bool Application::playDemo()
                 // Meanwhile, the fight from the roof of the tower.
                 shot = 2;
                 hud = false;
-                const auto &loot = drawn().match.heist;
+                const auto &loot = drawn().match.heist.loot[0];
                 Vec3 look = (loot.carrier >= 0 ? drawn().fighters[size_t(loot.carrier)].motor.position : loot.position);
                 Vec3 side = look.flat().normalized();
                 cam = fly(side * 7.5f + Vec3{0, 22, 0}, look + Vec3{0, 2, 0}, 50);

@@ -10,7 +10,7 @@
 
 namespace lb::net
 {
-inline constexpr uint32_t kProtocol = 0x4C420330; // "LB" 3.3, squads, Atraco and breakable walls
+inline constexpr uint32_t kProtocol = 0x4C420350; // "LB" 3.5, sprint, gear and squad signals
 inline constexpr int kDefaultPort = 25610;
 inline constexpr int kCommandCopies = 4;
 

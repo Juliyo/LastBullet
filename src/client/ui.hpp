@@ -45,11 +45,31 @@ struct KillEntry
     std::string killerName, victimName;
 };
 
+struct Signal
+{
+    Vec3 at{};
+    float since=-20;
+};
+
+struct ObjectiveNotice
+{
+    std::string text;
+    float since=-20;
+    Color tone{};
+};
 struct Feedback
 {
     float damageYaw = 0, damageTime = -10, killTime = -10;
     int streak = 0, multi = 0;
     std::string defeated;
+    std::array<Signal,kMaxPlayers> contacts{}, pings{};
+    std::array<ObjectiveNotice,3> updates{};
+    float warningTime=-10, damageNumberTime=-10, headTime=-10;
+    std::string warning;
+    int damageNumber=0, damageTarget=-1;
+    bool healing=false, usingKey=false;
+    float gearTime=-10;
+    Gear lastGear=Gear::Weapon;
 };
 
 // 12500 -> "12.500 $"
@@ -87,18 +107,21 @@ class Interface
     Screen page = Screen::Home;
     std::string message;
     int squadRequest = -1; // chosen in the lobby, taken by the next command
+    int buildRequest = -1; // chosen in the lobby or before a spawn
     void show(Screen s);
     // Draws the current page (and the HUD when a match is shown).
     Action draw(Settings &settings, const HudInfo *hud);
     // Loading screen with the original artwork.
     void loading(const std::string &text);
     void demoCard(bool credits, bool hint, Arena arena);
+    Texture billboard(const HudInfo *hud, float time);
 
   private:
     Font title{}, body{};
     Texture logo{}, hud{}, scope{}, splash{};
-    std::array<Texture, 9> plans{}; // Landing, the levels of Vértice and those of Distrito
+    std::array<Texture, 12> plans{}; // Landing, the levels of Vértice and those of Distrito
     Shader header{};
+    RenderTexture board{};
     bool minimapVisible = true;
     int focus = 0, ipIndex = 0;
     bool replace = false;

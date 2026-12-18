@@ -141,7 +141,7 @@ NavGraph::NavGraph(const MapData &map)
                     cost = tuning::runSpeed * (t.flight + .12f);
                 }
             }
-            edges.push_back({b, cost});
+            edges.push_back({b, cost, {}, {}});
         }
     };
     for (size_t i = 0; i < map.nav.size(); i++)
@@ -155,6 +155,141 @@ NavGraph::NavGraph(const MapData &map)
             }
         }
     }
+    if (!map.cells.empty())
+    {
+        seen.assign(map.cells.size(), 1);
+        addBreaches(map);
+    }
+}
+
+namespace
+{
+bool over(const Prop &box, Vec3 p, float margin)
+{
+    Vec3 d = p - box.colliderCenter;
+    return std::abs(d.dot(box.basis.column(0))) <= box.colliderHalf.x + margin &&
+           std::abs(d.dot(box.basis.column(2))) <= box.colliderHalf.z + margin;
+}
+} // namespace
+
+// The floors under each link, and extra links that a wall blocks today.
+void NavGraph::addBreaches(const MapData &map)
+{
+    std::vector<size_t> near;
+    // Returns false when something that never breaks is in the way.
+    auto survey = [&](Vec3 a, Vec3 b, Edge &e, bool solids) {
+        const float reach = distance(a, b) * .5f;
+        const Vec3 middle = (a + b) * .5f;
+        const int steps = std::max(1, int(std::ceil(reach * 2 / .5f)));
+        near.clear();
+        for (size_t i = 0; i < map.props.size(); i++)
+        {
+            const auto &p = map.props[i];
+            if ((p.colliderCenter - middle).flat().length() < reach + p.colliderHalf.flat().length() + 1 &&
+                std::abs(p.colliderCenter.y - middle.y) < p.colliderHalf.y + 6)
+            {
+                near.push_back(i);
+            }
+        }
+        for (int s = 0; s <= steps; s++)
+        {
+            Vec3 p = lerp(a, b, float(s) / float(steps));
+            bool held = false;
+            for (size_t i : near)
+            {
+                const auto &prop = map.props[i];
+                const float bottom = prop.colliderCenter.y - prop.colliderHalf.y,
+                            top = prop.colliderCenter.y + prop.colliderHalf.y;
+                const int cell = map.panelOf(i);
+                if (std::abs(top - p.y) < .1f && over(prop, p, .01f))
+                {
+                    if (cell >= 0 && std::find(e.floors.begin(), e.floors.end(), cell) == e.floors.end())
+                    {
+                        e.floors.push_back(cell);
+                    }
+                    held = true;
+                }
+                else if (solids && top > p.y + .4f && bottom < p.y + 4.05f && over(prop, p, .62f))
+                {
+                    if (cell < 0)
+                    {
+                        return false;
+                    }
+                    if (std::find(e.walls.begin(), e.walls.end(), cell) == e.walls.end())
+                    {
+                        e.walls.push_back(cell);
+                    }
+                }
+            }
+            if (solids && !held)
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+    for (size_t i = 0; i < nodes.size(); i++)
+    {
+        Edge here;
+        survey(nodes[i].position, nodes[i].position, here, false);
+        nodes[i].floor = here.floors.empty() ? -1 : here.floors[0];
+        for (auto &e : nodes[i].edges)
+        {
+            survey(nodes[i].position, nodes[size_t(e.to)].position, e, false);
+        }
+    }
+    auto pad = [&](size_t n) {
+        return std::any_of(map.transits.begin(), map.transits.end(), [&](const Transit &t) { return t.from == int(n); });
+    };
+    for (size_t a = 0; a < nodes.size(); a++)
+    {
+        for (size_t b = a + 1; b < nodes.size(); b++)
+        {
+            const Vec3 p = nodes[a].position, q = nodes[b].position;
+            const auto &linked = nodes[a].edges;
+            if (std::abs(p.y - q.y) > .1f || distance(p, q) > 9 || pad(a) || pad(b) ||
+                std::any_of(linked.begin(), linked.end(), [&](const Edge &e) { return e.to == int(b); }))
+            {
+                continue;
+            }
+            Edge e{int(b), distance(p, q), {}, {}, false};
+            if (survey(p, q, e, true) && !e.walls.empty() && e.walls.size() <= 8)
+            {
+                nodes[a].edges.push_back(e);
+                e.to = int(a);
+                nodes[b].edges.push_back(e);
+            }
+        }
+    }
+}
+
+void NavGraph::sync(const std::vector<uint8_t> &panels)
+{
+    auto changed = [&] {
+        for (size_t i = 0; i < panels.size(); i++)
+        {
+            if ((panels[i] > 0) != (seen[i] > 0))
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (panels.size() != seen.size() || !changed())
+    {
+        return;
+    }
+    seen = panels;
+    auto stands = [&](int cell) { return seen[size_t(cell)] > 0; };
+    for (auto &n : nodes)
+    {
+        n.standing = n.floor < 0 || stands(n.floor);
+        for (auto &e : n.edges)
+        {
+            e.open = std::all_of(e.floors.begin(), e.floors.end(), stands) &&
+                     std::none_of(e.walls.begin(), e.walls.end(), stands);
+        }
+    }
 }
 
 int NavGraph::closestNode(const PhysicsWorld &physics, Vec3 at) const
@@ -166,11 +301,24 @@ int NavGraph::closestNode(const PhysicsWorld &physics, Vec3 at) const
     order.reserve(nodes.size());
     for (size_t i = 0; i < nodes.size(); i++)
     {
-        order.push_back({distance(nodes[i].position, at), int(i)});
+        if (nodes[i].standing)
+        {
+            order.push_back({distance(nodes[i].position, at), int(i)});
+        }
     }
-    std::sort(order.begin(), order.end());
     // The nearest nodes can all be behind a wall (a nook between buildings):
-    // keep looking further out for one in reach.
+    // keep looking further out for one in reach, but not across the whole
+    // district: each look is a sweep through the world.
+    constexpr size_t looks = 48;
+    if (order.size() > looks)
+    {
+        std::partial_sort(order.begin(), order.begin() + looks, order.end());
+        order.resize(looks);
+    }
+    else
+    {
+        std::sort(order.begin(), order.end());
+    }
     for (size_t k = 0; k < order.size(); k++)
     {
         if (walkable(physics, at, nodes[size_t(order[k].second)].position))
@@ -235,7 +383,7 @@ std::vector<int> NavGraph::search(int from, int to) const
         for (const auto &e : nodes[size_t(at)].edges)
         {
             float cost = g[size_t(at)] + e.cost;
-            if (cost < g[size_t(e.to)])
+            if (e.open && cost < g[size_t(e.to)])
             {
                 g[size_t(e.to)] = cost;
                 parent[size_t(e.to)] = at;
@@ -277,7 +425,7 @@ std::vector<float> NavGraph::costsFrom(int from) const
         }
         for (const auto &e : nodes[size_t(at)].edges)
         {
-            if (cost + e.cost < g[size_t(e.to)])
+            if (e.open && cost + e.cost < g[size_t(e.to)])
             {
                 g[size_t(e.to)] = cost + e.cost;
                 open.push({g[size_t(e.to)], e.to});

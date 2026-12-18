@@ -147,9 +147,107 @@ Vec3 vector3(const json &a)
     }
     return {v[0], v[1], v[2]};
 }
+bool covers(const Prop &box, Vec3 p)
+{
+    Vec3 d = p - box.colliderCenter;
+    return std::abs(d.dot(box.basis.column(0))) <= box.colliderHalf.x + .01f &&
+           std::abs(d.dot(box.basis.column(2))) <= box.colliderHalf.z + .01f;
+}
+
+// What holds what: neighbours in the same wall or floor, the floor under each
+// wall, and everything heavy that would fall through a hole.
+void readStructure(MapData &map, const json &cells)
+{
+    if (cells.size() != map.panels.size() || cells.size() > 4000)
+    {
+        throw std::runtime_error("arena: invalid structure");
+    }
+    auto box = [&](size_t cell) -> const Prop & { return map.props[size_t(map.panels[cell])]; };
+    for (const auto &c : cells)
+    {
+        Cell cell;
+        cell.group = c.at(0).get<int16_t>();
+        cell.column = c.at(1).get<int16_t>();
+        cell.row = c.at(2).get<int16_t>();
+        cell.anchored = c.at(3).get<int>() != 0;
+        cell.style = Cell::Style(std::clamp(c.at(4).get<int>(), 0, int(Cell::Floor)));
+        if (cell.group < 0 || cell.group > 1000)
+        {
+            throw std::runtime_error("arena: invalid group");
+        }
+        map.groups.resize(std::max(map.groups.size(), size_t(cell.group) + 1));
+        map.groups[size_t(cell.group)].push_back(int(map.cells.size()));
+        map.cells.push_back(cell);
+    }
+    for (const auto &group : map.groups)
+    {
+        for (int a : group)
+        {
+            for (int b : group)
+            {
+                auto &x = map.cells[size_t(a)];
+                const auto &y = map.cells[size_t(b)];
+                if (std::abs(x.column - y.column) + std::abs(x.row - y.row) == 1)
+                {
+                    x.neighbours.push_back(b);
+                }
+            }
+        }
+    }
+    for (size_t i = 0; i < map.cells.size(); i++)
+    {
+        auto &cell = map.cells[i];
+        float bottom = box(i).colliderCenter.y - box(i).colliderHalf.y;
+        for (size_t j = 0; cell.style != Cell::Floor && cell.row == 0 && j < map.cells.size(); j++)
+        {
+            if (map.cells[j].style == Cell::Floor &&
+                std::abs(box(j).colliderCenter.y + box(j).colliderHalf.y - bottom) < .05f &&
+                covers(box(j), box(i).colliderCenter))
+            {
+                cell.support = int(j);
+            }
+        }
+    }
+    for (size_t i = 0; i < map.props.size(); i++)
+    {
+        const auto &p = map.props[i];
+        float bottom = p.colliderCenter.y - p.colliderHalf.y;
+        if ((p.zone != "vault" && p.zone != "station" && p.zone != "crate") || bottom < 1)
+        {
+            continue;
+        }
+        LooseProp loose{int(i), {}};
+        for (size_t j = 0; j < map.props.size(); j++)
+        {
+            const auto &o = map.props[j];
+            float top = o.colliderCenter.y + o.colliderHalf.y;
+            if ((o.zone == "slab" || o.zone == "deck") && top < bottom + .1f && covers(o, p.colliderCenter))
+            {
+                loose.levels.push_back({top, o.zone == "slab" ? map.panelOf(j) : -1});
+            }
+        }
+        std::sort(loose.levels.begin(), loose.levels.end(), [](const auto &a, const auto &b) { return a.y > b.y; });
+        if (loose.levels.empty() || loose.levels[0].cell < 0)
+        {
+            continue;
+        }
+        for (auto *list : {&map.vaults, &map.stations})
+        {
+            for (auto &m : *list)
+            {
+                if (distance(m.position, p.colliderCenter - Vec3{0, p.colliderHalf.y, 0}) < .1f)
+                {
+                    m.loose = int(map.loose.size());
+                }
+            }
+        }
+        map.loose.push_back(std::move(loose));
+    }
+}
+
 void readArena(MapData &map, const json &root, Arena arena)
 {
-    if (root.at("format") != std::string(arenaId(arena)) + "-1")
+    if (root.at("format") != std::string(arenaId(arena)) + (arena == Arena::Distrito ? "-2" : "-1"))
     {
         throw std::runtime_error("Unknown arena format");
     }
@@ -166,7 +264,7 @@ void readArena(MapData &map, const json &root, Arena arena)
         {
             throw std::runtime_error("arena: empty box");
         }
-        if (p.zone == "panel")
+        if (p.zone == "chunk" || p.zone == "slab")
         {
             map.panels.push_back(int(map.props.size()));
         }
@@ -208,12 +306,12 @@ void readArena(MapData &map, const json &root, Arena arena)
     {
         int from = t.at(0), to = t.at(1);
         float radius = t.at(2), flight = t.at(3);
-        if (from == to || radius < 1.f || radius > 4.f || flight < 0 || flight > 3 || (flight > 0 && flight < .5f))
+        if (from == to || radius < 1.f || radius > 4.f || flight < 0 || flight > 6 || (flight > 0 && flight < .5f))
         {
             throw std::runtime_error("arena: invalid transit");
         }
-        map.transits.push_back(
-            {flight > 0 ? TransitKind::Launch : TransitKind::Portal, from, to, point(from), point(to), radius, flight});
+        auto kind = t.size() > 4 ? TransitKind::Zip : flight > 0 ? TransitKind::Launch : TransitKind::Portal;
+        map.transits.push_back({kind, from, to, point(from), point(to), radius, flight});
         map.nav[size_t(from)].links = {to};
     }
     for (const auto &lamp : root.at("lights"))
@@ -237,8 +335,13 @@ void readArena(MapData &map, const json &root, Arena arena)
             list->push_back({vector3(m.at(0)), id, point(id), radians(m.at(2).get<float>())});
         }
     }
+    for (const auto &b : root.at("canisters"))
+    {
+        map.barrels.push_back({vector3(b.at(0)), b.at(1).get<uint8_t>()});
+    }
+    readStructure(map, root.at("cells"));
     const auto &cores = root.at("cores");
-    if (cores.size() != map.coreSites.size() || map.panels.size() > 255 || !map.hostsHeist())
+    if (cores.size() != map.coreSites.size() || map.barrels.size() > 96 || !map.hostsHeist())
     {
         throw std::runtime_error("arena: invalid objectives");
     }
@@ -254,6 +357,32 @@ int MapData::panelOf(size_t prop) const
 {
     auto it = std::lower_bound(panels.begin(), panels.end(), int(prop));
     return it != panels.end() && *it == int(prop) ? int(it - panels.begin()) : -1;
+}
+
+float MapData::drop(int index, const std::vector<uint8_t> &integrity) const
+{
+    if (index < 0)
+    {
+        return 0;
+    }
+    const auto &levels = loose[size_t(index)].levels;
+    for (const auto &level : levels)
+    {
+        if (level.cell < 0 || size_t(level.cell) >= integrity.size() || integrity[size_t(level.cell)])
+        {
+            return levels[0].y - level.y;
+        }
+    }
+    return 0;
+}
+
+Machine MapData::placed(const Machine &m, const std::vector<uint8_t> &integrity) const
+{
+    Machine out = m;
+    float d = drop(m.loose, integrity);
+    out.position.y -= d;
+    out.stand.y -= d;
+    return out;
 }
 
 MapData MapData::parse(const std::string &text, std::string name)

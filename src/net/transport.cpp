@@ -16,8 +16,8 @@ namespace lb::net
 {
 namespace
 {
-constexpr char kQuery[] = "LastBullet/3.3 find";
-constexpr char kAnswer[] = "LastBullet/3.3 here|";
+constexpr char kQuery[] = "LastBullet/3.5 find";
+constexpr char kAnswer[] = "LastBullet/3.5 here|";
 constexpr int kPeerLimit = kMaxPlayers + 2; // room to refuse politely when full
 
 std::mutex descriptionMutex;
@@ -44,7 +44,7 @@ int ENET_CALLBACK intercept(ENetHost *host, ENetEvent *)
 
 void transmit(ENetPeer *peer, const std::vector<uint8_t> &bytes, Channel channel)
 {
-    auto flags = channel == Channel::Reliable ? ENET_PACKET_FLAG_RELIABLE : 0;
+    auto flags = channel == Channel::Reliable ? ENET_PACKET_FLAG_RELIABLE : ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT;
     auto *packet = enet_packet_create(bytes.data(), bytes.size(), flags);
     if (packet && enet_peer_send(peer, uint8_t(channel), packet) < 0)
     {

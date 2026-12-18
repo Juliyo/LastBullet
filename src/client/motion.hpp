@@ -24,8 +24,9 @@ rig::Pose blendPoses(const rig::Pose &a, const rig::Pose &b, float t);
 class PilotMotion
 {
   public:
-    Mount animate(const PilotTracks &tracks, const Fighter &pilot, bool onGround, const PhysicsWorld *physics,
-                  float time, float dt, int slot, rig::Pose &out);
+    // hauling: both hands on the loot or on something carried.
+    Mount animate(const PilotTracks &tracks, const Fighter &pilot, bool onGround, bool hauling,
+                  const PhysicsWorld *physics, float time, float dt, int slot, rig::Pose &out);
 
   private:
     bool started = false, grounded = false, usedJump = false, portal = false;
@@ -33,5 +34,9 @@ class PilotMotion
     float yaw = 0, pitch = 0, phase = 0;
     float run = 0, flight = 0, arc = 0, aim = 0, bank = 0, lean = 0, twist = 0;
     float landAge = 1, landForce = 0, kickAge = 1, turn = 0, ready = 0;
+    // Actions: sprint, hands busy on a machine or a team mate, something
+    // carried over the head, the swing of a throw, a dash and a gadget.
+    float sprint = 0, work = 0, haul = 0, throwAge = 1, rush = 0, gear = 0;
+    bool wasHauling = false;
 };
 } // namespace lb::gfx

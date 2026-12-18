@@ -161,8 +161,8 @@ rig::Pose blendPoses(const rig::Pose &a, const rig::Pose &b, float t)
     return mixPoses(a, b, t);
 }
 
-Mount PilotMotion::animate(const PilotTracks &tracks, const Fighter &pilot, bool onGround, const PhysicsWorld *physics,
-                           float time, float dt, int slot, rig::Pose &out)
+Mount PilotMotion::animate(const PilotTracks &tracks, const Fighter &pilot, bool onGround, bool hauling,
+                           const PhysicsWorld *physics, float time, float dt, int slot, rig::Pose &out)
 {
     using namespace rig;
     const auto &m = pilot.motor;
@@ -183,10 +183,11 @@ Mount PilotMotion::animate(const PilotTracks &tracks, const Fighter &pilot, bool
     float seed = float(slot + 1) * 1.655f;
     landAge += dt;
     kickAge += dt;
+    throwAge += dt;
     if (reset)
     {
         phase = .1f + float(slot) * .19f;
-        landAge = kickAge = 1;
+        landAge = kickAge = throwAge = 1;
     }
     else
     {
@@ -198,6 +199,10 @@ Mount PilotMotion::animate(const PilotTracks &tracks, const Fighter &pilot, bool
         if (!onGround && !usedJump && m.airJumpUsed)
         {
             kickAge = 0;
+        }
+        if (wasHauling && !hauling && pilot.alive())
+        {
+            throwAge = 0; // thrown or dropped: the arms follow through
         }
         // A stride tracks distance, including interpolated network motion.
         // Bound corrections so a late snapshot cannot spin through a cycle.
@@ -233,6 +238,12 @@ Mount PilotMotion::animate(const PilotTracks &tracks, const Fighter &pilot, bool
     smooth(ready, pilot.arsenal.switching > 0 ? 1.f : 0.f, 15.f);
     smooth(bank, std::clamp(-v.x * .0085f - accel.x * .00125f - turn * .4f, -.26f, .26f), 10);
     smooth(lean, std::clamp(v.z * .003f + accel.z * .0015f, -.21f, .15f), 9);
+    smooth(sprint, m.sprinting && onGround ? 1.f : 0.f, 8);
+    smooth(work, pilot.task != Task::None ? 1.f : 0.f, 9);
+    smooth(haul, hauling ? 1.f : 0.f, 10);
+    smooth(rush, m.dashTime > 0 ? 1.f : 0.f, 16);
+    smooth(gear, pilot.gear != Gear::Weapon && pilot.gear != Gear::Beam && !hauling ? 1.f : 0.f, 12);
+    wasHauling = hauling;
     if (speed > .25f)
     {
         travel = lerp(travel, v / speed, reset ? 1.f : 1 - std::exp(-dt * 15.f));
@@ -252,6 +263,10 @@ Mount PilotMotion::animate(const PilotTracks &tracks, const Fighter &pilot, bool
     float breath = std::sin(time * 2.7f + seed) * (1 - .8f * running) * (1 - .7f * aim) * ground;
     float land = landForce * std::sin(kPi * ease(landAge / .32f));
     float kick = std::sin(kPi * ease(kickAge / .37f));
+    // Overhead, then down past the chest, in a third of a second.
+    float swing = throwAge < .34f ? std::sin(kPi * throwAge / .34f) : 0.f;
+    float crouch = ease(work) * ground;
+    float dig = std::sin(time * 13.f + seed) * crouch; // hands busy on a machine
     Pose idle = sample(tracks.idle, time * .68f + seed, true);
     auto gait = sample(tracks.run, phase, true);
     auto air = sample(tracks.jump, arc, false);
@@ -260,11 +275,14 @@ Mount PilotMotion::animate(const PilotTracks &tracks, const Fighter &pilot, bool
     // Take the vertical shock in the pelvis; compensate in the spine and
     // shoulders so the pilot still looks along the sight line when moving.
     Vec3 pelvis = out[Hips].centre;
-    Vec3 shift{-.13f * bank, -.32f * land - .055f * running * ground - .06f * kick, .11f * lean};
+    Vec3 shift{-.13f * bank, -.32f * land - .055f * running * ground - .06f * kick - .62f * crouch -
+                                 .05f * sprint * ground,
+               .11f * lean - .12f * sprint - .18f * rush + .10f * crouch};
     shift.y += (2.22f - pelvis.y) * .37f * running * ground;
     Mat3 hips = Mat3::rotationY(twist) * Mat3::rotationZ(bank * .32f);
     transform(out[Hips], hips, pelvis + shift - hips * pelvis);
-    float flex = lean - .195f * land - .10f * kick;
+    float flex = lean - .195f * land - .10f * kick - .2f * sprint * ground - .34f * rush - .42f * crouch +
+                 .12f * haul - .2f * swing;
     Mat3 spine = Mat3::rotationZ(bank) * Mat3::rotationY(turn * .56f + twist * .18f) *
                  Mat3::rotationX(flex + .47f * pitch + .021f * breath);
     Vec3 waist = out[Chest].pivot;
@@ -286,10 +304,16 @@ Mount PilotMotion::animate(const PilotTracks &tracks, const Fighter &pilot, bool
     float elapsed = std::max(0.f, weapon.fireInterval - a.cooldown);
     float recoil = a.cooldown > 0 ? std::exp(-elapsed * 24.f) * std::min(.115f, weapon.recoil * 3.4f) : 0;
     Vec3 shoulder = out[UpperR].pivot;
-    Mat3 arms = Mat3::rotationZ(-bank * .56f - .38f * reload) *
-                Mat3::rotationY(-turn * .56f - twist * .14f + .16f * reload) *
-                Mat3::rotationX(.51f * pitch - .68f * flex + recoil - .37f * ready - .26f * reload + .08f * aim);
-    Vec3 pull{-.06f * aim, .115f * aim, .115f * reload + 1.25f * recoil + .09f * aim};
+    // Sprinting carries the weapon low across the chest; working lowers it
+    // to the machine; a load goes up over the head and a throw brings it down.
+    float low = .62f * sprint * (1 - aim) + .55f * crouch + .3f * gear + .25f * rush;
+    float lift = .45f * haul * (1 - crouch) - 1.1f * swing;
+    Mat3 arms = Mat3::rotationZ(-bank * .56f - .38f * reload - .32f * sprint * (1 - aim)) *
+                Mat3::rotationY(-turn * .56f - twist * .14f + .16f * reload + .42f * sprint * (1 - aim)) *
+                Mat3::rotationX(.51f * pitch * (1 - haul) - .68f * flex + recoil - .37f * ready - .26f * reload +
+                                .08f * aim - low + lift + .06f * dig);
+    Vec3 pull{-.06f * aim - .1f * sprint, .115f * aim + .22f * haul - .2f * crouch,
+              .115f * reload + 1.25f * recoil + .09f * aim - .25f * haul + .3f * crouch + .5f * swing};
     transform(out[HandR], arms, shoulder + pull - arms * shoulder);
     auto &ref = tracks.idle.front();
     Mat3 carry = out[HandR].basis * inverse(ref[HandR].basis);

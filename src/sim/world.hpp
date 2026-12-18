@@ -3,7 +3,8 @@
 // AI: players and bots drive their fighters only through Commands, and every
 // noteworthy moment is reported as a GameEvent for the presentation layers.
 #include "sim/physics.hpp"
-#include "sim/weapons.hpp"
+#include "sim/kit.hpp"
+#include <algorithm>
 #include <array>
 #include <deque>
 #include <memory>
@@ -26,6 +27,12 @@ struct Command
     bool portalTurn = false; // reference frame in which this yaw was sampled
     bool use = false;        // held: open a vault, take over a station, revive
     int8_t squad = -1;       // request to change squad before the round
+    bool sprint = false;
+    // Atraco: the healing beam is held. Deployments are single presses.
+    Gear gear = Gear::Weapon;
+    bool scan = false, ping = false;
+    bool ability = false, gadget = false, grenade = false, grab = false;
+    int8_t build = -1; // request to play another build from the next spawn on
 };
 
 // What a pilot is doing while holding the use key.
@@ -35,6 +42,12 @@ enum class Task : uint8_t
     Vault,
     Station,
     Revive
+};
+
+struct Interaction
+{
+    Task task = Task::None;
+    int patient = -1, box = 0;
 };
 
 struct Fighter
@@ -57,9 +70,26 @@ struct Fighter
     Task task = Task::None;
     uint16_t taskTicks = 0;
     int8_t patient = -1; // being revived
+    uint8_t box = 0;    // the loot of that task
     int8_t lastAttacker = -1;
     float lastAttackTime = -100;
 
+    // Atraco only.
+    Build build = Build::Medium, wanted = Build::Medium;
+    int16_t vitality = 100;          // full health
+    Gear gear = Gear::Weapon;
+    float scanner = 0, pingDelay = 0;
+    float energy = 1;                // of the ability
+    float gadget = 0, grenade = 0;   // seconds until they are ready
+    float cloak = 0;                 // seconds left unseen
+    int8_t beam = -1;                // team mate being healed
+    int8_t holding = -1;             // a fallen pilot, or kBarrel + a canister
+    bool abilityHeld = false;        // so that a held key dashes only once
+    bool loaded = false;             // carries something, loot included
+    float quiet = 0;                 // seconds without being hurt
+
+    static constexpr int kLoot = kMaxPlayers; // returned by grabbable, never stored in holding
+    static constexpr int kBarrel = 16;
     bool alive() const
     {
         return active && health > 0;
@@ -80,6 +110,7 @@ struct Projectile
     int8_t owner = -1;
     Vec3 position, velocity;
     float age = 0;
+    Shell kind = Shell::Rocket;
 };
 
 struct PickupState
@@ -158,8 +189,10 @@ struct CoreState
 namespace heist
 {
 inline constexpr int squads = 3, squadSize = 3;
-inline constexpr int goalScale = 1000; // credits for each "kill" of the configured goal
+inline constexpr int loots = 2; // vaults in play at the same time
+inline constexpr int goalScale = 2000; // credits for each "kill" of the configured goal
 inline constexpr int lootValue = 10000, killValue = 250;
+inline constexpr int lockedTicks = 100 * kTickRate; // a vault nobody opens moves away
 inline constexpr int wipeShare = 4; // per cent lost with the last pilot
 inline constexpr int vaultTicks = 3 * kTickRate;
 inline constexpr int stealTicks = 5 * kTickRate;
@@ -168,14 +201,34 @@ inline constexpr int transferTicks = 35 * kTickRate;
 inline constexpr int breakTicks = 5 * kTickRate; // until the next vault is announced
 inline constexpr int looseTicks = 30 * kTickRate;
 inline constexpr int catchDelay = 5 * kTickRate / 4; // for whoever has just let go of it
-inline constexpr float respawn = 9.f, wipeRespawn = 7.f;
-inline constexpr int16_t reviveHealth = 50;
+inline constexpr float respawn = 12.f, wipeRespawn = 9.f;
+inline constexpr float reviveHealth = .5f; // share of the full health
+inline constexpr int roundTicks = 10 * 60 * kTickRate;
+inline constexpr int showTicks = 45 * kTickRate;
 inline constexpr float reach = 3.9f; // centre of a machine to the pilot
 inline constexpr float lootReach = 2.2f, reviveReach = 3.f;
 inline constexpr float throwSpeed = 21.f;
 inline constexpr const char *names[squads] = {"CIAN", "NARANJA", "VIOLETA"};
 inline constexpr uint8_t skins[squads] = {6, 1, 5};
 } // namespace heist
+
+// What the producers of the contest come up with while a vault is on.
+enum class Show : uint8_t
+{
+    None,
+    Moonwalk,
+    Meteors,
+    Turbo,
+    Paper,
+    Jackpot,
+    Count
+};
+inline const char *showTitle(Show s)
+{
+    constexpr const char *names[] = {"", "BAJA GRAVEDAD", "LLUVIA DE METEOROS", "TURBO", "EDIFICIOS DE PAPEL",
+                                     "PREMIO GORDO"};
+    return names[size_t(s)];
+}
 
 enum class LootStatus : uint8_t
 {
@@ -185,7 +238,7 @@ enum class LootStatus : uint8_t
     Carried,
     Transfer // in a station
 };
-struct HeistState
+struct Loot // the case of a vault, wherever it is
 {
     LootStatus status = LootStatus::Waiting;
     int8_t carrier = -1;
@@ -194,8 +247,46 @@ struct HeistState
     std::array<uint8_t, 2> station{};   // open ones, indices in MapData::stations
     uint8_t used = 0;                   // which of both is transferring
     uint16_t timer = heist::breakTicks; // ticks left of the current status
-    Vec3 position, velocity;            // of the loot
+    Vec3 position, velocity;
+};
+struct HeistState
+{
+    std::array<Loot, heist::loots> loot; // each one on its own route
     std::array<int32_t, heist::squads> cash{};
+    int clock = heist::roundTicks; // at zero the richest squad wins
+    Show show = Show::None;
+    uint16_t showTimer = 0;
+    uint8_t opened = 0; // vaults announced this round
+
+    int prize() const
+    {
+        return show == Show::Jackpot ? heist::lootValue * 3 / 2 : heist::lootValue;
+    }
+    int carriedBy(int slot) const // -1: none
+    {
+        for (int i = 0; i < heist::loots; i++)
+        {
+            if (slot >= 0 && loot[size_t(i)].carrier == slot)
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+    bool transferring() const
+    {
+        return std::any_of(loot.begin(), loot.end(), [](const Loot &l) { return l.status == LootStatus::Transfer; });
+    }
+    int leader() const // -1 on a tie
+    {
+        int best = 0, tied = 0;
+        for (int s = 1; s < heist::squads; s++)
+        {
+            tied = cash[size_t(s)] == cash[size_t(best)] ? 1 : cash[size_t(s)] > cash[size_t(best)] ? 0 : tied;
+            best = cash[size_t(s)] > cash[size_t(best)] ? s : best;
+        }
+        return tied ? -1 : best;
+    }
 };
 inline constexpr int taskDuration(Task task)
 {
@@ -205,23 +296,36 @@ inline constexpr int taskDuration(Task task)
                                    : 1;
 }
 
-// Walls of Distrito: bullets wear them down, a rocket takes them at once.
+// Pieces of the walls and floors of Distrito: bullets wear them down, a
+// rocket takes several at once.
 namespace panel
 {
-inline constexpr uint8_t integrity = 240;
-inline constexpr float blastRadius = 5.5f;
+inline constexpr uint8_t integrity = 160;
+inline constexpr float rocketRadius = 3.9f, fragRadius = 3.1f, barrelRadius = 5.f;
+// What the others get to know about a piece: whole, cracked or gone.
+inline constexpr int level(uint8_t left)
+{
+    return !left ? 0 : left < integrity * 2 / 3 ? 1 : 2;
+}
 } // namespace panel
 
-// Kill events and the kill feed use this in place of a weapon.
-inline constexpr Weapon kCoreBlast = Weapon(kWeaponCount);
+// Kill events and the kill feed use these in place of a weapon.
+inline constexpr Weapon kCoreBlast = Weapon(kWeaponCount), kFragBlast = Weapon(kWeaponCount + 1),
+                        kFlames = Weapon(kWeaponCount + 2), kToxic = Weapon(kWeaponCount + 3),
+                        kCharged = Weapon(kWeaponCount + 4), kBarrelBlast = Weapon(kWeaponCount + 5),
+                        kMeteorBlast = Weapon(kWeaponCount + 6);
+inline constexpr int kCauseCount = kWeaponCount + 7;
 inline const char *weaponTitle(Weapon w)
 {
-    return size_t(w) < size_t(kWeaponCount) ? spec(w).name : "NÚCLEO";
+    constexpr const char *others[] = {"NÚCLEO", "GRANADA", "FUEGO", "GAS", "EMBESTIDA", "BIDÓN", "METEORO"};
+    return size_t(w) < size_t(kWeaponCount) ? spec(w).name
+           : int(w) < kCauseCount           ? others[size_t(w) - size_t(kWeaponCount)]
+                                            : "";
 }
 
 constexpr Weapon progressionWeapon(int kills)
 {
-    return Weapon(std::max(kills, 0) % kWeaponCount);
+    return Weapon(std::max(kills, 0) % kStages);
 }
 
 enum class Phase : uint8_t
@@ -262,10 +366,11 @@ struct MatchState
     }
     bool hauling(int slot) const
     {
-        return mode == GameMode::Heist && slot >= 0 && heist.carrier == slot;
+        return mode == GameMode::Heist && slot >= 0 && heist.carriedBy(slot) >= 0;
     }
 };
 
+// The target field identifies route A/B for loot events, or a pilot for Revived.
 enum class HeistEvent : uint8_t // GameEvent::detail of EventType::Heist
 {
     Vault,     // a new one can be opened
@@ -277,7 +382,28 @@ enum class HeistEvent : uint8_t // GameEvent::detail of EventType::Heist
     Stolen,    // actor took the transfer over; value: squad
     Paid,      // value: squad
     Wiped,     // value: squad that lost all its pilots
-    Revived    // actor brought target back
+    Revived,   // actor brought target back
+    Show,      // value: the event that starts
+    Overtime
+};
+
+enum class KitEvent : uint8_t // GameEvent::detail of EventType::Kit
+{
+    Dash,
+    Charge,
+    Cloak,
+    Pad,
+    Dome,
+    DomeDown,
+    Lob,
+    Grab,
+    Toss,
+    Bounce,
+    Burst, // a gas or fire shell; value: DeviceKind
+    Ram,   // the charge hits target
+    Scan,  // value: number of detected opponents
+    Contact, // snapshot of one contact at the time of the scan
+    Ping
 };
 
 enum class CoreEvent : uint8_t // GameEvent::detail of EventType::Core
@@ -304,7 +430,8 @@ enum class EventType : uint8_t
     Portal,
     Core,
     Heist,
-    Panel, // value: index of the wall that came down
+    Panel, // value: first piece that came down; detail: how many
+    Kit,
     Round
 };
 struct GameEvent
@@ -334,10 +461,40 @@ struct WorldState
     std::array<Fighter, kMaxPlayers> fighters;
     std::vector<Projectile> projectiles;
     std::vector<PickupState> pickups;
-    std::vector<uint8_t> panels; // integrity of each breakable wall
+    std::vector<uint8_t> panels; // integrity of each breakable piece
+    std::vector<Device> devices;
+    std::vector<Canister> canisters;
     MatchState match;
     uint16_t nextProjectile = 1;
 
+    // Action prompts and simulation must agree on reach, priority and target.
+    Interaction interaction(const MapData &map, int slot) const;
+    int grabbable(int slot, const PhysicsWorld &physics) const;
+    int healTarget(int slot, const PhysicsWorld &physics) const;
+
+    Machine vault(const MapData &map, int box) const
+    {
+        return map.placed(map.vaults[match.heist.loot[size_t(box)].vault], panels);
+    }
+    Machine station(const MapData &map, int box, int which) const
+    {
+        return map.placed(map.stations[match.heist.loot[size_t(box)].station[size_t(which)]], panels);
+    }
+    // What movement depends on, the same for the server and the prediction.
+    Environment environment() const
+    {
+        Environment e;
+        e.gravity = match.heist.show == Show::Moonwalk ? .4f : 1.f;
+        e.pace = match.heist.show == Show::Turbo ? 1.3f : 1.f;
+        for (const auto &d : devices)
+        {
+            if (d.kind == DeviceKind::Pad)
+            {
+                e.pads.push_back(d.position);
+            }
+        }
+        return e;
+    }
     bool allied(int a, int b) const
     {
         return match.mode == GameMode::Heist && a >= 0 && b >= 0 && a != b &&
@@ -356,6 +513,7 @@ struct WorldState
 
 float pickupRespawnTime(PickupKind kind);
 int hitCapsule(const WorldState &s, Vec3 from, Vec3 dir, float maxDistance, int ignore, float &distance);
+float rayCapsule(Vec3 ro, Vec3 rd, Vec3 base, float height, float r);
 
 class World
 {
@@ -414,8 +572,9 @@ class World
     float time_ = 0;
     int held_ = 0;                          // ticks the current carrier has had the core
     float coreFloor_ = 0;                   // where a dropped core comes to rest
-    int lastHolder_ = -1, holderDelay_ = 0; // of the loot
-    bool throwArmed_ = false;               // fire was released since it was picked up
+    std::array<uint16_t, kMaxPlayers> rammed_{}; // who each charge has already hit
+    std::array<int, heist::loots> lastHolder_{-1, -1}, holderDelay_{}; // of each loot
+    std::array<bool, kMaxPlayers> throwArmed_{}; // fire was released since it was picked up
 
     void spawn(int slot);
     void restartRound();
@@ -428,23 +587,61 @@ class World
     // heist.cpp
     int chooseSquad(bool bot);
     void changeSquad(int slot, int squad);
-    void resetHeist(bool newRound);
+    void resetHeist();
+    void resetLoot(int box, int wait);
+    void updateLoot(int box);
     void updateHeist(const std::array<Command, kMaxPlayers> &commands);
     void updateTask(int slot, const Command &c);
     void finishTask(int slot, Task task, int patient);
-    void takeLoot(int slot);
-    void releaseLoot(Vec3 velocity, HeistEvent why);
-    void deposit(int station, int squad);
-    void moveLoot();
+    void takeLoot(int box, int slot);
+    void releaseLoot(int box, Vec3 velocity, HeistEvent why);
+    void deposit(int box, int station, int squad);
     void pay(int squad, int amount);
     void heistKill(int attacker, int victim);
     void announce(HeistEvent e, int actor, int value, Vec3 at, int target = -1);
+    void crown(int squad);
+    void startShow();
+    void updateShow();
+    // kit.cpp
+    void equip(int slot);
+    Build missingBuild(int slot) const;
+    void changeBuild(int slot, int build);
+    void updateKit(int slot, const Command &c);
+    void useGadget(int slot);
+    void lob(int slot);
+    void scan(int slot);
+    void grab(int slot);
+    void toss(int slot, float speed);
+    void updateCharge(int slot);
+    void updateDevices();
+    void updateFallen();
+    void place(Device d);
+    int domeAcross(Vec3 from, Vec3 to, Vec3 *at = nullptr) const;
+    void hurtDome(int index, int amount);
+    // demolition.cpp
     void hitPanel(int index, int amount);
+    void breakPanels(const std::vector<int> &pieces);
+    void breakAround(Vec3 at, float radius, bool floors = true);
+    void resetBarrels();
+    void updateBarrels();
+    void light(int barrel, int culprit);
+    void pop(int barrel);
+    int barrelOnRay(Vec3 from, Vec3 dir, float &distance) const;
+    bool tumble(Vec3 &position, Vec3 &velocity, float radius, float bounce) const;
+    struct Blast
+    {
+        int owner;
+        Vec3 at, normal;
+        float radius, damage, breaks;
+        Weapon cause;
+    };
+    void explode(const Blast &b);
+
     void updateFighter(int slot, const Command &c);
     void fire(int slot);
     void updateProjectiles();
-    void explode(const Projectile &p, Vec3 at, Vec3 normal);
-    void damage(int attacker, int victim, int amount, Weapon weapon, Vec3 point, Vec3 origin);
+    void burst(const Projectile &p, Vec3 at, Vec3 normal);
+    void damage(int attacker, int victim, int amount, Weapon weapon, Vec3 point, Vec3 origin, bool head = false);
     void kill(int attacker, int victim, Weapon weapon);
     void collectPickups(int slot);
     void emit(GameEvent e)
