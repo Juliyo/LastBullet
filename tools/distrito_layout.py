@@ -409,7 +409,7 @@ def market():
 def greenery(cars, trees):
     """Parked cars and planters: low cover that a jump clears."""
     for x, z, turn in cars:
-        solid('car', x, 0, z, 2.3, 1.7, 4.9, turn)
+        solid('car', x, 0, z, 3.6, 3.1, 8.2, turn)
     for x, z in trees:
         solid('planter', x, 0, z, 2.6, .9, 2.6)
 
@@ -435,7 +435,7 @@ def outskirts(sector):
         solid('crate', x, 0, z, w, 2.9, d)
     for x, z in ((-25, 66), (30, 70)):
         solid('kiosk', x, 0, z, 4.4, 4.6, 4.4)
-    greenery(((-9, 58, 90), (14, 66, 80), (-36, 72, 10), (36, 76, -12), (6, 107.6, 90), (-9, 107.4, 90), (44, 98, 25)),
+    greenery(((-9, 58, 90), (14, 66, 80), (-36, 72, 10), (36, 76, -12), (6, 108.6, 90), (-9, 108.6, 90)),
              ((-19, 66), (-31, 84), (31, 78), (-13, 56.5), (46, 92), (-45, 98)))
     canister(0, -22, 0, 88)
     canister(2, 24, 0, 92)
@@ -450,7 +450,7 @@ def outskirts(sector):
     market()
     for x, z, w, d in ((-12, 62, 9, 2.8), (11, 57, 2.8, 8), (-33, 80, 2.8, 9), (33, 92, 2.8, 9), (-30, 99, 8, 2.8)):
         solid('crate', x, 0, z, w, 2.9, d)
-    greenery(((-24, 62, 70), (25, 66, -8), (4, 107.4, 90), (-16, 107.6, 90), (-37, 90, 5), (37, 82, -5), (5, 59, 85)),
+    greenery(((-24, 62, 70), (25, 66, -8), (4, 108.6, 90), (-16, 108.6, 90), (-37, 90, 5), (37, 82, -5), (5, 59, 85)),
              ((-19, 66.6), (12, 67), (31, 72), (-30, 72), (30, 101), (-38, 101), (0, 56.5)))
     canister(0, 2, 0, 63)
     canister(0, -31, 0, 88)
@@ -606,7 +606,9 @@ PROPS = json.loads((OUT.parent/'props'/'props.json').read_text())
 # Waypoints that a pile of props once cut off from the rest: nothing is piled near them.
 AVOID_FILE = Path(__file__).with_name('distrito_avoid.json')
 AVOID = json.loads(AVOID_FILE.read_text()) if AVOID_FILE.exists() else []
-SCALE = 1.4     # the city is built a little larger than life
+# The pilot is 3.8 units tall: two units to the metre keep the imported props
+# (modelled in metres) in proportion with the pilots and the buildings.
+SCALE = 2.
 CARS = ('Sedan', 'Taxi', 'Hatchback', 'Wagon', 'Police', 'CoveredCar')
 # What piles up against each kind of solid: a few choices, each a row of props.
 PILES = {
@@ -671,9 +673,12 @@ def dress_streets():
     for kind, x, z, w, h, d, turn, sector in intents:
         rng = random.Random(f'{kind}{x:.1f}{z:.1f}{turn:.0f}')
         if kind == 'car':
+            # One scale for the three axes: a car keeps its own shape, as long
+            # as its parking box allows. The box is the car's collider.
             name = rng.choice(CARS)
             pw, ph, pd = PROPS[name]
-            dress(name, (x, 0, z), turn, sector, [(w-.06)/pw, (h+.02)/ph, (d-.06)/pd], False)
+            k = min((w-.06)/pw, (d-.06)/pd)
+            dress(name, (x, 0, z), turn, sector, [k, k, k], False)
             continue
         for _ in range(2 if kind == 'crate' else 1):
             pile = rng.choice(PILES[kind])

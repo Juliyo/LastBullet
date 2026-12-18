@@ -71,7 +71,8 @@ void writeKit(Writer &w, const Fighter &f)
     w.u16(f.taskTicks);
     w.i8(f.patient);
     w.u8(f.box);
-    w.u8(unsigned(f.build) | unsigned(f.wanted) << 2 | unsigned(f.motor.dashTime > 0) << 4);
+    w.u8(unsigned(f.build) | unsigned(f.wanted) << 2 | unsigned(f.motor.dashTime > 0) << 4 |
+         unsigned(f.motor.zipBack) << 5);
     w.f32(f.energy);
     w.u8(tenths(f.gadget));
     w.u8(tenths(f.grenade));
@@ -106,6 +107,7 @@ bool readKit(Reader &r, const MapData &map, Fighter &f)
     f.beam = int8_t(r.i8());
     f.holding = int8_t(r.i8());
     f.motor.zip = int8_t(r.i8());
+    f.motor.zipBack = packed & 32;
     if (packed & 16)
     {
         f.motor.dashTime = r.f32(5);
@@ -264,7 +266,7 @@ std::vector<uint8_t> encodeCommands(std::span<const Command> commands)
              unsigned(c.portalTurn) << 4 | unsigned(c.use) << 5 | unsigned(c.squad + 1) << 6);
         w.u8(unsigned(c.ability) | unsigned(c.gadget) << 1 | unsigned(c.grenade) << 2 | unsigned(c.grab) << 3 |
              unsigned(c.build + 1) << 4 | unsigned(c.sprint) << 6 | unsigned(c.scan) << 7);
-        w.u8(unsigned(c.gear) | unsigned(c.ping) << 3);
+        w.u8(unsigned(c.gear) | unsigned(c.ping) << 3 | unsigned(c.zip) << 4);
     }
     return std::move(w.bytes);
 }
@@ -303,7 +305,8 @@ std::optional<std::vector<Command>> decodeCommands(Reader &r)
         unsigned action = r.u8();
         c.gear = Gear(action & 7);
         c.ping = action & 8;
-        if(c.gear > Gear::Scanner || (action&0xf0))
+        c.zip = action & 16;
+        if(c.gear > Gear::Scanner || (action&0xe0))
         {
             return std::nullopt;
         }
@@ -606,7 +609,7 @@ bool decodeSnapshot(Reader &r, const MapData &map, WorldState &out)
         p.age = r.f32(100);
         unsigned kind = r.u8();
         p.kind = Shell(kind);
-        if (kind > unsigned(Shell::Meteor))
+        if (kind > unsigned(Shell::Dome))
         {
             return false;
         }

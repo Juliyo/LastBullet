@@ -37,6 +37,7 @@ struct MotorState
     float portalTime = 0;     // short lockout at a portal exit
     bool canRedirect = false; // stays available in the final, steerable part of a launch
     int8_t zip = -1;          // transit of the cable the pilot hangs from
+    bool zipBack = false;     // riding it from its exit back to its entrance
     float pace = 1;           // share of the running speed
     float dashTime = 0;       // seconds left of a dash or a charge
     Vec3 dash{};              // its horizontal velocity
@@ -46,6 +47,8 @@ struct MoveIntent
 {
     Vec3 wish; // horizontal, length <= 1
     bool jump = false;
+    bool grip = false; // the interact key: takes hold of a zipline within reach
+    Vec3 look{};       // and rides it the way the pilot looks
 };
 struct MoveResult
 {

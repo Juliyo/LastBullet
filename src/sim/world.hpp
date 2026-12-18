@@ -32,6 +32,7 @@ struct Command
     Gear gear = Gear::Weapon;
     bool scan = false, ping = false;
     bool ability = false, gadget = false, grenade = false, grab = false;
+    bool zip = false;  // the use key pressed: take hold of a zipline within reach
     int8_t build = -1; // request to play another build from the next spawn on
 };
 
@@ -609,6 +610,7 @@ class World
     void updateKit(int slot, const Command &c);
     void useGadget(int slot);
     void lob(int slot);
+    void launch(int slot, Shell kind, float speed, float lift);
     void scan(int slot);
     void grab(int slot);
     void toss(int slot, float speed);
@@ -627,7 +629,7 @@ class World
     void light(int barrel, int culprit);
     void pop(int barrel);
     int barrelOnRay(Vec3 from, Vec3 dir, float &distance) const;
-    bool tumble(Vec3 &position, Vec3 &velocity, float radius, float bounce) const;
+    bool tumble(Vec3 &position, Vec3 &velocity, float radius, float bounce, float gravity = 30.f, float grip = .82f) const;
     struct Blast
     {
         int owner;

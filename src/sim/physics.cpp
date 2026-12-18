@@ -273,7 +273,8 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
     {
         // Hanging from a cable: straight ahead until its end, or until the jump.
         const auto &cable = impl->transits[size_t(s.zip)];
-        Vec3 left = cable.exit - s.position, along = cable.exit - cable.entrance;
+        const Vec3 end = s.zipBack ? cable.entrance : cable.exit, start = s.zipBack ? cable.exit : cable.entrance;
+        Vec3 left = end - s.position, along = end - start;
         const float speed = along.length() / cable.flight;
         const float step = speed * dt;
         s.grounded = false;
@@ -291,7 +292,7 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
             }
             else
             {
-                s.position = cable.exit + Vec3{0, skin, 0};
+                s.position = end + Vec3{0, skin, 0};
                 s.velocity = s.velocity * .25f;
             }
             s.portalTime = .5f;
@@ -507,9 +508,59 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
             return result;
         }
     }
+    // Ziplines are taken by hand, anywhere along the cable, the way the pilot looks.
+    if (intent.grip && s.zip < 0 && s.portalTime <= 0 && s.dashTime <= 0)
+    {
+        int best = -1;
+        float bestDistance = 1e9f, bestT = 0;
+        for (size_t i = 0; i < impl->transits.size(); ++i)
+        {
+            const auto &cable = impl->transits[i];
+            if (cable.kind != TransitKind::Zip)
+            {
+                continue;
+            }
+            const Vec3 along = cable.exit - cable.entrance;
+            const float t = std::clamp((s.position - cable.entrance).dot(along) / along.lengthSq(), 0.f, 1.f);
+            const Vec3 d = s.position - (cable.entrance + along * t);
+            const float flat = d.flat().length();
+            if (flat < 2.2f && d.y > -3.2f && d.y < 1.4f && flat + std::abs(d.y) * .3f < bestDistance)
+            {
+                best = int(i);
+                bestDistance = flat + std::abs(d.y) * .3f;
+                bestT = t;
+            }
+        }
+        if (best >= 0)
+        {
+            const auto &cable = impl->transits[size_t(best)];
+            const Vec3 along = cable.exit - cable.entrance;
+            bool back = intent.look.flat().dot(along.flat()) < 0;
+            // Nothing is left that way: ride it the other way.
+            if ((back ? bestT : 1 - bestT) * along.length() < 1.5f)
+            {
+                back = !back;
+            }
+            s.zip = int8_t(best);
+            s.zipBack = back;
+            s.position = cable.entrance + along * bestT + Vec3{0, skin, 0};
+            s.velocity = {};
+            s.launchTime = .1f;
+            s.grounded = false;
+            s.airJumpUsed = false;
+            s.canRedirect = false;
+            s.wedgedTime = 0;
+            result.transit = best;
+            return result;
+        }
+    }
     for (size_t i = 0; i < impl->transits.size(); ++i)
     {
         const auto &pad = impl->transits[i];
+        if (pad.kind == TransitKind::Zip)
+        {
+            continue;
+        }
         Vec3 delta = s.position - pad.entrance;
         if (delta.y < -.35f || delta.flat().lengthSq() > pad.radius * pad.radius)
         {
@@ -528,18 +579,6 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
             s.launchTime = pad.flight - .22f;
             s.grounded = false;
             s.dashTime = 0;
-        }
-        else if (pad.kind == TransitKind::Zip)
-        {
-            if (delta.y > 1.2f || s.portalTime > 0 || s.dashTime > 0)
-            {
-                continue;
-            }
-            s.zip = int8_t(i);
-            s.position = pad.entrance + Vec3{0, skin, 0};
-            s.velocity = {};
-            s.launchTime = .1f;
-            s.grounded = false;
         }
         else
         {

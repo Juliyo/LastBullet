@@ -25,4 +25,7 @@ void forgeSounds(const std::function<void(Forged &&)> &sink);
 
 // Writes every variant as a WAV next to a spectrogram, for checking by eye.
 void exportSounds(const std::filesystem::path &folder);
+
+// A voice as the stadium speakers give it back, at kForgeRate.
+std::vector<float> publicAddress(std::vector<float> voice);
 } // namespace lb::gfx

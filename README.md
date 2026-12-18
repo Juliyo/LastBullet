@@ -212,3 +212,12 @@ jardineras, con su colisión.
 Las armas (`art/arsenal/`) son propias: `tools/build_arsenal.py` modela en
 Blender la pistola, el fusil, el francotirador, la escopeta y la ametralladora
 rotativa. El lanzacohetes sigue siendo el modelo de 2017.
+`build_arsenal.py` también modela el lanzacohetes, la pistola curativa de la
+clase media y el bote de la cúpula; `tools/build_classgear.py`, las piezas que
+distinguen a las clases (blindaje del pesado, botiquín del medio, bufanda y
+antena del ligero).
+
+Las voces de los presentadores (`art/sounds/announcer/`) se generan con
+`tools/make_announcer.ps1` usando las voces en español que incluye Windows
+(Pablo y Laura); el juego les añade la megafonía del estadio al cargarlas. El
+público se sintetiza en `src/client/soundforge.cpp`.

@@ -570,7 +570,9 @@ MoveResult World::simulateMovement(const PhysicsWorld &physics, Fighter &f, cons
     motor.sprinting=c.sprint && c.forward>0 && motor.grounded && motor.zip<0 && motor.dashTime<=0 &&
                     motor.launchTime<=0 && !c.aim && !c.fire && !c.use && !c.ability && !c.gadget &&
                     !c.grenade && !c.scan && !c.grab;
-    auto move = physics.move(motor, {wish, c.jump}, kTickDt);
+    // Hands full with a machine or a pilot: no zipline. The loot rides along.
+    const bool grip = c.zip && f.task == Task::None && f.holding < 0;
+    auto move = physics.move(motor, {wish, c.jump, grip, forwardFrom(f.yaw)}, kTickDt);
     if(!motor.grounded || move.transit>=0) motor.sprinting=false;
     move.dashed = dashed;
     if (move.transit >= 0 && physics.transits()[size_t(move.transit)].kind == TransitKind::Portal)
@@ -941,13 +943,29 @@ void World::updateProjectiles()
     {
         auto &p = list[i];
         p.age += kTickDt;
-        const bool thrown = p.kind == Shell::Frag || p.kind == Shell::Gas || p.kind == Shell::Fire;
-        if (thrown)
+        const bool thrown =
+            p.kind == Shell::Frag || p.kind == Shell::Gas || p.kind == Shell::Fire || p.kind == Shell::Dome;
+        // Bouncing shells fall inside tumble.
+        if (thrown && p.kind != Shell::Frag && p.kind != Shell::Dome)
         {
-            p.velocity.y -= 30.f * kTickDt * physics_->environment().gravity;
+            p.velocity.y -= kit::lobGravity * kTickDt * physics_->environment().gravity;
         }
         Vec3 next = p.position + p.velocity * kTickDt;
         Vec3 shield;
+        if (p.kind == Shell::Dome)
+        {
+            // It rolls a little and opens as soon as it settles on something.
+            const bool touched = tumble(p.position, p.velocity, .22f, .25f, kit::lobGravity, .6f);
+            if ((touched && p.age > .1f && p.velocity.length() < 7.f) || p.age > 2.5f)
+            {
+                Projectile copy = p;
+                list.erase(list.begin() + std::ptrdiff_t(i));
+                burst(copy, copy.position, {});
+                continue;
+            }
+            i++;
+            continue;
+        }
         if (int dome = domeAcross(p.position, next, &shield); dome >= 0)
         {
             hurtDome(dome, thrown ? 60 : 160);
@@ -959,7 +977,7 @@ void World::updateProjectiles()
         if (p.kind == Shell::Frag)
         {
             // It bounces around until the fuse runs out.
-            tumble(p.position, p.velocity, .25f, .45f);
+            tumble(p.position, p.velocity, .25f, .4f, kit::lobGravity, .6f); // it bites into the floor
             if (p.age > kit::fragFuse)
             {
                 Projectile copy = p;
@@ -1005,6 +1023,17 @@ void World::burst(const Projectile &p, Vec3 at, Vec3 normal)
     case Shell::Meteor:
         explode({-1, at, normal, 7.5f, 130, 4.4f, kMeteorBlast});
         break;
+    case Shell::Dome: {
+        Device d{DeviceKind::Dome, p.owner};
+        d.squad = p.owner >= 0 ? state_.fighters[size_t(p.owner)].squad : uint8_t(0);
+        auto floor = physics_->raycast(at + Vec3{0, .3f, 0}, at - Vec3{0, 3.f, 0});
+        d.position = (floor.hit ? floor.point : at) + Vec3{0, .5f, 0};
+        d.left = kit::domeTime;
+        d.health = kit::domeHealth;
+        place(d);
+        emit({EventType::Kit, p.owner, -1, uint8_t(KitEvent::Dome), 0, d.position, {}});
+        break;
+    }
     case Shell::Gas:
     case Shell::Fire: {
         const bool fire = p.kind == Shell::Fire;

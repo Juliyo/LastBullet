@@ -311,6 +311,12 @@ void Renderer::setQuality(int q)
 void Renderer::resize()
 {
     int w = std::max(16, GetRenderWidth()), h = std::max(16, GetRenderHeight());
+    if (resolution > 0)
+    {
+        // The chosen number of lines, with the shape of the window.
+        w = std::max(16, int(std::round(float(w) * float(resolution) / float(h))));
+        h = resolution;
+    }
     // Four coverage samples per output pixel on Ultra. Cap the supersampled
     // scene at 4K. The interface and text always stay at display resolution.
     if (quality == 3 && w < 3840 && h < 2160)
@@ -409,7 +415,7 @@ void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader 
     }
 }
 
-void Renderer::drawPilot(const rig::Pose &pose, Shader shader, float bulk)
+void Renderer::drawPilot(const rig::Pose &pose, Shader shader, float bulk, int build)
 {
     using namespace rig;
     // Art pivots match the seam which drives each segment. Only the long
@@ -423,6 +429,20 @@ void Renderer::drawPilot(const rig::Pose &pose, Shader shader, float bulk)
     piece(Hips, "art/landing/Belt.glb", 0, {0, 0, 9.6f});
     piece(Chest, "art/landing/Pack.glb", 0, {0, 0, 9.6f});
     piece(Head, "art/landing/Visor.glb");
+    switch (build)
+    {
+    case int(Build::Light):
+        piece(Head, "art/landing/LightHood.glb");
+        break;
+    case int(Build::Medium):
+        piece(Chest, "art/landing/MediumPack.glb", 0, {0, 0, 9.6f});
+        break;
+    case int(Build::Heavy):
+        piece(Chest, "art/landing/HeavyPlate.glb", 0, {0, 0, 9.6f});
+        break;
+    default:
+        break;
+    }
     for (int side = 0; side < 2; ++side)
     {
         bool left = side == 0;
@@ -1085,8 +1105,8 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
             continue; // the fallen turn into figures
         }
         const float bulk = !heist                                ? 1.f
-                           : fighter.build == Build::Light ? .86f
-                           : fighter.build == Build::Heavy ? 1.24f
+                           : fighter.build == Build::Light ? .82f
+                           : fighter.build == Build::Heavy ? 1.3f
                                                            : 1.02f;
         if (fighter.cloak > 0)
         {
@@ -1126,11 +1146,13 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
         {
             const auto &source = a.fitted ? actors.front() : a;
             const Weapon w = fighter.arsenal.current;
-            const bool special = a.fitted && (w == Weapon::Shotgun || w == Weapon::Machine);
+            const bool healer = fighter.gear == Gear::Beam;
+            const bool special =
+                a.fitted && (healer || w == Weapon::Shotgun || w == Weapon::Machine || w == Weapon::Rocket);
             const bool busy = f.state->match.hauling(i) || fighter.holding >= 0;
             if (a.fitted)
             {
-                drawPilot(a.rig, shader, bulk);
+                drawPilot(a.rig, shader, bulk, heist ? int(fighter.build) : -1);
             }
             drawSkinned(*clips[size_t(a.clip)], *source.poses[size_t(a.clip)], m, shader, a.fitted ? &a.rig : nullptr,
                         busy || special);
@@ -1140,10 +1162,11 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
                 Vec3 ahead = forwardFrom(fighter.yaw, fighter.pitch), side = rightFrom(fighter.yaw);
                 Vec3 above = side.cross(ahead);
                 // The arsenal's origin is the top of its pistol grip.
-                const float size = w == Weapon::Machine ? .36f : .32f;
+                const float size = w == Weapon::Machine ? .36f : w == Weapon::Rocket ? .3f : .32f;
                 const Vec3 grip{0, -.38f, -.1f};
                 Mat3 basis = fromColumns(side * -1.f, above, ahead);
-                drawStatic(weaponModel(w), compose(a.rig[rig::HandR].centre - basis * (grip * size), basis,
+                drawStatic(healer ? models->get("art/arsenal/Healer.glb") : weaponModel(w),
+                           compose(a.rig[rig::HandR].centre - basis * (grip * size), basis,
                                                    {size, size, size}),
                            shader);
             }
@@ -1187,7 +1210,7 @@ const StaticModel *Renderer::weaponModel(Weapon w)
 {
     // tools/build_arsenal.py; the rocket launcher is still the 2017 model.
     static const char *files[] = {"art/arsenal/Pistol.glb", "art/arsenal/Rifle.glb",   "art/arsenal/Sniper.glb",
-                                  "weapons/rocket.obj",     "art/arsenal/Shotgun.glb", "art/arsenal/Machine.glb"};
+                                  "art/arsenal/Rocket.glb", "art/arsenal/Shotgun.glb", "art/arsenal/Machine.glb"};
     return models->get(files[size_t(w)]);
 }
 
@@ -1325,10 +1348,16 @@ void Renderer::drawProjectiles(const Frame &f, Shader shader)
     {
         if (p.kind != Shell::Rocket)
         {
-            static const char *files[] = {"", "art/distrito/Shell0.glb", "art/distrito/Shell1.glb",
-                                          "art/distrito/Shell2.glb", "art/distrito/Meteor.glb"};
+            static const char *files[] = {"",
+                                          "art/distrito/Shell0.glb",
+                                          "art/distrito/Shell1.glb",
+                                          "art/distrito/Shell2.glb",
+                                          "art/distrito/Meteor.glb",
+                                          "art/arsenal/DomeShell.glb"};
+            const float scale = p.kind == Shell::Dome ? 1.6f : 1.f;
             drawStatic(models->get(files[size_t(p.kind)]),
-                       compose(p.position, Mat3::rotationY(f.time * 7) * Mat3::rotationZ(f.time * 11), {1, 1, 1}),
+                       compose(p.position, Mat3::rotationY(f.time * 7) * Mat3::rotationZ(f.time * 11),
+                               {scale, scale, scale}),
                        shader);
             continue;
         }
@@ -1392,12 +1421,16 @@ void Renderer::drawViewModel(const Frame &f)
     }
     const auto &arsenal = me.arsenal;
     Weapon w = arsenal.current;
-    if (w != shownWeapon)
+    // The medium's healing beam is a tool of its own, held instead of the gun.
+    const bool healer = me.gear == Gear::Beam;
+    if (w != shownWeapon || healer != shownHealer)
     {
         shownWeapon = w;
+        shownHealer = healer;
         lower = 1;
     }
-    const auto *model = weaponModel(w);
+    const size_t k = healer ? 6 : size_t(w);
+    const auto *model = healer ? models->get("art/arsenal/Healer.glb") : weaponModel(w);
     if (!model)
     {
         return;
@@ -1441,28 +1474,19 @@ void Renderer::drawViewModel(const Frame &f)
     {
         bob += f.dt * 5 * sprintK;
     }
-    // The view models face +Z with -X to the right. Each one is fitted
-    // to a length and placed by its centre in camera space (right, up, ahead).
-    static const float lengths[] = {.26f, .82f, 1.f, 1.05f, .92f, .95f};
-    static const Vec3 hip[] = {{.13f, -.075f, .42f},  {.18f, -.17f, .5f},  {.18f, -.165f, .58f},
-                               {.22f, -.18f, .36f}, {.17f, -.15f, .5f}, {.2f, -.19f, .5f}};
-    static const Vec3 aimed[] = {
-        {.012f, -.112f, .4f},   {.05f, -.159f, .475f}, {.05f, -.142f, .5f},
-        {.17f, -.178f, .371f}, {.04f, -.128f, .46f},  {.07f, -.18f, .46f}};
-    // Height of the sight line in the arsenal's units: aiming puts it on the
-    // centre of the screen. NaN keeps the rocket launcher's hand-tuned pose.
-    // The arsenal is placed by its grip, where the right hand is, and not by its centre.
-    static const float sights[] = {.56f, 1.09f, 1.12f, NAN, .82f, 1.55f};
-    static const Vec3 grip[] = {{.15f, -.17f, .4f},  {.17f, -.2f, .36f}, {.17f, -.2f, .36f},
-                                {},                  {.17f, -.21f, .36f}, {.2f, -.27f, .38f}};
-    static const float sightDepth[] = {.4f, .3f, .26f, 0, .32f, .34f};
-    static const float builtLengths[] = {.23f, .7f, .9f, 0, .78f, .84f};
-    const bool built = !std::isnan(sights[size_t(w)]);
+    // The view models face +Z with -X to the right, in camera space (right, up, ahead).
+    // The arsenal is placed by its grip, where the right hand is, and fitted
+    // to a length. Aiming puts the sight line, at a height in the arsenal's
+    // units, on the centre of the screen. The seventh entry is the healer.
+    static const float sights[] = {.56f, 1.09f, 1.12f, 1.24f, .82f, 1.55f, 1.3f};
+    static const Vec3 grip[] = {{.15f, -.17f, .4f}, {.17f, -.2f, .36f},  {.17f, -.2f, .36f}, {.19f, -.23f, .3f},
+                                {.17f, -.21f, .36f}, {.2f, -.27f, .38f}, {.18f, -.22f, .42f}};
+    static const float sightDepth[] = {.4f, .3f, .26f, .3f, .32f, .34f, .34f};
+    static const float lengths[] = {.23f, .7f, .9f, .92f, .78f, .84f, .46f};
     float zExtent = std::max(.01f, model->bounds.max.z - model->bounds.min.z);
-    float s0 = (built ? builtLengths[size_t(w)] : lengths[size_t(w)]) / zExtent;
-    Vec3 c = built ? Vec3{} : center(model->bounds) * s0;
-    Vec3 aim = built ? Vec3{0, -s0 * sights[size_t(w)], sightDepth[size_t(w)]} : aimed[size_t(w)];
-    Vec3 off = lerp(built ? grip[size_t(w)] : hip[size_t(w)], aim, aimK);
+    float s0 = lengths[k] / zExtent;
+    Vec3 aim{0, -s0 * sights[k], sightDepth[k]};
+    Vec3 off = lerp(grip[k], aim, aimK);
     float bobAmount = f.reducedMotion ? 0.f : (1 - aimK * .8f) * speed;
     off.x += std::sin(bob) * .012f * bobAmount + std::sin(sway * .9f) * .002f;
     off.y += -std::abs(std::cos(bob)) * .014f * bobAmount + std::sin(sway * 1.3f) * .002f;
@@ -1501,7 +1525,7 @@ void Renderer::drawViewModel(const Frame &f)
     up2 = up2 * std::cos(roll) - right2 * std::sin(roll);
     Mat3 basis = fromColumns(right3 * -1.f, up2, fwd2);
     float s = s0 * kViewShrink;
-    Vec3 anchor = eye + (right * off.x + upv * off.y + fwd * off.z - basis * c) * kViewShrink;
+    Vec3 anchor = eye + (right * off.x + upv * off.y + fwd * off.z) * kViewShrink;
     // Keep a consistent silhouette when aiming or widening the camera.
     // The local view model is a separate, close-up pass, never replicated.
     Matrix previous = rlGetMatrixProjection();
@@ -1515,6 +1539,9 @@ void Renderer::drawViewModel(const Frame &f)
     close.m14 *= .18f;
     rlSetMatrixProjection(close);
     rlDisableBackfaceCulling();
+    // Cloaked: the weapon and the gloves are half there, like the pilot.
+    const float see = me.cloak > 0 ? .58f : 0.f;
+    SetShaderValue(lit, loc.ghost, &see, SHADER_UNIFORM_FLOAT);
     drawStatic(model, compose(anchor, basis, {s, s, s}), lit);
 
     // Both gloves close around the weapon's own grips. Sockets are in the
@@ -1529,15 +1556,17 @@ void Renderer::drawViewModel(const Frame &f)
     static constexpr Socket grips[] = {{{0, -.12f, -.03f}, 13, 1.f},
                                        {{0, -.12f, -.04f}, 17, 1.12f},
                                        {{0, -.12f, -.05f}, 20, 1.1f},
-                                       {{-.6f, -.74f, 1.32f}, 5, 1.05f},
+                                       {{0, -.12f, -.04f}, 16, 1.1f},
                                        {{0, -.12f, -.05f}, 19, 1.05f},
-                                       {{0, -.12f, -.03f}, 13, 1.1f}};
+                                       {{0, -.12f, -.03f}, 13, 1.1f},
+                                       {{0, -.12f, -.04f}, 17, 1.1f}};
     static constexpr Socket holds[] = {{{0, 0, 0}, 0, 0},
                                        {{0, .26f, 2.5f}, 4, 1.12f},
                                        {{0, -.04f, 1.6f}, 0, 1.1f},
-                                       {{-.6f, -.62f, 2.03f}, 0, 1.05f},
+                                       {{0, -.04f, 1.75f}, 0, 1.1f},
                                        {{0, -.04f, 1.9f}, 0, 1.1f},
-                                       {{0, .22f, 2.2f}, 4, 1.1f}};
+                                       {{0, .22f, 2.2f}, 4, 1.1f},
+                                       {{0, -.1f, 1.18f}, 0, 1.1f}};
     float hue = kTeamHues[me.skin % kMaxPlayers], noHue = -1;
     SetShaderValue(lit, loc.teamHue, &hue, SHADER_UNIFORM_FLOAT);
     auto glove = [&](const char *file, const Socket &socket, Vec3 shift) {
@@ -1547,10 +1576,10 @@ void Renderer::drawViewModel(const Frame &f)
         float size = .01f * kViewShrink * socket.size;
         drawStatic(models->get(file), compose(at, basis * tilt, {size, size, size}), lit);
     };
-    glove("art/landing/HandGrip.glb", grips[size_t(w)], {});
-    if (holds[size_t(w)].size > 0)
+    glove("art/landing/HandGrip.glb", grips[k], {});
+    if (holds[k].size > 0)
     {
-        glove("art/landing/HandHold.glb", holds[size_t(w)], (upv * -.07f - fwd * .03f) * reload);
+        glove("art/landing/HandHold.glb", holds[k], (upv * -.07f - fwd * .03f) * reload);
     }
     if (gearK > .02f && shownGear != Gear::Weapon && shownGear != Gear::Beam)
     {
@@ -1559,11 +1588,12 @@ void Renderer::drawViewModel(const Frame &f)
                            : shownGear == Gear::Grenade
                                ? "Shell" + std::to_string(int(spec(me.build).shell) - 1)
                            : me.build == Build::Medium ? "Trampoline"
-                           : me.build == Build::Heavy  ? "Emitter"
+                           : me.build == Build::Heavy  ? "DomeShell"
                                                        : "Emitter";
         const float size = shownGear == Gear::Grenade   ? .34f
                            : shownGear == Gear::Scanner ? .075f
                            : me.build == Build::Medium  ? .042f
+                           : me.build == Build::Heavy   ? .3f
                                                         : .18f;
         float rise = 1 - gearK;
         float spin = f.reducedMotion ? 0.f : f.time * (shownGear == Gear::Scanner ? 2.f : .6f);
@@ -1571,12 +1601,14 @@ void Renderer::drawViewModel(const Frame &f)
                          upv * (.006f * std::sin(sway * 2.1f))) *
                             kViewShrink;
         Mat3 hold = fromColumns(right, upv, fwd) * Mat3::rotationY(spin) * Mat3::rotationX(-.35f);
-        drawStatic(models->get("art/distrito/" + file + ".glb"),
+        drawStatic(models->get((file == "DomeShell" ? "art/arsenal/" : "art/distrito/") + file + ".glb"),
                    compose(at, hold, {size * kViewShrink, size * kViewShrink, size * kViewShrink}), lit);
         glove("art/landing/HandHold.glb", {{0, 0, 0}, -30, 1.f},
               right * -.2f + upv * (-.2f - .25f * rise) + fwd * .4f - (anchor - eye) * (1 / kViewShrink));
     }
     SetShaderValue(lit, loc.teamHue, &noHue, SHADER_UNIFORM_FLOAT);
+    const float solid = 0;
+    SetShaderValue(lit, loc.ghost, &solid, SHADER_UNIFORM_FLOAT);
     rlEnableBackfaceCulling();
     rlSetMatrixProjection(previous);
 }

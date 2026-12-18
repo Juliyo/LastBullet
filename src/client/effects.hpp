@@ -77,7 +77,8 @@ class Effects
     void muzzle(Vec3 at, Vec3 dir, bool heavy);
     void tracer(Vec3 from, Vec3 to, bool sniper);
     void impact(Vec3 at, Vec3 normal);
-    void hit(Vec3 at);
+    void hit(Vec3 at, Vec3 from, bool head);
+    void eliminate(Vec3 at, Color colour); // a pilot falls apart into shards and light
     void explosion(Vec3 at, Vec3 normal);
     void boost(Vec3 at, Vec3 heading = {});
     void landing(Vec3 at, float speed);

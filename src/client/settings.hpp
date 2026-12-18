@@ -6,6 +6,10 @@
 
 namespace lb::client
 {
+// Lines of the picture. In a window, also its size, sixteen by nine.
+inline constexpr int kResolutions[] = {0, 720, 900, 1080, 1440, 2160};
+inline constexpr int kResolutionCount = int(sizeof(kResolutions) / sizeof(kResolutions[0]));
+
 struct Settings
 {
     std::string name = "Piloto";
@@ -17,6 +21,7 @@ struct Settings
     int music = 45;      // 0..100
     int quality = 2;     // 0..3, Ultra supersamples up to 4K
     int fov = 95;        // horizontal degrees, 70..110
+    int resolution = 0; // index of kResolutions: 0 is the display's own
     bool fullscreen = false;
     bool invertY = false;
     bool reducedMotion = false;

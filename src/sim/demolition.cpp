@@ -7,9 +7,9 @@ namespace lb
 {
 // Moves something heavy and round through the level for one tick. Returns
 // whether it touched anything.
-bool World::tumble(Vec3 &position, Vec3 &velocity, float radius, float bounce) const
+bool World::tumble(Vec3 &position, Vec3 &velocity, float radius, float bounce, float gravity, float grip) const
 {
-    velocity.y = std::max(velocity.y - 30.f * physics_->environment().gravity * kTickDt, -50.f);
+    velocity.y = std::max(velocity.y - gravity * physics_->environment().gravity * kTickDt, -50.f);
     Vec3 step = velocity * kTickDt;
     bool touched = false;
     for (int i = 0; i < 3 && step.lengthSq() > 1e-8f; i++)
@@ -27,9 +27,9 @@ bool World::tumble(Vec3 &position, Vec3 &velocity, float radius, float bounce) c
         if (into < 0)
         {
             velocity -= hit.normal * (into * (into < -5 ? 1 + bounce : 1.f));
-            float grip = hit.normal.y > .6f ? .82f : .9f;
-            velocity.x *= grip;
-            velocity.z *= grip;
+            const float hold = hit.normal.y > .6f ? grip : .9f;
+            velocity.x *= hold;
+            velocity.z *= hold;
         }
         step = velocity * (kTickDt * rest);
     }

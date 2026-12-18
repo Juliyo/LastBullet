@@ -9,6 +9,8 @@ namespace lb::client
 {
 namespace
 {
+// Shorter than this, E is a tap that picks up or drops; longer, a hold that uses.
+constexpr float kTapTime = .22f;
 Vec3 vv(Vector3 v)
 {
     return {v.x, v.y, v.z};
@@ -148,6 +150,20 @@ void Application::applySettings()
     {
         ToggleBorderlessWindowed();
     }
+    const int lines = kResolutions[std::clamp(settings.resolution, 0, kResolutionCount - 1)];
+    renderer->setResolution(lines);
+    if (lines > 0 && !settings.fullscreen && !options.smoke && options.shots.empty())
+    {
+        // A window of that size, as large as the display allows, in the middle of it.
+        const int monitor = GetCurrentMonitor(), mw = GetMonitorWidth(monitor), mh = GetMonitorHeight(monitor);
+        const int h = std::min(lines, mh - 80), w = std::min(h * 16 / 9, mw);
+        if (w != GetScreenWidth() || h != GetScreenHeight())
+        {
+            SetWindowSize(w, h);
+            const Vector2 origin = GetMonitorPosition(monitor);
+            SetWindowPosition(int(origin.x) + (mw - w) / 2, int(origin.y) + (mh - h) / 2);
+        }
+    }
 }
 
 void Application::leave()
@@ -160,7 +176,7 @@ void Application::leave()
     eyeValid = viewPortalTurn = blended = false;
     blendAlpha = 1;
     accumulator = notice = viewKick = hitMarker = hurt = aimBlend = landDip = roll = 0;
-    jumpLatch = reloadLatch = fireLatch = false;
+    jumpLatch = reloadLatch = fireLatch = zipLatch = false;
     kitInput={};
     sprintBlend=speedKick=aidBeep=0;
     robbing=-1;
@@ -233,6 +249,7 @@ void Application::latchInput(bool active)
     }
     fireLatch |= IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
     jumpLatch |= IsKeyPressed(KEY_SPACE);
+    zipLatch |= IsKeyPressed(KEY_E);
     reloadLatch |= IsKeyPressed(KEY_R);
     const auto &s=session->state();
     int slot=session->localSlot();
@@ -245,11 +262,20 @@ void Application::latchInput(bool active)
         {
             kitInput.specialize|=IsKeyPressed(KEY_Q);
             kitInput.secondary|=IsKeyPressed(KEY_X);
-            kitInput.grab|=IsKeyPressed(KEY_F);
+            // A tap of E picks up or drops; held, it becomes the use key.
+            if(IsKeyPressed(KEY_E))
+            {
+                useHeld=0;
+                useTap=!(me.loaded || me.holding>=0);
+                kitInput.grab|=!useTap; // drop at once
+            }
+            else if(IsKeyDown(KEY_E)) useHeld+=GetFrameTime();
+            if(IsKeyReleased(KEY_E) && useTap && useHeld<kTapTime) kitInput.grab=true;
+            if(!IsKeyDown(KEY_E)) useTap=false;
             kitInput.ping|=IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE);
             kitInput.cancel|=IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
             if(wheel!=0) kitInput.wheel=wheel<0 ? 1 : -1;
-            for(int i=1;i<=4;++i)
+            for(int i=1;i<=3;++i)
             {
                 if(IsKeyPressed(KEY_ONE+i-1)) kitInput.number=i;
             }
@@ -289,6 +315,26 @@ void Application::latchInput(bool active)
     pitch = std::clamp(pitch + d.y * k * (settings.invertY ? 1.f : -1.f), -1.5f, 1.5f);
 }
 
+void Application::cheer(float level)
+{
+    excitement = std::min(1.f, excitement + level * .5f);
+    if (time - cheerTime > 2.2f || level >= 1)
+    {
+        cheerTime = time;
+        audio->play2D(gfx::Cue::Cheer, .25f + .45f * level, .96f + .08f * level);
+    }
+}
+
+void Application::gasp(float level)
+{
+    excitement = std::min(1.f, excitement + level * .3f);
+    if (time - gaspTime > 3.5f && time - cheerTime > 1.2f)
+    {
+        gaspTime = time;
+        audio->play2D(gfx::Cue::Gasp, .22f + .4f * level);
+    }
+}
+
 void Application::warn(const std::string &text)
 {
     if(feedback.warning!=text || time-feedback.warningTime>.65f)
@@ -314,6 +360,7 @@ Command Application::sampleInput(bool active)
         c.reload = reloadLatch;
         c.sprint=IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
         c.select=int8_t(selectLatch);
+        c.zip=zipLatch;
         int slot=session->localSlot();
         auto &s=session->state();
         if(slot>=0 && s.match.mode==GameMode::Heist && s.match.phase==Phase::Playing)
@@ -321,7 +368,7 @@ Command Application::sampleInput(bool active)
             const auto &me=s.fighters[size_t(slot)];
             if(me.alive())
             {
-                c.use=IsKeyDown(KEY_E);
+                c.use=IsKeyDown(KEY_E) && useTap && useHeld>=kTapTime;
                 feedback.usingKey=c.use;
                 Gear old=kitInput.selected;
                 kitInput.apply(c,me,fireLatch);
@@ -330,7 +377,7 @@ Command Application::sampleInput(bool active)
                 else if(c.grab && !me.loaded && s.grabbable(slot,session->physics())<0)
                     warn("Acércate y mira al objeto");
                 else if(c.use && me.loaded && time-feedback.warningTime>1.8f)
-                    warn("Suelta la carga con F");
+                    warn("Suelta la carga con E");
                 if(old!=kitInput.selected)
                 {
                     feedback.gearTime=time;
@@ -343,7 +390,7 @@ Command Application::sampleInput(bool active)
     c.squad = int8_t(std::exchange(ui->squadRequest, -1));
     c.build = int8_t(std::exchange(ui->buildRequest, -1));
     if(!active) kitInput={};
-    jumpLatch = reloadLatch = fireLatch = false;
+    jumpLatch = reloadLatch = fireLatch = zipLatch = false;
     selectLatch = -1;
     return c;
 }
@@ -410,6 +457,35 @@ void Application::step(bool active, ai::Bot *pilot)
                 audio->play2D(gfx::Cue::Ready,.22f);
         }
     }
+    if (blended)
+    {
+        // The hosts react to the match itself: its start, the last minute, the winners.
+        const auto &was = after.match, &now = session->state().match;
+        const bool heistMatch = now.mode == GameMode::Heist;
+        if (heistMatch && was.phase != Phase::Playing && now.phase == Phase::Playing)
+        {
+            audio->announce(gfx::Line::Start);
+            cheer(.5f);
+        }
+        if (heistMatch && now.phase == Phase::Playing && was.heist.clock > 60 * kTickRate &&
+            now.heist.clock <= 60 * kTickRate)
+        {
+            audio->announce(gfx::Line::Minute);
+            excitement = std::max(excitement, .7f);
+        }
+        if (was.winner < 0 && now.winner >= 0)
+        {
+            if (heistMatch)
+            {
+                audio->announce(gfx::Line(int(gfx::Line::Win0) + std::clamp(int(now.winner), 0, 2)));
+            }
+            cheer(1.f);
+        }
+    }
+    const bool live = session->state().match.phase == Phase::Playing ||
+                      session->state().match.phase == Phase::Countdown;
+    excitement = std::max(0.f, excitement - kTickDt * .12f);
+    audio->crowd(live, excitement);
     before = blended ? std::move(after) : session->state();
     after = session->state();
     blended = true;
@@ -503,7 +579,7 @@ void Application::present(const GameEvent &e)
         break;
     }
     case EventType::Hit:
-        effects->hit(e.a);
+        effects->hit(e.a, e.b, (e.detail & 0x80) != 0);
         if (e.actor == me && e.target != me)
         {
             hitMarker = .25f;
@@ -554,9 +630,11 @@ void Application::present(const GameEvent &e)
             kills.pop_front();
         }
         audio->play(gfx::Cue::Death, e.a + Vec3{0, 2, 0});
+        cheer(e.actor == me ? .45f : .2f);
+        // The pilot comes apart in the colour of the squad, and into coins in Atraco.
+        effects->eliminate(e.a, gfx::skinColor(fighter(e.target)->skin));
         if (s.match.mode == GameMode::Heist)
         {
-            // The pilot bursts into coins.
             effects->cash(e.a, gfx::skinColor(fighter(e.target)->skin));
         }
         if (e.actor == me && e.target != me)
@@ -566,6 +644,13 @@ void Application::present(const GameEvent &e)
             feedback.killTime = time;
             feedback.defeated = fighter(e.target)->name;
             audio->play2D(gfx::Cue::Elimination, .7f, 1.f + .06f * float(std::min(4, feedback.multi) - 1));
+            if (feedback.multi >= 2)
+            {
+                audio->announce(feedback.multi == 2   ? gfx::Line::Double
+                                : feedback.multi == 3 ? gfx::Line::Triple
+                                                      : gfx::Line::Rampage);
+                cheer(.8f);
+            }
             if (s.match.carrying(me))
             {
                 notice = 1.6f;
@@ -576,6 +661,7 @@ void Application::present(const GameEvent &e)
     case EventType::Explosion: {
         effects->explosion(e.a, e.b);
         renderer->blast(e.a);
+        gasp(.35f);
         audio->play(gfx::Cue::Explosion, e.a);
         if (me >= 0)
         {
@@ -780,16 +866,20 @@ void Application::presentHeist(const GameEvent &e)
     switch (HeistEvent(e.detail))
     {
     case HeistEvent::Vault:
+        audio->announce(gfx::Line::Vault);
         effects->spawnFlash(e.a + Vec3{0, 2.6f, 0}, gold);
         audio->play2D(gfx::Cue::Portal, .6f, .8f);
         say("CAJA FUERTE LOCALIZADA");
         break;
     case HeistEvent::Opened:
+        audio->announce(gfx::Line::Opened);
+        cheer(.4f);
         effects->cash(e.a, gold);
         audio->play(gfx::Cue::VaultOpen, e.a);
         say(mine ? "CAJA FUERTE ABIERTA" : team + " ABRE LA CAJA FUERTE");
         break;
     case HeistEvent::Taken:
+        audio->announce(gfx::Line::Taken);
         effects->pickup(e.a, gold);
         if (mine)
         {
@@ -803,6 +893,8 @@ void Application::presentHeist(const GameEvent &e)
         }
         break;
     case HeistEvent::Dropped:
+        audio->announce(gfx::Line::Dropped);
+        gasp(.6f);
         effects->pickup(e.a, gold);
         audio->play(gfx::Cue::Portal, e.a, .9f, 1.3f);
         say("BOTÍN EN EL SUELO");
@@ -813,6 +905,8 @@ void Application::presentHeist(const GameEvent &e)
     case HeistEvent::Deposited:
     case HeistEvent::Stolen: {
         const bool stolen = HeistEvent(e.detail) == HeistEvent::Stolen;
+        audio->announce(stolen ? gfx::Line::Stolen : gfx::Line::Deposit);
+        stolen ? gasp(.9f) : cheer(.4f);
         effects->cash(e.a, tone);
         audio->play(gfx::Cue::Deposit, e.a);
         if (stolen)
@@ -833,20 +927,26 @@ void Application::presentHeist(const GameEvent &e)
         effects->cash(e.a, tone);
         effects->confetti(e.a + Vec3{0, 2, 0}, 130);
         audio->play(gfx::Cue::Payout, e.a);
-        audio->play2D(gfx::Cue::Crowd, ours ? .75f : .4f);
+        audio->announce(gfx::Line::Paid);
+        cheer(ours ? 1.f : .7f);
         audio->play2D(gfx::Cue::Payout, ours ? .55f : .25f, ours ? 1.f : .8f);
         say(team + "   +" + money(int(e.b.x) > 0 ? int(e.b.x) : heist::lootValue), 3.4f);
         break;
     case HeistEvent::Show:
         audio->play2D(gfx::Cue::Fanfare, .8f);
-        audio->play2D(gfx::Cue::Crowd, .4f, 1.06f);
+        audio->announce(gfx::Line(int(gfx::Line::Show1) + std::clamp(int(e.value) - 1, 0, 4)));
+        cheer(.7f);
         break;
     case HeistEvent::Overtime:
         audio->play2D(gfx::Cue::Fanfare, .8f, .84f);
+        audio->announce(gfx::Line::Overtime);
+        cheer(.8f);
         say("TIEMPO AÑADIDO    /    LA ÚLTIMA TRANSFERENCIA DECIDE", 4);
         break;
     case HeistEvent::Wiped:
         audio->play2D(gfx::Cue::Death, .55f, ours ? .7f : 1.3f);
+        audio->announce(gfx::Line(int(gfx::Line::Wiped0) + group));
+        cheer(.9f);
         say(ours ? "TU ESCUADRA HA CAÍDO" : team + " ELIMINADA");
         break;
     case HeistEvent::Revived:
@@ -855,6 +955,7 @@ void Application::presentHeist(const GameEvent &e)
         if (e.target == me && me >= 0)
         {
             say(name(e.actor) + " TE HA REANIMADO");
+            audio->announce(gfx::Line::Revived);
             effects->addShake(.2f);
             hurt = 0;
             eyeValid = false;
@@ -1739,6 +1840,9 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
         shot("act-gear.png");
         porter.gear = Gear::Weapon;
         shot("act-rest.png");
+        worker.gear = Gear::Beam;
+        shot("act-heal.png");
+        worker.gear = Gear::Weapon;
         // The same from the eyes of the pilot.
         first("fp-walk.png", street, street + ahead * 20.f + Vec3{0, 3, 0});
         self.motor.sprinting = true;
@@ -1751,9 +1855,12 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
         first("fp-grenade.png", street, street + ahead * 20.f + Vec3{0, 3, 0});
         self.gear = Gear::Gadget;
         first("fp-gadget.png", street, street + ahead * 20.f + Vec3{0, 3, 0});
-        self.gear = Gear::Scanner;
-        first("fp-scanner.png", street, street + ahead * 20.f + Vec3{0, 3, 0});
+        self.gear = Gear::Beam;
+        first("fp-heal.png", street, street + ahead * 20.f + Vec3{0, 3, 0});
         self.gear = Gear::Weapon;
+        self.cloak = 5;
+        first("fp-cloak.png", street, street + ahead * 20.f + Vec3{0, 3, 0});
+        self.cloak = 0;
     }
     // A wall whole, cracked and with a hole, and the gadgets in front of it.
     size_t nearest = 0;
@@ -2166,7 +2273,11 @@ void Application::renderShots()
     self.kills = 4;
     feedback = {yaw + 1.04f, time - .16f, time - .24f, 4, 2, "Atlas"};
     hitMarker = .198f;
+    effects->eliminate(self.motor.position + forwardFrom(yaw) * 7.f, gfx::skinColor(2));
+    effects->hit(self.eye() + forwardFrom(yaw) * 5.f + rightFrom(yaw) * 1.5f, self.eye(), true);
+    effects->update(.12f);
     capture("combo.png", matchCamera(1), true);
+    effects->clear();
     hitMarker = 0;
     feedback = {};
     auto oldArsenal = self.arsenal;

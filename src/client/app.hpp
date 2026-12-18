@@ -59,12 +59,20 @@ class Application
     bool blended = false;
     float blendAlpha = 1;
     uint32_t sequence = 0;
-    bool jumpLatch = false, reloadLatch = false, fireLatch = false;
+    bool jumpLatch = false, reloadLatch = false, fireLatch = false, zipLatch = false;
+    // E as in The Finals: a tap picks up or drops, a hold revives or opens.
+    float useHeld = 0;
+    bool useTap = false;
     EquipmentControls kitInput;
     float sprintBlend=0, speedKick=0;
     float aidBeep=0;
+    // The stands: how worked up they are (0..1), and when they last reacted.
+    float excitement = 0, cheerTime = -10, gaspTime = -10;
     int robbing=-1;
     void warn(const std::string &text);
+    // The stands on their feet, or holding their breath, at most once in a while.
+    void cheer(float level);
+    void gasp(float level);
     int selectLatch = -1;
     bool debug = false;
     bool spectator = false; // scripted cameras: no first person weapon

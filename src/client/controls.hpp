@@ -45,7 +45,7 @@ struct EquipmentControls
         warning.clear();
         bool select=key||turn||q||swap;
         auto available=[&](Gear gear){
-            if(me.loaded || me.holding>=0) warning="Suelta la carga con F";
+            if(me.loaded || me.holding>=0) warning="Suelta la carga con E";
             else if(me.motor.zip>=0) warning="Salta de la tirolina con Espacio";
             else if(c.use || me.task!=Task::None) warning="Suelta E para usar el equipo";
             else if(me.motor.dashTime>0 && gear!=Gear::Beam) warning="Espera a terminar el impulso";
@@ -84,13 +84,14 @@ struct EquipmentControls
                 c.select=int8_t(me.arsenal.current==b.primary ? b.secondary : b.primary);
             }
         }
-        else if(key>=2 || turn)
+        else if((key>=2 && key<=3) || turn)
         {
+            // Weapon, gadget and grenade: the scanner is gone.
             int n=key;
             if(turn)
             {
                 int i=selected==Gear::Weapon || selected==Gear::Beam ? 0 : int(selected)-1;
-                n=1+(i+turn+4)%4;
+                n=1+(i+turn+3)%3;
             }
             Gear requested=n==1 ? Gear::Weapon : Gear(n);
             if(requested==Gear::Weapon || requested==selected) selected=Gear::Weapon;
@@ -111,7 +112,7 @@ struct EquipmentControls
         {
             c.gadget=selected==Gear::Gadget;
             c.grenade=selected==Gear::Grenade;
-            c.scan=selected==Gear::Scanner;
+
             selected=Gear::Weapon;
             consumeFire=true;
         }

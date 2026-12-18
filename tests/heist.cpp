@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -64,7 +65,9 @@ void arena(const MapData &map)
         {
             Vec3 dir = forwardFrom(float(i) * kPi / 4);
             MotorState motor{t.entrance + Vec3{0, .02f, 0} + dir * (i == 8 ? 0.f : t.radius - .05f), {}};
-            check(physics.move(motor, {}, kTickDt).transit >= 0, "missed entrance");
+            // Ziplines are taken by hand, looking along the cable.
+            const bool zip = t.kind == TransitKind::Zip;
+            check(physics.move(motor, {{}, false, zip, t.exit - t.entrance}, kTickDt).transit >= 0, "missed entrance");
             for (int tick = 0; tick < 420 && !motor.grounded; tick++)
             {
                 physics.move(motor, {i == 8 ? Vec3{} : dir, false}, kTickDt);
@@ -80,6 +83,24 @@ void arena(const MapData &map)
         }
     }
     check(!errors, "failed landings");
+
+    // A cable taken halfway, looking back, carries the pilot to its entrance.
+    for (const auto &t : map.transits)
+    {
+        if (t.kind != TransitKind::Zip)
+        {
+            continue;
+        }
+        MotorState motor{lerp(t.entrance, t.exit, .5f) - Vec3{0, 1.6f, 0}, {}};
+        check(physics.move(motor, {{}, false, true, t.entrance - t.exit}, kTickDt).transit >= 0 && motor.zipBack,
+              "missed the cable halfway");
+        for (int tick = 0; tick < 600 && motor.zip >= 0; tick++)
+        {
+            physics.move(motor, {}, kTickDt);
+        }
+        check(motor.zip < 0 && distance(motor.position, t.entrance) < .5f, "the way back ends elsewhere");
+        break;
+    }
 
     // Every edge of the graph can be walked with the same motor as a pilot.
     int stuck = 0, edges = 0;
@@ -634,10 +655,19 @@ void builds(std::shared_ptr<const MapData> map)
     away();
     r.put(0, open);
     r.run(3);
+    // Thrown at the feet: it opens where it lands.
+    r.held[0].pitch = -1.45f;
     r.held[0].gadget = true;
     r.run(1);
     r.held[0].gadget = false;
-    check(r.state().devices.size() == 1 && kitEvent(r, KitEvent::Dome), "no dome");
+    r.held[0].pitch = 0;
+    for (int t = 0; t < 150 && r.state().devices.empty(); t++)
+    {
+        r.run(1);
+    }
+    check(r.state().devices.size() == 1 && kitEvent(r, KitEvent::Dome) &&
+              distance(r.state().devices[0].position, r.pilot(0).motor.position) < 3,
+          "no dome");
     Vec3 outside = open + (Vec3{} - open).flat().normalized() * 14;
     r.put(3, outside);
     r.run(3);
@@ -875,9 +905,33 @@ void matches(std::shared_ptr<const MapData> map)
         const auto &m = session.state().match;
         int count[16]{}, kit[16]{}, kills = 0, falls = 0, panels = 0, t = 0;
         std::array<int, 5> spent{};
+        // Pilots that stand still for long while nothing holds them there.
+        std::array<Vec3, kMaxPlayers> anchor{};
+        std::array<int, kMaxPlayers> still{};
+        int stalls = 0, perched = 0;
         for (; t < kTickRate * 60 * 15 && m.winner < 0; t++)
         {
             session.tick({});
+            for (int i = 0; i < kMaxPlayers; i++)
+            {
+                const auto &f = session.state().fighters[size_t(i)];
+                if (!f.active || !f.alive() || f.task != Task::None || distance(f.motor.position, anchor[size_t(i)]) > 3)
+                {
+                    anchor[size_t(i)] = f.motor.position;
+                    still[size_t(i)] = 0;
+                }
+                else if (++still[size_t(i)] == kTickRate * 15)
+                {
+                    stalls++;
+                    perched += i != session.localSlot() && f.motor.position.y > 12;
+                    if (std::getenv("LB_STALLS"))
+                    {
+                        std::printf("   stall %s at (%.1f, %.1f, %.1f) hauling %d holding %d\n", f.name.c_str(),
+                                    f.motor.position.x, f.motor.position.y, f.motor.position.z, m.hauling(i),
+                                    f.holding);
+                    }
+                }
+            }
             spent[size_t(m.heist.loot[0].status)]++;
             for (const auto &e : session.takeEvents())
             {
@@ -900,9 +954,10 @@ void matches(std::shared_ptr<const MapData> map)
                     difficulty, t / kTickRate, count[1], count[2], count[3], count[5], count[6], count[7], count[8],
                     count[9], kills, falls, panels, m.heist.cash[0], m.heist.cash[1], m.heist.cash[2], spent[0] / 60,
                     spent[1] / 60, spent[2] / 60, spent[3] / 60, spent[4] / 60);
-        std::printf("   dash %d, charge %d, cloak %d, dome %d, grenades %d, ram %d, shows %d, clock %d s\n", kit[0],
-                    kit[1], kit[2], kit[4], kit[6], kit[11], count[10], m.heist.clock / 60);
+        std::printf("   dash %d, charge %d, cloak %d, dome %d, grenades %d, ram %d, shows %d, clock %d s, stalls %d\n",
+                    kit[0], kit[1], kit[2], kit[4], kit[6], kit[11], count[10], m.heist.clock / 60, stalls);
         check(m.winner >= 0 && count[5] >= 3 && count[7] >= 3 && falls * 4 <= kills, "the bots do not play the mode");
+        check(perched == 0, "bots stranded on a roof");
     }
 }
 } // namespace

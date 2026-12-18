@@ -425,11 +425,19 @@ void heistPanel(Canvas &c, const HudInfo &h)
                    Fade(WHITE, .45f + .35f * std::sin(h.time * 6)));
         }
     }
-    // One line for each loot, with the letter of its marker.
+    // One line for each loot in play, with the letter of its marker. A vault
+    // still to come is only announced when nothing else is going on.
+    const bool busy = std::any_of(l.loot.begin(), l.loot.end(),
+                                  [](const Loot &x) { return x.status != LootStatus::Waiting; });
+    float row = 0;
     for (int box = 0; box < heist::loots; box++)
     {
         const auto &x = l.loot[size_t(box)];
-        const float y = 77 + float(box) * 31;
+        if (x.status == LootStatus::Waiting && (busy || row > 0))
+        {
+            continue;
+        }
+        const float y = 77 + row++ * 31;
         string label, right;
         Color tone = gold;
         float progress = 0;
@@ -607,57 +615,50 @@ void kitBar(Canvas &c, const HudInfo &h)
     const auto &s = *h.state;
     const auto &p = s.fighters[size_t(h.local)];
     const auto &b = spec(p.build);
-    const char *keys[] = {"Q", "2", "3", "4"};
-    const char *names[] = {b.ability, b.gadget, b.grenade, "ESCÁNER"};
-    constexpr Gear held[] = {Gear::Beam, Gear::Gadget, Gear::Grenade, Gear::Scanner};
-    for (int i = 0; i < 4; i++)
+    // Three compact squares: the picture, its key and, while it recharges, the seconds left.
+    const char *keys[] = {"Q", "2", "3"};
+    constexpr Gear held[] = {Gear::Beam, Gear::Gadget, Gear::Grenade};
+    for (int i = 0; i < 3; i++)
     {
-        const float x = 640 + (float(i) - 1.5f) * 130 - 62, y = 634;
+        constexpr float w = 56;
+        const float x = 640 + (float(i) - 1.5f) * (w + 6) + 3, y = 650;
         float ready = i == 0   ? std::clamp(p.energy, 0.f, 1.f)
                       : i == 1 ? 1 - std::clamp(p.gadget / b.gadgetDelay, 0.f, 1.f)
-                      : i == 2 ? 1 - std::clamp(p.grenade / b.grenadeDelay, 0.f, 1.f)
-                               : 1 - std::clamp(p.scanner / kit::scannerDelay, 0.f, 1.f);
+                               : 1 - std::clamp(p.grenade / b.grenadeDelay, 0.f, 1.f);
         // The dash keeps several uses in its gauge.
         const bool usable = i == 0 ? p.energy >= (p.build == Build::Medium ? kit::beamStart : b.cost - .001f)
                                    : ready >= 1;
         const bool busy = (i == 0 && (p.beam >= 0 || p.motor.dashTime > 0)) || (i == 1 && p.cloak > 0);
         const bool inHand = p.gear == held[i];
         const Color tone = busy ? lime : usable ? cyan : muted;
-        constexpr float w = 124;
-        c.rect(x, y, w, 50, inHand ? Color{24, 62, 86, 236} : Fade(dark, .86f));
-        c.rect(x, y + 47, w, 3, {60, 76, 108, 208});
-        c.rect(x, y + 47, w * (i == 1 && p.cloak > 0 ? p.cloak / kit::cloakTime : ready), 3, tone);
+        c.rect(x, y, w, 46, inHand ? Color{24, 62, 86, 236} : Fade(dark, .72f));
+        c.rect(x, y + 43, w, 3, {60, 76, 108, 160});
+        c.rect(x, y + 43, w * (i == 1 && p.cloak > 0 ? p.cloak / kit::cloakTime : ready), 3, tone);
         if (inHand)
         {
-            DrawRectangleLinesEx({x, y, w, 50}, 1.5f, cyan);
+            DrawRectangleLinesEx({x, y, w, 46}, 1.5f, cyan);
         }
         if (i == 0 && p.build == Build::Light)
         {
             for (int k = 1; k < 3; k++)
             {
-                c.rect(x + w / 3 * float(k) - 1, y + 45, 2, 5, dark);
+                c.rect(x + w / 3 * float(k) - 1, y + 41, 2, 5, dark);
             }
         }
         const Color ink = usable || busy ? WHITE : Fade(WHITE, .32f);
-        if (i < 3)
+        const float wait = i == 1 ? p.gadget : i == 2 ? p.grenade : 0;
+        const bool counting = !usable && wait > 0;
+        const Vector2 o{x + w / 2 + 4, y + 22};
+        if (counting)
         {
-            kitIcon(p.build, i, {x + 25, y + 22}, 13, ink, {7, 13, 31, 255});
+            c.text(std::to_string(int(std::ceil(wait))), o.x, o.y, 20, WHITE, .5f, true);
         }
         else
         {
-            // A sweep: rings around a dot.
-            DrawRing({x + 25, y + 22}, 10, 12.5f, 0, 360, 24, ink);
-            DrawRing({x + 25, y + 22}, 4.5f, 6.5f, 0, 360, 18, ink);
-            DrawLineEx({x + 25, y + 22}, {x + 34, y + 13}, 2, ink);
+            kitIcon(p.build, i, o, 12, ink, {7, 13, 31, 255});
         }
-        c.rect(x + 48, y + 8, 20, 20, usable || busy ? tone : Color{70, 86, 118, 255});
-        c.text(keys[i], x + 58, y + 18, 16, dark, .5f, true);
-        const float wait = i == 1 ? p.gadget : i == 2 ? p.grenade : i == 3 ? p.scanner : 0;
-        if (!usable && wait > 0)
-        {
-            c.text(std::to_string(int(std::ceil(wait))), x + w - 10, y + 18, 19, WHITE, 1, true);
-        }
-        c.text(names[i], x + 48, y + 37, 11, usable || busy ? WHITE : muted, 0, true, .2f);
+        c.rect(x + 3, y + 3, 15, 15, usable || busy ? tone : Color{70, 86, 118, 255});
+        c.text(keys[i], x + 10.5f, y + 10.5f, 12, dark, .5f, true);
     }
 }
 
@@ -781,6 +782,28 @@ void heistPrompt(Canvas &c, const HudInfo &h)
     {
         return; // both hands full
     }
+    // A cable within reach: E takes hold of it.
+    if (me.motor.zip < 0 && task == Task::None)
+    {
+        for (const auto &cable : h.map->transits)
+        {
+            if (cable.kind != TransitKind::Zip)
+            {
+                continue;
+            }
+            const Vec3 along = cable.exit - cable.entrance;
+            const float t = std::clamp((me.motor.position - cable.entrance).dot(along) / along.lengthSq(), 0.f, 1.f);
+            const Vec3 d = me.motor.position - (cable.entrance + along * t);
+            if (d.flat().length() < 2.2f && d.y > -3.2f && d.y < 1.4f)
+            {
+                c.rect(640 - 70, 432, 140, 30, Fade(dark, .84f));
+                c.rect(640 - 64, 437, 20, 20, WHITE);
+                c.text("E", 640 - 54, 447, 15, dark, .5f, true);
+                c.text("TIROLINA", 640 - 36, 447, 15, WHITE, 0, true, .8f);
+                return;
+            }
+        }
+    }
     // Things to pick up: a figure of the squad, or else a canister.
     bool figure = false, barrel = false;
     for (int i = 0; i < kMaxPlayers; i++)
@@ -798,7 +821,7 @@ void heistPrompt(Canvas &c, const HudInfo &h)
         float w = c.width(grab, 15, true, .8f) + 46;
         c.rect(640 - w / 2, 396, w, 28, Fade(dark, .84f));
         c.rect(640 - w / 2 + 6, 401, 18, 18, WHITE);
-        c.text("V", 640 - w / 2 + 15, 409, 14, dark, .5f, true);
+        c.text("E", 640 - w / 2 + 15, 409, 14, dark, .5f, true);
         c.text(grab, 640 - w / 2 + 34, 409, 15, WHITE, 0, true, .8f);
     }
     for (int i = 0; i < kMaxPlayers && (task == Task::None || task == Task::Revive); i++)
@@ -826,9 +849,9 @@ void heistPrompt(Canvas &c, const HudInfo &h)
     {
         return;
     }
-    string label = task == Task::Revive    ? "REANIMAR A " + who
-                   : task == Task::Station ? "ROBAR LA TRANSFERENCIA"
-                                           : "ABRIR LA CAJA FUERTE";
+    string label = "MANTÉN   " + (task == Task::Revive ? "REANIMAR A " + who
+                   : task == Task::Station ? string("ROBAR LA TRANSFERENCIA")
+                                           : string("ABRIR LA CAJA FUERTE"));
     Color tone = task == Task::Revive ? mint : gold;
     float done = me.task == Task::None ? 0.f : float(me.taskTicks) / float(taskDuration(me.task));
     float w = std::max(246.f, c.width(label, 18, true, .8f) + 84);
@@ -1269,6 +1292,21 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
         DrawTexturePro(scope, {0, 0, float(scope.width), float(scope.height)},
                        {640 - w / 2, 360 - w * 9 / 32, w, w * 9 / 16}, {}, 0, WHITE);
     }
+    if (p.cloak > 0 && p.alive())
+    {
+        // Cloaked: cold edges that breathe, and the time left under the crosshair.
+        const float breathe = .5f + .12f * std::sin(h.time * 5), fade = std::min(1.f, p.cloak * 2);
+        const Color edge = Fade(Color{70, 200, 255, 255}, breathe * fade);
+        const int W = int(1280 + 2 * c.dx), H = int(720 + 2 * c.dy), X0 = int(-c.dx), Y0 = int(-c.dy);
+        DrawRectangleGradientV(X0, Y0, W, 120, edge, BLANK);
+        DrawRectangleGradientV(X0, Y0 + H - 120, W, 120, BLANK, edge);
+        DrawRectangleGradientH(X0, Y0, 160, H, edge, BLANK);
+        DrawRectangleGradientH(X0 + W - 160, Y0, 160, H, BLANK, edge);
+        const float share = std::clamp(p.cloak / kit::cloakTime, 0.f, 1.f);
+        c.text("CAMUFLADO", 640, 410, 15, Fade(cyan, fade), .5f, true, 2);
+        c.rect(590, 422, 100, 3, Fade(dark, .7f * fade));
+        c.rect(590, 422, 100 * share, 3, Fade(cyan, fade));
+    }
     if (h.hurt > 0)
     {
         Color hurt = Fade(RED, std::min(1.f, h.hurt * 1.2f));
@@ -1337,9 +1375,26 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
     float killAge = h.time - feedback.killTime;
     float damageAge = h.time - feedback.damageTime;
     const bool headshot = h.time - feedback.headTime < .3f;
-    if (p.alive() && h.hitMarker > 0)
+    // An elimination: a red cross that pops out of the crosshair and a ring
+    // of light running away from it.
+    if (p.alive() && killAge < .55f && !feedback.defeated.empty())
     {
-        bool confirmed = killAge < .32f;
+        const float pop = 1 + .6f * std::exp(-killAge * 16), alpha = std::min(1.f, (.55f - killAge) * 5);
+        const Color kill{255, 58, 52, 255};
+        for (int i = 0; i < 4; i++)
+        {
+            float a = kPi / 4 + float(i) * kPi / 2;
+            Vector2 d{std::cos(a), std::sin(a)};
+            Vector2 start{640 + 5 * pop * d.x, 360 + 5 * pop * d.y}, end{640 + 22 * pop * d.x, 360 + 22 * pop * d.y};
+            DrawLineEx(start, end, 8, Fade(dark, alpha * .7f));
+            DrawLineEx(start, end, 4.5f, Fade(kill, alpha));
+        }
+        const float ring = 26 + killAge * 260;
+        DrawRing({640, 360}, ring, ring + 3, 0, 360, 48, Fade(WHITE, alpha * .45f));
+    }
+    if (p.alive() && h.hitMarker > 0 && killAge >= .55f)
+    {
+        bool confirmed = false;
         float gap = 6 + 14 * std::pow(std::clamp(h.hitMarker * 4, 0.f, 1.f), 3.f);
         const Color headTone{255, 92, 58, 255};
         Color mark = Fade(confirmed ? amber : headshot ? headTone : WHITE, std::min(1.f, h.hitMarker * 6));
@@ -1423,11 +1478,12 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
         c.text(std::to_string(p.deaths), 765, 44, 26, WHITE, .5f, true);
     }
     rlTranslatef(c.dx, 0, 0);
-    c.rect(1154, 22, 98, 27, Fade(dark, .78f));
-    c.text(h.demo        ? "DEMO"
-           : h.ping >= 0 ? std::to_string(h.ping) + " ms"
-                         : (h.hosting ? "HOST" : "LOCAL"),
-           1240, 35, 16, muted, 1, true);
+    // The network badge only when there is a network to speak of.
+    if (h.demo || h.ping >= 0)
+    {
+        c.rect(1154, 22, 98, 27, Fade(dark, .78f));
+        c.text(h.demo ? "DEMO" : std::to_string(h.ping) + " ms", 1240, 35, 16, muted, 1, true);
+    }
     // Kill feed.
     if (h.kills)
     {
@@ -1601,7 +1657,7 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
         float y = 471 - std::exp(-killAge * 22) * 11.f;
         string badge = feedback.multi >= 3   ? std::to_string(feedback.multi) + " BAJAS"
                        : feedback.multi == 2 ? "DOBLE BAJA"
-                                             : "BAJA";
+                                             : "ELIMINADO";
         string text = feedback.defeated;
         if (feedback.streak >= 3)
         {
@@ -1609,7 +1665,7 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
         }
         float left = c.width(badge, 17, true, 1) + 26, right = c.width(text, 20) + 26;
         float x0 = 640 - (left + right) * .5f;
-        Color highlight = feedback.multi > 1 ? amber : cyan;
+        Color highlight = feedback.multi > 1 ? amber : Color{255, 58, 52, 255};
         c.rect(x0, y - 16, left, 32, Fade(highlight, alpha));
         c.rect(x0 + left, y - 16, right, 32, Fade(dark, alpha * .9f));
         c.text(badge, x0 + left * .5f, y, 17, Fade(dark, alpha), .5f, true, 1);
@@ -1970,7 +2026,7 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
             }
         }
         c.text(h->state->match.mode == GameMode::Heist
-                   ? "E   Usar    /    Q   Habilidad    /    F   Artilugio    /    G   Granada    /    V   Coger"
+                   ? "E   Coger    /    Mantener E   Usar    /    Q   Especialidad    /    1 - 3   Equipo    /    X   Secundaria"
                    : "WASD   Mover    /    R   Recargar    /    TAB   Marcador",
                640, 368, 17, muted, .5f);
         if (back || enter || c.button("CONTINUAR", 430, 403, 420, 59, true))
@@ -2215,20 +2271,23 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
     {
         c.text("AJUSTES", 80, 232, 29, WHITE, 0, true);
         constexpr const char *profiles[] = {"Baja", "Media", "Alta", "Ultra"};
-        c.stepper("Sensibilidad", std::to_string(settings.sensitivity), settings.sensitivity, 1, 15, 282);
-        c.stepper("Volumen", std::to_string(settings.volume) + " %", settings.volume, 0, 100, 328, 5);
-        c.stepper("Música", std::to_string(settings.music) + " %", settings.music, 0, 100, 374, 5);
-        c.stepper("Calidad", profiles[settings.quality], settings.quality, 0, 3, 420);
-        c.stepper("Campo visión", std::to_string(settings.fov) + "°", settings.fov, 70, 110, 466, 5);
-        if (c.button(settings.fullscreen ? "VENTANA" : "PANT. COMPLETA", 80, 492, 161, 40, false, true))
+        c.stepper("Sensibilidad", std::to_string(settings.sensitivity), settings.sensitivity, 1, 15, 276);
+        c.stepper("Volumen", std::to_string(settings.volume) + " %", settings.volume, 0, 100, 316, 5);
+        c.stepper("Música", std::to_string(settings.music) + " %", settings.music, 0, 100, 356, 5);
+        c.stepper("Calidad", profiles[settings.quality], settings.quality, 0, 3, 396);
+        c.stepper("Campo visión", std::to_string(settings.fov) + "°", settings.fov, 70, 110, 436, 5);
+        const int lines = kResolutions[std::clamp(settings.resolution, 0, kResolutionCount - 1)];
+        c.stepper("Resolución", lines ? std::to_string(lines * 16 / 9) + " × " + std::to_string(lines) : "Nativa",
+                  settings.resolution, 0, kResolutionCount - 1, 476);
+        if (c.button(settings.fullscreen ? "VENTANA" : "PANT. COMPLETA", 80, 500, 161, 38, false, true))
         {
             settings.fullscreen = !settings.fullscreen;
         }
-        if (c.button(settings.invertY ? "Y INVERTIDO" : "Y NORMAL", 247, 492, 124, 40, false, true))
+        if (c.button(settings.invertY ? "Y INVERTIDO" : "Y NORMAL", 247, 500, 124, 38, false, true))
         {
             settings.invertY = !settings.invertY;
         }
-        if (c.button(settings.reducedMotion ? "CÁMARA FIJA" : "CÁMARA ÁGIL", 377, 492, 151, 40, false, true))
+        if (c.button(settings.reducedMotion ? "CÁMARA FIJA" : "CÁMARA ÁGIL", 377, 500, 151, 38, false, true))
         {
             settings.reducedMotion = !settings.reducedMotion;
         }
@@ -2243,25 +2302,26 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
     {
         c.text("CONTROLES", 80, 232, 29, WHITE, 0, true);
         constexpr const char *keys[] = {
-            "W A S D",        "Espacio",   "Clic izquierdo",        "Clic derecho", "R",
-            "1 - 4  /  Rueda", "E",         "Q  /  F  /  G",         "V",            "1 - 3 al reaparecer",
-            "Tabulador  /  M", "F3  /  Esc"};
+            "W A S D",         "Espacio", "Clic izquierdo", "Clic derecho", "R",
+            "1 - 3  /  Rueda", "Mantener E", "Q",           "X",            "E",
+            "Clic central",    "1 - 3 al reaparecer",       "Tabulador  /  M  /  F3  /  Esc"};
         constexpr const char *descriptions[] = {"Moverse",
                                                 "Saltar / doble salto",
                                                 "Disparar / lanzar lo que lleves",
                                                 "Apuntar",
                                                 "Recargar",
-                                                "Cambiar arma",
+                                                "Arma, artilugio y granada",
                                                 "Atraco: abrir, robar o reanimar",
-                                                "Atraco: habilidad, artilugio y granada",
-                                                "Atraco: coger bidón o compañero",
+                                                "Atraco: especialidad de la clase",
+                                                "Atraco: arma secundaria",
+                                                "Tirolina / coger o soltar bidón, botín o compañero",
+                                                "Atraco: marcar",
                                                 "Atraco: elegir clase",
-                                                "Marcador / mapa",
-                                                "Depuración IA / menú de partida"};
-        for (int i = 0; i < 12; i++)
+                                                "Marcador / mapa / depuración / menú"};
+        for (int i = 0; i < 13; i++)
         {
-            c.text(keys[i], 80, 259 + float(i) * 24, 18, cyan);
-            c.text(descriptions[i], 528, 259 + float(i) * 24, 18, WHITE, 1);
+            c.text(keys[i], 80, 257 + float(i) * 22, 17, cyan);
+            c.text(descriptions[i], 528, 257 + float(i) * 22, 17, WHITE, 1);
         }
     }
     if (c.button("VOLVER", 395, 550, 133, 53, false, true) || back)

@@ -266,10 +266,7 @@ void World::updateKit(int slot, const Command &c)
     {
         lob(slot);
     }
-    else if(c.scan && f.scanner<=0)
-    {
-        scan(slot);
-    }
+
 }
 
 void World::useGadget(int slot)
@@ -296,15 +293,29 @@ void World::useGadget(int slot)
     }
     else
     {
-        what = KitEvent::Dome;
-        d.kind = DeviceKind::Dome;
-        d.position = f.motor.position + Vec3{0, .5f, 0};
-        d.left = kit::domeTime;
-        d.health = kit::domeHealth;
-        place(d);
+        // Thrown like a grenade: it opens where it comes to rest.
+        launch(slot, Shell::Dome, kit::domeToss, 4.f);
+        return;
     }
     emit({EventType::Kit, int8_t(slot), -1, uint8_t(what), 0, f.build == Build::Light ? f.motor.position : d.position,
           {}});
+}
+
+void World::launch(int slot, Shell kind, float speed, float lift)
+{
+    auto &f = state_.fighters[size_t(slot)];
+    f.protection = f.cloak = 0;
+    Vec3 eye = f.eye(), dir = forwardFrom(f.yaw, f.pitch);
+    Projectile p;
+    p.id = state_.nextProjectile++;
+    state_.nextProjectile += !state_.nextProjectile;
+    p.owner = int8_t(slot);
+    p.kind = kind;
+    auto wall = physics_->sweepSphere(eye, eye + dir * .9f, .25f);
+    p.position = wall.hit ? lerp(eye, wall.point, .7f) : eye + dir * .9f;
+    p.velocity = dir * speed + Vec3{0, lift, 0} + f.motor.velocity.flat() * .35f;
+    state_.projectiles.push_back(p);
+    emit({EventType::Kit, int8_t(slot), -1, uint8_t(KitEvent::Lob), int16_t(p.kind), p.position, p.velocity});
 }
 
 void World::lob(int slot)
@@ -312,18 +323,7 @@ void World::lob(int slot)
     auto &f = state_.fighters[size_t(slot)];
     const auto &build = spec(f.build);
     f.grenade = build.grenadeDelay;
-    f.protection = f.cloak = 0;
-    Vec3 eye = f.eye(), dir = forwardFrom(f.yaw, f.pitch);
-    Projectile p;
-    p.id = state_.nextProjectile++;
-    state_.nextProjectile += !state_.nextProjectile;
-    p.owner = int8_t(slot);
-    p.kind = build.shell;
-    auto wall = physics_->sweepSphere(eye, eye + dir * .9f, .25f);
-    p.position = wall.hit ? lerp(eye, wall.point, .7f) : eye + dir * .9f;
-    p.velocity = dir * kit::lobSpeed + Vec3{0, 4.5f, 0} + f.motor.velocity.flat() * .35f;
-    state_.projectiles.push_back(p);
-    emit({EventType::Kit, int8_t(slot), -1, uint8_t(KitEvent::Lob), int16_t(p.kind), p.position, p.velocity});
+    launch(slot, build.shell, kit::lobSpeed, kit::lobLift);
 }
 
 // The charge of the heavy build goes through walls and whoever is there.

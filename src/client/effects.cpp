@@ -725,21 +725,40 @@ void Effects::tracer(Vec3 from, Vec3 to, bool sniper)
 
 void Effects::impact(Vec3 at, Vec3 normal)
 {
-    for (int i = 0; i < 9; i++)
+    // Hot sparks fanning out, a flash on the wall, chips of the surface and dust.
+    for (int i = 0; i < 14; i++)
     {
         Vec3 d = (normal + Vec3{random.range(-1, 1), random.range(-1, 1), random.range(-1, 1)} * .8f).normalized();
         emit({at,
-              d * random.range(4, 14),
+              d * random.range(5, 17),
               0,
-              random.range(.15f, .4f),
-              .07f,
+              random.range(.12f, .35f),
+              random.range(.05f, .09f),
               -.1f,
               1.5f,
               22,
               0,
               0,
-              {255, 200, 120, 255},
+              i % 4 ? Color{255, 200, 120, 255} : Color{255, 250, 225, 255},
               true,
+              false});
+    }
+    emit({at + normal * .04f, {}, 0, .07f, .55f, 2.f, 0, 0, 0, random.range(0, 6.28f), {255, 236, 190, 255}, true, false});
+    for (int i = 0; i < 5; i++)
+    {
+        Vec3 d = (normal * 1.3f + Vec3{random.range(-1, 1), random.range(-.2f, 1), random.range(-1, 1)}).normalized();
+        emit({at + normal * .05f,
+              d * random.range(2.5f, 6.5f),
+              0,
+              random.range(.5f, .9f),
+              random.range(.035f, .06f),
+              0,
+              .6f,
+              14,
+              random.range(-14, 14),
+              random.range(0, 6.28f),
+              {96, 98, 108, 255},
+              false,
               false});
     }
     for (int i = 0; i < 3; i++)
@@ -766,22 +785,74 @@ void Effects::impact(Vec3 at, Vec3 normal)
     decals.push_back({at + normal * .015f, normal, 0, random.range(.16f, .24f)});
 }
 
-void Effects::hit(Vec3 at)
+void Effects::hit(Vec3 at, Vec3 from, bool head)
 {
-    for (int i = 0; i < 12; i++)
+    // Armour, not blood: a white flash and sparks thrown back at the shooter.
+    Vec3 back = (from - at).lengthSq() > .01f ? (from - at).normalized() : Vec3{0, 1, 0};
+    const Color tone = head ? Color{255, 196, 70, 255} : Color{255, 255, 255, 255};
+    emit({at, {}, 0, .08f, head ? .9f : .6f, 2.5f, 0, 0, 0, random.range(0, 6.28f), tone, true, false});
+    for (int i = 0; i < (head ? 22 : 14); i++)
     {
-        Vec3 d{random.range(-1, 1), random.range(-.3f, 1), random.range(-1, 1)};
+        Vec3 d = (back * .6f + Vec3{random.range(-1, 1), random.range(-.4f, 1), random.range(-1, 1)}).normalized();
         emit({at,
-              d * random.range(2, 7),
+              d * random.range(3, head ? 11.f : 8.f),
               0,
-              random.range(.2f, .45f),
-              .12f,
+              random.range(.15f, .35f),
+              random.range(.05f, .1f),
               -.1f,
               2,
               14,
               0,
               0,
-              {255, 70, 40, 255},
+              i % 3 ? tone : Color{255, 120, 70, 255},
+              true,
+              false});
+    }
+    lights.push_back({at, head ? Vec3{9, 7, 3} : Vec3{6, 6, 6}, 3, .06f, .06f});
+}
+
+void Effects::eliminate(Vec3 at, Color colour)
+{
+    // The body comes apart into blocks of its colour, with a column of light
+    // where it stood and a flash that reaches the walls around.
+    const Vec3 chest = at + Vec3{0, 1.2f, 0};
+    pulse({at + Vec3{0, .1f, 0}, {0, 1, 0}, 0, .45f, 3.2f, {255, 255, 255, 230}});
+    pulse({chest, {0, 1, 0}, 0, .6f, 4.5f, colour});
+    lights.push_back({chest, Vec3{colour.r / 255.f, colour.g / 255.f, colour.b / 255.f} * 70 + Vec3{20, 20, 20}, 16,
+                      .5f, .5f});
+    for (int i = 0; i < 46; i++)
+    {
+        Vec3 d{random.range(-1, 1), random.range(-.2f, 1.2f), random.range(-1, 1)};
+        const bool white = i % 5 == 0;
+        emit({chest + Vec3{random.range(-.3f, .3f), random.range(-.9f, .7f), random.range(-.3f, .3f)},
+              d * random.range(2, 7) + Vec3{0, 2, 0},
+              0,
+              random.range(.7f, 1.4f),
+              random.range(.07f, .16f),
+              -.05f,
+              1.2f,
+              9,
+              random.range(-12, 12),
+              random.range(0, 6.28f),
+              white ? Color{255, 255, 255, 255} : colour,
+              white,
+              false});
+    }
+    for (int i = 0; i < 24; i++)
+    {
+        // Light rising in a narrow column.
+        emit({at + Vec3{random.range(-.35f, .35f), random.range(0, 2.2f), random.range(-.35f, .35f)},
+              {0, random.range(4, 12), 0},
+              0,
+              random.range(.35f, .7f),
+              random.range(.08f, .14f),
+              -.06f,
+              .4f,
+              -2,
+              0,
+              0,
+              Color{uint8_t(std::min(255, colour.r + 90)), uint8_t(std::min(255, colour.g + 90)),
+                    uint8_t(std::min(255, colour.b + 90)), 255},
               true,
               false});
     }

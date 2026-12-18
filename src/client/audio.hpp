@@ -57,6 +57,40 @@ enum class Cue
     ReloadShotgun,
     ReloadMachine,
     Beep,
+    CrowdBed, // the stands, looped under the whole match
+    Cheer,
+    Gasp,
+    Count
+};
+
+// What the hosts of the contest say, recorded in art/sounds/announcer.
+enum class Line
+{
+    Start,
+    Vault,
+    Opened,
+    Taken,
+    Dropped,
+    Deposit,
+    Stolen,
+    Paid,
+    Wiped0,
+    Wiped1,
+    Wiped2,
+    Show1,
+    Show2,
+    Show3,
+    Show4,
+    Show5,
+    Overtime,
+    Minute,
+    Win0,
+    Win1,
+    Win2,
+    Double,
+    Triple,
+    Rampage,
+    Revived,
     Count
 };
 
@@ -84,6 +118,10 @@ class Audio
     void setMusic(bool menu);
     void update();
     void setVolumes(float master, float music);
+    // The hosts: one line at a time, the rest wait a moment or give up.
+    void announce(Line line);
+    // The stands: on during a match, louder as the action rises (0..1).
+    void crowd(bool on, float excitement);
 
     // Offline demo export. The callback receives the game's own mix before
     // master volume, without opening a device or recording desktop audio.
@@ -99,6 +137,12 @@ class Audio
     bool enabled = false;
     std::array<Voice, size_t(Cue::Count)> voices;
     Music menuSong{}, ambience{};
+    std::array<Sound, size_t(Line::Count)> lines{};
+    std::vector<Line> pending;
+    float pendingAge = 0, speaking = 0;
+    bool bedOn = false;
+    int bedVoice = 0;
+    float bedLevel = 0, bedTarget = 0, bedClock = 1e9f;
     bool menuPlaying = true;
     float musicVolume = .5f;
     Vec3 listener;

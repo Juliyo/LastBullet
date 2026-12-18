@@ -65,6 +65,11 @@ class Renderer
         recoil = std::min(1.f, recoil + amount);
     }
     void setQuality(int quality); // 0 low, 1 medium, 2 high, 3 ultra
+    // Lines of the 3D scene, 0 for the display's own; the width follows its shape.
+    void setResolution(int lines)
+    {
+        resolution = lines;
+    }
     Shader spriteShader() const
     {
         return sprite;
@@ -145,7 +150,7 @@ class Renderer
     RenderTexture ao{}, aoBlurred{}; // half resolution ambient occlusion
     RenderTexture reflected{};       // half resolution deck reflections
     RenderTexture lum{};             // 1x1 adapted luminance
-    int quality = 2, width = 0, height = 0;
+    int quality = 2, width = 0, height = 0, resolution = 0;
     Matrix lightVP{};
     std::vector<Pad> pads;
     Ferry ferry;
@@ -156,6 +161,7 @@ class Renderer
     Vec3 lastForward; // view model inertia follows the look direction
     float lagYaw = 0, lagPitch = 0;
     Weapon shownWeapon = Weapon::Pistol;
+    bool shownHealer = false;
     float viewSprint = 0, viewWork = 0, viewGear = 0; // first person: sprint, busy hands, gadget out
     Gear shownGear = Gear::Weapon;
     struct Loc
@@ -167,7 +173,8 @@ class Renderer
 
     void resize();
     void drawStatic(const StaticModel *m, const Matrix &transform, Shader shader);
-    void drawPilot(const rig::Pose &pose, Shader shader, float bulk = 1);
+    // build: -1 outside Atraco, else the gear that tells light, medium and heavy apart.
+    void drawPilot(const rig::Pose &pose, Shader shader, float bulk = 1, int build = -1);
     void drawSkinned(const VertexAnimation &clip, VertexAnimation::Instance &inst, const Matrix &transform,
                      Shader shader, const rig::Pose *pilot, bool unarmed = false);
     enum class Layer

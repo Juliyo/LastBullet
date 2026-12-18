@@ -836,6 +836,196 @@ Buf crowd(uint32_t seed)
     return finish(reverb(b, .92f, .5f, .4f, 1.5f, 1.5f), .8f);
 }
 
+// One throat of the crowd: a buzz through two vowel formants.
+struct Throat
+{
+    float phase = 0;
+    Filter f1, f2;
+    float run(float hz, float formant1, float formant2)
+    {
+        phase += hz / R;
+        phase -= std::floor(phase);
+        float saw = 2 * phase - 1;
+        f1.run(saw, formant1, 4);
+        f2.run(saw, formant2, 5);
+        return f1.bp + .6f * f2.bp;
+    }
+};
+
+// The stands between two moments: a murmur of voices, a few claps and whistles.
+// The loop is cut so that its end runs into its start.
+Buf crowdBed(uint32_t seed)
+{
+    constexpr float length = 8, overlap = 1;
+    Random random(seed);
+    Buf b = blank(length + overlap);
+    constexpr size_t count = 26;
+    std::array<Throat, count> throats;
+    std::array<float, count> pitch{}, next{}, until{}, f1{}, f2{};
+    Filter hiss, body;
+    for (size_t n = 0; n < b.size(); n++)
+    {
+        const float t = seconds(n);
+        float v = 0;
+        for (size_t i = 0; i < count; i++)
+        {
+            // Each one says something, stops, and starts again.
+            if (t >= next[i])
+            {
+                pitch[i] = random.range(110, 280);
+                f1[i] = random.range(380, 820);
+                f2[i] = random.range(900, 2100);
+                until[i] = t + random.range(.25f, 1.1f);
+                next[i] = until[i] + random.range(.05f, .9f);
+            }
+            const float on = swell(t, until[i] - 1.2f, until[i]) > 0 ? std::min(1.f, (until[i] - t) * 8) : 0.f;
+            if (on > 0)
+            {
+                v += throats[i].run(pitch[i] * (1 + .04f * std::sin(t * 7 + float(i))), f1[i], f2[i]) * on;
+            }
+        }
+        hiss.run(random.range(-1, 1), 1400, .6f);
+        body.run(hiss.lp, 250, .7f);
+        b[n] = v * .05f + (hiss.lp - body.lp) * .35f * (.8f + .2f * std::sin(t * .9f));
+    }
+    // A handful of claps, scattered.
+    for (int k = 0; k < 30; k++)
+    {
+        const size_t at = size_t(random.range(0, length + overlap - .1f) * R);
+        Filter f;
+        for (size_t i = 0; i < size_t(.03f * R) && at + i < b.size(); i++)
+        {
+            f.run(random.range(-1, 1), 1800, 1.2f);
+            b[at + i] += f.bp * .5f * std::exp(-float(i) / (.006f * R));
+        }
+    }
+    // Fold the tail onto the head.
+    const size_t loop = size_t(length * R), fold = size_t(overlap * R);
+    for (size_t i = 0; i < fold; i++)
+    {
+        const float k = float(i) / float(fold);
+        b[i] = b[i] * k + b[loop + i] * (1 - k);
+    }
+    b.resize(loop);
+    highpass(b, 90);
+    float peak = 0;
+    for (float s : b)
+    {
+        peak = std::max(peak, std::abs(s));
+    }
+    for (float &s : b)
+    {
+        s *= .5f / std::max(peak, 1e-4f);
+    }
+    return b;
+}
+
+// The stands on their feet: a roar, whistles and a storm of claps.
+Buf cheer(uint32_t seed)
+{
+    Random random(seed);
+    Buf b = blank(3.8f);
+    constexpr size_t count = 36;
+    std::array<Throat, count> throats;
+    std::array<float, count> pitch{}, start{}, f1{}, f2{};
+    for (size_t i = 0; i < count; i++)
+    {
+        pitch[i] = random.range(150, 420);
+        start[i] = random.range(0, .35f);
+        f1[i] = random.range(600, 900);
+        f2[i] = random.range(1100, 1700);
+    }
+    Filter roar, body;
+    for (size_t n = 0; n < b.size(); n++)
+    {
+        const float t = seconds(n), env = std::min(1.f, t * 5) * std::exp(-t * .75f);
+        float v = 0;
+        for (size_t i = 0; i < count; i++)
+        {
+            const float s = t - start[i];
+            if (s > 0)
+            {
+                v += throats[i].run(pitch[i] * (1 + .25f * std::min(1.f, s * 3) - .1f * s), f1[i], f2[i]) *
+                     std::min(1.f, s * 9);
+            }
+        }
+        roar.run(random.range(-1, 1), 2600, .6f);
+        body.run(roar.lp, 300, .7f);
+        b[n] = (v * .045f + (roar.lp - body.lp) * 1.1f) * env;
+    }
+    for (int k = 0; k < 3; k++)
+    {
+        // Two fingers in the mouth: up, then down.
+        const float at = random.range(.1f, 1.f), hz = random.range(2100, 2900);
+        float phase = 0;
+        for (size_t i = 0; i < size_t(.7f * R) && size_t(at * R) + i < b.size(); i++)
+        {
+            const float s = seconds(i);
+            phase += hz * (1 + .25f * std::sin(std::min(s * 4.5f, kPi))) / R;
+            b[size_t(at * R) + i] += std::sin(2 * kPi * phase) * .12f * swell(s, 0, .7f);
+        }
+    }
+    for (int k = 0; k < 160; k++)
+    {
+        const float at = random.range(0, 3.2f);
+        const size_t from = size_t(at * R);
+        Filter f;
+        const float gain = .55f * std::exp(-at * .7f);
+        for (size_t i = 0; i < size_t(.025f * R) && from + i < b.size(); i++)
+        {
+            f.run(random.range(-1, 1), random.range(1300, 2400), 1.3f);
+            b[from + i] += f.bp * gain * std::exp(-float(i) / (.005f * R));
+        }
+    }
+    return finish(reverb(b, .9f, .5f, .45f, 1.4f, 1.6f), .85f);
+}
+
+// "Ooooh": the whole stand holds its breath at once.
+Buf gasp(uint32_t seed)
+{
+    Random random(seed);
+    Buf b = blank(2.2f);
+    constexpr size_t count = 30;
+    std::array<Throat, count> throats;
+    std::array<float, count> pitch{}, late{};
+    for (size_t i = 0; i < count; i++)
+    {
+        pitch[i] = random.range(130, 330);
+        late[i] = random.range(0, .12f);
+    }
+    for (size_t n = 0; n < b.size(); n++)
+    {
+        const float t = seconds(n);
+        float v = 0;
+        for (size_t i = 0; i < count; i++)
+        {
+            const float s = t - late[i];
+            if (s > 0)
+            {
+                // Up a little, then a long fall: an "o" closing into "u".
+                const float glide = 1 + .18f * std::min(1.f, s * 6) - .3f * std::max(0.f, s - .3f);
+                v += throats[i].run(pitch[i] * glide, 520 - 120 * std::min(1.f, s), 880 - 200 * std::min(1.f, s)) *
+                     swell(s, 0, 1.9f);
+            }
+        }
+        b[n] = v * .06f;
+    }
+    return finish(reverb(b, .9f, .55f, .5f, 1.2f, 1.5f), .75f);
+}
+
+Buf stadium(Buf voice)
+{
+    // The stadium speakers: no deep bass, a little bite, and the roof answering.
+    highpass(voice, 170);
+    lowpass(voice, 7200);
+    for (float &s : voice)
+    {
+        s = std::tanh(s * 1.6f) / std::tanh(1.6f);
+    }
+    voice = echoes(voice, {{.19f, .22f}, {.37f, .1f}}, 2400);
+    return finish(reverb(voice, .86f, .45f, .28f, 1.1f, 1.8f), .9f);
+}
+
 Buf fanfare()
 {
     Buf b = blank(1.7f);
@@ -958,6 +1148,11 @@ void forgeSounds(const std::function<void(Forged &&)> &sink)
     put(Cue::ShieldUp, shield(7, true), 3);
     put(Cue::ShieldDown, shield(8, false), 3);
     put(Cue::Crowd, crowd(17), 2);
+    put(Cue::CrowdBed, crowdBed(18), 2);
+    put(Cue::Cheer, cheer(19), 2);
+    put(Cue::Cheer, cheer(20), 2);
+    put(Cue::Gasp, gasp(21), 2);
+    put(Cue::Gasp, gasp(22), 2);
     put(Cue::Fanfare, fanfare(), 2);
     put(Cue::Bounce, bounce(9), 3);
     put(Cue::Scan, scan(), 2);
@@ -985,6 +1180,11 @@ void forgeSounds(const std::function<void(Forged &&)> &sink)
                                  .7f, .3f, .2f, .35f),
                           .6f),
         6);
+}
+
+std::vector<float> publicAddress(std::vector<float> voice)
+{
+    return stadium(std::move(voice));
 }
 
 void exportSounds(const std::filesystem::path &folder)

@@ -83,6 +83,7 @@ void Settings::load()
     quality = integer(values, "quality", quality, 0, 3);
     fov = integer(values, "fov", fov, 70, 110);
     fullscreen = integer(values, "fullscreen", fullscreen, 0, 1) != 0;
+    resolution = integer(values, "resolution", resolution, 0, kResolutionCount - 1);
     invertY = integer(values, "invertY", invertY, 0, 1) != 0;
     reducedMotion = integer(values, "reducedMotion", reducedMotion, 0, 1) != 0;
 }
@@ -94,6 +95,7 @@ void Settings::save() const
         << "\narena=" << int(arena) << "\ndifficulty=" << int(game.difficulty) << "\nfragLimit=" << game.fragLimit
         << "\nport=" << game.port << "\nsensitivity=" << sensitivity << "\nvolume=" << volume << "\nmusic=" << music
         << "\nquality=" << quality << "\nfov=" << fov << "\nfullscreen=" << int(fullscreen)
+        << "\nresolution=" << resolution
         << "\ninvertY=" << int(invertY) << "\nreducedMotion=" << int(reducedMotion) << "\n";
 }
 } // namespace lb::client

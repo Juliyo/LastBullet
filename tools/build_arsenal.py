@@ -189,3 +189,66 @@ side([(.3, 2.0), (.3, 2.4), (-.55, 2.35), (-.55, 2.05)], .3, GRIP, .05)         
 side([(.9, -.9), (.75, -1.5), (.1, -1.5), (-.1, -.9)], .5, DARK, .06)                          # butt
 box((0, .4, -1.55), (.56, .8, .1), RUBBER, .03)
 save('Machine')
+
+# --------------------------------------------------------------------- rocket --
+# The heavy's launcher: a fat white tube on the shoulder, an orange warhead
+# peeking out of the front, a flared exhaust and a flip-up frame sight.
+TUBE = .62                                                                                    # axis height
+rings((0, TUBE, 0), Z, [(-2.7, .42), (-2.45, .5), (-2.2, .4), (-1.9, .36), (2.4, .36), (2.6, .41), (2.9, .41)],
+      SHELL, 24, .02)
+cyl((0, TUBE, -2.68), Z, .3, .06, INK, 0, 20)                                                 # exhaust throat
+for z in (-1.4, .1, 1.7):
+    cyl((0, TUBE, z), Z, .39, .2, DARK, .02, 24)                                              # bands
+cyl((0, TUBE, 2.95), Z, .3, .12, INK, 0, 20)
+rings((0, TUBE, 2.95), Z, [(0, .28), (.35, .26), (.75, .16), (1.0, .04)], ORANGE, 16, .01)    # warhead
+cyl((0, TUBE, 3.0), Z, .2, .1, HOT, 0, 14)
+for s in SIDES:
+    box((s*.37, TUBE, .6), (.04, .14, 2.2), YELLOW, 0)                                         # warning stripes
+box((0, TUBE+.4, .3), (.16, .12, 1.4), STEEL, .02)                                            # sight rail
+for z in (-.1, .9):                                                                           # open frame sights
+    box((0, TUBE+.49, z), (.36, .06, .05), INK, .01)
+    box((0, TUBE+.75, z), (.36, .06, .05), INK, .01)
+    for s in SIDES:
+        box((s*.15, TUBE+.62, z), (.06, .32, .05), INK, .01)
+box((0, TUBE+.74, .9), (.04, .05, .06), LENS, 0)
+box((0, .12, .55), (.3, .34, 1.8), DARK, .03)                                                 # spine to the grips
+pistol_grip(.34, .26, .9)
+trigger(.15, .55, .02)
+side([(.22, 1.55), (.22, 1.95), (-.6, 1.9), (-.6, 1.62)], .28, GRIP, .05)                    # front grip
+box((0, TUBE-.18, -1.6), (.5, .2, .8), RUBBER, .04)                                           # shoulder pad
+save('Rocket')
+
+# --------------------------------------------------------------------- healer --
+# The medium's healing beam: a stubby projector, a glass tank of green fluid on
+# top and a dish at the front. White and mint, never mistaken for a gun.
+MINT = finish('5cffb4', 6)
+side([(.0, -.7), (.0, 1.2), (.6, 1.3), (.66, .9), (.66, -.7)], .5, SHELL, .07)               # body
+for s in SIDES:
+    box((s*.255, .33, .25), (.01, .2, 1.2), MINT, 0)
+cyl((0, .38, 1.55), Z, .3, .5, DARK, .03, 20)                                                 # emitter
+rings((0, .38, 1.8), Z, [(0, .26), (.18, .4), (.26, .44)], SHELL, 24, .01)                   # dish
+cyl((0, .38, 2.03), Z, .3, .04, MINT, 0, 24)
+cyl((0, .38, 2.06), Z, .1, .1, finish('ffffff', 6), 0, 12)
+for k in range(3):
+    cyl((0, .38, 1.38+k*.14), Z, .33, .04, MINT, 0, 20)
+cyl((0, .98, .2), Z, .24, 1.1, finish('9effd4', 17), 0, 18)                                    # glass tank
+cyl((0, .98, .2), Z, .17, 1.12, MINT, 0, 16)                                                  # fluid
+for z in (-.38, .78):
+    cyl((0, .98, z), Z, .27, .1, DARK, .02, 18)
+box((0, .72, .2), (.2, .16, .9), STEEL, .02)
+box((0, 1.27, .2), (.08, .1, .3), INK, .01)                                                   # sight blade
+side([(.6, -.7), (.6, -1.0), (.5, -1.6), (.05, -1.6), (-.05, -1.1), (.2, -.7)], .4, SHELL, .06)  # short stock
+box((0, .28, -1.65), (.44, .5, .1), RUBBER, .03)
+box((0, .4, -1.2), (.42, .08, .4), MINT, 0)
+pistol_grip(.34, .3, .9)
+trigger(.15, .55)
+side([(.04, 1.0), (.04, 1.35), (-.6, 1.3), (-.6, 1.05)], .28, GRIP, .05)                      # front grip
+save('Healer')
+
+# ----------------------------------------------------------------- dome shell --
+# What the heavy throws: a squat canister with a cyan band, about a hand wide.
+cyl((0, 0, 0), Y, .17, .26, SHELL, .05, 16)
+cyl((0, 0, 0), Y, .18, .07, finish('3ee6ff', 6), 0, 16)
+cyl((0, .16, 0), Y, .09, .06, INK, .02, 12)
+cyl((0, -.15, 0), Y, .12, .04, DARK, .01, 12)
+save('DomeShell')

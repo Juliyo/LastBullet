@@ -2,6 +2,8 @@
 #include "client/soundforge.hpp"
 #include <array>
 #include <cmath>
+#include <iterator>
+#include <string>
 #include <stdexcept>
 
 namespace lb::gfx
@@ -140,7 +142,53 @@ Audio::Audio(const std::filesystem::path &assets, bool mute)
     {
         PlayMusicStream(menuSong);
     }
+    // The hosts, recorded by tools/make_announcer.ps1, through the stadium speakers.
+    constexpr const char *files[] = {"start",   "vault",  "opened", "taken",  "dropped", "deposit",  "stolen",
+                                     "paid",    "wiped0", "wiped1", "wiped2", "show1",   "show2",    "show3",
+                                     "show4",   "show5",  "overtime", "minute", "win0",  "win1",     "win2",
+                                     "double",  "triple", "rampage", "revived"};
+    static_assert(std::size(files) == size_t(Line::Count));
+    const auto booth = assets.parent_path() / "art" / "sounds" / "announcer";
+    for (size_t i = 0; i < std::size(files); i++)
+    {
+        Wave w = LoadWave((booth / (std::string(files[i]) + ".wav")).string().c_str());
+        if (!IsWaveValid(w))
+        {
+            continue;
+        }
+        WaveFormat(&w, kForgeRate, 32, 1);
+        const auto *data = static_cast<const float *>(w.data);
+        auto voice = publicAddress(std::vector<float>(data, data + w.frameCount));
+        UnloadWave(w);
+        std::vector<short> pcm(voice.size());
+        for (size_t k = 0; k < pcm.size(); k++)
+        {
+            pcm[k] = short(std::clamp(voice[k], -1.f, 1.f) * 32000);
+        }
+        lines[i] = LoadSoundFromWave(Wave{unsigned(pcm.size()), unsigned(kForgeRate), 16, 1, pcm.data()});
+    }
     setVolumes(.8f, .5f);
+}
+
+void Audio::announce(Line line)
+{
+    if (!enabled || !IsSoundValid(lines[size_t(line)]))
+    {
+        return;
+    }
+    // One waiting line is enough: a newer one replaces it.
+    if (!pending.empty())
+    {
+        pending.clear();
+    }
+    pending.push_back(line);
+    pendingAge = 0;
+}
+
+void Audio::crowd(bool on, float excitement)
+{
+    bedOn = on;
+    bedTarget = on ? .22f + .5f * std::clamp(excitement, 0.f, 1.f) : 0.f;
 }
 
 Audio::~Audio()
@@ -170,6 +218,13 @@ Audio::~Audio()
     if (IsMusicValid(ambience))
     {
         UnloadMusicStream(ambience);
+    }
+    for (auto &line : lines)
+    {
+        if (IsSoundValid(line))
+        {
+            UnloadSound(line);
+        }
     }
     CloseAudioDevice();
 }
@@ -290,9 +345,58 @@ void Audio::update()
     {
         UpdateMusicStream(m);
     }
+    const float dt = GetFrameTime();
+    // The host speaks over everything: the music and the stands step aside.
+    speaking = std::max(0.f, speaking - dt);
+    if (!pending.empty())
+    {
+        pendingAge += dt;
+        if (speaking <= 0)
+        {
+            auto &sound = lines[size_t(pending.front())];
+            SetSoundVolume(sound, 1.f);
+            PlaySound(sound);
+            speaking = float(sound.frameCount) / float(sound.stream.sampleRate) - .9f; // the echo may overlap
+            duck = std::max(duck, .55f);
+            updateMusicVolume();
+            pending.clear();
+        }
+        else if (pendingAge > 2.5f)
+        {
+            pending.clear(); // old news
+        }
+    }
+    // The stands: two copies of the loop take turns, a hair overlapped.
+    auto &bed = voices[size_t(Cue::CrowdBed)].near;
+    if (!bed.empty())
+    {
+        const float rate = bedTarget > bedLevel ? 1.6f : .5f;
+        bedLevel += std::clamp(bedTarget - bedLevel, -rate * dt, rate * dt);
+        const float level = bedLevel * (speaking > 0 ? .55f : 1.f);
+        const float length = float(bed[0].frameCount) / float(bed[0].stream.sampleRate);
+        bedClock += dt;
+        if (bedOn && bedClock >= length - .06f)
+        {
+            bedVoice = (bedVoice + 1) % int(bed.size());
+            PlaySound(bed[size_t(bedVoice)]);
+            bedClock = 0;
+        }
+        else if (!bedOn && bedLevel <= .001f)
+        {
+            for (auto &s : bed)
+            {
+                StopSound(s);
+            }
+            bedClock = 1e9f;
+        }
+        for (auto &s : bed)
+        {
+            SetSoundVolume(s, level);
+        }
+    }
     if (duck > 0)
     {
-        duck = std::max(0.f, duck - GetFrameTime() * .35f);
+        duck = std::max(0.f, duck - dt * .35f);
         updateMusicVolume();
     }
 }

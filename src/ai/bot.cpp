@@ -1125,6 +1125,21 @@ Command Bot::think(const World &w)
         c.forward = int8_t(fwd > .38f ? 1 : fwd < -.38f ? -1 : 0);
         c.strafe = int8_t(side > .38f ? 1 : side < -.38f ? -1 : 0);
     }
+    // Ziplines are taken by hand: at the foot of one on the way, press the use key.
+    // From its entrance nothing is left behind, so the ride always heads for the exit.
+    if (follower.active() && f.motor.zip < 0)
+    {
+        for (const auto &cable : world->map().transits)
+        {
+            const Vec3 next = follower.current();
+            if (cable.kind == TransitKind::Zip &&
+                (distance(next, cable.entrance) < .5f || distance(next, cable.exit) < 2.5f) &&
+                (myPos - cable.entrance).flat().length() < 2.f && std::abs(myPos.y - cable.entrance.y) < 1.5f)
+            {
+                c.zip = true;
+            }
+        }
+    }
     // Close long distances between objectives. Slow down before a corner,
     // a zipline or a jump pad so the path follower can still hit its target.
     if(f.vitality!=100 && c.forward>0 && !aiming && !interact && follower.active() && !c.jump)
