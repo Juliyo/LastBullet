@@ -1580,6 +1580,19 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
     overlook("ring.png", {30, 19, 60}, {70, 15, 58}, 70);
     overlook("top.png", {0, 262, 6}, {0, 0, 0}, 54);
     overlook("skyline.png", {-6, 42.5f, 102}, {50, 20, -60}, 70);
+    // The street props, at eye height: a pile against a container and a parked car.
+    for (auto [shot, model] : {std::pair{"props.png", "BarrelOld"}, std::pair{"cars.png", "Taxi"}})
+    {
+        for (const auto &d : map->dressing)
+        {
+            if (d.model == model)
+            {
+                Vec3 out = Mat3::fromEulerYXZ({0, d.yaw, 0}) * Vec3{1.4f, 0, 2.2f};
+                overlook(shot, rv(d.position + out * 2.6f + Vec3{0, 1.7f, 0}), rv(d.position + Vec3{0, .5f, 0}), 70);
+                break;
+            }
+        }
+    }
 
     const auto &vault = map->vaults[0], &station = map->stations[0];
     auto &mate = w.fighters[size_t(me == 1 ? 0 : 1)];
@@ -1679,6 +1692,9 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
     {
         become(self, Build(i / 2), i % 2);
         first(("weapon" + std::to_string(i) + ".png").c_str(), street, street + ahead * 20.f + Vec3{0, 3, 0});
+        aimBlend = 1;
+        first(("aim" + std::to_string(i) + ".png").c_str(), street, street + ahead * 20.f + Vec3{0, 3, 0});
+        aimBlend = 0;
     }
     become(self, Build::Medium);
     for (int i = 0; i < kBuildCount; i++)

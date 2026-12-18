@@ -343,28 +343,9 @@ def kiosk(c, w, h, d, angle):
             box(p+b*(w*.5-.12)+a*s*(w*.5-.12)+Y*h*.5, (.24, h, .24), GUNMETAL, 0, q)
 
 
-CAR = [finish(c, 2) for c in ('c8ccd0', '2a4d74', 'a33a2c', 'd9a02c', '20252e', '3f6b58')]
 LEAVES = [finish(c, 4) for c in ('3d6b35', '557f34', '2f5a3d')]
 GLASS = finish('1c2b3a', 17)
 
-
-def car(c, w, h, d, angle):
-    """Parked, its nose towards +Z."""
-    r = rotation(radians(angle))
-    u, v = r @ X, r @ Z
-    p, paint = Vector(c), rng.choice(CAR)
-    box(p+Y*.62, (w-.1, .62, d-.1), paint, .12, r)
-    box(p+Y*.34, (w, .22, d-.3), INK, .04, r)
-    box(p+Y*1.22-v*.25, (w-.36, .78, d*.52), GLASS, .16, r)
-    box(p+Y*1.6-v*.3, (w-.42, .12, d*.42), paint, .05, r)
-    for s in SIDES:
-        box(p+Y*1.2-v*.25+u*s*(w*.5-.17), (.06, .74, .14), paint, 0, r)
-        for z in SIDES:
-            cyl(p+Y*.38+v*z*d*.31+u*s*(w*.5-.12), u, .38, .24, BLACK, .04, 18)
-            cyl(p+Y*.38+v*z*d*.31+u*s*(w*.5+.005), u, .2, .03, CHROME, 0, 12)
-        box(p+v*(d*.5-.04)+u*s*.75+Y*.72, (.46, .16, .06), LIGHT, 0, r)
-        box(p-v*(d*.5-.04)+u*s*.75+Y*.76, (.5, .12, .06), HOT, 0, r)
-    box(p+v*(d*.5-.03)+Y*.5, (.9, .18, .06), INK, 0, r)
 
 
 def planter(c, w, h, d, angle):
@@ -405,7 +386,7 @@ for solid in layout.solids:
     kind, c, w, h, d, a = solid
     if kind == 'crate' and c[1] > 1:
         continue    # on a floor that breaks: see Crate0..8
-    if kind in ('pillar', 'column', 'crate', 'kiosk', 'car', 'planter'):
+    if kind in ('pillar', 'column', 'crate', 'kiosk', 'planter'):
         groups[batch(c)].append(lambda f=globals()[kind], q=solid[1:]: f(*q))
 for name, key, i, inner in BATCHES:
     for make in groups[name]:
@@ -865,50 +846,6 @@ for x in SIDES:
         loop((x*.95, .18, z*.85), Y, .42, .05, STEEL, 18)
         box((x*.95, .18, z*.85), (.74, .02, .07), BRIGHT, 0, rotation(x*z*.6))
 save('Drone')
-
-# ----------------------------------------------------------------- weapons --
-# Same axes as the 2017 view models: +Z is the muzzle.
-cyl((0, .22, 1.9), Z, .16, 2.9, GUNMETAL, .02, 16)
-cyl((0, -.10, 1.75), Z, .15, 2.5, BLACK, .02, 16)
-cyl((0, .22, 3.36), Z, .20, .18, STEEL, .02, 16)
-cyl((0, .22, 3.44), Z, .12, .06, INK, 0, 16)
-box((0, .08, .1), (.42, .62, 1.5), DARK, .05)
-box((0, .40, .1), (.30, .10, 1.3), STEEL, .02)
-for z in range(5):
-    box((0, .47, -.35+z*.24), (.18, .07, .12), BLACK, 0)
-box((.22, .12, .3), (.03, .24, .62), BLACK, 0)
-box((.23, -.06, -.2), (.04, .12, .5), ORANGE, 0)
-box((-.23, -.06, -.2), (.04, .12, .5), ORANGE, 0)
-box((0, -.12, 1.5), (.40, .36, .92), ORANGE, .06)
-for z in range(5):
-    box((0, -.12, 1.16+z*.17), (.43, .30, .05), BLACK, 0)
-box((0, -.55, -.42), (.26, .80, .36), RUBBER, .05, Matrix.Rotation(.28, 3, 'X'))
-box((0, .02, -1.15), (.28, .46, 1.3), DARK, .05)
-box((0, -.06, -1.86), (.30, .66, .16), RUBBER, .03)
-box((0, .55, 3.1), (.05, .14, .10), HOT, 0)
-save('Shotgun')
-
-for i in range(6):
-    a = i*pi/3
-    cyl((cos(a)*.15, .12+sin(a)*.15, 2.35), Z, .065, 2.5, GUNMETAL, 0, 10)
-for z in (1.3, 2.3, 3.45):
-    cyl((0, .12, z), Z, .28, .14, STEEL, .02, 20)
-box((0, .10, .2), (.62, .74, 1.9), DARK, .06)
-cyl((0, .12, 1.16), Z, .33, .34, INK, .03, 20)
-box((0, .56, .1), (.18, .12, 1.5), STEEL, .02)
-for z in SIDES:
-    beam((0, .55, .1+z*.5), (0, .70, .1+z*.46), .12, .12, STEEL, 0)
-box((0, .72, .1), (.16, .10, 1.1), RUBBER, .04)
-cyl((-.52, -.22, .25), X, .46, .50, PAINT[3], .04, 22)
-cyl((-.79, -.22, .25), X, .30, .05, INK, 0, 22)
-for i in range(7):
-    box((-.30+i*.045, .12+i*.03, .40), (.04, .20, .12), GOLD_METAL, 0)
-box((.33, .12, .5), (.04, .30, .8), PAINT[3], 0)
-box((0, -.62, -.55), (.26, .84, .36), RUBBER, .05, Matrix.Rotation(.2, 3, 'X'))
-box((0, -.44, 1.55), (.24, .62, .30), RUBBER, .05)
-box((0, .04, -1.05), (.34, .52, .7), DARK, .05)
-box((0, 0, -1.46), (.36, .72, .16), RUBBER, .03)
-save('Machine')
 
 (ROOT / 'build').mkdir(exist_ok=True)
 bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'build'/'Distrito.blend'), compress=True)

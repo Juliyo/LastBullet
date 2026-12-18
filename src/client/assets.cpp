@@ -284,7 +284,13 @@ const StaticModel *ModelLibrary::get(const std::string &relative)
     }
     auto path = root / relative;
     bool station = relative.starts_with("props/");
-    bool kit = relative.starts_with("art/");
+    // Imported CC0 models keep the textures and colours of their own files.
+    const bool imported = relative.starts_with("art/props/");
+    bool kit = relative.starts_with("art/") && !imported;
+    if (imported)
+    {
+        path = root.parent_path() / relative;
+    }
     if (kit)
     {
         path = root.parent_path() / relative;
@@ -319,7 +325,32 @@ const StaticModel *ModelLibrary::get(const std::string &relative)
                               : station ? StaticModel::Surface::Station
                                         : StaticModel::Surface::Actor;
             const auto *infos = catalog.find(relative);
-            for (int i = 0; i < model.materialCount; i++)
+            for (int i = 0; imported && i < model.materialCount; i++)
+            {
+                auto &m = model.materials[i];
+                m.shader = lit;
+                for (int map : {MATERIAL_MAP_ALBEDO, MATERIAL_MAP_NORMAL})
+                {
+                    auto &t = m.maps[map].texture;
+                    if (t.id > rlGetTextureIdDefault() && t.mipmaps <= 1)
+                    {
+                        GenTextureMipmaps(&t);
+                        SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);
+                    }
+                }
+                if (m.maps[MATERIAL_MAP_ALBEDO].texture.id <= rlGetTextureIdDefault())
+                {
+                    m.maps[MATERIAL_MAP_ALBEDO].texture = textures.white();
+                }
+                if (m.maps[MATERIAL_MAP_NORMAL].texture.id <= rlGetTextureIdDefault())
+                {
+                    m.maps[MATERIAL_MAP_NORMAL].texture = textures.flatNormal();
+                }
+                // Packed occlusion, roughness and metal are not what the specular slot expects.
+                m.maps[MATERIAL_MAP_SPECULAR].texture = textures.gray();
+                m.maps[MATERIAL_MAP_EMISSION].texture = textures.black();
+            }
+            for (int i = 0; !imported && i < model.materialCount; i++)
             {
                 size_t index = kit ? 0 : size_t(i);
                 const MaterialInfo *info = infos && index < infos->size() ? &(*infos)[index] : nullptr;

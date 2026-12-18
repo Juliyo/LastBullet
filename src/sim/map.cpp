@@ -339,6 +339,13 @@ void readArena(MapData &map, const json &root, Arena arena)
     {
         map.barrels.push_back({vector3(b.at(0)), b.at(1).get<uint8_t>()});
     }
+    if (root.contains("dressing"))
+    {
+        for (const auto &d : root.at("dressing"))
+        {
+            map.dressing.push_back({d.at(0).get<std::string>(), vector3(d.at(1)), d.at(2).get<float>(), vector3(d.at(3))});
+        }
+    }
     readStructure(map, root.at("cells"));
     const auto &cores = root.at("cores");
     if (cores.size() != map.coreSites.size() || map.barrels.size() > 96 || !map.hostsHeist())

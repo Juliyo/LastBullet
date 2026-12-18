@@ -200,3 +200,15 @@ distribuyen bajo [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 tratamiento en el renderizador. En el paquete, `licenses/` contiene las
 licencias de Bullet, raylib, GLFW, ENet y nlohmann/json. Las de las fuentes
 se encuentran en `assets/ui/`.
+
+Los props de las calles de Distrito (`art/props/`) son CC0 (dominio
+público): barriles, cajas, bolsas, generadores y demás de
+[Poly Haven](https://polyhaven.com), y los coches de
+[KayKit City Builder Bits](https://kaylousberg.itch.io/city-builder-bits) de
+Kay Lousberg. `tools/import_props.py` los convierte desde `build/packs/` y
+`tools/distrito_layout.py` los reparte junto a contenedores, quioscos y
+jardineras, con su colisión.
+
+Las armas (`art/arsenal/`) son propias: `tools/build_arsenal.py` modela en
+Blender la pistola, el fusil, el francotirador, la escopeta y la ametralladora
+rotativa. El lanzacohetes sigue siendo el modelo de 2017.

@@ -148,6 +148,15 @@ struct BarrelSpot
     uint8_t kind;
 };
 
+// A street prop drawn by the client. Its collider, if any, is among the boxes.
+struct Dressing
+{
+    std::string model; // art/props/<model>.glb
+    Vec3 position;     // its footprint's centre, on the floor
+    float yaw;         // degrees, as the boxes
+    Vec3 scale;
+};
+
 struct MapData
 {
     std::string name;
@@ -165,6 +174,7 @@ struct MapData
     std::vector<std::vector<int>> groups; // cells of each wall or floor
     std::vector<LooseProp> loose;
     std::vector<BarrelSpot> barrels;
+    std::vector<Dressing> dressing;
     std::vector<Machine> vaults, stations;
     Aabb bounds;
 

@@ -7,6 +7,7 @@ build_distrito.py makes a complete build, including the render meshes.
 from pathlib import Path
 import math
 import json
+import random
 
 OUT = Path(__file__).resolve().parents[1] / 'art' / 'distrito'
 OUT.mkdir(exist_ok=True)
@@ -27,6 +28,8 @@ decks, ramps, solids = [], [], []
 barriers = []      # whole walls, for the waypoints
 cells = []         # [group, column, row, anchored, style] of each breakable box
 canisters = []
+dressing = []      # [prop, centre, yaw, [sx, sy, sz]]: CC0 street props from art/props
+intents = []       # the solids they gather around, resolved in dress_streets()
 groups = 0
 links = []
 by_point = {}
@@ -84,6 +87,8 @@ def solid(kind, x, y, z, w, h, d, turn=0.):
     solids.append((kind, c, w, h, d, a))
     barriers.append((kind, c, w, h, d, a))
     collider(kind, (c[0], y+h/2, c[2]), (w, h, d), (0, a, 0))
+    if kind in ('crate', 'kiosk', 'planter', 'car') and y < 1:
+        intents.append((kind, x, z, w, h, d, turn, frame))
 
 
 def wall(a, b, y, spans, height=STOREY, depth=.6, tile=TILE):
@@ -597,6 +602,102 @@ def clear_path(a, b, reach=11.):
     return True
 
 
+PROPS = json.loads((OUT.parent/'props'/'props.json').read_text())
+# Waypoints that a pile of props once cut off from the rest: nothing is piled near them.
+AVOID_FILE = Path(__file__).with_name('distrito_avoid.json')
+AVOID = json.loads(AVOID_FILE.read_text()) if AVOID_FILE.exists() else []
+SCALE = 1.4     # the city is built a little larger than life
+CARS = ('Sedan', 'Taxi', 'Hatchback', 'Wagon', 'Police', 'CoveredCar')
+# What piles up against each kind of solid: a few choices, each a row of props.
+PILES = {
+    'crate': (('WoodCrate2', 'PlasticCrate'), ('BarrelRed', 'BarrelBlue'), ('TrashBag', 'TrashBag', 'Cardboard'),
+              ('Generator', 'Jerrycan'), ('BarrelOld', 'Tyre'), ('Propane', 'WoodCrate'), ('HandTruck', 'Cardboard')),
+    'kiosk': (('TrashCan', ), ('WetFloor', 'Cardboard'), ('Utility', ), ('AirCon', ), ('TrashBag', 'TrashCan')),
+    'planter': (('Barrier', ), ('TrashCan', ), ()),
+}
+
+
+def room_for(c, w, d, a, parent=None):
+    """A footprint on the street, clear of solids, ramps, waypoints and canisters."""
+    radius = math.hypot(w, d)/2
+    ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+    points = [c] + [(c[0]+u*w/2*ca+v*d/2*sa, 0, c[2]-u*w/2*sa+v*d/2*ca) for u in (-1, 1) for v in (-1, 1)]
+    if not all(supported(p) for p in points):
+        return False
+    for _, o, ow, oh, od, oa in around('barriers', barriers, lambda t: (t[1][0], t[1][2]),
+                                       lambda t: math.hypot(t[2], t[4])/2+3, c):
+        if o[1] < 2.5 and o[1]+oh > 0 and any(inside(p, o, ow, od, oa, .02) for p in points):
+            return False
+        if o[1] < 2.5 and o[1]+oh > 0 and inside(o, c, w, d, a, .02):
+            return False
+        # Never narrow a passage: keep a corridor to everything but the solid it leans on.
+        if o[1] < 4 and o[1]+oh > .3 and o not in (parent or ()) and any(inside(p, o, ow, od, oa, 2.2) for p in points):
+            return False
+    for a_, b, width, *_ in ramps:
+        if min(math.dist(c, a_), math.dist(c, b)) < math.dist(a_, b)+radius:
+            dx, dz = b[0]-a_[0], b[2]-a_[2]
+            run = math.hypot(dx, dz)
+            along = ((c[0]-a_[0])*dx+(c[2]-a_[2])*dz)/run
+            across = abs((c[0]-a_[0])*dz-(c[2]-a_[2])*dx)/run
+            if across < width/2+radius+.5 and -radius-.5 < along < run+radius+.5:
+                return False
+    if any(abs(p[1]) < 1.5 and math.dist(p, c) < radius+1.1 for p, _ in nodes):
+        return False
+    return all(math.dist(p, c) > radius+1.5 for p, _ in canisters)
+
+
+def dress(name, local, yaw, frame_, scale=None, solid_=True, parent=None):
+    global frame
+    frame = frame_
+    c = place(local)
+    a = (frame_+yaw) % 360
+    w, h, d = PROPS[name]
+    s = scale or [SCALE]*3
+    w, h, d = w*s[0], h*s[1], d*s[2]
+    if solid_ and any(math.hypot(c[0]-x, c[2]-z) < 8 for x, z in AVOID):
+        return False
+    if solid_ and not room_for(c, w, d, a, parent):
+        return False
+    dressing.append([name, c, round(a, 2), [round(v, 3) for v in s]])
+    if solid_:
+        barriers.append(('prop', c, w, h, d, a))
+        collider('prop', (c[0], h/2, c[2]), (w, h, d), (0, a, 0))
+    return True
+
+
+def dress_streets():
+    """Cars where the parking boxes are, and props piled against the rest."""
+    global frame
+    for kind, x, z, w, h, d, turn, sector in intents:
+        rng = random.Random(f'{kind}{x:.1f}{z:.1f}{turn:.0f}')
+        if kind == 'car':
+            name = rng.choice(CARS)
+            pw, ph, pd = PROPS[name]
+            dress(name, (x, 0, z), turn, sector, [(w-.06)/pw, (h+.02)/ph, (d-.06)/pd], False)
+            continue
+        for _ in range(2 if kind == 'crate' else 1):
+            pile = rng.choice(PILES[kind])
+            side = rng.randrange(4)
+            q = math.radians(turn+side*90)
+            # Out of the face of this side, and along it.
+            n = (math.sin(q), math.cos(q))
+            t = (math.cos(q), -math.sin(q))
+            depth, length = (d, w) if side % 2 == 0 else (w, d)
+            at = rng.uniform(-.35, .35)*length
+            frame = sector
+            parent = place((x, 0, z))
+            parent = next((b[1] for b in barriers if b[0] == kind and abs(b[1][0]-parent[0]) < .01 and
+                           abs(b[1][2]-parent[2]) < .01), None)
+            pile_props = []
+            for name in pile:
+                pw, _, pd = (v*SCALE for v in PROPS[name])
+                out = depth/2+pd/2+.06
+                local = (x+n[0]*out+t[0]*at, 0, z+n[1]*out+t[1]*at)
+                if dress(name, local, turn+side*90+rng.uniform(-12, 12), sector, parent=[parent]+pile_props):
+                    pile_props.append(dressing[-1][1])
+                    at += pw/2+rng.uniform(.25, .5)+(PROPS[pile[min(pile.index(name)+1, len(pile)-1)]][0]*SCALE)/2
+
+
 def fill_streets():
     """Even coverage of the open floor. The authored nodes mark the doors."""
     for sector in range(6):
@@ -607,12 +708,15 @@ def fill_streets():
                     continue
                 if min(math.dist(p, q) for q, _ in nodes) < 4.6 or z > EDGE-5:
                     continue
+                if any(abs(o[1]) < .1 and math.dist(p, o) < 2.6 for _, o, *_ in dressing):
+                    continue
                 if any(math.dist(p, nodes[s][0]) < r+1.6 for s, _, r, *_ in transits):
                     continue
                 node(p)
 
 
 def bake():
+    dress_streets()
     fill_streets()
     for p, _ in nodes:
         on_ramp = any(min(math.dist(p, a), math.dist(p, b)) < math.dist(a, b) and
@@ -656,6 +760,10 @@ def bake():
                         q = place(p, -turn)
                         if abs(math.degrees(math.atan2(q[0], q[2]))) <= 30:
                             print("unreachable", "from" if reverse else "to", turn, q)
+        if lost and __name__ == '__main__':
+            AVOID_FILE.write_text(json.dumps(sorted(AVOID+[[round(p[0], 1), round(p[2], 1)] for p in lost]))+'\n')
+            print('props cut off', len(lost), 'waypoints: run again')
+            raise SystemExit(2)
         assert not lost, len(lost)
     visit(False)
     visit(True)
@@ -667,7 +775,7 @@ def bake():
 
     sections = dict(boxes=boxes, nodes=nodes, spawns=spawns, items=items, transits=transits, lights=lights,
                     vaults=vaults, stations=stations, cores=cores,
-                    cells=cells, canisters=canisters)
+                    cells=cells, canisters=canisters, dressing=dressing)
     print('Distrito', ', '.join(f'{len(v)} {k}' for k, v in sections.items()), f'{groups} groups,',
           sum(len(e) for _, e in nodes), 'links')
     parts = ['"format": "distrito-2"']

@@ -591,6 +591,12 @@ void Renderer::drawDistrito(const Frame &f, Shader shader, bool shadowPass, Laye
         {
             drawStatic(&wall, MatrixIdentity(), shader);
         }
+        // Parked cars and the clutter of the streets.
+        for (const auto &d : f.map->dressing)
+        {
+            drawStatic(models->get("art/props/" + d.model + ".glb"),
+                       compose(d.position, Mat3::fromEulerYXZ({0, d.yaw, 0}), d.scale), shader);
+        }
         if (!shadowPass)
         {
             float cracks[4] = {1, 1, 1, .62f}, none[4] = {1, 1, 1, 0};
@@ -1133,8 +1139,9 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
                 // In the right hand, along the line of sight.
                 Vec3 ahead = forwardFrom(fighter.yaw, fighter.pitch), side = rightFrom(fighter.yaw);
                 Vec3 above = side.cross(ahead);
-                const float size = w == Weapon::Machine ? .40f : .35f;
-                const Vec3 grip = w == Weapon::Machine ? Vec3{0, -.55f, -.55f} : Vec3{0, -.5f, -.42f};
+                // The arsenal's origin is the top of its pistol grip.
+                const float size = w == Weapon::Machine ? .36f : .32f;
+                const Vec3 grip{0, -.38f, -.1f};
                 Mat3 basis = fromColumns(side * -1.f, above, ahead);
                 drawStatic(weaponModel(w), compose(a.rig[rig::HandR].centre - basis * (grip * size), basis,
                                                    {size, size, size}),
@@ -1178,8 +1185,9 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
 
 const StaticModel *Renderer::weaponModel(Weapon w)
 {
-    static const char *files[] = {"weapons/pistol.obj", "weapons/assault.obj", "weapons/sniper.obj",
-                                  "weapons/rocket.obj", "art/distrito/Shotgun.glb", "art/distrito/Machine.glb"};
+    // tools/build_arsenal.py; the rocket launcher is still the 2017 model.
+    static const char *files[] = {"art/arsenal/Pistol.glb", "art/arsenal/Rifle.glb",   "art/arsenal/Sniper.glb",
+                                  "weapons/rocket.obj",     "art/arsenal/Shotgun.glb", "art/arsenal/Machine.glb"};
     return models->get(files[size_t(w)]);
 }
 
@@ -1433,7 +1441,7 @@ void Renderer::drawViewModel(const Frame &f)
     {
         bob += f.dt * 5 * sprintK;
     }
-    // The 2017 view models face +Z with -X to the right. Each one is fitted
+    // The view models face +Z with -X to the right. Each one is fitted
     // to a length and placed by its centre in camera space (right, up, ahead).
     static const float lengths[] = {.26f, .82f, 1.f, 1.05f, .92f, .95f};
     static const Vec3 hip[] = {{.13f, -.075f, .42f},  {.18f, -.17f, .5f},  {.18f, -.165f, .58f},
@@ -1441,10 +1449,20 @@ void Renderer::drawViewModel(const Frame &f)
     static const Vec3 aimed[] = {
         {.012f, -.112f, .4f},   {.05f, -.159f, .475f}, {.05f, -.142f, .5f},
         {.17f, -.178f, .371f}, {.04f, -.128f, .46f},  {.07f, -.18f, .46f}};
+    // Height of the sight line in the arsenal's units: aiming puts it on the
+    // centre of the screen. NaN keeps the rocket launcher's hand-tuned pose.
+    // The arsenal is placed by its grip, where the right hand is, and not by its centre.
+    static const float sights[] = {.56f, 1.09f, 1.12f, NAN, .82f, 1.55f};
+    static const Vec3 grip[] = {{.15f, -.17f, .4f},  {.17f, -.2f, .36f}, {.17f, -.2f, .36f},
+                                {},                  {.17f, -.21f, .36f}, {.2f, -.27f, .38f}};
+    static const float sightDepth[] = {.4f, .3f, .26f, 0, .32f, .34f};
+    static const float builtLengths[] = {.23f, .7f, .9f, 0, .78f, .84f};
+    const bool built = !std::isnan(sights[size_t(w)]);
     float zExtent = std::max(.01f, model->bounds.max.z - model->bounds.min.z);
-    float s0 = lengths[size_t(w)] / zExtent;
-    Vec3 c = center(model->bounds) * s0;
-    Vec3 off = lerp(hip[size_t(w)], aimed[size_t(w)], aimK);
+    float s0 = (built ? builtLengths[size_t(w)] : lengths[size_t(w)]) / zExtent;
+    Vec3 c = built ? Vec3{} : center(model->bounds) * s0;
+    Vec3 aim = built ? Vec3{0, -s0 * sights[size_t(w)], sightDepth[size_t(w)]} : aimed[size_t(w)];
+    Vec3 off = lerp(built ? grip[size_t(w)] : hip[size_t(w)], aim, aimK);
     float bobAmount = f.reducedMotion ? 0.f : (1 - aimK * .8f) * speed;
     off.x += std::sin(bob) * .012f * bobAmount + std::sin(sway * .9f) * .002f;
     off.y += -std::abs(std::cos(bob)) * .014f * bobAmount + std::sin(sway * 1.3f) * .002f;
@@ -1500,26 +1518,26 @@ void Renderer::drawViewModel(const Frame &f)
     drawStatic(model, compose(anchor, basis, {s, s, s}), lit);
 
     // Both gloves close around the weapon's own grips. Sockets are in the
-    // weapon's OBJ units: the top centre of the grip and its rake, read from
-    // the original models. The left hand rides the foregrip and drops away
-    // while reloading. The pistol is held with the right hand only.
+    // weapon's units: just below the top of the grip, and its rake in degrees.
+    // The left hand rides the foregrip and drops away while reloading. The
+    // pistol is held with the right hand only.
     struct Socket
     {
         Vec3 at;
         float rake, size;
     };
-    static constexpr Socket grips[] = {{{-3.56f, -2.6f, 4.35f}, 20, 1.f},
-                                       {{-1.09f, -1.18f, 1.62f}, 13.5f, 1.12f},
-                                       {{-1.89f, -2.05f, 5.81f}, 16, 1.1f},
+    static constexpr Socket grips[] = {{{0, -.12f, -.03f}, 13, 1.f},
+                                       {{0, -.12f, -.04f}, 17, 1.12f},
+                                       {{0, -.12f, -.05f}, 20, 1.1f},
                                        {{-.6f, -.74f, 1.32f}, 5, 1.05f},
-                                       {{0, -.3f, -.36f}, 16, 1.05f},
-                                       {{0, -.34f, -.5f}, 12, 1.1f}};
+                                       {{0, -.12f, -.05f}, 19, 1.05f},
+                                       {{0, -.12f, -.03f}, 13, 1.1f}};
     static constexpr Socket holds[] = {{{0, 0, 0}, 0, 0},
-                                       {{-1.09f, -1.18f, 3.48f}, 7, 1.12f},
-                                       {{-1.89f, -2.28f, 8.19f}, 0, 1.1f},
+                                       {{0, .26f, 2.5f}, 4, 1.12f},
+                                       {{0, -.04f, 1.6f}, 0, 1.1f},
                                        {{-.6f, -.62f, 2.03f}, 0, 1.05f},
-                                       {{0, -.24f, 1.5f}, 0, 1.1f},
-                                       {{0, -.2f, 1.55f}, 0, 1.1f}};
+                                       {{0, -.04f, 1.9f}, 0, 1.1f},
+                                       {{0, .22f, 2.2f}, 4, 1.1f}};
     float hue = kTeamHues[me.skin % kMaxPlayers], noHue = -1;
     SetShaderValue(lit, loc.teamHue, &hue, SHADER_UNIFORM_FLOAT);
     auto glove = [&](const char *file, const Socket &socket, Vec3 shift) {
