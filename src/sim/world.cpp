@@ -1053,10 +1053,16 @@ void World::burst(const Projectile &p, Vec3 at, Vec3 normal)
 {
     switch (p.kind)
     {
-    case Shell::Rocket:
-        explode({p.owner, at, normal, rocket::radius, rules_.mode == GameMode::Heist ? 165.f : rocket::fullDamage,
+    case Shell::Rocket: {
+        // Atraco: a rocket from afar loses bite. The blast shrinks with the
+        // distance it flew, down to a little over half beyond 45 m.
+        const bool heist = rules_.mode == GameMode::Heist;
+        const float flown = p.age * rocket::speed;
+        const float reach = heist ? std::lerp(1.f, rocket::farBlast, std::clamp((flown - 10) / 35, 0.f, 1.f)) : 1.f;
+        explode({p.owner, at, normal, rocket::radius * reach, heist ? 165.f * (.7f + .3f * reach) : rocket::fullDamage,
                  panel::rocketRadius, Weapon::Rocket});
         break;
+    }
     case Shell::Frag:
         explode({p.owner, at, normal, 7.5f, 150, panel::fragRadius, kFragBlast});
         break;

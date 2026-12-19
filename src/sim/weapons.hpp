@@ -54,6 +54,7 @@ namespace rocket
 inline constexpr float speed = 80;       // RocketBullet::m_velocity
 inline constexpr float lifetime = 3;     // seconds
 inline constexpr float radius = 8;       // radioExplosion
+inline constexpr float farBlast = .55f;  // Atraco: share of the radius left past 45 m
 inline constexpr float fullDamage = 120; // inside a third of the radius
 inline constexpr float knockback = 26;   // m/s at the centre (rocket jumps)
 inline constexpr float selfDamageScale = .35f;
