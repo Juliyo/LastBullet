@@ -1097,25 +1097,37 @@ Buf mend(float root)
     return finish(reverb(b, .75f, .35f, .25f, .6f), .6f);
 }
 
-// A station being robbed: two tones that swap, like a shop alarm, a little
-// rough at the edges so it carries across the district.
+// A station being robbed: a police siren wailing. The tone sweeps up and
+// sags back down in two seconds; a square-ish wave pushed through a horn
+// speaker, a little overdriven, with the street bouncing it back. Each copy
+// fades in and out over a few hundredths so they chain without a click.
 Buf alarm()
 {
-    Buf b = blank(.9f);
+    Buf b = blank(kAlarmCycle + .06f);
+    Filter horn, body;
     float phase = 0;
     for (size_t i = 0; i < b.size(); i++)
     {
         const float t = seconds(i);
-        const float hz = t < .42f ? 880.f : 660.f;
+        const float u = std::fmod(t, kAlarmCycle) / kAlarmCycle;
+        // Quick to climb, slow to fall, like the motor of a real one.
+        const float sweep = u < .4f ? std::sin(u / .4f * kPi * .5f) : std::cos((u - .4f) / .6f * kPi * .5f);
+        const float hz = 620 + 780 * sweep;
         phase += hz / R;
-        const float x = phase - std::floor(phase);
-        const float square = (x < .5f ? 1.f : -1.f) * .35f + std::sin(2 * kPi * phase) * .65f;
-        const float half = t < .42f ? t : t - .42f;
-        const float gate = std::min(1.f, half / .01f) * std::min(1.f, (.4f - half) / .02f);
-        b[i] = square * std::max(0.f, gate) * .8f;
+        float x = 0;
+        for (int k = 1; k <= 9; k += 2)
+        {
+            x += std::sin(2 * kPi * phase * float(k)) / float(k); // odd harmonics: a square
+        }
+        x += .3f * std::sin(2 * kPi * phase * 2); // the horn is never symmetric
+        horn.run(x, 1700, .7f);
+        body.run(x, 900, 1.1f);
+        float y = std::tanh((horn.bp * 1.3f + body.bp * .7f) * 1.8f);
+        const float edge = std::min(1.f, t / .03f) * std::min(1.f, std::max(0.f, (float(b.size()) / R - t) / .06f));
+        b[i] = y * edge * .7f;
     }
-    lowpass(b, 5000);
-    return finish(reverb(b, .3f, .4f, .08f, .3f), .7f);
+    lowpass(b, 7000);
+    return finish(reverb(b, .5f, .5f, .1f, .3f), .7f);
 }
 
 // A bullet glancing off the dome: a bright glassy ping and the whine of

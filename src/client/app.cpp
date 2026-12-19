@@ -957,7 +957,7 @@ void Application::presentHeist(const GameEvent &e)
         say(mine ? "CAJA FUERTE ABIERTA" : team + " ABRE LA CAJA FUERTE");
         break;
     case HeistEvent::Taken:
-        audio->announce(gfx::Line::Taken);
+        // The host keeps quiet for the loot changing hands: it happens all the time.
         effects->pickup(e.a, gold);
         if (mine)
         {
@@ -971,7 +971,6 @@ void Application::presentHeist(const GameEvent &e)
         }
         break;
     case HeistEvent::Dropped:
-        audio->announce(gfx::Line::Dropped);
         gasp(.6f);
         effects->pickup(e.a, gold);
         audio->play(gfx::Cue::Portal, e.a, .9f, 1.3f);
@@ -1194,7 +1193,7 @@ void Application::heistAlarm(float dt)
         if(robbed<0) alarmClock=0;
         else if((alarmClock-=dt)<=0)
         {
-            alarmClock=.9f;
+            alarmClock=gfx::kAlarmCycle;
             if(loot[size_t(robbed)].owner==self.squad) audio->play2D(gfx::Cue::Alarm,.5f);
             else audio->play(gfx::Cue::Alarm,loot[size_t(robbed)].position,1.f);
         }

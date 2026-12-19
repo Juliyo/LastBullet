@@ -149,9 +149,11 @@ Audio::Audio(const std::filesystem::path &assets, bool mute)
                                      "double",  "triple", "rampage", "revived"};
     static_assert(std::size(files) == size_t(Line::Count));
     const auto booth = assets.parent_path() / "art" / "sounds" / "announcer";
-    for (size_t i = 0; i < std::size(files); i++)
+    for (size_t i = 0; i < std::size(files) * 3; i++)
     {
-        Wave w = LoadWave((booth / (std::string(files[i]) + ".wav")).string().c_str());
+        const size_t take = i / std::size(files);
+        const std::string name = std::string(files[i % std::size(files)]) + (take ? "-" + std::to_string(take + 1) : "");
+        Wave w = LoadWave((booth / (name + ".wav")).string().c_str());
         if (!IsWaveValid(w))
         {
             continue;
@@ -165,7 +167,8 @@ Audio::Audio(const std::filesystem::path &assets, bool mute)
         {
             pcm[k] = short(std::clamp(voice[k], -1.f, 1.f) * 32000);
         }
-        lines[i] = LoadSoundFromWave(Wave{unsigned(pcm.size()), unsigned(kForgeRate), 16, 1, pcm.data()});
+        lines[i % std::size(files)].push_back(
+            LoadSoundFromWave(Wave{unsigned(pcm.size()), unsigned(kForgeRate), 16, 1, pcm.data()}));
     }
     // The stands, recorded (tools/make_crowd.py).
     const auto stands = assets.parent_path() / "art" / "sounds" / "crowd";
@@ -204,7 +207,7 @@ void Audio::roar(float volume, float pitch)
 
 void Audio::announce(Line line)
 {
-    if (!enabled || !IsSoundValid(lines[size_t(line)]))
+    if (!enabled || lines[size_t(line)].empty())
     {
         return;
     }
@@ -252,9 +255,9 @@ Audio::~Audio()
     {
         UnloadMusicStream(ambience);
     }
-    for (auto &line : lines)
+    for (auto &takes : lines)
     {
-        if (IsSoundValid(line))
+        for (auto &line : takes)
         {
             UnloadSound(line);
         }
@@ -402,7 +405,16 @@ void Audio::update()
         pendingAge += dt;
         if (speaking <= 0)
         {
-            auto &sound = lines[size_t(pending.front())];
+            // Another take than the last time.
+            const size_t index = size_t(pending.front());
+            auto &takes = lines[index];
+            int take = int(random.range(0, float(takes.size()) - .001f));
+            if (takes.size() > 1 && take == lastTake[index])
+            {
+                take = (take + 1) % int(takes.size());
+            }
+            lastTake[index] = take;
+            auto &sound = takes[size_t(take)];
             SetSoundVolume(sound, 1.f);
             PlaySound(sound);
             speaking = float(sound.frameCount) / float(sound.stream.sampleRate) - .9f; // the echo may overlap

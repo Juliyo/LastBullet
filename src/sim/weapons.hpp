@@ -53,7 +53,8 @@ inline constexpr std::array<WeaponSpec, kWeaponCount> kWeapons{{
     {"SUBFUSIL", 13, 32, 4, .08f, 1.25f, .03f, .014f, 80, .01f, .78f, 14},
     // Three rounds for every pull, close together; the interval is between
     // bursts (burstGap apart inside one).
-    {"RÁFAGA", 17, 30, 4, .3f, 1.45f, .018f, .006f, 120, .014f, .75f, 27},
+    // 25 rounds; 18 each in Atraco, so 20 body shots bring down a heavy (350).
+    {"RÁFAGA", 17, 25, 4, .3f, 1.45f, .018f, .006f, 120, .014f, .75f, 18},
 }};
 // What a weapon looks and sounds like: the burst rifle is the assault rifle's.
 inline constexpr Weapon looks(Weapon w)

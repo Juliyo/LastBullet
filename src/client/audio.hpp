@@ -10,6 +10,9 @@
 
 namespace lb::gfx
 {
+// One wail of the siren of a station being robbed, in seconds: it is played back to back.
+inline constexpr float kAlarmCycle = 2.f;
+
 enum class Cue
 {
     ShootPistol,
@@ -146,7 +149,9 @@ class Audio
     bool enabled = false;
     std::array<Voice, size_t(Cue::Count)> voices;
     Music menuSong{}, ambience{};
-    std::array<Sound, size_t(Line::Count)> lines{};
+    // Every line has a few takes with other words, so the host does not repeat himself.
+    std::array<std::vector<Sound>, size_t(Line::Count)> lines{};
+    std::array<int, size_t(Line::Count)> lastTake{};
     std::vector<Line> pending;
     float pendingAge = 0, speaking = 0;
     Sound murmur{};
