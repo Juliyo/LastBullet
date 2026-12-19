@@ -344,8 +344,12 @@ Weapon Bot::chooseWeapon(float distanceToTarget)
     }
     if (world->state().match.mode == GameMode::Heist)
     {
-        // Two weapons for each build, and they never run out.
+        // One weapon a life, and it never runs out.
         const auto &build = spec(me().build);
+        if (!arsenal.has(build.secondary) || !arsenal.has(build.primary))
+        {
+            return arsenal.current;
+        }
         if (me().build == Build::Light)
         {
             return distanceToTarget < 24 ? build.primary : build.secondary;
@@ -1104,7 +1108,8 @@ Command Bot::think(const World &w)
         Vec3 dir = to.normalized();
         Weapon wpn = f.arsenal.current;
         float lo = wpn == Weapon::Sniper ? 25.f : wpn == Weapon::Rocket ? 12.f : wpn == Weapon::Shotgun ? 3.f : 6.f;
-        float hi = wpn == Weapon::Sniper ? 60.f : wpn == Weapon::Rocket ? 28.f : wpn == Weapon::Shotgun ? 7.f : 22.f;
+        float hi = wpn == Weapon::Sniper ? 60.f : wpn == Weapon::Rocket ? 28.f : wpn == Weapon::Shotgun ? 9.f
+                   : wpn == Weapon::Burst ? 18.f : 22.f;
         strafeTimer -= kTickDt;
         if (strafeTimer <= 0)
         {

@@ -293,6 +293,8 @@ const Gun kGuns[] = {
     {.9f, 2200, 1.4f, 480, 23, 1.25f, 60, 19, .5f, .85f, .85f, .17f, 1.4f, .55f, 2.4f},
     // Machine gun: short so the bursts stay clean.
     {.75f, 2450, .95f, 660, 52, 1.f, 86, 40, .5f, 1.1f, .78f, .13f, .8f, .2f, 2.2f},
+    // Burst gun: tight and bright, three of them back to back.
+    {1.f, 3300, .85f, 820, 58, .8f, 110, 44, .55f, 1.3f, .76f, .12f, .7f, .22f, 2.1f},
 };
 
 Buf shot(Weapon w, uint32_t seed, bool far)
@@ -334,9 +336,31 @@ Buf shot(Weapon w, uint32_t seed, bool far)
     }
     if (w == Weapon::Shotgun)
     {
-        hiss(b, .3f, .4f, 1200, 1700, 1.8f, .16f, random);
-        clack(b, .31f, .8f, .28f, random);
-        clack(b, .43f, .95f, .32f, random);
+        // A fat boom in the chest under the blast, and the shot rattling off
+        // whatever it hit a moment later.
+        Buf boom = blank(.7f);
+        float phase = 0;
+        Filter grit;
+        for (size_t i = 0; i < boom.size(); i++)
+        {
+            const float t = seconds(i);
+            phase += 2 * kPi * (46 + 95 * fall(t, 22)) / R;
+            grit.run(random.range(-1, 1), 3400, 1.1f);
+            float rattle = 0;
+            for (int k = 0; k < 7; k++)
+            {
+                rattle += strike(t - .035f - .011f * float(k) - .004f * float(k * k % 5), 180, .0004f);
+            }
+            boom[i] = std::sin(phase) * 1.2f * strike(t, 9, .0008f) + grit.bp * .5f * rattle;
+        }
+        add(b, boom, 0, .9f);
+        // The pump: a crisp rack back and forward, and the spent shell.
+        hiss(b, .36f, .46f, 1300, 1900, 1.8f, .2f, random);
+        clack(b, .37f, .75f, .55f, random, 1.3f);
+        clack(b, .5f, 1.f, .6f, random, 1.3f);
+        ring(b, .6f, {{3900, 22, .05f}, {6100, 30, .03f}}, .4f, random.range(.95f, 1.05f), random);
+        ring(b, .68f, {{4300, 26, .04f}}, .22f, random.range(.95f, 1.05f), random);
+        return finish(b, .97f, 1.5f);
     }
     return finish(b, .95f);
 }
@@ -395,6 +419,12 @@ Buf reload(Weapon w, uint32_t seed)
         }
         clack(b, 1.28f, .8f, .9f, random);
         clack(b, 1.42f, .95f, 1.f, random);
+        break;
+    case Weapon::Burst:
+        clack(b, .08f, 1.1f, .8f, random);
+        hiss(b, .14f, .26f, 1900, 2500, 2.f, .25f, random);
+        clack(b, .3f, 1.3f, .9f, random);
+        clack(b, .62f, .95f, 1.f, random, 1.2f);
         break;
     case Weapon::Machine:
         clack(b, .1f, .8f, .9f, random);
@@ -1008,6 +1038,65 @@ Buf scan()
     return finish(reverb(b, .85f, .25f, .35f, 1.f), .75f);
 }
 
+// The heavy pilot's effort as it charges: a short grunt through the teeth,
+// mostly breath with a little voice under it, and the first heavy stomp.
+// Kept soft and dark so it sits under the gunfire instead of on top of it.
+Buf fury(uint32_t seed)
+{
+    Random random(seed);
+    Buf b = blank(.7f);
+    Filter glottis, f1, f2, f3, air, stomp;
+    float phase = 0, jitter = 0;
+    const float pitch = random.range(.92f, 1.06f), open = random.range(.92f, 1.02f);
+    for (size_t i = 0; i < b.size(); i++)
+    {
+        const float t = seconds(i);
+        // A real throat never holds a pitch: a slow drift and a little jitter.
+        if (i % 160 == 0)
+        {
+            jitter = random.range(-.04f, .04f);
+        }
+        const float hz = pitch * (96 + 18 * std::exp(-t * 9)) * (1 + jitter + .02f * std::sin(t * 31));
+        phase += hz / R;
+        // A soft pulse rather than a buzz: the saw rounded off by the throat.
+        glottis.run((phase - std::floor(phase)) * 2 - 1, 700, .7f);
+        const float noise = random.range(-1, 1);
+        const float voice = glottis.lp * 1.6f * (1 + .25f * random.range(-1, 1));
+        const float source = voice * .45f + noise * .55f; // more breath than voice
+        f1.run(source, 620 * open, 2.6f);
+        f2.run(source, 1150 * open, 3.f);
+        f3.run(source, 2500, 3.5f);
+        air.run(noise, 900, .9f);
+        stomp.run(noise, 90, .8f);
+        const float level = std::min(1.f, t / .035f) * std::exp(-std::max(0.f, t - .12f) * 6.5f);
+        b[i] = (f1.bp + f2.bp * .6f + f3.bp * .2f) * level * .8f + air.bp * .25f * level +
+               stomp.lp * 2.f * strike(t - .02f, 16, .003f);
+    }
+    lowpass(b, 4200);
+    return finish(reverb(b, .35f, .55f, .04f, .2f), .55f);
+}
+
+// The healing beam: a soft, warm swell with a little shimmer on top, round
+// enough to listen to for seconds on end.
+Buf mend(float root)
+{
+    Buf b = blank(.9f);
+    for (size_t i = 0; i < b.size(); i++)
+    {
+        const float t = seconds(i);
+        const float glide = 1 + .03f * (1 - std::exp(-t * 8));
+        auto voice = [&](float hz, float level) {
+            const float p = 2 * kPi * hz * glide * t;
+            return (std::sin(p) + .18f * std::sin(2 * p) + .05f * std::sin(3 * p)) * level;
+        };
+        const float body = voice(root, .5f) + voice(root * 1.5f, .3f) + voice(root * 2, .16f);
+        const float shimmer = std::sin(2 * kPi * root * 4 * t + 2 * std::sin(2 * kPi * 6 * t)) * .06f;
+        const float envelope = std::min(1.f, t / .09f) * std::exp(-std::max(0.f, t - .09f) * 3.6f);
+        b[i] = (body + shimmer * std::min(1.f, t / .2f)) * envelope;
+    }
+    return finish(reverb(b, .75f, .35f, .25f, .6f), .6f);
+}
+
 Buf motif(float first, float second, float length)
 {
     Buf b = blank(length);
@@ -1033,10 +1122,10 @@ void forgeSounds(const std::function<void(Forged &&)> &sink)
 {
     auto put = [&](Cue cue, Buf b, int voices, bool far = false) { sink({cue, far, voices, std::move(b)}); };
     constexpr Cue shots[] = {Cue::ShootPistol, Cue::ShootAssault, Cue::ShootSniper,
-                             Cue::ShootRocket, Cue::ShootShotgun, Cue::ShootMachine};
-    constexpr Cue reloads[] = {Cue::ReloadPistol, Cue::ReloadAssault, Cue::ReloadSniper,
-                               Cue::ReloadRocket, Cue::ReloadShotgun, Cue::ReloadMachine};
-    constexpr int shotVoices[] = {6, 10, 4, 4, 5, 12};
+                             Cue::ShootRocket, Cue::ShootShotgun, Cue::ShootMachine, Cue::ShootBurst};
+    constexpr Cue reloads[] = {Cue::ReloadPistol, Cue::ReloadAssault, Cue::ReloadSniper, Cue::ReloadRocket,
+                               Cue::ReloadShotgun, Cue::ReloadMachine, Cue::ReloadBurst};
+    constexpr int shotVoices[] = {6, 10, 4, 4, 5, 12, 9};
     for (int w = 0; w < kWeaponCount; w++)
     {
         for (uint32_t v = 0; v < 3; v++)
@@ -1088,6 +1177,14 @@ void forgeSounds(const std::function<void(Forged &&)> &sink)
     put(Cue::Ping, motif(880, 1320, .39f), 3);
     put(Cue::Alert, motif(830, 622, .42f), 3);
     put(Cue::Aid, motif(392, 587, .34f), 3);
+    for (float root : {261.6f, 293.7f, 329.6f})
+    {
+        put(Cue::Mend, mend(root), 3);
+    }
+    for (uint32_t v = 0; v < 3; v++)
+    {
+        put(Cue::Fury, fury(1700 + v), 3);
+    }
     put(Cue::Cancel, motif(297, 196, .29f), 3);
     put(Cue::Ready, motif(659, 988, .35f), 3);
     put(Cue::VaultOpen, vaultOpen(31), 2);

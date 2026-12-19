@@ -320,7 +320,8 @@ void Audio::play(Cue cue, Vec3 at, float volume, float pitch)
     Vec3 d = at - listener;
     float dist = d.length();
     const bool loud = cue == Cue::Explosion || cue == Cue::Crumble || cue == Cue::VaultOpen || cue == Cue::Payout;
-    const bool gun = cue <= Cue::ShootRocket || cue == Cue::ShootShotgun || cue == Cue::ShootMachine;
+    const bool gun =
+        cue <= Cue::ShootRocket || cue == Cue::ShootShotgun || cue == Cue::ShootMachine || cue == Cue::ShootBurst;
     float reference = loud ? 14.f : gun ? 10.f : cue == Cue::Footstep ? 5.f : 8.f;
     float gain = reference / std::max(reference, dist);
     // Gunfire and blasts carry across the district: their distant versions

@@ -47,11 +47,11 @@ struct BuildSpec
     float gadgetDelay, grenadeDelay;
 };
 inline constexpr std::array<BuildSpec, kBuildCount> kBuilds{{
-    {"LIGERA", 150, 1.12f, Weapon::Shotgun, Weapon::Sniper, "IMPULSO", "CAMUFLAJE", "FRAGMENTACIÓN", Shell::Frag,
+    {"LIGERA", 150, 1.f, Weapon::Burst, Weapon::Sniper, "IMPULSO", "CAMUFLAJE", "FRAGMENTACIÓN", Shell::Frag,
      1 / 3.f, 1 / 12.f, 17, 10},
-    {"MEDIA", 250, 1.f, Weapon::Assault, Weapon::Pistol, "RAYO CURATIVO", "TRAMPOLÍN", "GAS", Shell::Gas, .2f, .12f, 13,
+    {"MEDIA", 250, .9f, Weapon::Assault, Weapon::Shotgun, "RAYO CURATIVO", "TRAMPOLÍN", "GAS", Shell::Gas, .2f, .12f, 13,
      13},
-    {"PESADA", 350, .88f, Weapon::Machine, Weapon::Rocket, "EMBESTIDA", "CÚPULA", "INCENDIARIA", Shell::Fire, 1.f,
+    {"PESADA", 350, .79f, Weapon::Machine, Weapon::Rocket, "EMBESTIDA", "CÚPULA", "INCENDIARIA", Shell::Fire, 1.f,
      1 / 11.f, 21, 13},
 }};
 inline const BuildSpec &spec(Build b)
@@ -62,13 +62,13 @@ inline const BuildSpec &spec(Build b)
 namespace kit
 {
 inline constexpr float dashSpeed = 41.f, dashTime = .2f;
-inline constexpr float chargeSpeed = 27.f, chargeTime = 1.15f;
+inline constexpr float chargeSpeed = 28.f, chargeTime = 1.6f; // about 45 m
 inline constexpr int chargeDamage = 110;
 inline constexpr float beamReach = 30.f, beamHeal = 60.f; // per second
 inline constexpr float beamStart = .12f;                  // gauge needed to switch it on
 inline constexpr float cloakTime = 7.f;
 inline constexpr float regenDelay = 7.f, regenRate = 55.f;
-inline constexpr float padSpeed = 27.f, padRadius = 1.7f;
+inline constexpr float padSpeed = 35.f, padRadius = 1.7f;
 inline constexpr float domeRadius = 5.2f;
 inline constexpr int16_t domeHealth = 450;
 inline constexpr float domeTime = 11.f, padTime = 30.f, fireTime = 6.f, gasTime = 8.f;

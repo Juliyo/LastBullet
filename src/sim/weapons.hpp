@@ -14,10 +14,11 @@ enum class Weapon : uint8_t
     Assault,
     Sniper,
     Rocket,
-    Shotgun, // Atraco only, like the next one
-    Machine
+    Shotgun, // Atraco only, like the next ones
+    Machine,
+    Burst // three rounds a pull, the light build's
 };
-inline constexpr int kWeaponCount = 6;
+inline constexpr int kWeaponCount = 7;
 inline constexpr int kStages = 4; // weapons that Arsenal goes through
 
 struct WeaponSpec
@@ -45,9 +46,14 @@ inline constexpr std::array<WeaponSpec, kWeaponCount> kWeapons{{
     // A bolt action: the bolt is worked between shots (the view model shows it).
     {"SNIPER", 100, 5, 2, 1.3f, 1.f, .014f, 0, 400, .05f, .34f, 145},
     {"LANZACOHETES", 0, 5, 2, .35f, 1.5f, 0, 0, 0, .05f, .85f, 0},
-    {"ESCOPETA", 18, 6, 4, .92f, 1.5f, .055f, .036f, 45, .07f, .85f, 26, 10},
+    {"ESCOPETA", 18, 6, 4, .92f, 1.5f, .055f, .036f, 48, .07f, .85f, 26, 10},
     {"AMETRALLADORA", 15, 70, 3, .092f, 2.6f, .042f, .02f, 130, .011f, .8f, 20},
+    // Three rounds for every pull, close together; the interval is between
+    // bursts (burstGap apart inside one).
+    {"RÁFAGA", 16, 27, 4, .36f, 1.25f, .022f, .008f, 95, .016f, .76f, 23},
 }};
+inline constexpr int burstRounds = 3;
+inline constexpr float burstGap = .065f;
 
 namespace rocket
 {
@@ -104,10 +110,9 @@ struct Arsenal
         current = pending = w;
         give(w);
     }
-    void loadout(Weapon primary, Weapon secondary)
+    void loadout(Weapon only)
     {
-        equipOnly(primary);
-        give(secondary);
+        equipOnly(only);
         endless = true;
     }
     // Picking up a weapon refills it, as WeaponSystem::setWeapon did.

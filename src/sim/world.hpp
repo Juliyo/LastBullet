@@ -34,6 +34,7 @@ struct Command
     bool ability = false, gadget = false, grenade = false, grab = false;
     bool zip = false;  // the use key pressed: take hold of a zipline within reach
     int8_t build = -1; // request to play another build from the next spawn on
+    int8_t arm = -1;   // and which of its two weapons, -1 keeps the choice
     // The world tick (in quarters) shown on screen when this was sampled, for
     // lag compensation. 0: not given (bots).
     uint32_t seen = 0;
@@ -80,6 +81,7 @@ struct Fighter
 
     // Atraco only.
     Build build = Build::Medium, wanted = Build::Medium;
+    uint8_t arm = 0; // weapon of the build for the next spawn: 0 the first, 1 the second
     int16_t vitality = 100;          // full health
     Gear gear = Gear::Weapon;
     float scanner = 0, pingDelay = 0;
@@ -614,6 +616,8 @@ class World
     static constexpr double kMaxRewind = 15; // ticks, a quarter of a second
     std::array<Trail, 32> trail_{};
     std::array<uint32_t, kMaxPlayers> seen_{};
+    std::array<uint8_t, kMaxPlayers> burstLeft_{}; // rounds of the current burst still to go
+    std::array<float, kMaxPlayers> burstClock_{};
     bool pastPosition(int i, double t, Vec3 &out) const;
 
     void spawn(int slot);
@@ -645,7 +649,7 @@ class World
     // kit.cpp
     void equip(int slot);
     Build missingBuild(int slot) const;
-    void changeBuild(int slot, int build);
+    void changeBuild(int slot, int build, bool armed = false);
     void updateKit(int slot, const Command &c);
     void useGadget(int slot);
     void lob(int slot);
@@ -657,7 +661,7 @@ class World
     void updateDevices();
     void updateFallen();
     void place(Device d);
-    int domeAcross(Vec3 from, Vec3 to, Vec3 *at = nullptr) const;
+    int domeAcross(Vec3 from, Vec3 to, Vec3 *at = nullptr, int owner = -1) const;
     void hurtDome(int index, int amount);
     // demolition.cpp
     void hitPanel(int index, int amount);

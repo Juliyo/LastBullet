@@ -190,6 +190,29 @@ side([(.9, -.9), (.75, -1.5), (.1, -1.5), (-.1, -.9)], .5, DARK, .06)           
 box((0, .4, -1.55), (.56, .8, .1), RUBBER, .03)
 save('Machine')
 
+# ---------------------------------------------------------------------- burst --
+# The light's burst gun: short and stubby, a yellow body over a dark lower,
+# a vertical grip up front, a long magazine and a stubby folding stock.
+side([(.0, -.7), (.0, 1.35), (.3, 1.35), (.3, -.7)], .38, DARK, .05)                        # lower
+side([(.3, -.8), (.3, 1.9), (.74, 1.9), (.8, 1.4), (.8, -.5), (.62, -.8)], .44, YELLOW, .06)  # upper
+box((.225, .55, .5), (.01, .16, 1.6), INK, 0)
+box((-.225, .55, .5), (.01, .16, 1.6), INK, 0)
+for k in range(3):
+    box((0, .52, 1.95+k*.14), (.46, .3, .06), INK, 0)                                         # cooling fins
+cyl((0, .52, 2.5), Z, .09, .7, STEEL, .02, 12)
+muzzle(2.72, .13, .52, .26)
+rail(-.5, 1.3, .8)
+red_dot(.25, .86, .42)
+side([(.02, .3), (.02, .62), (-1.15, .78), (-1.2, .46)], .26, DARK, .04)                      # magazine
+box((0, -1.2, .62), (.3, .1, .4), ORANGE, .03, Matrix.Rotation(-.14, 3, 'X'))
+side([(.0, 1.38), (.0, 1.72), (-.72, 1.66), (-.72, 1.44)], .24, GRIP, .05)                    # vertical grip
+box((0, -.74, 1.55), (.28, .08, .3), ORANGE, .02)
+side([(.62, -.8), (.62, -1.55), (.42, -1.6), (.36, -.8)], .3, INK, .04)                        # folding stock
+box((0, .42, -1.62), (.34, .44, .1), RUBBER, .03)
+pistol_grip(.32, .3, .9)
+trigger(.15, .5)
+save('Burst')
+
 # --------------------------------------------------------------------- rocket --
 # The heavy's launcher: a fat white tube on the shoulder, an orange warhead
 # peeking out of the front, a flared exhaust and a flip-up frame sight.

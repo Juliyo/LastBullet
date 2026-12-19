@@ -88,6 +88,7 @@ struct HudInfo
     bool hosting = false, online = false;
     float hitMarker = 0, hurt = 0, notice = 0, spread = 0;
     float cashoutTime = -10; // a vault paid out: the banner of the moment
+    float dash = 0;          // the heavy charge, 1 to 0: speed lines
     int cashoutAmount = 0, cashoutSquad = -1;
     std::string noticeText;
     Feedback feedback;
@@ -110,6 +111,7 @@ class Interface
     std::string message;
     int squadRequest = -1; // chosen in the lobby, taken by the next command
     int buildRequest = -1; // chosen in the lobby or before a spawn
+    int armRequest = -1;   // and the weapon of the build: 0 the first, 1 the second
     void show(Screen s);
     // Draws the current page (and the HUD when a match is shown).
     Action draw(Settings &settings, const HudInfo *hud);

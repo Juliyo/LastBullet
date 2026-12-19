@@ -937,7 +937,16 @@ void matches(std::shared_ptr<const MapData> map)
                 else if (++still[size_t(i)] == kTickRate * 15)
                 {
                     stalls++;
-                    perched += i != session.localSlot() && f.motor.position.y > 12;
+                    // Up high and nowhere near a station or a vault to defend.
+                    auto guarding = [&] {
+                        const auto &map = session.simulation().map();
+                        for (const auto &mach : map.stations)
+                            if (distance(mach.position, f.motor.position) < 14) return true;
+                        for (const auto &mach : map.vaults)
+                            if (distance(mach.position, f.motor.position) < 14) return true;
+                        return false;
+                    };
+                    perched += i != session.localSlot() && f.motor.position.y > 12 && !guarding();
                     if (std::getenv("LB_STALLS"))
                     {
                         std::printf("   stall %s at (%.1f, %.1f, %.1f) hauling %d holding %d\n", f.name.c_str(),

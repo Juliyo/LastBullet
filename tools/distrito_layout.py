@@ -509,7 +509,6 @@ for sector in range(3):
     solid('crate', -4.5, 16, 40.4, 1.6, 2.4, 3.6)
     objective(vaults, 'vault', (3.6, 16, 40.4), (2.6, 2.7, 2.6), (3.6, 16, 37.4))
     objective(stations, 'station', (-3, 8, 40), (2.2, 2.9, 1.4), (-3, 8, 37.4))
-    launch((-10, 0, 17), (-9, 8, 25.6), 1.4)
     launch((5.2, 16, 34.6), (0, 16, 6.9), 1.55)
     link(place((0, 16, 8.3)), place((0, 8, 14)), False)
     link(place((0, 24, 4)), place((0, 8, 14)), False)
@@ -572,7 +571,7 @@ for sector in range(3):
     solid('crate', 9, 0, 21.5, 5, 2.4, 1.8)
     solid('kiosk', 11, 0, 31.5, 4.4, 4.6, 4.4)
     solid('kiosk', -11, 0, 31.5, 4.4, 4.6, 4.4)
-    launch((0, 0, 17.5), (0, 8, 8.2), 1.4)
+
     item('RocketLauncherDrop', (0, 8, 26.4))
     item('AsaltoDrop', (-6.4, 0, 33))
     item('LifeObject', (7, 0, 54))

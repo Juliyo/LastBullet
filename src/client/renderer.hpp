@@ -166,6 +166,7 @@ class Renderer
     Weapon shownWeapon = Weapon::Pistol;
     bool shownHealer = false;
     float viewSprint = 0, viewWork = 0, viewGear = 0; // first person: sprint, busy hands, gadget out
+    float viewDash = 0;                               // the heavy charge: weapon tucked in
     Gear shownGear = Gear::Weapon;
     struct Loc
     {

@@ -41,7 +41,12 @@ void World::equip(int slot)
     const auto &s = spec(f.build);
     f.health = f.vitality = s.health;
     f.motor.pace = s.pace;
-    f.arsenal.loadout(s.primary, s.secondary);
+    // One weapon a life, chosen with the build before coming out.
+    if (f.bot)
+    {
+        f.arm = uint8_t(random_.unit() < .5f ? 0 : 1);
+    }
+    f.arsenal.loadout(f.arm ? s.secondary : s.primary);
     f.energy = 1;
     f.gadget = f.grenade = f.cloak = f.quiet = f.scanner = f.pingDelay = 0;
     f.gear = Gear::Weapon;
@@ -49,7 +54,7 @@ void World::equip(int slot)
     f.abilityHeld = f.loaded = false;
 }
 
-void World::changeBuild(int slot, int build)
+void World::changeBuild(int slot, int build, bool armed)
 {
     auto &f = state_.fighters[size_t(slot)];
     if (!f.active || build >= kBuildCount)
@@ -57,7 +62,10 @@ void World::changeBuild(int slot, int build)
         return;
     }
     f.wanted = Build(build);
-    if (state_.match.phase != Phase::Playing && f.alive() && f.build != f.wanted)
+    // Before the round, what is chosen is what one holds.
+    const auto &s = spec(f.wanted);
+    const bool other = !f.arsenal.has(f.arm ? s.secondary : s.primary);
+    if (state_.match.phase != Phase::Playing && f.alive() && (f.build != f.wanted || (armed && other)))
     {
         equip(slot);
     }
@@ -65,14 +73,16 @@ void World::changeBuild(int slot, int build)
 
 // ----------------------------------------------------------------- shields --
 // A shot that goes in or out of a dome stops at it.
-int World::domeAcross(Vec3 from, Vec3 to, Vec3 *at) const
+int World::domeAcross(Vec3 from, Vec3 to, Vec3 *at, int owner) const
 {
+    // A squad's own shots and shells pass through its domes.
+    const int squad = owner >= 0 ? int(state_.fighters[size_t(owner)].squad) : -1;
     int found = -1;
     float nearest = 2;
     for (size_t i = 0; i < state_.devices.size(); i++)
     {
         const auto &d = state_.devices[i];
-        if (d.kind != DeviceKind::Dome)
+        if (d.kind != DeviceKind::Dome || int(d.squad) == squad)
         {
             continue;
         }
@@ -173,7 +183,15 @@ int WorldState::healTarget(int slot,const PhysicsWorld &physics) const
         if(!o.alive() || !allied(slot,i)) continue;
         Vec3 to=o.chest()-eye;
         float facing=to.normalized().dot(view)+(i==f.beam?.15f:0.f);
-        if(to.lengthSq()<kit::beamReach*kit::beamReach && facing>best && physics.lineOfSight(eye,o.chest()))
+        // Any part of the mate in sight is enough: the head over a crate,
+        // the legs under a rail, a shoulder past a corner.
+        auto seen=[&]{
+            const Vec3 right=forwardFrom(o.yaw).cross({0,1,0}).normalized()*.4f;
+            for(Vec3 part:{o.chest(),o.eye(),o.motor.position+Vec3{0,.35f,0},o.chest()+right,o.chest()-right})
+                if(physics.lineOfSight(eye,part)) return true;
+            return false;
+        };
+        if(to.lengthSq()<kit::beamReach*kit::beamReach && facing>best && seen())
         {
             best=facing;
             target=i;
@@ -229,7 +247,7 @@ void World::updateKit(int slot, const Command &c)
     if (f.build == Build::Medium)
     {
         int best = -1;
-        if (c.ability && !c.use && !busy && f.motor.zip<0 && f.energy > (f.beam >= 0 ? 0.f : kit::beamStart))
+        if (c.ability && !c.use && !busy && f.energy > (f.beam >= 0 ? 0.f : kit::beamStart)) // on a zipline too
         {
             // A mate at full health stays on the beam; the health just tops out.
             best=state_.healTarget(slot,*physics_);

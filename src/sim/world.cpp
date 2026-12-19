@@ -547,7 +547,8 @@ MoveResult World::simulateMovement(const PhysicsWorld &physics, Fighter &f, cons
         if (f.build != Build::Medium)
         {
             f.energy = std::min(1.f, f.energy + build.recharge * kTickDt);
-            if (press && f.energy >= build.cost - .001f && !f.loaded && f.motor.zip < 0)
+            // The light one dashes with the loot in its arms too.
+            if (press && f.energy >= build.cost - .001f && (!f.loaded || f.build == Build::Light) && f.motor.zip < 0)
             {
                 const bool light = f.build == Build::Light;
                 f.energy -= build.cost;
@@ -694,10 +695,32 @@ void World::updateFighter(int slot, const Command &c)
         }
         return;
     }
+    // The rest of a burst follows the first round on its own.
+    auto &burst = burstLeft_[size_t(slot)];
+    if (burst > 0)
+    {
+        if (arsenal.current != Weapon::Burst || arsenal.loaded() <= 0 || arsenal.reloading > 0 ||
+            f.gear != Gear::Weapon || f.beam >= 0)
+        {
+            burst = 0;
+        }
+        else if ((burstClock_[size_t(slot)] -= kTickDt) <= 1e-4f)
+        {
+            fire(slot);
+            burst--;
+            burstClock_[size_t(slot)] = burstGap;
+        }
+        return;
+    }
     if (c.fire && arsenal.ready() && f.motor.dashTime <= 0 && f.gear==Gear::Weapon &&
         (rules_.mode!=GameMode::Heist || (!c.grab && !c.gadget && !c.grenade && !c.scan && f.beam<0)))
     {
         fire(slot);
+        if (arsenal.current == Weapon::Burst)
+        {
+            burst = uint8_t(burstRounds - 1);
+            burstClock_[size_t(slot)] = burstGap;
+        }
     }
 }
 
@@ -778,7 +801,7 @@ void World::fire(int slot)
         const int drum = heist ? barrelOnRay(eye, dir, reach) : -1;
         Vec3 end = wall.hit && victim < 0 && drum < 0 ? wall.point : eye + dir * reach;
         Vec3 shield;
-        const int blocked = heist ? domeAcross(eye, end, &shield) : -1;
+        const int blocked = heist ? domeAcross(eye, end, &shield, slot) : -1;
         const int power = heist ? s.heistDamage : s.damage;
         const bool solid = wall.hit && victim < 0 && drum < 0 && blocked < 0;
         if (pellet == 0)
@@ -797,7 +820,7 @@ void World::fire(int slot)
         }
         else if (victim >= 0)
         {
-            float falloff = s.pellets > 1 ? std::clamp(1.3f - reach / 32.f, .3f, 1.f) : 1.f;
+            float falloff = s.pellets > 1 ? std::clamp(1.3f - reach / 38.f, .4f, 1.f) : 1.f;
             pelletHits[size_t(victim)]++;
             // Above the shoulders. In Atraco it hurts more, as in the arena shows.
             const bool head = end.y > state_.fighters[size_t(victim)].eye().y - .55f;
@@ -1016,7 +1039,7 @@ void World::updateProjectiles()
             i++;
             continue;
         }
-        if (int dome = domeAcross(p.position, next, &shield); dome >= 0)
+        if (int dome = domeAcross(p.position, next, &shield, p.owner); dome >= 0)
         {
             hurtDome(dome, thrown ? 60 : 160);
             Projectile copy = p;
@@ -1124,7 +1147,8 @@ void World::explode(const Blast &b)
         for (int k = int(state_.devices.size()) - 1; k >= 0; k--)
         {
             const auto &d = state_.devices[size_t(k)];
-            if (d.kind == DeviceKind::Dome && distance(d.position, at) < kit::domeRadius + b.radius * .5f)
+            if (d.kind == DeviceKind::Dome && distance(d.position, at) < kit::domeRadius + b.radius * .5f &&
+                (b.owner < 0 || d.squad != state_.fighters[size_t(b.owner)].squad))
             {
                 hurtDome(k, int(b.damage));
             }
@@ -1139,7 +1163,7 @@ void World::explode(const Blast &b)
         }
         Vec3 center = f.chest();
         float d = distance(center, at);
-        if (d >= b.radius || !physics_->lineOfSight(at, center) || domeAcross(at, center) >= 0)
+        if (d >= b.radius || !physics_->lineOfSight(at, center) || domeAcross(at, center, nullptr, b.owner) >= 0)
         {
             continue;
         }
@@ -1188,7 +1212,7 @@ void World::step()
             commands[i].jump = commands[i].reload = false;
         commands[i].gadget = commands[i].grenade = commands[i].grab = false;
             commands[i].scan = commands[i].ping = false;
-            commands[i].select = commands[i].squad = commands[i].build = -1;
+            commands[i].select = commands[i].squad = commands[i].build = commands[i].arm = -1;
         }
         seen_[size_t(i)] = commands[i].seen;
     }
@@ -1204,9 +1228,14 @@ void World::step()
     }
     for (int i = 0; m.mode == GameMode::Heist && i < kMaxPlayers; i++)
     {
-        if (commands[size_t(i)].build >= 0)
+        if (commands[size_t(i)].build >= 0 || commands[size_t(i)].arm >= 0)
         {
-            changeBuild(i, commands[size_t(i)].build);
+            auto &f = state_.fighters[size_t(i)];
+            if (commands[size_t(i)].arm >= 0)
+            {
+                f.arm = uint8_t(commands[size_t(i)].arm);
+            }
+            changeBuild(i, commands[size_t(i)].build >= 0 ? commands[size_t(i)].build : int(f.wanted), true);
         }
     }
     if (m.phase == Phase::Lobby)

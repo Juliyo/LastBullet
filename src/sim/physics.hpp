@@ -16,7 +16,7 @@ inline constexpr float eyeHeight = 3.45f;
 inline constexpr float stepHeight = .65f;
 inline constexpr float zipReach = 3.8f, zipBelow = 4.6f, zipAbove = 2.3f; // where E takes hold of a cable
 inline constexpr float runSpeed = 15.f;
-inline constexpr float sprintScale = 1.27f;
+inline constexpr float sprintScale = 1.2f;
 inline constexpr float groundResponse = 11.f; // 1/s, how fast velocity follows input
 inline constexpr float airResponse = 2.2f;
 inline constexpr float gravity = 32.f;

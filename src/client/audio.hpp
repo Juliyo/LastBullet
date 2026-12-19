@@ -60,6 +60,10 @@ enum class Cue
     Gasp,
     Arrive, // the arena drops a pilot in; also the final buzzer
     Tick,   // a second of the final countdown
+    ShootBurst,
+    ReloadBurst,
+    Fury, // the heavy pilot's roar as it charges
+    Mend, // the healing beam, a soft pulse
     Count
 };
 

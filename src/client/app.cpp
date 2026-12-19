@@ -37,13 +37,17 @@ const char *pickupName(PickupKind k)
 gfx::Cue shootCue(Weapon w)
 {
     constexpr gfx::Cue cues[] = {gfx::Cue::ShootPistol, gfx::Cue::ShootAssault, gfx::Cue::ShootSniper,
-                                 gfx::Cue::ShootRocket, gfx::Cue::ShootShotgun, gfx::Cue::ShootMachine};
+                                 gfx::Cue::ShootRocket, gfx::Cue::ShootShotgun, gfx::Cue::ShootMachine,
+                                 gfx::Cue::ShootBurst};
+    static_assert(std::size(cues) == kWeaponCount);
     return cues[size_t(w)];
 }
 gfx::Cue reloadCue(Weapon w)
 {
     constexpr gfx::Cue cues[] = {gfx::Cue::ReloadPistol, gfx::Cue::ReloadAssault, gfx::Cue::ReloadSniper,
-                                 gfx::Cue::ReloadRocket, gfx::Cue::ReloadShotgun, gfx::Cue::ReloadMachine};
+                                 gfx::Cue::ReloadRocket, gfx::Cue::ReloadShotgun, gfx::Cue::ReloadMachine,
+                                 gfx::Cue::ReloadBurst};
+    static_assert(std::size(cues) == kWeaponCount);
     return cues[size_t(w)];
 }
 } // namespace
@@ -178,7 +182,7 @@ void Application::leave()
     accumulator = notice = viewKick = hitMarker = hurt = aimBlend = landDip = roll = 0;
     jumpLatch = reloadLatch = fireLatch = zipLatch = false;
     kitInput={};
-    sprintBlend=speedKick=aidBeep=0;
+    sprintBlend=speedKick=aidBeep=dashFx=0;
     robbing=-1;
     selectLatch = -1;
     stepTimers.fill(0);
@@ -285,7 +289,13 @@ void Application::latchInput(bool active)
             kitInput={};
             for(int i=0;i<kBuildCount;++i)
             {
-                if(IsKeyPressed(KEY_ONE+i)) ui->buildRequest=i;
+                if(IsKeyPressed(KEY_ONE+i))
+                {
+                    // The class already chosen: its other weapon.
+                    const auto &mine=session->state().fighters[size_t(session->localSlot())];
+                    if(int(mine.wanted)==i) ui->armRequest=1-mine.arm;
+                    else ui->buildRequest=i;
+                }
             }
         }
     }
@@ -394,6 +404,7 @@ Command Application::sampleInput(bool active)
     }
     c.squad = int8_t(std::exchange(ui->squadRequest, -1));
     c.build = int8_t(std::exchange(ui->buildRequest, -1));
+    c.arm = int8_t(std::exchange(ui->armRequest, -1));
     if(!active) kitInput={};
     jumpLatch = reloadLatch = fireLatch = zipLatch = false;
     selectLatch = -1;
@@ -621,7 +632,7 @@ void Application::present(const GameEvent &e)
         audio->play(shootCue(w), e.a, local ? .7f : 1.f);
         if (local)
         {
-            renderer->kick(w == Weapon::Assault || w == Weapon::Machine ? .35f : 1.f);
+            renderer->kick(w == Weapon::Assault || w == Weapon::Machine ? .35f : w == Weapon::Burst ? .45f : 1.f);
             viewKick += spec(w).recoil;
             if (w == Weapon::Rocket || w == Weapon::Shotgun)
             {
@@ -1044,9 +1055,16 @@ void Application::presentKit(const GameEvent &e)
         audio->play(gfx::Cue::Launch, e.a, volume, 1.7f);
         break;
     case KitEvent::Charge:
-        if(mine) speedKick=1;
+        // The heavy's charge: a roar, the camera punching forward, speed lines.
+        if(mine)
+        {
+            speedKick=1;
+            dashFx=1;
+            dashDir=e.b;
+        }
         effects->boost(e.a, e.b.normalized());
         audio->play(gfx::Cue::Launch, e.a, volume, .62f);
+        audio->play(gfx::Cue::Fury, e.a, mine ? .5f : .6f);
         break;
     case KitEvent::Cloak:
         effects->spawnFlash(e.a, {120, 235, 255, 160});
@@ -1157,8 +1175,8 @@ void Application::heistAlarm(float dt)
         if(!healing) aidBeep=0;
         else if((aidBeep-=dt)<=0)
         {
-            aidBeep=.55f;
-            audio->play2D(gfx::Cue::Aid,.31f,self.beam>=0?1.12f:.92f);
+            aidBeep=.62f;
+            audio->play2D(gfx::Cue::Mend,.42f,self.beam>=0?1.f:.84f);
         }
     }
     float progress = 0;
@@ -1263,7 +1281,9 @@ Camera3D Application::matchCamera(float alpha) const
     cam.projection = CAMERA_PERSPECTIVE;
     const auto &f = s.fighters[size_t(me)];
     float zoom = 1 + (spec(f.arsenal.current).aimZoom - 1) * aimBlend;
-    float rush=settings.reducedMotion ? 0.f : (sprintBlend*6.f+speedKick*5.f)*(1-aimBlend);
+    // A sharp punch of the field of view at the dash, then a slow release.
+    const float punch = dashFx * dashFx * 16.f;
+    float rush=settings.reducedMotion ? 0.f : (sprintBlend*6.f+speedKick*5.f+punch)*(1-aimBlend);
     cam.fovy = verticalFov(float(settings.fov)+rush) * zoom;
     if (!f.alive())
     {
@@ -1361,6 +1381,7 @@ HudInfo Application::hudFor(const Camera3D &camera) const
     h.notice = notice;
     h.noticeText = noticeText;
     h.cashoutTime = cashoutTime;
+    h.dash = settings.reducedMotion ? 0.f : dashFx;
     h.cashoutAmount = cashoutAmount;
     h.cashoutSquad = cashoutSquad;
     h.feedback = feedback;
@@ -1399,6 +1420,23 @@ void Application::updatePresentation(float dt)
         }
     }
     sprintBlend=std::lerp(sprintBlend,running,1-std::exp(-dt*10.f));
+    // The charge: held while it lasts, then it fades; the camera shakes a
+    // little with the heavy steps and banks the way it goes.
+    if (session && session->ready() && session->localSlot() >= 0)
+    {
+        const auto &me = session->state().fighters[size_t(session->localSlot())];
+        if (me.alive() && me.build == Build::Heavy && me.motor.dashTime > 0 && dashFx > 0)
+        {
+            dashFx = std::max(dashFx, .85f);
+            dashDir = me.motor.dash;
+        }
+    }
+    if (dashFx > 0)
+    {
+        const float across = dashDir.flat().normalized().dot(rightFrom(yaw));
+        rollTarget += -across * .07f * dashFx + .022f * dashFx * std::sin(time * 17);
+    }
+    dashFx = std::max(0.f, dashFx - dt * 1.6f);
     roll += (rollTarget - roll) * std::min(1.f, dt * 8);
     if (settings.reducedMotion)
     {
@@ -1703,8 +1741,8 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
         f.energy = 1;
         f.gadget = f.grenade = f.cloak = f.respawn = f.protection = 0;
         f.beam = f.holding = -1;
-        f.arsenal.loadout(s.primary, s.secondary);
-        f.arsenal.select(secondary ? s.secondary : s.primary);
+        f.arm = secondary ? 1 : 0;
+        f.arsenal.loadout(secondary ? s.secondary : s.primary);
         f.arsenal.switching = f.arsenal.reloading = 0;
     };
     for (int i = 0; i < kMaxPlayers; i++)

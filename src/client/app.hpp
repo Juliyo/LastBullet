@@ -66,6 +66,8 @@ class Application
     bool useTap = false;
     EquipmentControls kitInput;
     float sprintBlend=0, speedKick=0;
+    float dashFx=0; // 1 at the heavy charge, fading: camera punch and speed lines
+    Vec3 dashDir;
     float aidBeep=0;
     // The stands: how worked up they are (0..1), and when they last reacted.
     float excitement = 0, cheerTime = -10, gaspTime = -10;

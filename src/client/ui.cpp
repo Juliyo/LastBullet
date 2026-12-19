@@ -667,7 +667,18 @@ void weaponIcon(Texture hud, Weapon w, Vector2 o, float maxWidth, float maxHeigh
     auto part = [&](float x, float y, float width, float height) {
         DrawRectangleRec({o.x + (x - 50) * k, o.y + (y - 18) * k, width * k, height * k}, c);
     };
-    if (w == Weapon::Shotgun)
+    if (w == Weapon::Burst)
+    {
+        // Compact: a short body, a vertical grip ahead and a long magazine.
+        part(6, 8, 18, 10);
+        part(22, 4, 46, 14);
+        part(30, 0, 22, 4);
+        part(28, 18, 8, 14);
+        part(44, 18, 10, 18);
+        part(58, 18, 7, 12);
+        part(68, 8, 26, 6);
+    }
+    else if (w == Weapon::Shotgun)
     {
         part(0, 12, 24, 13);
         part(22, 8, 26, 12);
@@ -747,7 +758,8 @@ void kitBar(Canvas &c, const HudInfo &h)
 void buildCards(Canvas &c, const HudInfo &h, Texture hud)
 {
     const auto &p = h.state->fighters[size_t(h.local)];
-    c.text("ELIGE TU CLASE", 640, 494, 16, cyan, .5f, true, 2);
+    c.text("ELIGE TU CLASE Y TU ARMA", 640, 480, 16, cyan, .5f, true, 2);
+    c.text("Pulsa otra vez el número de tu clase para cambiar de arma", 640, 499, 13, muted, .5f);
     for (int i = 0; i < kBuildCount; i++)
     {
         const auto &b = kBuilds[size_t(i)];
@@ -759,8 +771,18 @@ void buildCards(Canvas &c, const HudInfo &h, Texture hud)
         c.text(std::to_string(i + 1), x + 23, y + 24, 17, dark, .5f, true);
         c.text(b.name, x + 44, y + 25, 20, WHITE, 0, true, 1);
         c.text(std::to_string(b.health) + " VIDA", x + 240, y + 25, 15, chosen ? cyan : muted, 1, true);
-        weaponIcon(hud, b.primary, {x + 64, y + 58}, 76, 24, WHITE);
-        weaponIcon(hud, b.secondary, {x + 182, y + 58}, 76, 24, WHITE);
+        // The weapon it comes out with is lit and underlined, the other dim.
+        for (int k = 0; k < 2; k++)
+        {
+            const bool armed = chosen && int(p.arm) == k;
+            const float cx = x + (k ? 182.f : 64.f);
+            weaponIcon(hud, k ? b.secondary : b.primary, {cx, y + 58}, 76, 24,
+                       armed ? cyan : chosen ? Fade(WHITE, .3f) : Fade(WHITE, .75f));
+            if (armed)
+            {
+                c.rect(cx - 40, y + 73, 80, 2, cyan);
+            }
+        }
         const char *names[] = {b.ability, b.gadget, b.grenade};
         for (int k = 0; k < 3; k++)
         {
@@ -1376,6 +1398,27 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
         c.text("CAMUFLADO", 640, 410, 15, Fade(cyan, fade), .5f, true, 2);
         c.rect(590, 422, 100, 3, Fade(dark, .7f * fade));
         c.rect(590, 422, 100 * share, 3, Fade(cyan, fade));
+    }
+    if (h.dash > 0)
+    {
+        // The charge: streaks rushing out from the centre and a rim in the squad colour.
+        const float k = h.dash;
+        const Color tone = pilotColor(s, h.local);
+        Color edge = Fade(tone, .28f * k);
+        DrawRectangleGradientH(int(-c.dx), int(-c.dy), 220, int(720 + 2 * c.dy), edge, BLANK);
+        DrawRectangleGradientH(int(1280 + c.dx - 220), int(-c.dy), 220, int(720 + 2 * c.dy), BLANK, edge);
+        uint32_t hash = 2166136261u;
+        for (int i = 0; i < 46; i++)
+        {
+            hash = (hash ^ uint32_t(i * 7919)) * 16777619u;
+            const float a = float(hash % 6283) / 1000.f;
+            const float speed = .6f + float((hash >> 13) % 100) / 100.f;
+            const float travel = std::fmod(h.time * 2.4f * speed + float((hash >> 7) % 100) / 100.f, 1.f);
+            const float inner = 260 + 420 * travel, outer = inner + 90 + 120 * k;
+            const Vector2 d{std::cos(a), std::sin(a) * .62f};
+            DrawLineEx({640 + d.x * inner, 360 + d.y * inner}, {640 + d.x * outer, 360 + d.y * outer},
+                       1.5f + 1.5f * k, Fade(WHITE, .5f * k * (1 - travel)));
+        }
     }
     if (h.hurt > 0)
     {
@@ -2037,6 +2080,14 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
             c.text(p.bot ? "IA" : n == h->local ? "TÚ" : "EN RED", 580, y, 17, muted, 1);
             y += squads ? 25.f : 36.f;
         }
+        if (squads)
+        {
+            // Friends online: all in one squad or one in each, the rest is filled with bots.
+            c.text("EQUIPOS", 664, 474, 16, cyan, 0, true, 1.2f);
+            c.text("Cada jugador elige su escuadra con ESCUADRA:", 664, 496, 15, WHITE);
+            c.text("juntos en la misma o cada uno en una distinta.", 664, 514, 15, WHITE);
+            c.text("Los huecos se rellenan con IA.", 664, 532, 15, muted);
+        }
         if (squads && c.button("ESCUADRA", 211, 574, 126, 38, false, true))
         {
             squadRequest = (s.fighters[size_t(h->local)].squad + 1) % heist::squads;
@@ -2047,7 +2098,15 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
             if (c.button(kBuilds[size_t(i)].name, 343 + float(i) * 80, 574, 77, 38, chosen, true) ||
                 IsKeyPressed(KEY_ONE + i))
             {
-                buildRequest = i;
+                // Again on the chosen one: its other weapon.
+                if (chosen)
+                {
+                    armRequest = 1 - s.fighters[size_t(h->local)].arm;
+                }
+                else
+                {
+                    buildRequest = i;
+                }
             }
         }
         c.rect(620, 220, 1, 328, line);

@@ -10,7 +10,7 @@
 
 namespace lb::net
 {
-inline constexpr uint32_t kProtocol = 0x4C420352; // "LB" 3.5.2, lag compensated shots
+inline constexpr uint32_t kProtocol = 0x4C420353; // "LB" 3.5.3, one weapon a life
 inline constexpr int kDefaultPort = 25610;
 inline constexpr int kCommandCopies = 4;
 

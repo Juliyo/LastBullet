@@ -1157,7 +1157,7 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
             const Weapon w = fighter.arsenal.current;
             const bool healer = fighter.gear == Gear::Beam;
             const bool special =
-                a.fitted && (healer || w == Weapon::Shotgun || w == Weapon::Machine || w == Weapon::Rocket);
+                a.fitted && (healer || w == Weapon::Shotgun || w == Weapon::Machine || w == Weapon::Rocket || w == Weapon::Burst);
             const bool busy = f.state->match.hauling(i) || fighter.holding >= 0;
             if (a.fitted)
             {
@@ -1278,7 +1278,8 @@ const StaticModel *Renderer::weaponModel(Weapon w)
 {
     // tools/build_arsenal.py; the rocket launcher is still the 2017 model.
     static const char *files[] = {"art/arsenal/Pistol.glb", "art/arsenal/Rifle.glb",   "art/arsenal/Sniper.glb",
-                                  "art/arsenal/Rocket.glb", "art/arsenal/Shotgun.glb", "art/arsenal/Machine.glb"};
+                                  "art/arsenal/Rocket.glb", "art/arsenal/Shotgun.glb", "art/arsenal/Machine.glb",
+                                  "art/arsenal/Burst.glb"};
     return models->get(files[size_t(w)]);
 }
 
@@ -1553,7 +1554,7 @@ void Renderer::drawViewModel(const Frame &f)
         shownHealer = healer;
         lower = 1;
     }
-    const size_t k = healer ? 6 : size_t(w);
+    const size_t k = healer ? 7 : size_t(w);
     const auto *model = healer ? models->get("art/arsenal/Healer.glb") : weaponModel(w);
     if (!model)
     {
@@ -1599,6 +1600,10 @@ void Renderer::drawViewModel(const Frame &f)
         shownGear = me.gear;
     }
     ease(viewSprint, me.motor.sprinting && me.motor.grounded ? 1.f : 0.f, 9);
+    // The charge: the weapon tucked down and in against the chest like a
+    // shoulder going in, and it swings back up after.
+    ease(viewDash, me.motor.dashTime > 0 && me.build == Build::Heavy && !f.reducedMotion ? 1.f : 0.f,
+         me.motor.dashTime > 0 ? 12.f : 5.f);
     ease(viewWork, me.task != Task::None ? 1.f : 0.f, 10);
     ease(viewGear, me.gear != Gear::Weapon && me.gear != Gear::Beam ? 1.f : 0.f, 14);
     const float sprintK = viewSprint * (1 - aimK), workK = viewWork, gearK = viewGear * (1 - workK);
@@ -1613,12 +1618,12 @@ void Renderer::drawViewModel(const Frame &f)
     // The view models face +Z with -X to the right, in camera space (right, up, ahead).
     // The arsenal is placed by its grip, where the right hand is, and fitted
     // to a length. Aiming puts the sight line, at a height in the arsenal's
-    // units, on the centre of the screen. The seventh entry is the healer.
-    static const float sights[] = {.56f, 1.09f, 1.12f, 1.24f, .82f, 1.55f, 1.3f};
+    // units, on the centre of the screen. The eighth entry is the healer.
+    static const float sights[] = {.56f, 1.09f, 1.12f, 1.24f, .82f, 1.55f, 1.0f, 1.3f};
     static const Vec3 grip[] = {{.15f, -.17f, .4f}, {.17f, -.2f, .36f},  {.17f, -.2f, .36f}, {.19f, -.23f, .3f},
-                                {.17f, -.21f, .36f}, {.2f, -.27f, .38f}, {.18f, -.22f, .42f}};
-    static const float sightDepth[] = {.4f, .3f, .26f, .3f, .32f, .34f, .34f};
-    static const float lengths[] = {.23f, .7f, .9f, .92f, .78f, .84f, .46f};
+                                {.17f, -.21f, .36f}, {.2f, -.27f, .38f}, {.16f, -.19f, .4f},  {.18f, -.22f, .42f}};
+    static const float sightDepth[] = {.4f, .3f, .26f, .3f, .32f, .34f, .32f, .34f};
+    static const float lengths[] = {.23f, .7f, .9f, .92f, .78f, .84f, .52f, .46f};
     float zExtent = std::max(.01f, model->bounds.max.z - model->bounds.min.z);
     float s0 = lengths[k] / zExtent;
     Vec3 aim{0, -s0 * sights[k], sightDepth[k]};
@@ -1628,6 +1633,7 @@ void Renderer::drawViewModel(const Frame &f)
     off.y += -std::abs(std::cos(bob)) * .014f * bobAmount + std::sin(sway * 1.3f) * .002f;
     off.y -= (reload * .1f + lower * .15f);
     off.z -= recoil * .06f + pump * .13f + blast * .16f;
+    off += Vec3{.05f, -.12f, -.12f} * viewDash;
     off.y += blast * .045f;
     off += Vec3{-.05f, -.05f, -.03f} * bolt + Vec3{-.04f, .03f, 0} * pump;
     off += Vec3{.02f, -.07f, -.07f} * sprintK + Vec3{.02f, -.34f, -.1f} * workK + Vec3{.06f, -.1f, -.04f} * gearK;
@@ -1653,12 +1659,12 @@ void Renderer::drawViewModel(const Frame &f)
     off.x -= lagYaw * .3f * (1 - aimK * .7f);
     off.y -= lagPitch * .3f * (1 - aimK * .7f);
     float tilt = recoil * .08f - reload * .3f - lower * .4f - .38f * sprintK - .9f * workK - .25f * gearK +
-                 .55f * pump + .1f * bolt + .42f * blast;
+                 .55f * pump + .1f * bolt + .42f * blast - .45f * viewDash;
     Vec3 fwd2 = fwd * std::cos(tilt) + upv * std::sin(tilt);
     Vec3 up2 = upv * std::cos(tilt) - fwd * std::sin(tilt);
     // Turned inwards and rolled while sprinting.
     const float yawIn = .38f * sprintK + .2f * bolt + .25f * pump,
-                roll = .42f * sprintK + .2f * gearK + .75f * bolt - .45f * pump + .08f * blast;
+                roll = .42f * sprintK + .2f * gearK + .75f * bolt - .45f * pump + .08f * blast + .6f * viewDash;
     Vec3 right2 = right * std::cos(yawIn) + fwd2 * std::sin(yawIn);
     fwd2 = fwd2 * std::cos(yawIn) - right * std::sin(yawIn);
     Vec3 right3 = right2 * std::cos(roll) + up2 * std::sin(roll);
@@ -1699,6 +1705,7 @@ void Renderer::drawViewModel(const Frame &f)
                                        {{0, -.12f, -.04f}, 16, 1.1f},
                                        {{0, -.12f, -.05f}, 19, 1.05f},
                                        {{0, -.12f, -.03f}, 13, 1.1f},
+                                       {{0, -.12f, -.04f}, 16, 1.1f},
                                        {{0, -.12f, -.04f}, 17, 1.1f}};
     static constexpr Socket holds[] = {{{0, 0, 0}, 0, 0},
                                        {{0, .26f, 2.5f}, 4, 1.12f},
@@ -1706,6 +1713,7 @@ void Renderer::drawViewModel(const Frame &f)
                                        {{0, -.04f, 1.75f}, 0, 1.1f},
                                        {{0, -.04f, 1.9f}, 0, 1.1f},
                                        {{0, .22f, 2.2f}, 4, 1.1f},
+                                       {{0, -.42f, 1.55f}, 8, 1.1f},
                                        {{0, -.1f, 1.18f}, 0, 1.1f}};
     float hue = kTeamHues[me.skin % kMaxPlayers], noHue = -1;
     SetShaderValue(lit, loc.teamHue, &hue, SHADER_UNIFORM_FLOAT);
