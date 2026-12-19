@@ -199,6 +199,7 @@ struct Marker
     string detail;       // a second line under the label, in the tone
     string letter;       // not empty: a round objective with this letter in it
     bool diamond = false; // the loot on the move: a rhombus instead of a circle
+    bool clear = false;   // see-through while the crosshair is on it
 };
 
 // Screen marker of a place, visible through walls. Out of view it slides
@@ -246,6 +247,12 @@ void worldMarker(Canvas &c, const HudInfo &h, const Marker &m)
     at = {at.x + 640, at.y + 360};
     // Up close keep the crosshair clear.
     float alpha = outside ? 1.f : std::clamp((d.length() - m.near) / 8, 0.f, 1.f);
+    if (m.clear && !outside)
+    {
+        // Looked at straight on, it steps back so what is behind it shows.
+        const float off = std::hypot(at.x - 640, at.y - 360);
+        alpha *= .4f + .6f * std::clamp((off - 40) / 60, 0.f, 1.f);
+    }
     if (alpha <= 0)
     {
         return;
@@ -411,7 +418,8 @@ void heistMarkers(Canvas &c, const HudInfo &h)
             for (int i = 0; i < int(l.station.size()); i++)
             {
                 objective(s.station(*h.map, box, i).position + above, gold, "COBRO", main ? money(s.match.heist.prize()) : "",
-                          false, main ? 1.f : .45f, -1, main ? 12.f : 9.f);
+                          false, main ? 1.f : .45f, -1, main ? 10.f : 7.5f);
+                queued.back().clear = true;
             }
         };
         switch (l.status)
@@ -464,7 +472,8 @@ void heistMarkers(Canvas &c, const HudInfo &h)
             objective(l.position + above, squadColor(l.owner), "COBRO",
                       "+" + money(s.match.heist.prize()), true, fade,
                       1 - float(l.timer) / heist::transferTicks,
-                      l.owner == squad ? 12.f : 13 + 1.5f * std::sin(h.time * 7));
+                      l.owner == squad ? 10.f : 11 + 1.2f * std::sin(h.time * 7));
+            queued.back().clear = true;
             break;
         }
     }
@@ -655,6 +664,7 @@ void kitIcon(Build build, int slot, Vector2 o, float r, Color c, Color back)
 // The two weapons that are not in the 2017 atlas are drawn by hand.
 void weaponIcon(Texture hud, Weapon w, Vector2 o, float maxWidth, float maxHeight, Color c)
 {
+    w = looks(w);
     if (size_t(w) < std::size(kIcons))
     {
         auto pic = kIcons[size_t(w)];
@@ -667,7 +677,7 @@ void weaponIcon(Texture hud, Weapon w, Vector2 o, float maxWidth, float maxHeigh
     auto part = [&](float x, float y, float width, float height) {
         DrawRectangleRec({o.x + (x - 50) * k, o.y + (y - 18) * k, width * k, height * k}, c);
     };
-    if (w == Weapon::Burst)
+    if (w == Weapon::Smg)
     {
         // Compact: a short body, a vertical grip ahead and a long magazine.
         part(6, 8, 18, 10);

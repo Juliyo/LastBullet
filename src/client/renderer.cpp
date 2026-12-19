@@ -1157,7 +1157,7 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
             const Weapon w = fighter.arsenal.current;
             const bool healer = fighter.gear == Gear::Beam;
             const bool special =
-                a.fitted && (healer || w == Weapon::Shotgun || w == Weapon::Machine || w == Weapon::Rocket || w == Weapon::Burst);
+                a.fitted && (healer || w == Weapon::Shotgun || w == Weapon::Machine || w == Weapon::Rocket || w == Weapon::Smg || w == Weapon::Carbine);
             const bool busy = f.state->match.hauling(i) || fighter.holding >= 0;
             if (a.fitted)
             {
@@ -1280,7 +1280,7 @@ const StaticModel *Renderer::weaponModel(Weapon w)
     static const char *files[] = {"art/arsenal/Pistol.glb", "art/arsenal/Rifle.glb",   "art/arsenal/Sniper.glb",
                                   "art/arsenal/Rocket.glb", "art/arsenal/Shotgun.glb", "art/arsenal/Machine.glb",
                                   "art/arsenal/Burst.glb"};
-    return models->get(files[size_t(w)]);
+    return models->get(files[size_t(looks(w))]);
 }
 
 void Renderer::drawPickups(const Frame &f, Shader shader)
@@ -1554,7 +1554,7 @@ void Renderer::drawViewModel(const Frame &f)
         shownHealer = healer;
         lower = 1;
     }
-    const size_t k = healer ? 7 : size_t(w);
+    const size_t k = healer ? 7 : size_t(looks(w));
     const auto *model = healer ? models->get("art/arsenal/Healer.glb") : weaponModel(w);
     if (!model)
     {

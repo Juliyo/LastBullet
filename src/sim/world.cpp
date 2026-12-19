@@ -699,7 +699,7 @@ void World::updateFighter(int slot, const Command &c)
     auto &burst = burstLeft_[size_t(slot)];
     if (burst > 0)
     {
-        if (arsenal.current != Weapon::Burst || arsenal.loaded() <= 0 || arsenal.reloading > 0 ||
+        if (arsenal.current != Weapon::Carbine || arsenal.loaded() <= 0 || arsenal.reloading > 0 ||
             f.gear != Gear::Weapon || f.beam >= 0)
         {
             burst = 0;
@@ -716,7 +716,7 @@ void World::updateFighter(int slot, const Command &c)
         (rules_.mode!=GameMode::Heist || (!c.grab && !c.gadget && !c.grenade && !c.scan && f.beam<0)))
     {
         fire(slot);
-        if (arsenal.current == Weapon::Burst)
+        if (arsenal.current == Weapon::Carbine)
         {
             burst = uint8_t(burstRounds - 1);
             burstClock_[size_t(slot)] = burstGap;

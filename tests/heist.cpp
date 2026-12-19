@@ -436,8 +436,12 @@ void rules(std::shared_ptr<const MapData> map)
     reader.u8();
     WorldState copy;
     check(net::decodeSnapshot(reader, *map, copy), "snapshot rejected");
+    // The walls travel by how broken they look, not by their exact wear.
+    const bool walls = std::equal(copy.panels.begin(), copy.panels.end(), r.state().panels.begin(),
+                                  r.state().panels.end(),
+                                  [](uint8_t a, uint8_t b) { return panel::level(a) == panel::level(b); });
     check(copy.match.heist.cash == r.round().cash && copy.match.heist.loot[0].station == r.heist().station &&
-              copy.fighters[8].squad == 2 && copy.panels == r.state().panels,
+              copy.fighters[8].squad == 2 && walls,
           "snapshot differs");
     std::printf("snapshot with nine pilots: %zu bytes\n", bytes.size());
     auto broken = r.state();

@@ -16,9 +16,10 @@ enum class Weapon : uint8_t
     Rocket,
     Shotgun, // Atraco only, like the next ones
     Machine,
-    Burst // three rounds a pull, the light build's
+    Smg,    // the light build's: light, fast and fully automatic
+    Carbine // the medium build's: three rounds a pull, on the assault rifle's frame
 };
-inline constexpr int kWeaponCount = 7;
+inline constexpr int kWeaponCount = 8;
 inline constexpr int kStages = 4; // weapons that Arsenal goes through
 
 struct WeaponSpec
@@ -48,10 +49,17 @@ inline constexpr std::array<WeaponSpec, kWeaponCount> kWeapons{{
     {"LANZACOHETES", 0, 5, 2, .35f, 1.5f, 0, 0, 0, .05f, .85f, 0},
     {"ESCOPETA", 18, 6, 4, .92f, 1.5f, .055f, .036f, 48, .07f, .85f, 26, 10},
     {"AMETRALLADORA", 15, 70, 3, .092f, 2.6f, .042f, .02f, 130, .011f, .8f, 20},
+    // Quick and forgiving up close, it fades past mid range.
+    {"SUBFUSIL", 13, 32, 4, .08f, 1.25f, .03f, .014f, 80, .01f, .78f, 14},
     // Three rounds for every pull, close together; the interval is between
     // bursts (burstGap apart inside one).
-    {"RÁFAGA", 16, 27, 4, .36f, 1.25f, .022f, .008f, 95, .016f, .76f, 23},
+    {"RÁFAGA", 17, 30, 4, .3f, 1.45f, .018f, .006f, 120, .014f, .75f, 27},
 }};
+// What a weapon looks and sounds like: the burst rifle is the assault rifle's.
+inline constexpr Weapon looks(Weapon w)
+{
+    return w == Weapon::Carbine ? Weapon::Assault : w;
+}
 inline constexpr int burstRounds = 3;
 inline constexpr float burstGap = .065f;
 

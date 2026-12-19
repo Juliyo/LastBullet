@@ -69,6 +69,7 @@ class Application
     float dashFx=0; // 1 at the heavy charge, fading: camera punch and speed lines
     Vec3 dashDir;
     float aidBeep=0;
+    float alarmClock=0; // the next siren of a station being robbed
     // The stands: how worked up they are (0..1), and when they last reacted.
     float excitement = 0, cheerTime = -10, gaspTime = -10;
     Vec3 heard{}; // where the local listener stands

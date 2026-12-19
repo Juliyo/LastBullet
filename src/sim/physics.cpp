@@ -509,7 +509,12 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
         Vec3 d = s.position - pad;
         if (d.y > -.5f && d.y < .5f && s.velocity.y <= 0 && d.flat().lengthSq() < 1.7f * 1.7f)
         {
-            s.velocity.y = 27.f;
+            // Like the jumps around the district: a big lift, and whoever runs
+            // onto it is thrown on that way, further than they were going.
+            const Vec3 run = s.velocity.flat();
+            const Vec3 across = run.length() > 2 ? run.normalized() * std::max(run.length() * 1.3f, 15.f) : Vec3{};
+            s.velocity = {across.x, padLift, across.z};
+            s.launchTime = padLift / gravity * .8f;
             s.grounded = s.airJumpUsed = false;
             s.canRedirect = true;
             result.bounced = true;

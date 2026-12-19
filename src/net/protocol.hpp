@@ -10,7 +10,7 @@
 
 namespace lb::net
 {
-inline constexpr uint32_t kProtocol = 0x4C420353; // "LB" 3.5.3, one weapon a life
+inline constexpr uint32_t kProtocol = 0x4C420354; // "LB" 3.5.4, the burst rifle
 inline constexpr int kDefaultPort = 25610;
 inline constexpr int kCommandCopies = 4;
 

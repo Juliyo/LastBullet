@@ -64,6 +64,8 @@ enum class Cue
     ReloadBurst,
     Fury, // the heavy pilot's roar as it charges
     Mend, // the healing beam, a soft pulse
+    Alarm,    // a station being robbed: a two-tone siren, looped while it lasts
+    Ricochet, // a bullet glancing off a dome
     Count
 };
 

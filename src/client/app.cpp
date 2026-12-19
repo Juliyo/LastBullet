@@ -38,7 +38,7 @@ gfx::Cue shootCue(Weapon w)
 {
     constexpr gfx::Cue cues[] = {gfx::Cue::ShootPistol, gfx::Cue::ShootAssault, gfx::Cue::ShootSniper,
                                  gfx::Cue::ShootRocket, gfx::Cue::ShootShotgun, gfx::Cue::ShootMachine,
-                                 gfx::Cue::ShootBurst};
+                                 gfx::Cue::ShootBurst, gfx::Cue::ShootAssault};
     static_assert(std::size(cues) == kWeaponCount);
     return cues[size_t(w)];
 }
@@ -46,7 +46,7 @@ gfx::Cue reloadCue(Weapon w)
 {
     constexpr gfx::Cue cues[] = {gfx::Cue::ReloadPistol, gfx::Cue::ReloadAssault, gfx::Cue::ReloadSniper,
                                  gfx::Cue::ReloadRocket, gfx::Cue::ReloadShotgun, gfx::Cue::ReloadMachine,
-                                 gfx::Cue::ReloadBurst};
+                                 gfx::Cue::ReloadBurst, gfx::Cue::ReloadAssault};
     static_assert(std::size(cues) == kWeaponCount);
     return cues[size_t(w)];
 }
@@ -622,6 +622,20 @@ void Application::present(const GameEvent &e)
         if (w != Weapon::Rocket)
         {
             effects->tracer(muzzle, e.b, w == Weapon::Sniper);
+            // Stopped by a dome: the round glances off its skin.
+            for (const auto &d : session->state().devices)
+            {
+                if (e.value == 0 && d.kind == DeviceKind::Dome && std::abs(distance(d.position, e.b) - kit::domeRadius) < .2f)
+                {
+                    const Vec3 normal = (e.b - d.position).normalized(), in = (e.b - e.a).normalized();
+                    const Vec3 out = (in - normal * (2 * in.dot(normal))).normalized();
+                    effects->tracer(e.b, e.b + out * 7.f, false);
+                    effects->impact(e.b, normal);
+                    effects->wave(e.b, normal, .9f, {150, 230, 255, 230}, .3f);
+                    audio->play(gfx::Cue::Ricochet, e.b, local ? .55f : .8f);
+                    break;
+                }
+            }
             if (e.value == 1)
             {
                 Vec3 dir = (e.b - e.a).normalized();
@@ -632,7 +646,7 @@ void Application::present(const GameEvent &e)
         audio->play(shootCue(w), e.a, local ? .7f : 1.f);
         if (local)
         {
-            renderer->kick(w == Weapon::Assault || w == Weapon::Machine ? .35f : w == Weapon::Burst ? .45f : 1.f);
+            renderer->kick(w == Weapon::Assault || w == Weapon::Machine || w == Weapon::Smg ? .35f : w == Weapon::Carbine ? .45f : 1.f);
             viewKick += spec(w).recoil;
             if (w == Weapon::Rocket || w == Weapon::Shotgun)
             {
@@ -1172,6 +1186,18 @@ void Application::heistAlarm(float dt)
         if(attack>=0 && attack!=robbing)
             audio->play2D(gfx::Cue::Alert,.76f);
         robbing=attack;
+        // Any station being robbed sounds an alarm for as long as it lasts:
+        // all over when it is our cashout, from the station otherwise.
+        int robbed=-1;
+        for(const auto &p:s.fighters)
+            if(p.alive() && p.task==Task::Station) robbed=p.box;
+        if(robbed<0) alarmClock=0;
+        else if((alarmClock-=dt)<=0)
+        {
+            alarmClock=.9f;
+            if(loot[size_t(robbed)].owner==self.squad) audio->play2D(gfx::Cue::Alarm,.5f);
+            else audio->play(gfx::Cue::Alarm,loot[size_t(robbed)].position,1.f);
+        }
         if(!healing) aidBeep=0;
         else if((aidBeep-=dt)<=0)
         {

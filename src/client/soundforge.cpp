@@ -293,7 +293,7 @@ const Gun kGuns[] = {
     {.9f, 2200, 1.4f, 480, 23, 1.25f, 60, 19, .5f, .85f, .85f, .17f, 1.4f, .55f, 2.4f},
     // Machine gun: short so the bursts stay clean.
     {.75f, 2450, .95f, 660, 52, 1.f, 86, 40, .5f, 1.1f, .78f, .13f, .8f, .2f, 2.2f},
-    // Burst gun: tight and bright, three of them back to back.
+    // Submachine gun: tight and bright, quick enough to blur together.
     {1.f, 3300, .85f, 820, 58, .8f, 110, 44, .55f, 1.3f, .76f, .12f, .7f, .22f, 2.1f},
 };
 
@@ -420,7 +420,7 @@ Buf reload(Weapon w, uint32_t seed)
         clack(b, 1.28f, .8f, .9f, random);
         clack(b, 1.42f, .95f, 1.f, random);
         break;
-    case Weapon::Burst:
+    case Weapon::Smg:
         clack(b, .08f, 1.1f, .8f, random);
         hiss(b, .14f, .26f, 1900, 2500, 2.f, .25f, random);
         clack(b, .3f, 1.3f, .9f, random);
@@ -1097,6 +1097,46 @@ Buf mend(float root)
     return finish(reverb(b, .75f, .35f, .25f, .6f), .6f);
 }
 
+// A station being robbed: two tones that swap, like a shop alarm, a little
+// rough at the edges so it carries across the district.
+Buf alarm()
+{
+    Buf b = blank(.9f);
+    float phase = 0;
+    for (size_t i = 0; i < b.size(); i++)
+    {
+        const float t = seconds(i);
+        const float hz = t < .42f ? 880.f : 660.f;
+        phase += hz / R;
+        const float x = phase - std::floor(phase);
+        const float square = (x < .5f ? 1.f : -1.f) * .35f + std::sin(2 * kPi * phase) * .65f;
+        const float half = t < .42f ? t : t - .42f;
+        const float gate = std::min(1.f, half / .01f) * std::min(1.f, (.4f - half) / .02f);
+        b[i] = square * std::max(0.f, gate) * .8f;
+    }
+    lowpass(b, 5000);
+    return finish(reverb(b, .3f, .4f, .08f, .3f), .7f);
+}
+
+// A bullet glancing off the dome: a bright glassy ping and the whine of
+// the round flying off.
+Buf ricochet(uint32_t seed)
+{
+    Random random(seed);
+    Buf b = blank(.5f);
+    ring(b, 0, {{2900, 26, .5f}, {4300, 34, .35f}, {6100, 40, .2f}}, 1.f, random.range(.9f, 1.12f), random);
+    float phase = 0;
+    const float from = random.range(3200, 4200);
+    for (size_t i = 0; i < b.size(); i++)
+    {
+        const float t = seconds(i);
+        phase += from * (1 - .55f * std::min(1.f, t / .3f)) / R;
+        b[i] += std::sin(2 * kPi * phase) * .22f * std::min(1.f, t / .01f) * std::exp(-t * 9);
+    }
+    hiss(b, 0, .05f, 4000, 7000, 1.f, .4f, random, false);
+    return finish(b, .6f);
+}
+
 Buf motif(float first, float second, float length)
 {
     Buf b = blank(length);
@@ -1126,7 +1166,7 @@ void forgeSounds(const std::function<void(Forged &&)> &sink)
     constexpr Cue reloads[] = {Cue::ReloadPistol, Cue::ReloadAssault, Cue::ReloadSniper, Cue::ReloadRocket,
                                Cue::ReloadShotgun, Cue::ReloadMachine, Cue::ReloadBurst};
     constexpr int shotVoices[] = {6, 10, 4, 4, 5, 12, 9};
-    for (int w = 0; w < kWeaponCount; w++)
+    for (int w = 0; w < int(Weapon::Carbine); w++) // the burst rifle sounds like the assault rifle
     {
         for (uint32_t v = 0; v < 3; v++)
         {
@@ -1184,7 +1224,9 @@ void forgeSounds(const std::function<void(Forged &&)> &sink)
     for (uint32_t v = 0; v < 3; v++)
     {
         put(Cue::Fury, fury(1700 + v), 3);
+        put(Cue::Ricochet, ricochet(2100 + v), 3);
     }
+    put(Cue::Alarm, alarm(), 1);
     put(Cue::Cancel, motif(297, 196, .29f), 3);
     put(Cue::Ready, motif(659, 988, .35f), 3);
     put(Cue::VaultOpen, vaultOpen(31), 2);

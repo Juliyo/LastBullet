@@ -1109,7 +1109,7 @@ Command Bot::think(const World &w)
         Weapon wpn = f.arsenal.current;
         float lo = wpn == Weapon::Sniper ? 25.f : wpn == Weapon::Rocket ? 12.f : wpn == Weapon::Shotgun ? 3.f : 6.f;
         float hi = wpn == Weapon::Sniper ? 60.f : wpn == Weapon::Rocket ? 28.f : wpn == Weapon::Shotgun ? 9.f
-                   : wpn == Weapon::Burst ? 18.f : 22.f;
+                   : wpn == Weapon::Smg ? 18.f : 22.f;
         strafeTimer -= kTickDt;
         if (strafeTimer <= 0)
         {
