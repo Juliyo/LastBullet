@@ -34,6 +34,9 @@ struct Command
     bool ability = false, gadget = false, grenade = false, grab = false;
     bool zip = false;  // the use key pressed: take hold of a zipline within reach
     int8_t build = -1; // request to play another build from the next spawn on
+    // The world tick (in quarters) shown on screen when this was sampled, for
+    // lag compensation. 0: not given (bots).
+    uint32_t seen = 0;
 };
 
 // What a pilot is doing while holding the use key.
@@ -600,6 +603,16 @@ class World
     std::array<uint16_t, kMaxPlayers> rammed_{}; // who each charge has already hit
     std::array<int, heist::loots> lastHolder_{-1, -1}, holderDelay_{}; // of each loot
     std::array<bool, kMaxPlayers> throwArmed_{}; // fire was released since it was picked up
+    // Positions of the last ticks and the moment each pilot last looked at.
+    struct Trail
+    {
+        uint32_t tick = UINT32_MAX;
+        std::array<Vec3, kMaxPlayers> position{};
+    };
+    static constexpr double kMaxRewind = 15; // ticks, a quarter of a second
+    std::array<Trail, 32> trail_{};
+    std::array<uint32_t, kMaxPlayers> seen_{};
+    bool pastPosition(int i, double t, Vec3 &out) const;
 
     void spawn(int slot);
     void restartRound();

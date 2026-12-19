@@ -269,6 +269,7 @@ std::vector<uint8_t> encodeCommands(std::span<const Command> commands)
         w.u8(unsigned(c.ability) | unsigned(c.gadget) << 1 | unsigned(c.grenade) << 2 | unsigned(c.grab) << 3 |
              unsigned(c.build + 1) << 4 | unsigned(c.sprint) << 6 | unsigned(c.scan) << 7);
         w.u8(unsigned(c.gear) | unsigned(c.ping) << 3 | unsigned(c.zip) << 4);
+        w.u32(c.seen);
     }
     return std::move(w.bytes);
 }
@@ -308,6 +309,7 @@ std::optional<std::vector<Command>> decodeCommands(Reader &r)
         c.gear = Gear(action & 7);
         c.ping = action & 8;
         c.zip = action & 16;
+        c.seen = r.u32();
         if(c.gear > Gear::Scanner || (action&0xe0))
         {
             return std::nullopt;

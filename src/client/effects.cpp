@@ -1250,8 +1250,11 @@ void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> p
     {
         float k = t.life / t.duration;
         Vec3 axis = t.b - t.a;
-        float head = std::min(1.f, .14f + k * 1.72f);
-        Vec3 a = t.a + axis * std::max(0.f, k * 1.2f - .2f), b = t.a + axis * head;
+        // A sniper round is there at once, end to end, and then fades from
+        // the muzzle out; other rounds race along their path.
+        const bool beam = t.duration > .3f;
+        float head = beam ? 1.f : std::min(1.f, .14f + k * 1.72f);
+        Vec3 a = t.a + axis * (beam ? k * k * .85f : std::max(0.f, k * 1.2f - .2f)), b = t.a + axis * head;
         Color c = t.color;
         c.a = opacity(88 * (1 - k));
         streak(eye, a, b, t.width * 3.1f, c);

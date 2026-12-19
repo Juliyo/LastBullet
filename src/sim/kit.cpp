@@ -366,16 +366,27 @@ int WorldState::grabbable(int slot,const PhysicsWorld &physics) const
     {
         return -1;
     }
-    Vec3 view = forwardFrom(f.yaw);
-    float best = kit::grabReach;
+    // Whatever lies roughly where the pilot looks: nearer and more central
+    // wins, but the sight need not be right on it.
+    const Vec3 view = forwardFrom(f.yaw, f.pitch), eye = f.eye();
+    float best = 1e9f;
     int found = -1;
     auto consider = [&](Vec3 at, int id) {
         Vec3 to = at - f.motor.position;
         float d = to.flat().length();
-        if (std::abs(to.y) < 3.4f && d < best && (d < 1.5f || to.flat().normalized().dot(view) > .2f) &&
-            physics.lineOfSight(f.chest(),at+Vec3{0,id<Fighter::kBarrel?.65f:0.f,0}))
+        const Vec3 aim = at + Vec3{0, id < Fighter::kBarrel ? .65f : .3f, 0};
+        const float facing = (aim - eye).normalized().dot(view), flatFacing = to.flat().normalized().dot(forwardFrom(f.yaw));
+        if (std::abs(to.y) > 3.4f || d > kit::grabReach || (d > 1.6f && facing < .55f && flatFacing < .75f))
         {
-            best = d;
+            return;
+        }
+        // Nearest to the sight in the horizontal plane; distance only breaks
+        // ties (and anything at the pilot's feet counts as straight ahead).
+        const float off = d < .8f ? 0.f : std::acos(std::clamp(flatFacing, -1.f, 1.f));
+        const float score = off + d * .02f;
+        if (score < best && (physics.lineOfSight(f.chest(), aim) || physics.lineOfSight(eye, aim)))
+        {
+            best = score;
             found = id;
         }
     };
@@ -389,7 +400,6 @@ int WorldState::grabbable(int slot,const PhysicsWorld &physics) const
             consider(o.motor.position, i);
         }
     }
-    if(found<0)
     {
         for(int i=0;i<heist::loots;++i)
         {
@@ -397,8 +407,7 @@ int WorldState::grabbable(int slot,const PhysicsWorld &physics) const
             if(loot.status==LootStatus::Loose) consider(loot.position,Fighter::kLoot+i);
         }
     }
-    const bool takeBarrel=found<0;
-    for (size_t i = 0; takeBarrel && i < canisters.size(); i++)
+    for (size_t i = 0; i < canisters.size(); i++)
     {
         const auto &b = canisters[i];
         if (b.status == CanisterStatus::Resting || b.status == CanisterStatus::Flying)

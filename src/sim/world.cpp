@@ -728,7 +728,32 @@ void World::fire(int slot)
         return;
     }
     float moving = std::min(1.f, f.motor.velocity.flat().length() / tuning::runSpeed);
-    float cone = (f.aiming ? s.aimedSpread : s.spread) * (1 + moving * (f.motor.grounded ? .6f : 1.5f));
+    // The sniper is steadier on the move than the rest.
+    const float unsteady = w == Weapon::Sniper ? .4f : 1.f;
+    float cone = (f.aiming ? s.aimedSpread : s.spread) * (1 + moving * unsteady * (f.motor.grounded ? .6f : 1.5f));
+    // Lag compensation: the others are put back where this pilot saw them
+    // (players only; bots read the present).
+    std::array<Vec3, kMaxPlayers> present{};
+    std::array<bool, kMaxPlayers> moved{};
+    if (seen_[size_t(slot)] > 0 && !f.bot)
+    {
+        const double when = double(seen_[size_t(slot)]) * .25;
+        const double back = double(state_.tick) - when;
+        if (back > 0 && back <= kMaxRewind)
+        {
+            for (int i = 0; i < kMaxPlayers; i++)
+            {
+                Vec3 then;
+                auto &o = state_.fighters[size_t(i)];
+                if (i != slot && o.active && o.alive() && pastPosition(i, when, then))
+                {
+                    present[size_t(i)] = o.motor.position;
+                    o.motor.position = then;
+                    moved[size_t(i)] = true;
+                }
+            }
+        }
+    }
     // The pellets of a shotgun add up to a single hit on each victim.
     std::array<int, kMaxPlayers> hurt{};
     std::array<Vec3, kMaxPlayers> where{};
@@ -785,6 +810,13 @@ void World::fire(int slot)
         else if (wall.panel >= 0)
         {
             pieces.push_back({wall.panel, power});
+        }
+    }
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        if (moved[size_t(i)])
+        {
+            state_.fighters[size_t(i)].motor.position = present[size_t(i)];
         }
     }
     if (dome >= 0)
@@ -1142,6 +1174,7 @@ void World::step()
             commands[i].scan = commands[i].ping = false;
             commands[i].select = commands[i].squad = commands[i].build = -1;
         }
+        seen_[size_t(i)] = commands[i].seen;
     }
     if (m.mode == GameMode::Heist && (m.phase == Phase::Lobby || m.phase == Phase::Countdown))
     {
@@ -1233,5 +1266,35 @@ void World::step()
     {
         updateHeist(commands);
     }
+    // Where everyone stood at the end of this tick, for shots fired at what a
+    // pilot saw on screen a little earlier.
+    auto &trail = trail_[state_.tick % trail_.size()];
+    trail.tick = state_.tick;
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        trail.position[size_t(i)] = state_.fighters[size_t(i)].motor.position;
+    }
+}
+
+// Where fighter i stood at tick t (fractional), or false if unknown or it
+// teleported in between.
+bool World::pastPosition(int i, double t, Vec3 &out) const
+{
+    const auto lower = uint32_t(std::floor(t));
+    const float k = float(t - std::floor(t));
+    const auto &a = trail_[lower % trail_.size()];
+    if (a.tick != lower || lower >= state_.tick)
+    {
+        return false;
+    }
+    const auto &b = trail_[(lower + 1) % trail_.size()];
+    const Vec3 to = b.tick == lower + 1 ? b.position[size_t(i)] : state_.fighters[size_t(i)].motor.position;
+    const Vec3 from = a.position[size_t(i)];
+    if (distance(from, to) > 3.f)
+    {
+        return false;
+    }
+    out = from + (to - from) * k;
+    return true;
 }
 } // namespace lb

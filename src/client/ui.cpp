@@ -290,14 +290,25 @@ void worldMarker(Canvas &c, const HudInfo &h, const Marker &m)
         const float r = size + 3, opacity = std::min(1.f, m.strength * 1.35f) * alpha;
         DrawCircleV(at, r + 3, Fade(dark, .7f * opacity));
         DrawRing(at, r, r + 2.5f, 0, 360, 32, mark);
-        if (m.solid)
-        {
-            DrawCircleV(at, r - 2, mark);
-        }
-        c.text(m.letter, at.x, at.y + 1, 17, Fade(m.solid ? dark : m.tone, opacity), .5f, true);
         if (m.progress >= 0)
         {
-            DrawRing(at, r + 4, r + 7, -90, -90 + 360 * std::clamp(m.progress, 0.f, 1.f), 36, mark);
+            // Filling clockwise from the top, like a clock hand sweeping round.
+            const float p = std::clamp(m.progress, 0.f, 1.f);
+            DrawCircleV(at, r - 1.5f, Fade(m.tone, .22f * opacity));
+            DrawCircleSector(at, r - 1.5f, -90, -90 + 360 * p, 48, mark);
+            const float hand = (-90 + 360 * p) * DEG2RAD;
+            DrawLineEx(at, {at.x + std::cos(hand) * (r - 1.5f), at.y + std::sin(hand) * (r - 1.5f)}, 1.5f,
+                       Fade(WHITE, .8f * opacity));
+            c.text(m.letter, at.x + 1, at.y + 2, 17, Fade(dark, .9f * opacity), .5f, true);
+            c.text(m.letter, at.x, at.y + 1, 17, Fade(WHITE, opacity), .5f, true);
+        }
+        else
+        {
+            if (m.solid)
+            {
+                DrawCircleV(at, r - 2, mark);
+            }
+            c.text(m.letter, at.x, at.y + 1, 17, Fade(m.solid ? dark : m.tone, opacity), .5f, true);
         }
         auto shadowed = [&](const string &t, float y, float sz) {
             c.text(t, at.x + 1, y + 1, sz, Fade(dark, .8f * opacity), .5f, true, 1.5f);
@@ -973,16 +984,10 @@ void heistPrompt(Canvas &c, const HudInfo &h)
         return; // both hands full
     }
     // Things to pick up: a figure of the squad, or else a canister.
-    bool figure = false, barrel = false;
-    for (int i = 0; i < kMaxPlayers; i++)
-    {
-        const auto &f = s.fighters[size_t(i)];
-        figure |= f.active && !f.alive() && s.allied(h.local, i) && near(f.motor.position, kit::grabReach);
-    }
-    for (const auto &b : s.canisters)
-    {
-        barrel |= b.status == CanisterStatus::Resting && near(b.position, kit::grabReach);
-    }
+    // The same choice the simulation makes when E is pressed.
+    const int grabbable = h.physics ? s.grabbable(h.local, *h.physics) : -1;
+    const bool figure = grabbable >= 0 && grabbable < Fighter::kLoot,
+               barrel = grabbable >= Fighter::kBarrel;
     if ((figure || barrel) && me.task == Task::None)
     {
         string grab = figure ? "LLEVAR" : "COGER EL BIDÓN";

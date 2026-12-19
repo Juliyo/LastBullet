@@ -58,6 +58,7 @@ class Application
     WorldState before, after, shown;
     bool blended = false;
     float blendAlpha = 1;
+    double beforeSeen = 0, afterSeen = 0; // world ticks of before and after
     uint32_t sequence = 0;
     bool jumpLatch = false, reloadLatch = false, fireLatch = false, zipLatch = false;
     // E as in The Finals: a tap picks up or drops, a hold revives or opens.

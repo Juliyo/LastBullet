@@ -43,7 +43,7 @@ inline constexpr std::array<WeaponSpec, kWeaponCount> kWeapons{{
     // in a third of a second once hitscan became reliable. Damage is lowered.
     {"ASALTO", 17, 30, 4, .08f, 1.45f, .03f, .012f, 120, .012f, .75f, 20},
     // A bolt action: the bolt is worked between shots (the view model shows it).
-    {"SNIPER", 100, 5, 2, 1.3f, 1.f, .022f, 0, 400, .05f, .34f, 145},
+    {"SNIPER", 100, 5, 2, 1.3f, 1.f, .014f, 0, 400, .05f, .34f, 145},
     {"LANZACOHETES", 0, 5, 2, .35f, 1.5f, 0, 0, 0, .05f, .85f, 0},
     {"ESCOPETA", 13, 7, 4, .66f, 1.5f, .062f, .045f, 42, .05f, .85f, 15, 10},
     {"AMETRALLADORA", 15, 70, 3, .092f, 2.6f, .042f, .02f, 130, .011f, .8f, 20},

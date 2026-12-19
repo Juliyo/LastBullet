@@ -62,7 +62,7 @@ class Renderer
     // Local weapon feedback.
     void kick(float amount)
     {
-        recoil = std::min(1.f, recoil + amount);
+        recoil = std::clamp(recoil + amount, 0.f, 1.f);
     }
     void setQuality(int quality); // 0 low, 1 medium, 2 high, 3 ultra
     // Lines of the 3D scene, 0 for the display's own; the width follows its shape.
@@ -160,6 +160,9 @@ class Renderer
     float recoil = 0, bob = 0, sway = 0, lower = 0, lastSpin = 0;
     Vec3 lastForward; // view model inertia follows the look direction
     float lagYaw = 0, lagPitch = 0;
+    // Telekinesis: how far the hand is raised (0 to 1), and the load's sway.
+    float holdIn = 0, holdYaw = 0, holdPitch = 0, holdSwing = 0;
+    Vec3 holdForward, holdVelocity;
     Weapon shownWeapon = Weapon::Pistol;
     bool shownHealer = false;
     float viewSprint = 0, viewWork = 0, viewGear = 0; // first person: sprint, busy hands, gadget out

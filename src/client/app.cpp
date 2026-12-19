@@ -350,6 +350,11 @@ Command Application::sampleInput(bool active)
     c.yaw = yaw;
     c.pitch = pitch;
     c.portalTurn = viewPortalTurn;
+    if (blended)
+    {
+        const double at = beforeSeen + (afterSeen - beforeSeen) * double(blendAlpha);
+        c.seen = at > 0 ? uint32_t(std::lround(at * 4)) : 0u;
+    }
     if (active)
     {
         c.forward = int8_t(IsKeyDown(KEY_W) - IsKeyDown(KEY_S));
@@ -531,6 +536,8 @@ void Application::step(bool active, ai::Bot *pilot)
         nearness = std::clamp((out - 55) / 50, 0.f, 1.f);
     }
     audio->crowd(live, excitement, nearness);
+    beforeSeen = blended ? afterSeen : session->viewTick();
+    afterSeen = session->viewTick();
     before = blended ? std::move(after) : session->state();
     after = session->state();
     blended = true;
@@ -1860,6 +1867,13 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
             arsenal.cooldown = spec(arsenal.current).fireInterval * (1 - .53f);
             first(i % 2 ? "fp-bolt.png" : "fp-pump.png", street, street + ahead * 20.f + Vec3{0, 3, 0});
             arsenal.cooldown = 0;
+            if (i % 2 == 0)
+            {
+                // The blast itself, a moment after the trigger.
+                renderer->kick(.8f);
+                first("fp-blast.png", street, street + ahead * 20.f + Vec3{0, 3, 0});
+                renderer->kick(-1.f);
+            }
         }
     }
     become(self, Build::Medium);

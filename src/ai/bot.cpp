@@ -567,6 +567,12 @@ void Bot::followHeist()
         {
             continue;
         }
+        // Kneeling in front of whoever downed them only adds a second body:
+        // the area has to be clear first.
+        if (dangerNear(body, 22) || (dangerNear(at, 16) && me().taskTicks == 0))
+        {
+            continue;
+        }
         if (within(body, heist::reviveReach - .7f))
         {
             work();
@@ -750,6 +756,16 @@ bool Bot::shouldDuel() const
         {
             return false;
         }
+        // A teammate is down nearby: clear the area before kneeling there.
+        for (int i = 0; i < kMaxPlayers; i++)
+        {
+            const auto &o = s.fighters[size_t(i)];
+            if (i != slot && o.active && !o.alive() && s.allied(slot, i) &&
+                distance(me().motor.position, o.motor.position) < 24)
+            {
+                return range < 30;
+            }
+        }
         bool rush = (h.status == LootStatus::Loose && distance(me().motor.position, h.position) < 12) ||
                     (h.status == LootStatus::Transfer && h.owner != int(me().squad) && h.timer < 10 * kTickRate);
         return range < (rush ? 9.f : 26.f);
@@ -759,6 +775,58 @@ bool Bot::shouldDuel() const
         return targetSlot == core.carrier || range < 9;
     }
     return range < 14 && distance(me().motor.position, core.position) > 18;
+}
+// Out of a trap: the most open way at knee and chest height, or one picked at
+// random among the open ones so repeated tries do not retrace the same line.
+void Bot::beginEscape(Vec3 at, float seconds)
+{
+    float start = rng.range(0, 2 * kPi), best = -1;
+    std::vector<Vec3> open;
+    for (int k = 0; k < 12; k++)
+    {
+        float a = start + float(k) * kPi / 6;
+        Vec3 dir{std::cos(a), 0, std::sin(a)};
+        float free = 6;
+        for (float y : {.6f, 1.4f})
+        {
+            Vec3 from = at + Vec3{0, y, 0};
+            RayHit hit = world->physics().raycast(from, from + dir * 6.f);
+            free = std::min(free, hit.hit ? hit.distance : 6.f);
+        }
+        if (free > best)
+        {
+            best = free;
+            escapeDir = dir;
+        }
+        if (free > 4.5f)
+        {
+            open.push_back(dir);
+        }
+    }
+    if (unstickTries >= 2 && !open.empty())
+    {
+        escapeDir = open[size_t(rng.below(int(open.size())))];
+    }
+    escapeTime = seconds;
+}
+// An opponent alive and noticed in the last seconds within range of where.
+bool Bot::dangerNear(Vec3 where, float range) const
+{
+    const auto &s = world->state();
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        const auto &o = s.fighters[size_t(i)];
+        if (i == slot || !o.active || !o.alive() || s.allied(slot, i))
+        {
+            continue;
+        }
+        const auto &r = memory.record(i);
+        if (now - r.lastSensed < 2.5f && distance(r.lastPosition, where) < range)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 Vec3 Bot::lastTargetPosition() const
 {
@@ -922,6 +990,8 @@ Command Bot::think(const World &w)
         }
         current = previous = nullptr;
         combat = false;
+        detourTime = stuckClock = escapeTime = 0;
+        unstickTries = 0;
         changeState(seekWeapon);
     }
     if (w.state().match.phase != Phase::Playing)
@@ -957,7 +1027,16 @@ Command Bot::think(const World &w)
     {
         changeState(seekCore);
     }
-    if (current)
+    if (detourTime > 0 && !hauling)
+    {
+        // Somewhere else for a while, then the objective again from there.
+        detourTime -= kTickDt;
+        if (pathFinished())
+        {
+            followRandomPath();
+        }
+    }
+    else if (current)
     {
         current->execute(*this);
     }
@@ -975,25 +1054,36 @@ Command Bot::think(const World &w)
         {
             // No progress (a nook no waypoint can be seen from): jump out towards
             // the most open direction at knee height, then replan.
-            float start = rng.range(0, 2 * kPi), best = -1;
-            for (int k = 0; k < 12; k++)
-            {
-                float a = start + float(k) * kPi / 6;
-                Vec3 dir{std::cos(a), 0, std::sin(a)};
-                Vec3 from = myPos + Vec3{0, .6f, 0};
-                RayHit hit = w.physics().raycast(from, from + dir * 6.f);
-                float free = hit.hit ? hit.distance : 6.f;
-                if (free > best)
-                {
-                    best = free;
-                    escapeDir = dir;
-                }
-            }
-            escapeTime = 1.2f;
+            beginEscape(myPos, 1.2f);
             // Replan from where we are; PathPlanner did the same on failure.
             follower.clear();
             changeState(patrol);
         }
+    }
+    // Watchdog: wanting to go somewhere and getting nowhere, whatever the
+    // reason (a prop the routes ignore, a corner, another pilot). Each new
+    // attempt at the same spot goes further: a longer escape, then the
+    // dash, then a detour away from the objective for a few seconds.
+    const bool wantsMove = move.lengthSq() > .1f && !interact && f.task == Task::None && escapeTime <= 0;
+    if (!wantsMove || distance(myPos, stuckAnchor) > 1.6f)
+    {
+        stuckAnchor = myPos;
+        stuckClock = 0;
+    }
+    else if ((stuckClock += kTickDt) > 2.2f)
+    {
+        stuckClock = 0;
+        unstickTries = now - lastUnstick < 12 ? unstickTries + 1 : 1;
+        lastUnstick = now;
+        beginEscape(myPos, std::min(2.4f, .9f + .5f * float(unstickTries)));
+        c.ability = unstickTries >= 2 && f.build == Build::Light && f.energy > .34f;
+        if (unstickTries >= 3)
+        {
+            detourTime = 4.5f;
+            unstickTries = 0;
+        }
+        follower.clear();
+        changeState(patrol);
     }
     if (escapeTime > 0)
     {

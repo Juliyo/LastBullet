@@ -903,6 +903,8 @@ void Renderer::resetMatch()
     }
     lastForward = {};
     lagPitch = lagYaw = lower = recoil = bob = sway = 0;
+    holdIn = holdYaw = holdPitch = holdSwing = 0;
+    holdForward = holdVelocity = {};
 }
 
 void Renderer::fall(int slot, Vec3 velocity)
@@ -1475,17 +1477,53 @@ void Renderer::drawViewModel(const Frame &f)
                                     : "Barrel" + std::to_string(
                                                      f.map->barrels[size_t(me.holding - Fighter::kBarrel)].kind);
         const float size = loot ? holdLoot : figure ? holdFigure : holdBarrel;
+        // The hand comes up from below and the load flies into place; both
+        // trail behind turns (the load more), sway with the stride and the
+        // load leans the way the pilot moves.
+        const float dt = f.instantExposure ? 1.f : f.dt;
+        if (holdIn <= 0 || holdForward.lengthSq() < .5f)
+        {
+            holdForward = ahead;
+            holdYaw = holdPitch = holdSwing = 0;
+        }
+        holdIn = f.reducedMotion || f.instantExposure ? 1.f : std::min(1.f, holdIn + dt * 3.2f);
+        const float rise = 1 - (1 - holdIn) * (1 - holdIn) * (1 - holdIn);
+        const float settle = std::exp(-dt * 7);
+        holdYaw = std::clamp(holdYaw * settle + (ahead - holdForward).dot(side), -.14f, .14f);
+        holdPitch = std::clamp(holdPitch * settle + (ahead - holdForward).dot(above), -.14f, .14f);
+        holdForward = ahead;
+        if (f.reducedMotion)
+        {
+            holdYaw = holdPitch = 0;
+        }
+        const Vec3 velocity = me.motor.velocity;
+        holdVelocity = holdVelocity + (velocity - holdVelocity) * std::min(1.f, dt * 6);
+        const float lean = std::clamp(holdVelocity.dot(side) / tuning::runSpeed, -1.f, 1.f) * (f.reducedMotion ? 0.f : 1.f);
+        const float lift = std::clamp(-holdVelocity.y / 12.f, -1.f, 1.f) * (f.reducedMotion ? 0.f : 1.f);
+        holdSwing += dt * (1.4f + 8.5f * speed);
+        const float strideX = .016f * speed * std::sin(holdSwing), strideY = .012f * speed * std::abs(std::cos(holdSwing));
+        const float breathe = .012f * std::sin(t * 1.9f);
         const float run = .012f * speed * std::sin(t * 13);
-        const Vec3 at = eye + ahead * holdAhead + side * holdSide - above * (holdBelow - .025f * std::sin(t * 2.3f) + run);
-        const Mat3 turn = fromColumns(side * -1.f, above, ahead) * Mat3::rotationY(.25f * std::sin(t * .9f)) *
-                          Mat3::rotationX(.08f * std::sin(t * 1.7f));
+        // Lower and closer while it comes in.
+        const Vec3 entry = above * (-.45f * (1 - rise)) + ahead * (-.25f * (1 - rise));
+        const Vec3 at = eye + ahead * holdAhead + side * (holdSide - holdYaw * 2.4f + strideX * 1.6f - lean * .05f) -
+                        above * (holdBelow - .025f * std::sin(t * 2.3f) + run + holdPitch * 2.4f - lift * .06f) +
+                        entry * 1.6f;
+        const Mat3 turn = fromColumns(side * -1.f, above, ahead) *
+                          Mat3::rotationY(.25f * std::sin(t * .9f) + holdYaw * 3 + (1 - rise) * 1.2f) *
+                          Mat3::rotationX(.08f * std::sin(t * 1.7f) - holdPitch * 2.5f + lift * .15f) *
+                          Mat3::rotationZ(-lean * .22f + strideX * 4);
         drawStatic(models->get("art/distrito/" + name + ".glb"), compose(at, turn, {size, size, size}), lit);
-        const Vec3 fist = eye + ahead * fistAhead + side * fistSide - above * (fistBelow + run * 1.4f);
-        const float rake = radians(fistRake);
+        // The fist follows less than the load and clenches a touch as it settles.
+        const Vec3 fist = eye + ahead * fistAhead +
+                          side * (fistSide - holdYaw * .8f + strideX * .7f) -
+                          above * (fistBelow + run * 1.4f + holdPitch * .8f - breathe * .4f + strideY * .6f) + entry;
+        const float rake = radians(fistRake) + holdPitch * 1.5f - lift * .1f + (1 - rise) * .5f;
+        const float wristRoll = -holdYaw * 2.2f + lean * .12f + .06f * std::sin(t * 1.3f) * (f.reducedMotion ? 0.f : 1.f);
         const Mat3 hold = fromColumns(side * -1.f, above, ahead) *
                           fromColumns({1, 0, 0}, {0, std::cos(rake), std::sin(rake)},
                                       {0, -std::sin(rake), std::cos(rake)}) *
-                          Mat3::rotationY(radians(fistTurn));
+                          Mat3::rotationY(radians(fistTurn) + holdYaw * 1.5f) * Mat3::rotationZ(wristRoll);
         float hue = kTeamHues[me.skin % kMaxPlayers], noHue = -1;
         SetShaderValue(lit, loc.teamHue, &hue, SHADER_UNIFORM_FLOAT);
         drawStatic(models->get("art/landing/HandGrip.glb"), compose(fist, hold, {fistSize, fistSize, fistSize}), lit);
@@ -1504,6 +1542,7 @@ void Renderer::drawViewModel(const Frame &f)
         lower = 1;
         return;
     }
+    holdIn = 0;
     const auto &arsenal = me.arsenal;
     Weapon w = arsenal.current;
     // The medium's healing beam is a tool of its own, held instead of the gun.
@@ -1546,7 +1585,9 @@ void Renderer::drawViewModel(const Frame &f)
         const float k = 1 - arsenal.cooldown / spec(w).fireInterval, from = w == Weapon::Sniper ? .18f : .14f;
         cycle = k > from && k < .9f ? std::sin((k - from) / (.9f - from) * kPi) : 0.f;
     }
-    const float bolt = w == Weapon::Sniper ? cycle : 0.f, pump = w == Weapon::Shotgun ? cycle : 0.f;
+    const float bolt = w == Weapon::Sniper ? cycle : 0.f, pump = w == Weapon::Shotgun ? cycle * .62f : 0.f;
+    // The shotgun's blast throws it back and up hard, then it settles.
+    const float blast = w == Weapon::Shotgun && !f.reducedMotion ? recoil * recoil : 0.f;
     float aimK = f.aimBlend;
     // Sprint carries it low and turned; hands on a machine put it away; a
     // gadget or a grenade in the left hand pushes it down and to the side.
@@ -1586,7 +1627,8 @@ void Renderer::drawViewModel(const Frame &f)
     off.x += std::sin(bob) * .012f * bobAmount + std::sin(sway * .9f) * .002f;
     off.y += -std::abs(std::cos(bob)) * .014f * bobAmount + std::sin(sway * 1.3f) * .002f;
     off.y -= (reload * .1f + lower * .15f);
-    off.z -= recoil * .06f + pump * .13f;
+    off.z -= recoil * .06f + pump * .13f + blast * .16f;
+    off.y += blast * .045f;
     off += Vec3{-.05f, -.05f, -.03f} * bolt + Vec3{-.04f, .03f, 0} * pump;
     off += Vec3{.02f, -.07f, -.07f} * sprintK + Vec3{.02f, -.34f, -.1f} * workK + Vec3{.06f, -.1f, -.04f} * gearK;
     off.y -= std::abs(std::sin(bob)) * .02f * sprintK * (f.reducedMotion ? 0.f : 1.f);
@@ -1611,12 +1653,12 @@ void Renderer::drawViewModel(const Frame &f)
     off.x -= lagYaw * .3f * (1 - aimK * .7f);
     off.y -= lagPitch * .3f * (1 - aimK * .7f);
     float tilt = recoil * .08f - reload * .3f - lower * .4f - .38f * sprintK - .9f * workK - .25f * gearK +
-                 .55f * pump + .1f * bolt;
+                 .55f * pump + .1f * bolt + .42f * blast;
     Vec3 fwd2 = fwd * std::cos(tilt) + upv * std::sin(tilt);
     Vec3 up2 = upv * std::cos(tilt) - fwd * std::sin(tilt);
     // Turned inwards and rolled while sprinting.
     const float yawIn = .38f * sprintK + .2f * bolt + .25f * pump,
-                roll = .42f * sprintK + .2f * gearK + .75f * bolt - .45f * pump;
+                roll = .42f * sprintK + .2f * gearK + .75f * bolt - .45f * pump + .08f * blast;
     Vec3 right2 = right * std::cos(yawIn) + fwd2 * std::sin(yawIn);
     fwd2 = fwd2 * std::cos(yawIn) - right * std::sin(yawIn);
     Vec3 right3 = right2 * std::cos(roll) + up2 * std::sin(roll);

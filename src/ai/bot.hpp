@@ -127,6 +127,7 @@ class Bot
     bool seekNearestMissingWeapon();
     void followObjective(); // keeps a route to what matters now
     bool shouldDuel() const;
+    bool dangerNear(Vec3 where, float range) const;
     void stopFollowing()
     {
         follower.clear();
@@ -170,6 +171,11 @@ class Bot
     bool heave = false;
     Vec3 escapeDir; // escape manoeuvre out of nooks
     float escapeTime = 0;
+    // Watchdog against getting stuck anywhere.
+    Vec3 stuckAnchor;
+    float stuckClock = 0, lastUnstick = -100, detourTime = 0;
+    int unstickTries = 0;
+    void beginEscape(Vec3 at, float seconds);
     int strafeSign = 1;
     bool combat = false, wasAlive = false;
     uint32_t sequence = 0;

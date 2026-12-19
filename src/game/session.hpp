@@ -31,6 +31,11 @@ class Session
     virtual void tick(const Command &local) = 0;
     // State to present. The local fighter is predicted, others interpolated.
     virtual const WorldState &state() const = 0;
+    // The world tick at which the other pilots in state() stand.
+    virtual double viewTick() const
+    {
+        return double(state().tick);
+    }
     virtual const MapData &map() const = 0;
     virtual const PhysicsWorld &physics() const = 0;
     virtual std::vector<GameEvent> takeEvents() = 0;
@@ -132,6 +137,10 @@ class RemoteSession final : public Session
     const WorldState &state() const override
     {
         return view;
+    }
+    double viewTick() const override
+    {
+        return buffer.time();
     }
     const MapData &map() const override
     {
