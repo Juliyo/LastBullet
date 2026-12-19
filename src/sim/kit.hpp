@@ -74,13 +74,13 @@ inline constexpr int16_t domeHealth = 450;
 inline constexpr float domeTime = 11.f, padTime = 30.f, fireTime = 6.f, gasTime = 8.f;
 inline constexpr float fireRadius = 4.6f, gasRadius = 5.2f;
 inline constexpr int fireDamage = 13, gasDamage = 9; // five times per second
-inline constexpr float lobSpeed = 30.f, lobLift = 3.f, lobGravity = 19.f;
+inline constexpr float lobSpeed = 34.f, lobLift = 3.5f, lobGravity = 19.f;
 inline constexpr float domeToss = 19.f;
 inline constexpr float fragFuse = 2.f;
-inline constexpr float grabReach = 3.2f;
+inline constexpr float grabReach = 4.6f;
 inline constexpr float scannerDelay = 18.f, scannerRange = 24.f;
 inline constexpr float contactTime = 3.f, pingTime = 6.f, pingDelay = 1.1f;
-inline constexpr float tossSpeed = 26.f;
+inline constexpr float tossSpeed = 32.f;
 inline constexpr float loadedPace = .9f; // with both hands busy
 } // namespace kit
 

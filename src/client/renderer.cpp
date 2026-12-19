@@ -155,6 +155,7 @@ Color skinColor(int skin)
 Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
 {
     lit = LoadShaderFromMemory(gl::litVertex, gl::litFragment);
+    xray = LoadShaderFromMemory(gl::litVertex, gl::xrayFragment);
     depth = LoadShaderFromMemory(gl::depthVertex, gl::depthFragment);
     sprite = LoadShaderFromMemory(nullptr, gl::spriteFragment);
     skyShader = LoadShaderFromMemory(nullptr, gl::sky);
@@ -258,7 +259,7 @@ Renderer::~Renderer()
         }
     }
     models.reset();
-    for (Shader s : {lit, depth, sprite, skyShader, down, up, composite, ssao, ssaoBlur, luminance, ssr})
+    for (Shader s : {lit, depth, sprite, skyShader, down, up, composite, ssao, ssaoBlur, luminance, ssr, xray})
     {
         UnloadShader(s);
     }
@@ -377,7 +378,10 @@ void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader 
         return;
     }
     int surface = static_cast<int>(m->surface);
-    SetShaderValue(shader, shader.id == lit.id ? loc.surface : depthSurface, &surface, SHADER_UNIFORM_INT);
+    if (shader.id == lit.id || shader.id == depth.id)
+    {
+        SetShaderValue(shader, shader.id == lit.id ? loc.surface : depthSurface, &surface, SHADER_UNIFORM_INT);
+    }
     float stretch = 1;
     if (culling)
     {
@@ -472,7 +476,10 @@ void Renderer::drawSkinned(const VertexAnimation &clip, VertexAnimation::Instanc
         int surface = static_cast<int>(part == Part::Other    ? StaticModel::Surface::Actor
                                        : part == Part::Helmet ? StaticModel::Surface::Helmet
                                                               : StaticModel::Surface::Suit);
-        SetShaderValue(shader, shader.id == lit.id ? loc.surface : depthSurface, &surface, SHADER_UNIFORM_INT);
+        if (shader.id == lit.id || shader.id == depth.id)
+        {
+            SetShaderValue(shader, shader.id == lit.id ? loc.surface : depthSurface, &surface, SHADER_UNIFORM_INT);
+        }
         Material mat = mats[i];
         mat.shader = shader;
         mat.maps[MATERIAL_MAP_BRDF].texture.id = shadowBinding;
@@ -1206,6 +1213,65 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
     }
 }
 
+
+void Renderer::drawMates(const Frame &f)
+{
+    const auto &s = *f.state;
+    if (s.match.mode != GameMode::Heist || f.local < 0)
+    {
+        return;
+    }
+    const Vec3 eye = vv(f.camera.position);
+    SetShaderValue(xray, GetShaderLocation(xray, "viewPos"), &eye, SHADER_UNIFORM_VEC3);
+    const int colour = GetShaderLocation(xray, "xrayColor");
+    // Only the ones that a wall hides from the eye, drawn over it whole.
+    rlDrawRenderBatchActive();
+    rlDisableDepthTest();
+    rlDisableDepthMask();
+    rlEnableBackfaceCulling();
+    BeginBlendMode(BLEND_ADDITIVE);
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        const auto &mate = s.fighters[size_t(i)];
+        if (i == f.local || !mate.active || !mate.alive() || !s.allied(f.local, i))
+        {
+            continue;
+        }
+        if (f.physics)
+        {
+            const Vec3 feet = mate.motor.position;
+            bool seen = false;
+            for (float y : {.6f, 2.f, 3.3f})
+            {
+                seen |= f.physics->lineOfSight(eye, feet + Vec3{0, y, 0});
+            }
+            if (seen)
+            {
+                continue; // in plain sight: the pilot itself is enough
+            }
+        }
+        const Vec3 rgb = hueColor(kTeamHues[mate.skin % std::size(kTeamHues)]);
+        const float tone[4] = {rgb.x * .5f, rgb.y * .5f, rgb.z * .5f, .9f};
+        SetShaderValue(xray, colour, tone, SHADER_UNIFORM_VEC4);
+        const auto &a = actors[size_t(i)];
+        const float bulk = mate.build == Build::Light ? .82f : mate.build == Build::Heavy ? 1.3f : 1.02f;
+        Matrix m = compose(a.fitted ? a.mount.origin : mate.motor.position,
+                           a.fitted ? a.mount.rotation : Mat3::rotationY(-mate.yaw),
+                           {kSoldierScale, kSoldierScale, kSoldierScale});
+        if (a.fitted)
+        {
+            drawPilot(a.rig, xray, bulk, int(mate.build));
+        }
+        const auto &source = a.fitted ? actors.front() : a;
+        drawSkinned(*clips[size_t(a.clip)], *source.poses[size_t(a.clip)], m, xray, a.fitted ? &a.rig : nullptr,
+                    true);
+        rlDrawRenderBatchActive();
+    }
+    EndBlendMode();
+    rlEnableDepthMask();
+    rlEnableDepthTest();
+}
+
 const StaticModel *Renderer::weaponModel(Weapon w)
 {
     // tools/build_arsenal.py; the rocket launcher is still the 2017 model.
@@ -1378,6 +1444,12 @@ void Renderer::drawProjectiles(const Frame &f, Shader shader)
     }
 }
 
+// Where the telekinesis puts the load and the fist, in front of the eye.
+constexpr float holdAhead = 1.25f, holdSide = .2f, holdBelow = .12f, holdLoot = .4f, holdFigure = .32f,
+                holdBarrel = .36f;
+constexpr float fistAhead = .5f, fistSide = .1f, fistBelow = .07f, fistRake = 8, fistTurn = -20,
+                fistSize = .0135f;
+
 void Renderer::drawViewModel(const Frame &f)
 {
     if (f.local < 0 || !f.viewModel || f.scoped)
@@ -1389,33 +1461,46 @@ void Renderer::drawViewModel(const Frame &f)
     {
         return;
     }
-    if (me.holding >= 0)
+    if (me.holding >= 0 || f.state->match.hauling(f.local))
     {
+        // Telekinesis, as if it weighed nothing: the right fist raised in front
+        // of the chest and the load floating just above it, close and big.
         Vec3 eye = vv(f.camera.position), ahead = (vv(f.camera.target) - eye).normalized();
         Vec3 side = ahead.cross({0, 1, 0}).normalized(), above = side.cross(ahead);
+        const float t = f.reducedMotion ? 0.f : f.time;
         float speed = f.reducedMotion ? 0.f : std::min(1.f, me.motor.velocity.flat().length() / tuning::runSpeed);
-        Vec3 at = eye + ahead * 1.15f - above * (.78f + .025f * speed * std::sin(f.time * 13));
-        const bool figure = me.holding < Fighter::kBarrel;
-        const std::string name = figure ? "Figure" + std::to_string(me.squad)
-                                        : "Barrel" + std::to_string(
-                                                         f.map->barrels[size_t(me.holding - Fighter::kBarrel)].kind);
-        const float size = figure ? .52f : .68f;
-        drawStatic(models->get("art/distrito/" + name + ".glb"),
-                   compose(at - above * (figure ? .3f : .1f), fromColumns(side * -1.f, above, ahead), {size, size, size}),
-                   lit);
-        lower = 1;
-        return;
-    }
-    if (f.state->match.hauling(f.local))
-    {
-        // The case held in both hands, with the sway of a run.
-        Vec3 eye = vv(f.camera.position), ahead = (vv(f.camera.target) - eye).normalized();
-        Vec3 side = ahead.cross({0, 1, 0}).normalized(), above = side.cross(ahead);
-        float speed = f.reducedMotion ? 0.f : std::min(1.f, me.motor.velocity.flat().length() / tuning::runSpeed);
-        Vec3 at = eye + ahead * 1.02f - above * (.70f + .025f * speed * std::sin(f.time * 13)) +
-                  side * (.03f * speed * std::sin(f.time * 6.5f));
-        drawStatic(models->get("art/distrito/Cashbox.glb"), compose(at, fromColumns(side, above, -ahead), {1, 1, 1}),
-                   lit);
+        const bool loot = me.holding < 0, figure = !loot && me.holding < Fighter::kBarrel;
+        std::string name = loot     ? "Cashbox"
+                           : figure ? "Figure" + std::to_string(me.squad)
+                                    : "Barrel" + std::to_string(
+                                                     f.map->barrels[size_t(me.holding - Fighter::kBarrel)].kind);
+        const float size = loot ? holdLoot : figure ? holdFigure : holdBarrel;
+        const float run = .012f * speed * std::sin(t * 13);
+        const Vec3 at = eye + ahead * holdAhead + side * holdSide - above * (holdBelow - .025f * std::sin(t * 2.3f) + run);
+        const Mat3 turn = fromColumns(side * -1.f, above, ahead) * Mat3::rotationY(.25f * std::sin(t * .9f)) *
+                          Mat3::rotationX(.08f * std::sin(t * 1.7f));
+        drawStatic(models->get("art/distrito/" + name + ".glb"), compose(at, turn, {size, size, size}), lit);
+        const Vec3 fist = eye + ahead * fistAhead + side * fistSide - above * (fistBelow + run * 1.4f);
+        const float rake = radians(fistRake);
+        const Mat3 hold = fromColumns(side * -1.f, above, ahead) *
+                          fromColumns({1, 0, 0}, {0, std::cos(rake), std::sin(rake)},
+                                      {0, -std::sin(rake), std::cos(rake)}) *
+                          Mat3::rotationY(radians(fistTurn));
+        float hue = kTeamHues[me.skin % kMaxPlayers], noHue = -1;
+        SetShaderValue(lit, loc.teamHue, &hue, SHADER_UNIFORM_FLOAT);
+        drawStatic(models->get("art/landing/HandGrip.glb"), compose(fist, hold, {fistSize, fistSize, fistSize}), lit);
+        SetShaderValue(lit, loc.teamHue, &noHue, SHADER_UNIFORM_FLOAT);
+        // A faint shimmer under the load, where the hand holds it up.
+        const Color tone = skinColor(me.skin);
+        BeginBlendMode(BLEND_ADDITIVE);
+        for (int k = 0; k < 8; k++)
+        {
+            const float a = t * 1.8f + float(k) * kPi / 4;
+            const Vec3 mote = at - above * (size * .55f) + side * (std::cos(a) * size * .7f) +
+                              ahead * (std::sin(a) * size * .5f) + above * (.04f * std::sin(t * 3 + float(k)));
+            DrawSphereEx(rv(mote), .008f, 4, 4, Fade(tone, .6f));
+        }
+        EndBlendMode();
         lower = 1;
         return;
     }
@@ -1452,6 +1537,16 @@ void Renderer::drawViewModel(const Frame &f)
         float k = 1 - arsenal.reloading / spec(w).reloadTime;
         reload = std::sin(std::clamp(k, 0.f, 1.f) * kPi);
     }
+    // Between shots the sniper's bolt and the shotgun's pump are worked: the
+    // rifle rolls over for the bolt, the shotgun's fore-end slides back.
+    float cycle = 0;
+    if ((w == Weapon::Sniper || w == Weapon::Shotgun) && !healer && arsenal.reloading <= 0 &&
+        arsenal.switching <= 0 && arsenal.cooldown > 0 && !f.reducedMotion)
+    {
+        const float k = 1 - arsenal.cooldown / spec(w).fireInterval, from = w == Weapon::Sniper ? .18f : .14f;
+        cycle = k > from && k < .9f ? std::sin((k - from) / (.9f - from) * kPi) : 0.f;
+    }
+    const float bolt = w == Weapon::Sniper ? cycle : 0.f, pump = w == Weapon::Shotgun ? cycle : 0.f;
     float aimK = f.aimBlend;
     // Sprint carries it low and turned; hands on a machine put it away; a
     // gadget or a grenade in the left hand pushes it down and to the side.
@@ -1491,7 +1586,8 @@ void Renderer::drawViewModel(const Frame &f)
     off.x += std::sin(bob) * .012f * bobAmount + std::sin(sway * .9f) * .002f;
     off.y += -std::abs(std::cos(bob)) * .014f * bobAmount + std::sin(sway * 1.3f) * .002f;
     off.y -= (reload * .1f + lower * .15f);
-    off.z -= recoil * .06f;
+    off.z -= recoil * .06f + pump * .13f;
+    off += Vec3{-.05f, -.05f, -.03f} * bolt + Vec3{-.04f, .03f, 0} * pump;
     off += Vec3{.02f, -.07f, -.07f} * sprintK + Vec3{.02f, -.34f, -.1f} * workK + Vec3{.06f, -.1f, -.04f} * gearK;
     off.y -= std::abs(std::sin(bob)) * .02f * sprintK * (f.reducedMotion ? 0.f : 1.f);
 
@@ -1514,11 +1610,13 @@ void Renderer::drawViewModel(const Frame &f)
     lastForward = fwd;
     off.x -= lagYaw * .3f * (1 - aimK * .7f);
     off.y -= lagPitch * .3f * (1 - aimK * .7f);
-    float tilt = recoil * .08f - reload * .3f - lower * .4f - .38f * sprintK - .9f * workK - .25f * gearK;
+    float tilt = recoil * .08f - reload * .3f - lower * .4f - .38f * sprintK - .9f * workK - .25f * gearK +
+                 .55f * pump + .1f * bolt;
     Vec3 fwd2 = fwd * std::cos(tilt) + upv * std::sin(tilt);
     Vec3 up2 = upv * std::cos(tilt) - fwd * std::sin(tilt);
     // Turned inwards and rolled while sprinting.
-    const float yawIn = .38f * sprintK, roll = .42f * sprintK + .2f * gearK;
+    const float yawIn = .38f * sprintK + .2f * bolt + .25f * pump,
+                roll = .42f * sprintK + .2f * gearK + .75f * bolt - .45f * pump;
     Vec3 right2 = right * std::cos(yawIn) + fwd2 * std::sin(yawIn);
     fwd2 = fwd2 * std::cos(yawIn) - right * std::sin(yawIn);
     Vec3 right3 = right2 * std::cos(roll) + up2 * std::sin(roll);
@@ -1576,10 +1674,12 @@ void Renderer::drawViewModel(const Frame &f)
         float size = .01f * kViewShrink * socket.size;
         drawStatic(models->get(file), compose(at, basis * tilt, {size, size, size}), lit);
     };
-    glove("art/landing/HandGrip.glb", grips[k], {});
+    // Working the bolt, the right hand leaves the grip: up to the handle, back, forward.
+    const float pull = bolt > 0 ? std::sin(std::min(1.f, bolt * 1.4f) * kPi * .5f) : 0.f;
+    glove("art/landing/HandGrip.glb", grips[k], (upv * .09f + right * .05f - fwd * .12f * bolt) * pull);
     if (holds[k].size > 0)
     {
-        glove("art/landing/HandHold.glb", holds[k], (upv * -.07f - fwd * .03f) * reload);
+        glove("art/landing/HandHold.glb", holds[k], (upv * -.07f - fwd * .03f) * reload - fwd * .34f * pump);
     }
     if (gearK > .02f && shownGear != Gear::Weapon && shownGear != Gear::Beam)
     {
@@ -2382,6 +2482,10 @@ void Renderer::render(const Frame &f, Effects &effects)
         {
             DrawSphere(rv(n.position), .2f, ORANGE);
         }
+    }
+    if (f.state)
+    {
+        drawMates(f);
     }
     effects.draw(f.camera, sprite, pads, *f.map, f.time, quality, ferry, coreGlow, beacons, auras, f.screen);
     stageClock.mark(4, "effects");

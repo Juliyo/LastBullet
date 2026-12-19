@@ -551,7 +551,15 @@ MoveResult World::simulateMovement(const PhysicsWorld &physics, Fighter &f, cons
             {
                 const bool light = f.build == Build::Light;
                 f.energy -= build.cost;
-                Vec3 dir = light && wish.lengthSq() > .1f ? wish.normalized() : forwardFrom(f.yaw);
+                // The light one dashes where the camera looks, up and down too; a
+                // side or back step on the keys still dodges that way, level.
+                const Vec3 look = f.bot ? forwardFrom(f.yaw) : forwardFrom(f.yaw, std::clamp(f.pitch, -1.2f, 1.2f));
+                const bool dodge = light && wish.lengthSq() > .1f && wish.dot(forwardFrom(f.yaw)) < .5f;
+                Vec3 dir = !light ? forwardFrom(f.yaw) : dodge ? wish.normalized() : look;
+                if (f.motor.grounded && dir.y < 0)
+                {
+                    dir = forwardFrom(f.yaw); // on the floor, looking down: along it
+                }
                 f.motor.dash = dir * (light ? kit::dashSpeed : kit::chargeSpeed);
                 f.motor.dashTime = light ? kit::dashTime : kit::chargeTime;
                 f.motor.launchTime = 0;
@@ -571,8 +579,8 @@ MoveResult World::simulateMovement(const PhysicsWorld &physics, Fighter &f, cons
                     motor.launchTime<=0 && !c.aim && !c.fire && !c.use && !c.ability && !c.gadget &&
                     !c.grenade && !c.scan && !c.grab;
     // Hands full with a machine or a pilot: no zipline. The loot rides along.
-    const bool grip = c.zip && f.task == Task::None && f.holding < 0;
-    auto move = physics.move(motor, {wish, c.jump, grip, forwardFrom(f.yaw)}, kTickDt);
+    const bool grip = c.zip && f.task == Task::None; // a load in the hands rides along
+    auto move = physics.move(motor, {wish, c.jump, grip, forwardFrom(f.yaw), !f.bot}, kTickDt);
     if(!motor.grounded || move.transit>=0) motor.sprinting=false;
     move.dashed = dashed;
     if (move.transit >= 0 && physics.transits()[size_t(move.transit)].kind == TransitKind::Portal)
@@ -977,7 +985,7 @@ void World::updateProjectiles()
         if (p.kind == Shell::Frag)
         {
             // It bounces around until the fuse runs out.
-            tumble(p.position, p.velocity, .25f, .4f, kit::lobGravity, .6f); // it bites into the floor
+            tumble(p.position, p.velocity, .25f, .3f, kit::lobGravity, .45f); // it bites into the floor
             if (p.age > kit::fragFuse)
             {
                 Projectile copy = p;

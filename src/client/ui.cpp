@@ -195,6 +195,9 @@ struct Marker
     float strength = 1; // opacity
     float size = 11;
     float near = 8; // hidden closer than this: the thing itself is enough
+    float progress = -1; // a ring around the mark, 0 to 1
+    string detail;       // a second line under the label, in the tone
+    string letter;       // not empty: a round objective with this letter in it
 };
 
 // Screen marker of a place, visible through walls. Out of view it slides
@@ -248,6 +251,10 @@ void worldMarker(Canvas &c, const HudInfo &h, const Marker &m)
     }
     string label = m.label.empty() ? std::to_string(int(d.length())) + " m" : m.label;
     float w = c.width(label, 15, true) + 14;
+    if (!m.letter.empty())
+    {
+        w = std::max({c.width(m.label, 13, true) + float(m.label.size()) * 1.5f, c.width(m.detail, 12, true), 50.f}) + 10;
+    }
     if(h.state->match.mode==GameMode::Heist)
     {
         // Several objectives can lie in the same direction. Keep their labels
@@ -262,7 +269,8 @@ void worldMarker(Canvas &c, const HudInfo &h, const Marker &m)
             float y=at.y+offset;
             if(y<173-c.dy || y>550+c.dy || (at.x<201-c.dx && y<305-c.dy) ||
                (std::abs(at.x-640)<92 && std::abs(y-360)<66)) continue;
-            Rectangle area{at.x-w*.5f-4,y-19,w+8,61};
+            Rectangle area=m.letter.empty() ? Rectangle{at.x-w*.5f-4,y-19,w+8,m.detail.empty() ? 61.f : 81.f}
+                                            : Rectangle{at.x-w*.5f-4,y-m.size-24,w+8,m.size*2+(m.detail.empty() ? 50.f : 66.f)};
             if(std::none_of(c.markerAreas.begin(),c.markerAreas.end(),[&](Rectangle r){return CheckCollisionRecs(r,area);}))
             {
                 at.y=y;
@@ -275,11 +283,53 @@ void worldMarker(Canvas &c, const HudInfo &h, const Marker &m)
     }
     Color mark = Fade(m.tone, m.strength * alpha);
     float size = m.size;
+    if (!m.letter.empty())
+    {
+        // An objective: a round badge with its letter, the distance above it and
+        // what it is below, in the colour of whoever has it (yellow: nobody).
+        const float r = size + 3, opacity = std::min(1.f, m.strength * 1.35f) * alpha;
+        DrawCircleV(at, r + 3, Fade(dark, .7f * opacity));
+        DrawRing(at, r, r + 2.5f, 0, 360, 32, mark);
+        if (m.solid)
+        {
+            DrawCircleV(at, r - 2, mark);
+        }
+        c.text(m.letter, at.x, at.y + 1, 17, Fade(m.solid ? dark : m.tone, opacity), .5f, true);
+        if (m.progress >= 0)
+        {
+            DrawRing(at, r + 4, r + 7, -90, -90 + 360 * std::clamp(m.progress, 0.f, 1.f), 36, mark);
+        }
+        auto shadowed = [&](const string &t, float y, float sz) {
+            c.text(t, at.x + 1, y + 1, sz, Fade(dark, .8f * opacity), .5f, true, 1.5f);
+            c.text(t, at.x, y, sz, Fade(m.tone, opacity), .5f, true, 1.5f);
+        };
+        shadowed(std::to_string(int(d.length())) + " m", at.y - r - 14, 11);
+        shadowed(m.label, at.y + r + 13, 13);
+        if (!m.detail.empty())
+        {
+            shadowed(m.detail, at.y + r + 28, 12);
+        }
+        if (outside)
+        {
+            Vector2 dir{at.x - 640, at.y - 360};
+            float l = std::max(1.f, std::sqrt(dir.x * dir.x + dir.y * dir.y));
+            dir = {dir.x / l, dir.y / l};
+            Vector2 tip{at.x + dir.x * (r + 16), at.y + dir.y * (r + 16)}, base{at.x + dir.x * (r + 8), at.y + dir.y * (r + 8)};
+            Vector2 side{-dir.y * 7, dir.x * 7};
+            DrawTriangle(tip, {base.x - side.x, base.y - side.y}, {base.x + side.x, base.y + side.y}, mark);
+        }
+        return;
+    }
     DrawPoly(at, 4, size + 4, 0, Fade(dark, .82f * alpha));
     DrawPolyLinesEx(at, 4, size + 2, 0, 2.5f, mark);
     if (m.solid)
     {
         DrawPoly(at, 4, size - 4, 0, mark);
+    }
+    if (m.progress >= 0)
+    {
+        DrawRing(at, size + 4, size + 7.5f, 0, 360, 36, Fade(dark, .8f * alpha));
+        DrawRing(at, size + 4.5f, size + 7, -90, -90 + 360 * std::clamp(m.progress, 0.f, 1.f), 36, mark);
     }
     if (outside)
     {
@@ -293,6 +343,12 @@ void worldMarker(Canvas &c, const HudInfo &h, const Marker &m)
     float opacity=std::min(1.f,m.strength*1.35f)*alpha;
     c.rect(at.x - w / 2, at.y + 19, w, 20, Fade(dark, .86f * opacity));
     c.text(label, at.x, at.y + 29, 15, Fade(WHITE, opacity), .5f, true);
+    if (!m.detail.empty())
+    {
+        const float wd = c.width(m.detail, 11, true) + float(m.detail.size()) * 1.2f + 14;
+        c.rect(at.x - wd / 2, at.y + 40, wd, 17, Fade(m.tone, .9f * opacity));
+        c.text(m.detail, at.x, at.y + 48.5f, 11, Fade(dark, opacity), .5f, true, 1);
+    }
 }
 
 string seconds(int ticks)
@@ -333,31 +389,58 @@ void heistMarkers(Canvas &c, const HudInfo &h)
     }
     const Vec3 above{0, 4.4f, 0};
     const int own = s.match.heist.carriedBy(h.local);
+
     for (int box = 0; box < heist::loots; box++)
     {
         const auto &l = s.match.heist.loot[size_t(box)];
         const string mark(1, char('A' + box));
         const float fade = own >= 0 && own != box ? .4f : 1.f; // first things first
+        // Yellow while nobody has it, the colour of the squad that does after.
+        auto objective = [&](Vec3 at, Color tone, const string &what, const string &detail, bool solid,
+                             float strength, float progress = -1, float size = 12) {
+            Marker m{at, tone, what, solid, strength, size, 4, progress, detail};
+            m.letter = mark;
+            worldMarker(c, h, m);
+        };
         auto stations = [&](bool main) {
             for (int i = 0; i < int(l.station.size()); i++)
             {
-                worldMarker(c, h,
-                            {s.station(*h.map, box, i).position + above, mint, main ? mark : string(), main,
-                             main ? 1.f : .4f, main ? 11.f : 6.f});
+                objective(s.station(*h.map, box, i).position + above, gold, "COBRO", main ? money(s.match.heist.prize()) : "",
+                          false, main ? 1.f : .45f, -1, main ? 12.f : 9.f);
             }
         };
         switch (l.status)
         {
         case LootStatus::Waiting:
-            worldMarker(c, h,
-                        {s.vault(*h.map, box).position + above, gold, mark + "  " + seconds(l.timer), false,
-                         .55f * fade});
+            objective(s.vault(*h.map, box).position + above, gold, "CAJA FUERTE", "EN " + seconds(l.timer), false,
+                      .55f * fade);
             break;
-        case LootStatus::Locked:
-            worldMarker(c, h, {s.vault(*h.map, box).position + above, gold, mark, true, fade});
+        case LootStatus::Locked: {
+            int opener = -1;
+            for (int i = 0; i < kMaxPlayers; i++)
+            {
+                const auto &f = s.fighters[size_t(i)];
+                if (f.active && f.alive() && f.task == Task::Vault && f.box == box &&
+                    (opener < 0 || f.taskTicks > s.fighters[size_t(opener)].taskTicks))
+                {
+                    opener = i;
+                }
+            }
+            if (opener >= 0)
+            {
+                const auto &f = s.fighters[size_t(opener)];
+                objective(s.vault(*h.map, box).position + above, squadColor(f.squad), "ABRIENDO",
+                          money(s.match.heist.prize()), true, fade, float(f.taskTicks) / float(heist::vaultTicks));
+            }
+            else
+            {
+                objective(s.vault(*h.map, box).position + above, gold, "CAJA FUERTE", money(s.match.heist.prize()),
+                          false, fade);
+            }
             break;
+        }
         case LootStatus::Loose:
-            worldMarker(c, h, {l.position + Vec3{0, 2, 0}, gold, mark, true, fade, 12, 5});
+            objective(l.position + Vec3{0, 2, 0}, gold, "BOTÍN", money(s.match.heist.prize()), true, fade);
             stations(false);
             break;
         case LootStatus::Carried: {
@@ -365,16 +448,16 @@ void heistMarkers(Canvas &c, const HudInfo &h)
             stations(ours);
             if (l.carrier != h.local)
             {
-                worldMarker(c, h,
-                            {lootPosition(s, l) + Vec3{0, 6.4f, 0}, ours ? gold : pilotColor(s, l.carrier), mark, true,
-                             fade, 12 + 2.f * std::sin(h.time * 6)});
+                objective(lootPosition(s, l) + Vec3{0, 6.4f, 0}, pilotColor(s, l.carrier), "BOTÍN", "", true, fade,
+                          -1, 12 + 1.5f * std::sin(h.time * 6));
             }
             break;
         }
         case LootStatus::Transfer:
-            worldMarker(c, h,
-                        {l.position + above, squadColor(l.owner), mark + "  " + seconds(l.timer), true, fade,
-                         l.owner == squad ? 11.f : 12 + 2.f * std::sin(h.time * 7), 4});
+            objective(l.position + above, squadColor(l.owner), "COBRO",
+                      "+" + money(s.match.heist.prize()) + "   " + seconds(l.timer), true, fade,
+                      1 - float(l.timer) / heist::transferTicks,
+                      l.owner == squad ? 12.f : 13 + 1.5f * std::sin(h.time * 7));
             break;
         }
     }
@@ -443,16 +526,41 @@ void heistPanel(Canvas &c, const HudInfo &h)
     std::snprintf(clock, sizeof clock, "%d:%02d", left / 60, left % 60);
     const bool late = left <= 60;
     c.text(clock, 640, 34, 26, late && std::sin(h.time * 8) > 0 ? red : WHITE, .5f, true);
-    if (s.match.phase == Phase::Playing && left <= 10 && left > 0)
+    // The last ten seconds count down big: those of the clock, or those of a
+    // transfer that is going to win the match before it.
+    const int decisive = s.match.deciding();
+    const int last = (s.match.finalTicks() + kTickRate - 1) / kTickRate;
+    if (s.match.phase == Phase::Playing && last <= 10 && last > 0)
     {
-        const float into = 1 - float(l.clock % kTickRate) / float(kTickRate);
+        const int ticks = s.match.finalTicks();
+        const float into = 1 - float(ticks % kTickRate) / float(kTickRate);
         const float pop = 1 + .45f * std::exp(-into * 9), alpha = std::min(1.f, (1 - into) * 3 + .25f);
-        const Color tone = left <= 3 ? red : WHITE;
-        c.text(std::to_string(left), 642, 152, 86 * pop, Fade(dark, alpha * .6f), .5f, true);
-        c.text(std::to_string(left), 640, 150, 86 * pop, Fade(tone, alpha), .5f, true);
+        const bool winning = decisive >= 0 && ticks < l.clock;
+        const int owner = winning ? l.loot[size_t(decisive)].owner : -1;
+        const Color tone = winning ? squadColor(owner) : last <= 3 ? red : WHITE;
+        // Beside the cards, in the band that the markers keep clear.
+        const Vector2 at{896, 96};
+        DrawCircleV(at, 46 * pop, Fade(dark, .7f * alpha));
+        DrawRing(at, 43 * pop, 46 * pop, -90, -90 + 360 * (1 - into), 40, Fade(tone, alpha));
+        c.text(std::to_string(last), at.x + 3, at.y + 3, 84 * pop, Fade(dark, alpha * .7f), .5f, true);
+        c.text(std::to_string(last), at.x, at.y, 84 * pop, Fade(tone, alpha), .5f, true);
+        if (winning)
+        {
+            const string what = owner == squad ? "¡ESTE COBRO OS DA LA VICTORIA!"
+                                               : "¡" + string(heist::names[owner]) + " VA A GANAR!  ROBA EL COBRO";
+            const float w = c.width(what, 17, true) + 30;
+            const float y = 58 + 46 * float(std::count_if(l.loot.begin(), l.loot.end(), [](const Loot &x) {
+                                                return x.status != LootStatus::Waiting;
+                                            }));
+            c.rect(640 - w / 2, y, w, 26, Fade(dark, .86f));
+            c.rect(640 - w / 2, y, 4, 26, tone);
+            c.text(what, 640, y + 13, 16, owner == squad ? gold : tone, .5f, true, 1.5f);
+        }
     }
-    // One line for each loot in play, with the letter of its marker. A vault
-    // still to come is only announced when nothing else is going on.
+    // A card for each loot in play, with the letter of its marker. A vault
+    // still to come is only announced when nothing else is going on. A
+    // transfer is painted in the colour of the squad that gets it, with what
+    // it pays: filled for the own squad, outlined for the others.
     const bool busy = std::any_of(l.loot.begin(), l.loot.end(),
                                   [](const Loot &x) { return x.status != LootStatus::Waiting; });
     float row = 0;
@@ -463,58 +571,97 @@ void heistPanel(Canvas &c, const HudInfo &h)
         {
             continue;
         }
-        const float y = 56 + row++ * 31;
-        string label, right;
+        const float y = 58 + row++ * 46, tall = 42, x0 = 440, wide = 400;
+        string label, detail, right;
         Color tone = gold;
         float progress = 0;
-        bool urgent = false;
+        bool urgent = false, mine = false, filled = false;
         switch (x.status)
         {
         case LootStatus::Waiting:
             label = "PRÓXIMA CAJA FUERTE";
-            right = seconds(x.timer);
+            detail = "SE ABRE EN " + seconds(x.timer);
+            right = money(l.prize());
             break;
-        case LootStatus::Locked:
-            label = x.timer < 20 * kTickRate ? "LA CAJA SE TRASLADA" : "ABRE LA CAJA FUERTE";
-            right = x.timer < 20 * kTickRate ? seconds(x.timer) : money(l.prize());
-            urgent = x.timer < 10 * kTickRate;
+        case LootStatus::Locked: {
+            // Someone working the vault open, and whose squad they are.
+            int opener = -1;
+            for (int i = 0; i < kMaxPlayers; i++)
+            {
+                const auto &f = s.fighters[size_t(i)];
+                if (f.active && f.alive() && f.task == Task::Vault && f.box == box &&
+                    (opener < 0 || f.taskTicks > s.fighters[size_t(opener)].taskTicks))
+                {
+                    opener = i;
+                }
+            }
+            right = money(l.prize());
+            if (opener >= 0)
+            {
+                const auto &f = s.fighters[size_t(opener)];
+                tone = squadColor(f.squad);
+                mine = f.squad == squad;
+                label = "ABRIENDO LA CAJA FUERTE";
+                detail = mine ? "TU EQUIPO" : string(heist::names[f.squad]);
+                progress = float(f.taskTicks) / float(heist::vaultTicks);
+            }
+            else
+            {
+                label = x.timer < 20 * kTickRate ? "LA CAJA SE TRASLADA" : "CAJA FUERTE CERRADA";
+                detail = x.timer < 20 * kTickRate ? "EN " + seconds(x.timer) : "MANTÉN E PARA ABRIRLA";
+                urgent = x.timer < 10 * kTickRate;
+            }
             break;
+        }
         case LootStatus::Loose:
             label = "BOTÍN SUELTO";
-            right = seconds(x.timer);
+            detail = "VUELVE A LA CAJA EN " + seconds(x.timer);
+            right = money(l.prize());
             break;
         case LootStatus::Carried: {
             const auto &f = s.fighters[size_t(x.carrier)];
-            bool ours = f.squad == squad;
-            tone = pilotColor(s, x.carrier);
+            mine = f.squad == squad;
+            tone = squadColor(f.squad);
             label = x.carrier == h.local ? "LLÉVALO A UNA ESTACIÓN"
-                    : ours               ? "ESCOLTA A " + f.name
+                    : mine               ? "ESCOLTA A " + f.name
                                          : "QUITA EL BOTÍN A " + f.name;
+            detail = mine ? "TU EQUIPO" : string(heist::names[f.squad]);
+            right = money(l.prize());
             break;
         }
         case LootStatus::Transfer:
             tone = squadColor(x.owner);
-            label = x.owner == squad ? "DEFIENDE LA TRANSFERENCIA" : "ROBA LA TRANSFERENCIA";
-            right = seconds(x.timer);
+            mine = x.owner == squad;
+            filled = mine;
+            label = mine ? "TU COBRO   /   DEFIÉNDELO" : "COBRO DE " + string(heist::names[x.owner]);
+            detail = mine ? "TERMINA EN " + seconds(x.timer) : "RÓBALO   /   TERMINA EN " + seconds(x.timer);
+            right = "+" + money(l.prize());
             progress = 1 - float(x.timer) / heist::transferTicks;
             urgent = x.timer < 8 * kTickRate;
             break;
         }
-        const Vec3 where = x.status <= LootStatus::Locked ? s.vault(*h.map, box).position : lootPosition(s, x);
-        const float away = distance(where, s.fighters[size_t(h.local)].motor.position);
-        c.rect(464, y, 352, 29, Fade(dark, .84f));
-        c.rect(464, y, 27, 29, Fade(tone, .9f));
-        c.text(string(1, char('A' + box)), 477.5f, y + 14, 18, dark, .5f, true);
-        c.text(label, 501, y + 14, 16, urgent && std::sin(h.time * 12) > 0 ? amber : WHITE, 0, true, .8f);
-        c.text(right, 804, y + 14, 17, tone, 1, true);
-        if (x.carrier >= 0)
+        c.rect(x0, y, wide, tall, Fade(dark, .86f));
+        if (filled)
         {
-            c.text(std::to_string(int(away)) + " m", 804, y + 14, 15, muted, 1, true);
+            c.rect(x0, y, wide, tall, Fade(tone, .34f)); // the own squad's money: in its colour
         }
+        if (!filled && x.status == LootStatus::Transfer)
+        {
+            // Somebody else's money: a frame in their colour.
+            c.rect(x0, y, wide, 2, tone);
+            c.rect(x0, y + tall - 2, wide, 2, tone);
+            c.rect(x0 + wide - 2, y, 2, tall, tone);
+        }
+        c.rect(x0, y, 34, tall, Fade(tone, .95f));
+        c.text(string(1, char('A' + box)), x0 + 17, y + tall / 2, 22, dark, .5f, true);
+        c.text(label, x0 + 44, y + 13, 15, urgent && std::sin(h.time * 12) > 0 ? amber : WHITE, 0, true, .8f);
+        c.text(detail, x0 + 44, y + 30, 11, filled ? WHITE : mine ? tone : Fade(tone, .95f), 0, true, 1.2f);
+        c.text(right, x0 + wide - 12, y + tall / 2, x.status == LootStatus::Transfer ? 22.f : 17.f,
+               x.status == LootStatus::Transfer ? (mine ? gold : tone) : gold, 1, true);
         if (progress > 0)
         {
-            c.rect(491, y + 26, 325, 3, {60, 76, 108, 208});
-            c.rect(491, y + 26, 325 * progress, 3, tone);
+            c.rect(x0 + 34, y + tall - 5, wide - 34, 5, {30, 38, 56, 220});
+            c.rect(x0 + 34, y + tall - 5, (wide - 34) * std::min(1.f, progress), 5, tone);
         }
     }
     showPanel(c, h);
@@ -799,10 +946,6 @@ void heistPrompt(Canvas &c, const HudInfo &h)
     };
     Task task = me.task;
     string who;
-    if (task == Task::None && (s.match.hauling(h.local) || me.holding >= 0))
-    {
-        return; // both hands full
-    }
     // A cable within reach: E takes hold of it.
     if (me.motor.zip < 0 && task == Task::None)
     {
@@ -815,7 +958,7 @@ void heistPrompt(Canvas &c, const HudInfo &h)
             const Vec3 along = cable.exit - cable.entrance;
             const float t = std::clamp((me.motor.position - cable.entrance).dot(along) / along.lengthSq(), 0.f, 1.f);
             const Vec3 d = me.motor.position - (cable.entrance + along * t);
-            if (d.flat().length() < 2.2f && d.y > -3.2f && d.y < 1.4f)
+            if (d.flat().length() < tuning::zipReach && d.y > -tuning::zipBelow && d.y < tuning::zipAbove)
             {
                 c.rect(640 - 70, 432, 140, 30, Fade(dark, .84f));
                 c.rect(640 - 64, 437, 20, 20, WHITE);
@@ -824,6 +967,10 @@ void heistPrompt(Canvas &c, const HudInfo &h)
                 return;
             }
         }
+    }
+    if (task == Task::None && (s.match.hauling(h.local) || me.holding >= 0))
+    {
+        return; // both hands full
     }
     // Things to pick up: a figure of the squad, or else a canister.
     bool figure = false, barrel = false;
@@ -1608,7 +1755,7 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
         c.text(figure ? s.fighters[size_t(p.holding)].name
                       : "BIDÓN " + string(barrels[size_t(h.map->barrels[size_t(p.holding - Fighter::kBarrel)].kind)]),
                1022, 637, figure ? 25.f : 20.f, figure ? mint : amber, 0, true);
-        c.text("CLIC   /   LANZAR        V   /   SOLTAR", 1022, 664, 13, WHITE, 0, true, .4f);
+        c.text("CLIC    /    LANZAR", 1022, 664, 14, WHITE, 0, true, .7f);
     }
     else
     {
@@ -1729,6 +1876,23 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
         {
             buildCards(c, h, hud);
         }
+    }
+    if (const float age = h.time - h.cashoutTime; squads && age >= 0 && age < 3.4f && h.cashoutSquad >= 0)
+    {
+        // A vault paid out: a banner across the screen and the sum counting up.
+        const bool ours = h.cashoutSquad == p.squad;
+        const Color tone = squadColor(h.cashoutSquad);
+        const float in = 1 - std::pow(1 - std::min(1.f, age * 4), 3.f), alpha = std::min(1.f, (3.4f - age) * 3);
+        const float full = 1280 + 2 * c.dx, y = 214;
+        c.rect(640 - full / 2 * in, y - 58, full * in, 116, Fade(dark, .72f * alpha));
+        c.rect(640 - full / 2 * in, y - 58, full * in, 4, Fade(tone, alpha));
+        c.rect(640 - full / 2 * in, y + 54, full * in, 4, Fade(tone, alpha));
+        c.text(ours ? "¡COBRO COMPLETADO!" : "COBRO DE " + string(heist::names[h.cashoutSquad]), 640, y - 32, 17,
+               Fade(gold, alpha), .5f, true, 4);
+        const int shown = int(float(h.cashoutAmount) * std::min(1.f, age / .9f));
+        const float pop = 1 + .25f * std::exp(-std::max(0.f, age - .9f) * 10) * (age > .9f ? 1.f : 0.f);
+        c.text("+" + money(shown), 642, y + 16, 64 * pop, Fade(dark, alpha * .6f), .5f, true, 2);
+        c.text("+" + money(shown), 640, y + 14, 64 * pop, Fade(ours ? gold : tone, alpha), .5f, true, 2);
     }
     if (IsKeyDown(KEY_TAB) || s.match.phase == Phase::Intermission)
     {
@@ -2340,7 +2504,7 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
                                                 "Atraco: abrir, robar o reanimar",
                                                 "Atraco: especialidad de la clase",
                                                 "Atraco: arma secundaria",
-                                                "Tirolina / coger o soltar bidón, botín o compañero",
+                                                "Tirolina / coger bidón, botín o compañero",
                                                 "Atraco: marcar",
                                                 "Atraco: elegir clase",
                                                 "Marcador / mapa / depuración / menú"};

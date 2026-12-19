@@ -285,8 +285,8 @@ const Gun kGuns[] = {
     {.85f, 3100, .9f, 950, 46, .7f, 125, 36, .9f, 1.25f, .8f, .15f, .9f, .32f, 1.7f},
     // Assault rifle.
     {.95f, 2600, 1.f, 720, 42, .95f, 96, 32, .7f, 1.f, .82f, .14f, 1.f, .36f, 2.f},
-    // Sniper: a whip crack and a long roll.
-    {1.3f, 3600, 1.15f, 600, 23, 1.15f, 70, 18, .4f, .9f, .88f, .2f, 1.8f, .9f, 2.5f},
+    // Sniper: a whip crack, a heavy blast and a long roll down the streets.
+    {1.6f, 4200, 1.55f, 540, 15, 1.7f, 54, 10, .4f, .9f, .9f, .26f, 2.4f, 1.3f, 3.4f},
     // Rocket launcher (its whoosh is added on top).
     {.4f, 1800, 1.1f, 420, 15, 1.2f, 58, 12, .5f, .7f, .85f, .18f, 1.4f, .7f, 1.8f},
     // Shotgun: all body.
@@ -313,10 +313,24 @@ Buf shot(Weapon w, uint32_t seed, bool far)
     }
     if (w == Weapon::Sniper)
     {
-        // The bolt, worked in the time between shots.
-        clack(b, .62f, .9f, .25f, random);
-        hiss(b, .66f, .8f, 1800, 2400, 2.f, .12f, random);
-        clack(b, .86f, 1.05f, .3f, random);
+        // A deep boom under the crack that rolls back from the buildings.
+        Buf boom = blank(1.2f);
+        float phase = 0;
+        for (size_t i = 0; i < boom.size(); i++)
+        {
+            const float t = seconds(i);
+            phase += 2 * kPi * (38 + 60 * fall(t, 18)) / R;
+            boom[i] = std::sin(phase) * strike(t, 7, .001f) + random.range(-1, 1) * .35f * strike(t, 26, .0005f);
+        }
+        lowpass(boom, 420);
+        add(b, echoes(boom, {{.16f, .45f}, {.34f, .28f}, {.55f, .16f}}, 900), 0, .95f);
+        // The bolt, worked in the time between shots: up and back, forward and down.
+        clack(b, .34f, .85f, .32f, random);
+        hiss(b, .38f, .5f, 1800, 2400, 2.f, .14f, random);
+        clack(b, .52f, .7f, .3f, random);
+        hiss(b, .62f, .74f, 2400, 1800, 2.f, .12f, random);
+        clack(b, .78f, 1.05f, .38f, random);
+        return finish(b, .97f, 1.6f);
     }
     if (w == Weapon::Shotgun)
     {
@@ -550,26 +564,31 @@ Buf explosion(uint32_t seed, bool far)
 }
 
 // ------------------------------------------------------------- feedback --
-// Hits are short and bright, distinct from anything in the world.
+// Hits: a dry, muted thud with a tight tick on top, felt more than heard. No bells:
+// the head adds a deeper crack and a short knock of armour.
 Buf hit(uint32_t seed, bool head)
 {
     Random random(seed);
-    Buf b = blank(head ? .5f : .16f);
-    Filter thwack;
+    Buf b = blank(head ? .3f : .14f);
+    Filter body, snap;
+    float thump = 0;
     for (size_t i = 0; i < b.size(); i++)
     {
-        float t = seconds(i);
-        thwack.run(random.range(-1, 1), head ? 900 : 1300, 1.2f);
-        b[i] = thwack.bp * (head ? 1.3f : .9f) * strike(t, 70, .0004f) +
-               std::sin(2 * kPi * (head ? 2350 : 2650) * t) * .5f * strike(t, head ? 32 : 75, .0004f);
+        const float t = seconds(i);
+        body.run(random.range(-1, 1), head ? 700 : 950, .9f);
+        snap.run(random.range(-1, 1), head ? 2600 : 3800, 1.6f);
+        thump += 2 * kPi * ((head ? 150 : 210) * std::exp(-t * 30) + (head ? 70 : 95)) / R;
+        b[i] = body.bp * (head ? 1.5f : 1.1f) * strike(t, head ? 55 : 80, .0003f) +
+               snap.bp * (head ? .7f : .45f) * strike(t, 260, .0001f) +
+               std::sin(thump) * (head ? .9f : .6f) * strike(t, head ? 24 : 38, .0006f);
     }
     if (head)
     {
-        // A hollow ding of the helmet on top.
-        ring(b, .0f, {{1760, 9, .45f}, {4420, 14, .2f}, {6950, 24, .1f}}, 1, 1, random);
-        return finish(reverb(b, .7f, .3f, .1f, .3f), .9f, 1.4f);
+        // The knock of a helmet: low, damped, gone at once.
+        ring(b, .0f, {{620, 38, .35f}, {1390, 55, .16f}}, 1, 1, random);
+        return finish(reverb(b, .55f, .5f, .07f, .2f), .92f, 1.5f);
     }
-    return finish(b, .85f, 1.3f);
+    return finish(b, .85f, 1.4f);
 }
 
 Buf elimination(uint32_t seed)
@@ -929,15 +948,12 @@ Buf gasp(uint32_t seed)
 
 Buf stadium(Buf voice)
 {
-    // The stadium speakers: no deep bass, a little bite, and the roof answering.
-    highpass(voice, 170);
-    lowpass(voice, 7200);
-    for (float &s : voice)
-    {
-        s = std::tanh(s * 1.6f) / std::tanh(1.6f);
-    }
-    voice = echoes(voice, {{.19f, .22f}, {.37f, .1f}}, 2400);
-    return finish(reverb(voice, .86f, .45f, .28f, 1.1f, 1.8f), .9f);
+    // The stadium speakers, kept clean: a voice close to the microphone, only the
+    // rumble below it taken away, and a soft hall behind it. Discrete echoes and
+    // saturation made it sound metallic, like a robot.
+    highpass(voice, 80);
+    lowpass(voice, 11000); // also above what the 24 kHz takes hold
+    return finish(reverb(voice, .72f, .55f, .11f, .7f, 1.6f), .9f);
 }
 
 Buf fanfare()
@@ -1103,6 +1119,26 @@ std::vector<float> publicAddress(std::vector<float> voice)
 void exportSounds(const std::filesystem::path &folder)
 {
     std::filesystem::create_directories(folder);
+    // A few lines of the announcer as the stadium plays them.
+    for (const char *line : {"paid", "win0", "start"})
+    {
+        Wave w = LoadWave(("art/sounds/announcer/" + std::string(line) + ".wav").c_str());
+        if (!IsWaveValid(w))
+        {
+            continue;
+        }
+        WaveFormat(&w, int(R), 32, 1);
+        const auto *data = static_cast<const float *>(w.data);
+        const auto voice = publicAddress(std::vector<float>(data, data + w.frameCount));
+        UnloadWave(w);
+        std::vector<short> pcm(voice.size());
+        for (size_t k = 0; k < pcm.size(); k++)
+        {
+            pcm[k] = short(std::clamp(voice[k], -1.f, 1.f) * 32000);
+        }
+        ExportWave(Wave{unsigned(pcm.size()), unsigned(R), 16, 1, pcm.data()},
+                   (folder / ("announcer-" + std::string(line) + ".wav")).string().c_str());
+    }
     {
         const auto start = std::chrono::steady_clock::now();
         size_t total = 0;

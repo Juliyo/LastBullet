@@ -407,11 +407,11 @@ def market():
 
 
 def greenery(cars, trees):
-    """Parked cars and planters: low cover that a jump clears."""
+    """Parked cars, low cover that a jump clears, and planters that are stepped on."""
     for x, z, turn in cars:
         solid('car', x, 0, z, 3.6, 3.1, 8.2, turn)
     for x, z in trees:
-        solid('planter', x, 0, z, 2.6, .9, 2.6)
+        solid('planter', x, 0, z, 2.6, .35, 2.6)  # under the step: walked over, never a snag
 
 
 free = []     # waypoints that are dropped when something stands there
@@ -615,7 +615,7 @@ PILES = {
     'crate': (('WoodCrate2', 'PlasticCrate'), ('BarrelRed', 'BarrelBlue'), ('TrashBag', 'TrashBag', 'Cardboard'),
               ('Generator', 'Jerrycan'), ('BarrelOld', 'Tyre'), ('Propane', 'WoodCrate'), ('HandTruck', 'Cardboard')),
     'kiosk': (('TrashCan', ), ('WetFloor', 'Cardboard'), ('Utility', ), ('AirCon', ), ('TrashBag', 'TrashCan')),
-    'planter': (('Barrier', ), ('TrashCan', ), ()),
+    'planter': ((), ),  # nothing around the trees: the bots walk past them
 }
 
 

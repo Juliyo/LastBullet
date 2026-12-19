@@ -710,18 +710,19 @@ for kind, (body, mark) in enumerate(((finish('c4322a'), GOLD), (finish('e07a1c')
     save(f'Barrel{kind}')
 
 # --------------------------------------------------------- figures, trophies --
-# What is left of a pilot: a golden helmet over a base in the squad's colour.
+# What is left of a pilot: a helmet on a base, all in the squad's colour, so that
+# whose it is reads from across the map.
 for s in range(3):
-    cyl((0, .10, 0), Y, .56, .20, INK, .03, 28)
+    cyl((0, .10, 0), Y, .56, .20, PAINT[s], .03, 28)
     cyl((0, .22, 0), Y, .50, .06, NEON[s], 0, 28)
-    cyl((0, .30, 0), Y, .42, .12, GOLD_METAL, .02, 28)
-    rings((0, .34, 0), Y, [(0, .16), (.12, .13), (.22, .20), (.34, .34), (.42, .38)], GOLD_METAL, 24)
-    box((0, .84, -.02), (.92, .26, .46), GOLD_METAL, .08)
+    cyl((0, .30, 0), Y, .42, .12, PAINT[s], .02, 28)
+    rings((0, .34, 0), Y, [(0, .16), (.12, .13), (.22, .20), (.34, .34), (.42, .38)], PAINT[s], 24)
+    box((0, .84, -.02), (.92, .26, .46), PAINT[s], .08)
     for x in SIDES:
-        rings((x*.46, .80, 0), X*x, [(-.02, .20), (.10, .19), (.18, .10)], PAINT[s], 16)
-    rings((0, 1.0, 0), Y, [(-.06, .2), (.06, .31), (.22, .36), (.38, .33), (.50, .22), (.56, .08)], GOLD_METAL, 24)
+        rings((x*.46, .80, 0), X*x, [(-.02, .20), (.10, .19), (.18, .10)], NEON[s], 16)
+    rings((0, 1.0, 0), Y, [(-.06, .2), (.06, .31), (.22, .36), (.38, .33), (.50, .22), (.56, .08)], PAINT[s], 24)
     rings((0, 1.18, .10), Y, [(-.11, .24), (0, .30), (.13, .28)], NEON[s], 24)
-    box((0, 1.50, -.04), (.07, .12, .5), PAINT[s], .02)
+    box((0, 1.50, -.04), (.07, .12, .5), NEON[s], .02)
     save(f'Figure{s}')
 
 # ------------------------------------------------------------------ gadgets --

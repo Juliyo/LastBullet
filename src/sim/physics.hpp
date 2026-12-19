@@ -14,6 +14,7 @@ inline constexpr float capsuleRadius = .5f;
 inline constexpr float capsuleHeight = 4.f; // the 2017 soldier is 3.8 units tall
 inline constexpr float eyeHeight = 3.45f;
 inline constexpr float stepHeight = .65f;
+inline constexpr float zipReach = 3.3f, zipBelow = 4.2f, zipAbove = 2.f; // where E takes hold of a cable
 inline constexpr float runSpeed = 15.f;
 inline constexpr float sprintScale = 1.27f;
 inline constexpr float groundResponse = 11.f; // 1/s, how fast velocity follows input
@@ -49,6 +50,7 @@ struct MoveIntent
     bool jump = false;
     bool grip = false; // the interact key: takes hold of a zipline within reach
     Vec3 look{};       // and rides it the way the pilot looks
+    bool free = false; // a launch pad keeps the pilot's own heading (players; bots follow the pad)
 };
 struct MoveResult
 {

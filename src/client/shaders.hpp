@@ -38,6 +38,21 @@ void main() {
 }
 )GLSL";
 
+// Team mates behind walls: an outline in their colour, brightest at the edges.
+constexpr auto xrayFragment = R"GLSL(#version 330
+in vec3 fragPosition;
+in vec3 fragNormal;
+uniform vec3 viewPos;
+uniform vec4 xrayColor;
+out vec4 finalColor;
+void main() {
+    vec3 v = normalize(viewPos - fragPosition);
+    float rim = 1.0 - abs(dot(normalize(fragNormal), v));
+    float edge = smoothstep(0.45, 0.85, rim);
+    finalColor = vec4(xrayColor.rgb * (0.9 + 1.6 * edge), xrayColor.a * (0.3 + 0.7 * edge));
+}
+)GLSL";
+
 constexpr auto litFragment = R"GLSL(#version 330
 #define MAX_LIGHTS 48
 in vec3 fragPosition;

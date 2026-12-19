@@ -87,6 +87,8 @@ struct HudInfo
     int ping = -1;
     bool hosting = false, online = false;
     float hitMarker = 0, hurt = 0, notice = 0, spread = 0;
+    float cashoutTime = -10; // a vault paid out: the banner of the moment
+    int cashoutAmount = 0, cashoutSquad = -1;
     std::string noticeText;
     Feedback feedback;
     const std::deque<KillEntry> *kills = nullptr;

@@ -578,6 +578,44 @@ void Effects::cash(Vec3 at, Color colour)
     }
 }
 
+void Effects::cashout(Vec3 at, Color colour)
+{
+    cash(at, colour);
+    confetti(at + Vec3{0, 2, 0}, 220);
+    addShake(.3f);
+    const Color gold{255, 205, 92, 255};
+    for (float delay : {0.f, .25f, .5f})
+    {
+        pulse({at + Vec3{0, .15f + delay, 0}, {0, 1, 0}, -delay, .9f + delay, 9 + delay * 8, delay > 0 ? gold : colour});
+    }
+    lights.push_back({at + Vec3{0, 4, 0}, Vec3{colour.r / 255.f, colour.g / 255.f, colour.b / 255.f} * 120 +
+                                              Vec3{40, 34, 10}, 30, 1.6f, 1.6f});
+    // A pillar of light shooting up from the station.
+    for (int i = 0; i < 90; i++)
+    {
+        const float a = random.range(0, 6.28f), r = random.range(0, .7f);
+        emit({at + Vec3{std::cos(a) * r, random.range(0, 1.5f), std::sin(a) * r},
+              {std::cos(a) * .4f, random.range(14, 30), std::sin(a) * .4f}, 0, random.range(.8f, 1.6f),
+              random.range(.18f, .34f), -.06f, .4f, 0, 0, 0, i % 4 ? colour : Color{255, 255, 255, 255}, true, false});
+    }
+    // Bills raining down around it.
+    for (int i = 0; i < 70; i++)
+    {
+        const float a = random.range(0, 6.28f);
+        emit({at + Vec3{0, random.range(2, 5), 0},
+              {std::cos(a) * random.range(3, 9), random.range(6, 14), std::sin(a) * random.range(3, 9)}, 0,
+              random.range(2.5f, 4.f), random.range(.16f, .24f), 0, 2.2f, 4, random.range(-6, 6), random.range(0, 6.28f),
+              i % 2 ? Color{96, 200, 110, 255} : gold, false, false});
+    }
+    // And fireworks a moment later.
+    for (int i = 0; i < 7; i++)
+    {
+        const float a = random.range(0, 6.28f), out = random.range(1, 5);
+        fireworks.push_back({at + Vec3{0, 1, 0}, {std::cos(a) * out, random.range(20, 28), std::sin(a) * out},
+                             random.range(.7f, 1.3f) + float(i) * .18f, i % 2 ? gold : colour});
+    }
+}
+
 void Effects::pulse(Pulse effect)
 {
     if (pulses.size() >= 48)
@@ -1014,6 +1052,7 @@ void Effects::clear()
     decals.clear();
     lights.clear();
     pulses.clear();
+    fireworks.clear();
     shake = 0;
 }
 
@@ -1025,6 +1064,28 @@ void Effects::update(float dt)
     }
     std::erase_if(pulses, [](const Pulse &p) { return p.age >= p.duration; });
     shake = std::max(0.f, shake - dt * 1.8f);
+    for (auto &f : fireworks)
+    {
+        f.fuse -= dt;
+        f.velocity.y -= 14 * dt;
+        f.position += f.velocity * dt;
+        // A spark trail on the way up.
+        emit({f.position, {random.range(-.5f, .5f), -1, random.range(-.5f, .5f)}, 0, .35f, .1f, -.1f, 1, 2, 0, 0,
+              {255, 230, 170, 255}, true, false});
+        if (f.fuse <= 0)
+        {
+            lights.push_back({f.position, Vec3{f.colour.r / 255.f, f.colour.g / 255.f, f.colour.b / 255.f} * 90, 26,
+                              .7f, .7f});
+            for (int i = 0; i < 70; i++)
+            {
+                Vec3 d{random.range(-1, 1), random.range(-1, 1), random.range(-1, 1)};
+                d = d.normalized();
+                emit({f.position, d * random.range(9, 14), 0, random.range(1.f, 1.6f), random.range(.12f, .2f), -.06f,
+                      1.6f, 4, 0, 0, i % 6 ? f.colour : Color{255, 255, 255, 255}, true, false});
+            }
+        }
+    }
+    std::erase_if(fireworks, [](const Firework &f) { return f.fuse <= 0; });
     for (auto &p : particles)
     {
         p.life += dt;
@@ -1199,6 +1260,10 @@ void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> p
     }
     for (const auto &wave : pulses)
     {
+        if (wave.age < 0)
+        {
+            continue; // waiting for its turn
+        }
         float t = wave.age / wave.duration, left = 1 - t;
         float r = .08f + wave.radius * (1 - left * left);
         float width = wave.blast ? .105f : .064f;

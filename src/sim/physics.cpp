@@ -327,17 +327,25 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
         flat = lerp(flat, target, 1 - std::exp(-response * dt));
     }
     const bool floating = s.dashTime > 0 && s.dash.lengthSq() > 35.f * 35.f;
+    float rise = floating ? s.dash.y : s.velocity.y;
     if (s.dashTime > 0)
     {
         s.dashTime -= dt;
-        flat = s.dash;
+        flat = s.dash.flat();
+        if (s.dash.y > 1)
+        {
+            s.grounded = false; // a dash upwards leaves the floor
+        }
         if (s.dashTime <= 0)
         {
             s.dashTime = 0;
-            flat = s.dash.normalized() * runSpeed;
+            const Vec3 level = s.dash.flat();
+            flat = level.lengthSq() > 1 ? level.normalized() * runSpeed * std::max(.4f, level.length() / s.dash.length())
+                                        : Vec3{};
+            rise = s.dash.y * .3f; // the end of an upward dash carries on a little
         }
     }
-    s.velocity = {flat.x, floating ? 0.f : s.velocity.y, flat.z};
+    s.velocity = {flat.x, rise, flat.z};
 
     if (intent.jump)
     {
@@ -524,7 +532,7 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
             const float t = std::clamp((s.position - cable.entrance).dot(along) / along.lengthSq(), 0.f, 1.f);
             const Vec3 d = s.position - (cable.entrance + along * t);
             const float flat = d.flat().length();
-            if (flat < 2.2f && d.y > -3.2f && d.y < 1.4f && flat + std::abs(d.y) * .3f < bestDistance)
+            if (flat < zipReach && d.y > -zipBelow && d.y < zipAbove && flat + std::abs(d.y) * .3f < bestDistance)
             {
                 best = int(i);
                 bestDistance = flat + std::abs(d.y) * .3f;
@@ -574,9 +582,24 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
             }
             // Integrator applies gravity before advancing. Compensate half a
             // tick so approaches from either edge land at the same target.
-            s.velocity = (pad.exit - s.position) / pad.flight;
-            s.velocity.y += gravity * .5f * (pad.flight + dt);
-            s.launchTime = pad.flight - .22f;
+            const Vec3 run = s.velocity.flat();
+            Vec3 launch = (pad.exit - s.position) / pad.flight;
+            const Vec3 heading = launch.flat();
+            launch.y += gravity * .5f * (pad.flight + dt);
+            float hold = pad.flight - .22f;
+            // A player running across the pad in another direction keeps it: the pad
+            // throws them higher and further that way instead of turning them
+            // towards its target. Bots, and players already heading there, fly the
+            // pad's own arc onto the deck.
+            if (intent.free && run.length() > 2 && heading.length() > .1f &&
+                run.normalized().dot(heading.normalized()) < std::cos(.45f))
+            {
+                const Vec3 across = run.normalized() * std::max(heading.length() * 1.3f, 15.f);
+                launch = {across.x, launch.y * 1.15f, across.z};
+                hold = launch.y / gravity * .8f;
+            }
+            s.velocity = launch;
+            s.launchTime = hold;
             s.grounded = false;
             s.dashTime = 0;
         }

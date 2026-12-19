@@ -69,6 +69,8 @@ class Application
     // The stands: how worked up they are (0..1), and when they last reacted.
     float excitement = 0, cheerTime = -10, gaspTime = -10;
     Vec3 heard{}; // where the local listener stands
+    float cashoutTime = -10;
+    int cashoutAmount = 0, cashoutSquad = -1;
     int robbing=-1;
     void warn(const std::string &text);
     // The stands on their feet, or holding their breath, at most once in a while.

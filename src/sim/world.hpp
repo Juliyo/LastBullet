@@ -208,7 +208,7 @@ inline constexpr int roundTicks = 10 * 60 * kTickRate;
 inline constexpr int showTicks = 45 * kTickRate;
 inline constexpr float reach = 3.9f; // centre of a machine to the pilot
 inline constexpr float lootReach = 2.2f, reviveReach = 3.f;
-inline constexpr float throwSpeed = 21.f;
+inline constexpr float throwSpeed = 27.f;
 // The squads go by nicknames; their colours stay cyan, orange and violet.
 inline constexpr const char *names[squads] = {"RACCOON MAFIA", "SPICY MEATBALLS", "TURBO GRANNIES"};
 inline constexpr uint8_t skins[squads] = {6, 1, 5};
@@ -353,6 +353,29 @@ struct MatchState
         return mode == GameMode::Heist  ? fragLimit * heist::goalScale
                : mode == GameMode::Core ? fragLimit * core::goalScale
                                         : fragLimit;
+    }
+    // Atraco: the transfer that would win the match when it ends, the one
+    // ending first if there are two; -1 for none.
+    int deciding() const
+    {
+        int best = -1;
+        for (int i = 0; i < heist::loots; i++)
+        {
+            const auto &l = heist.loot[size_t(i)];
+            if (l.status == LootStatus::Transfer && l.owner >= 0 &&
+                heist.cash[size_t(l.owner)] + heist.prize() >= goal() &&
+                (best < 0 || l.timer < heist.loot[size_t(best)].timer))
+            {
+                best = i;
+            }
+        }
+        return best;
+    }
+    // Ticks until the match can end: the clock, or a transfer that wins it.
+    int finalTicks() const
+    {
+        const int d = deciding();
+        return d >= 0 ? std::min(heist.clock, int(heist.loot[size_t(d)].timer)) : heist.clock;
     }
     int score(const Fighter &f) const
     {

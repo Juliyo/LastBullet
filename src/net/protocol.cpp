@@ -87,6 +87,7 @@ void writeKit(Writer &w, const Fighter &f)
         w.f32(f.motor.dashTime);
         w.f32(f.motor.dash.x);
         w.f32(f.motor.dash.z);
+        w.f32(f.motor.dash.y);
     }
 }
 bool readKit(Reader &r, const MapData &map, Fighter &f)
@@ -113,6 +114,7 @@ bool readKit(Reader &r, const MapData &map, Fighter &f)
         f.motor.dashTime = r.f32(5);
         f.motor.dash.x = r.f32(100);
         f.motor.dash.z = r.f32(100);
+        f.motor.dash.y = r.f32(100);
     }
     if (f.squad >= heist::squads || task > unsigned(Task::Revive) || f.patient < -1 || f.patient >= kMaxPlayers || f.box >= heist::loots ||
         build >= unsigned(kBuildCount) || wanted >= unsigned(kBuildCount) || f.beam < -1 || f.beam >= kMaxPlayers ||

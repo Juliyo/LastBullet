@@ -723,7 +723,8 @@ void builds(std::shared_ptr<const MapData> map)
         r.run(3);
         Vec3 view = r.pilot(3).motor.position - r.pilot(0).eye();
         r.held[0].yaw = yawTowards(view);
-        r.held[0].pitch = pitchTowards(view) - .05f;
+        // A frag rolls on: aimed at the feet. Gas and fire burst where they land.
+        r.held[0].pitch = pitchTowards(view) - (b == Build::Light ? .2f : .05f);
         r.pilot(3).health = 250;
         r.held[0].grenade = true;
         r.run(1);

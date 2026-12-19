@@ -108,7 +108,7 @@ class Renderer
     };
 
     std::filesystem::path root;
-    Shader lit{}, depth{}, sprite{}, skyShader{}, down{}, up{}, composite{}, ssao{}, ssaoBlur{}, luminance{}, ssr{};
+    Shader lit{}, depth{}, sprite{}, skyShader{}, down{}, up{}, composite{}, ssao{}, ssaoBlur{}, luminance{}, ssr{}, xray{};
     std::unique_ptr<TextureCache> textures;
     std::unique_ptr<MaterialCatalog> catalog;
     std::unique_ptr<ModelLibrary> models;
@@ -186,6 +186,7 @@ class Renderer
     void drawScene(const Frame &f, Shader shader, bool shadowPass, Layer layer = Layer::All);
     void layerProps(const MapData &map);
     void drawActors(const Frame &f, Shader shader, bool shadowPass);
+    void drawMates(const Frame &f); // the own squad through walls
     void drawMenuHero(const Frame &f, Shader shader, bool shadowPass);
     void drawPickups(const Frame &f, Shader shader);
     void drawProjectiles(const Frame &f, Shader shader);

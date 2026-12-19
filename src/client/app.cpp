@@ -262,12 +262,12 @@ void Application::latchInput(bool active)
         {
             kitInput.specialize|=IsKeyPressed(KEY_Q);
             kitInput.secondary|=IsKeyPressed(KEY_X);
-            // A tap of E picks up or drops; held, it becomes the use key.
+            // A tap of E picks up; held, it becomes the use key. With a load in the
+            // hands E only takes ziplines: the load leaves by a throw, with the fire button.
             if(IsKeyPressed(KEY_E))
             {
                 useHeld=0;
                 useTap=!(me.loaded || me.holding>=0);
-                kitInput.grab|=!useTap; // drop at once
             }
             else if(IsKeyDown(KEY_E)) useHeld+=GetFrameTime();
             if(IsKeyReleased(KEY_E) && useTap && useHeld<kTapTime) kitInput.grab=true;
@@ -377,7 +377,7 @@ Command Application::sampleInput(bool active)
                 else if(c.grab && !me.loaded && s.grabbable(slot,session->physics())<0)
                     warn("Acércate y mira al objeto");
                 else if(c.use && me.loaded && time-feedback.warningTime>1.8f)
-                    warn("Suelta la carga con E");
+                    warn("Lanza la carga con clic izquierdo");
                 if(old!=kitInput.selected)
                 {
                     feedback.gearTime=time;
@@ -474,13 +474,22 @@ void Application::step(bool active, ai::Bot *pilot)
             excitement = std::max(excitement, .7f);
         }
         // The last ten seconds: a tock each second, sharper at the end, and the buzzer at zero.
-        if (heistMatch && now.phase == Phase::Playing && now.heist.clock < was.heist.clock)
+        // Also when a transfer is about to win the match before the clock runs out.
+        if (heistMatch && now.phase == Phase::Playing && now.finalTicks() < was.finalTicks())
         {
-            const int before = (was.heist.clock + kTickRate - 1) / kTickRate;
-            const int left = (now.heist.clock + kTickRate - 1) / kTickRate;
+            const int before = (was.finalTicks() + kTickRate - 1) / kTickRate;
+            const int left = (now.finalTicks() + kTickRate - 1) / kTickRate;
             if (left < before && left <= 10)
             {
-                if (left > 0)
+                if (now.deciding() >= 0 && now.finalTicks() < now.heist.clock)
+                {
+                    // The transfer's own end is the payout: only the tocks here.
+                    if (left > 0)
+                    {
+                        audio->play2D(gfx::Cue::Tick, left <= 3 ? .95f : .7f, left <= 3 ? 1.25f : 1.f);
+                    }
+                }
+                else if (left > 0)
                 {
                     audio->play2D(gfx::Cue::Tick, left <= 3 ? .95f : .7f, left <= 3 ? 1.25f : 1.f);
                 }
@@ -961,13 +970,19 @@ void Application::presentHeist(const GameEvent &e)
         break;
     }
     case HeistEvent::Paid:
-        effects->cash(e.a, tone);
-        effects->confetti(e.a + Vec3{0, 2, 0}, 130);
+        effects->cashout(e.a, tone);
         audio->play(gfx::Cue::Payout, e.a);
+        audio->play(gfx::Cue::Fanfare, e.a, .9f);
         audio->announce(gfx::Line::Paid);
-        cheer(ours ? 1.f : .7f);
-        audio->play2D(gfx::Cue::Payout, ours ? .55f : .25f, ours ? 1.f : .8f);
-        say(team + "   +" + money(int(e.b.x) > 0 ? int(e.b.x) : heist::lootValue), 3.4f);
+        cheer(1.f);
+        audio->play2D(gfx::Cue::Payout, ours ? .8f : .35f, ours ? 1.f : .8f);
+        if (ours)
+        {
+            audio->play2D(gfx::Cue::Fanfare, .6f, 1.06f);
+        }
+        cashoutTime = time;
+        cashoutAmount = int(e.b.x) > 0 ? int(e.b.x) : heist::lootValue;
+        cashoutSquad = group;
         break;
     case HeistEvent::Show:
         audio->play2D(gfx::Cue::Fanfare, .8f);
@@ -1338,6 +1353,9 @@ HudInfo Application::hudFor(const Camera3D &camera) const
     h.hurt = hurt;
     h.notice = notice;
     h.noticeText = noticeText;
+    h.cashoutTime = cashoutTime;
+    h.cashoutAmount = cashoutAmount;
+    h.cashoutSquad = cashoutSquad;
     h.feedback = feedback;
     h.kills = &kills;
     h.debug = debug;
@@ -1834,6 +1852,15 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
         aimBlend = 1;
         first(("aim" + std::to_string(i) + ".png").c_str(), street, street + ahead * 20.f + Vec3{0, 3, 0});
         aimBlend = 0;
+        if (Build(i / 2) == Build::Light)
+        {
+            // Between two shots: the bolt pulled back, the pump racked.
+            auto &arsenal = self.arsenal;
+            arsenal.reloading = arsenal.switching = 0;
+            arsenal.cooldown = spec(arsenal.current).fireInterval * (1 - .53f);
+            first(i % 2 ? "fp-bolt.png" : "fp-pump.png", street, street + ahead * 20.f + Vec3{0, 3, 0});
+            arsenal.cooldown = 0;
+        }
     }
     become(self, Build::Medium);
     for (int i = 0; i < kBuildCount; i++)
@@ -1989,6 +2016,38 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
         self.holding = int8_t(Fighter::kBarrel);
         first("barrel-held.png", at, barrel + Vec3{0, 2, 0} - away);
         self.holding = -1;
+        // A vault paid out a few steps away: the banner and the show.
+        effects->clear();
+        const Vec3 spot = at;
+        effects->cashout(spot, gfx::skinColor(heist::skins[self.squad % 3]));
+        for (int i = 0; i < 66; i++)
+        {
+            effects->update(kTickDt);
+        }
+        cashoutTime = time - 1.1f;
+        cashoutAmount = heist::lootValue;
+        cashoutSquad = self.squad;
+        first("cashout.png", at + away * 4.f, spot + Vec3{0, 5, 0});
+        cashoutTime = -10;
+        effects->clear();
+        // A transfer about to win the match: the last seconds count down, for
+        // the squad that gets it and for the others.
+        auto &heist = w.match.heist;
+        const auto saved = heist;
+        heist.loot[1].status = LootStatus::Transfer;
+        heist.loot[1].timer = uint16_t(4 * kTickRate + 20);
+        heist.loot[1].position = spot;
+        for (int owner : {int(self.squad), (self.squad + 1) % heist::squads})
+        {
+            heist.loot[1].owner = int8_t(owner);
+            heist.cash[size_t(owner)] = w.match.goal() - heist.prize();
+            first(owner == self.squad ? "final-ours.png" : "final-theirs.png", at + away * 4.f, spot);
+            heist = saved;
+            heist.loot[1].status = LootStatus::Transfer;
+            heist.loot[1].timer = uint16_t(4 * kTickRate + 20);
+            heist.loot[1].position = spot;
+        }
+        heist = saved;
     }
     effects->clear();
     for (int level = 0; level < 6; level++)

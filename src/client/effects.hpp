@@ -94,6 +94,8 @@ class Effects
     void confetti(Vec3 at, int count);
     void wave(Vec3 at, Vec3 normal, float radius, Color colour, float time = .5f);
     void cash(Vec3 at, Color colour);
+    // A vault paid out: a pillar of light, money and confetti, and fireworks over the station.
+    void cashout(Vec3 at, Color colour);
     void addShake(float amount)
     {
         shake = std::min(1.f, shake + amount);
@@ -136,6 +138,13 @@ class Effects
         Color colour;
         bool blast = false;
     };
+    struct Firework
+    {
+        Vec3 position, velocity;
+        float fuse;
+        Color colour;
+    };
+    std::vector<Firework> fireworks;
     void pulse(Pulse effect);
     std::vector<Pulse> pulses;
     std::vector<Particle> particles;

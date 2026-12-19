@@ -45,7 +45,7 @@ struct EquipmentControls
         warning.clear();
         bool select=key||turn||q||swap;
         auto available=[&](Gear gear){
-            if(me.loaded || me.holding>=0) warning="Suelta la carga con E";
+            if(me.loaded || me.holding>=0) warning="Lanza la carga con clic izquierdo";
             else if(me.motor.zip>=0) warning="Salta de la tirolina con Espacio";
             else if(c.use || me.task!=Task::None) warning="Suelta E para usar el equipo";
             else if(me.motor.dashTime>0 && gear!=Gear::Beam) warning="Espera a terminar el impulso";
