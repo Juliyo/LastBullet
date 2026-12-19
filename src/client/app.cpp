@@ -860,7 +860,7 @@ void Application::presentHeist(const GameEvent &e)
         return slot == me ? std::string("TÚ") : slot >= 0 ? s.fighters[size_t(slot)].name : std::string();
     };
     const int group = std::clamp(int(e.value), 0, heist::squads - 1);
-    const std::string team = std::string("ESCUADRA ") + heist::names[group];
+    const std::string team = std::string(heist::names[group]);
     const Color gold{255, 196, 70, 255}, tone = gfx::skinColor(heist::skins[group]);
     const bool ours = group == squad, mine = e.actor == me && me >= 0;
     switch (HeistEvent(e.detail))
@@ -947,7 +947,7 @@ void Application::presentHeist(const GameEvent &e)
         audio->play2D(gfx::Cue::Death, .55f, ours ? .7f : 1.3f);
         audio->announce(gfx::Line(int(gfx::Line::Wiped0) + group));
         cheer(.9f);
-        say(ours ? "TU ESCUADRA HA CAÍDO" : team + " ELIMINADA");
+        say(ours ? "TU ESCUADRA HA CAÍDO" : team + "  ¡ELIMINADOS!");
         break;
     case HeistEvent::Revived:
         effects->spawnFlash(e.a, tone);

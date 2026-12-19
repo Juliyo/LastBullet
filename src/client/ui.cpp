@@ -406,7 +406,7 @@ void heistPanel(Canvas &c, const HudInfo &h)
         c.text(own ? "TU ESCUADRA" : heist::names[i], x + 13, 32, 13, own ? WHITE : muted, 0, true, 1.2f);
         for (int n = 0, alive = s.members(i, true), all = s.members(i); n < all; n++)
         {
-            c.rect(x + cell - 17 - float(n) * 8, 28, 5, 8, n < alive ? tone : Color{74, 86, 112, 220});
+            c.rect(x + cell - 17 - float(n) * 8, 51, 5, 10, n < alive ? tone : Color{74, 86, 112, 220});
         }
         c.text(money(l.cash[size_t(i)]), x + 13, 53, 22, tone, 0, true);
         c.rect(x + 1, 69, cell - 2, 3, {60, 76, 108, 208});
@@ -943,7 +943,7 @@ void scoreboard(Canvas &c, const HudInfo &h)
     if (s.match.phase == Phase::Intermission && s.match.winner >= 0)
     {
         const auto &best = s.fighters[size_t(s.match.winner)];
-        title = "VICTORIA  /  " + (squads ? "ESCUADRA " + string(heist::names[best.squad]) : best.name);
+        title = "VICTORIA  /  " + (squads ? string(heist::names[best.squad]) : best.name);
     }
     c.text(title, 267, 137, 33, cyan, 0, true);
     c.text(string(arenaTitle(h.map->arena)) + "    /    " + goalText(s.match), 1012, 137, 18, muted, 1);
@@ -1818,7 +1818,7 @@ Texture Interface::billboard(const HudInfo *h, float time)
             DrawRectangleRec({x, 18, 404, 12}, tone);
             DrawRectangleRec({x, 214, 404 * std::clamp(float(l.cash[size_t(i)]) / float(std::max(1, s.match.goal())),
                                                        0.f, 1.f), 10}, tone);
-            text(heist::names[i], x + 202, 72, 44, WHITE, .5f, 5);
+            text(heist::names[i], x + 202, 76, 30, WHITE, .5f, 3);
             text(money(l.cash[size_t(i)]), x + 202, 146, 64, tone, .5f, 1);
             if (leader == i)
             {
@@ -1909,7 +1909,7 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
             {
                 shown = p.squad;
                 c.rect(211, y - 12, 369, 22, Fade(squadColor(shown), .17f));
-                c.text("ESCUADRA " + string(heist::names[shown]), 223, y - 1, 15, squadColor(shown), 0, true, 1.2f);
+                c.text(string(heist::names[shown]), 223, y - 1, 15, squadColor(shown), 0, true, 1.2f);
                 y += 26;
             }
             c.rect(211, y - 11, 4, 22, pilotColor(s, n));

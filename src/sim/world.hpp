@@ -209,7 +209,8 @@ inline constexpr int showTicks = 45 * kTickRate;
 inline constexpr float reach = 3.9f; // centre of a machine to the pilot
 inline constexpr float lootReach = 2.2f, reviveReach = 3.f;
 inline constexpr float throwSpeed = 21.f;
-inline constexpr const char *names[squads] = {"CIAN", "NARANJA", "VIOLETA"};
+// The squads go by nicknames; their colours stay cyan, orange and violet.
+inline constexpr const char *names[squads] = {"RACCOON MAFIA", "SPICY MEATBALLS", "TURBO GRANNIES"};
 inline constexpr uint8_t skins[squads] = {6, 1, 5};
 } // namespace heist
 

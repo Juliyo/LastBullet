@@ -217,7 +217,8 @@ clase media y el bote de la cúpula; `tools/build_classgear.py`, las piezas que
 distinguen a las clases (blindaje del pesado, botiquín del medio, bufanda y
 antena del ligero).
 
-Las voces de los presentadores (`art/sounds/announcer/`) se generan con
-`tools/make_announcer.ps1` usando las voces en español que incluye Windows
-(Pablo y Laura); el juego les añade la megafonía del estadio al cargarlas. El
+La voz del presentador (`art/sounds/announcer/`, en inglés) se genera con
+`tools/make_announcer.py` usando Chatterbox (MIT, Resemble AI), que toma como
+referencia el locutor del Voiceover Pack de Kenney (CC0, kenney.nl). El juego
+le añade la megafonía del estadio al cargarla. El
 público se sintetiza en `src/client/soundforge.cpp`.
