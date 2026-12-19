@@ -1098,7 +1098,7 @@ Buf mend(float root)
 }
 
 // A station being robbed: a police siren wailing. The tone sweeps up and
-// sags back down in two seconds; a square-ish wave pushed through a horn
+// sags back down in two seconds, falling silent at the bottom; a square-ish wave pushed through a horn
 // speaker, a little overdriven, with the street bouncing it back. Each copy
 // fades in and out over a few hundredths so they chain without a click.
 Buf alarm()
@@ -1112,7 +1112,10 @@ Buf alarm()
         const float u = std::fmod(t, kAlarmCycle) / kAlarmCycle;
         // Quick to climb, slow to fall, like the motor of a real one.
         const float sweep = u < .4f ? std::sin(u / .4f * kPi * .5f) : std::cos((u - .4f) / .6f * kPi * .5f);
-        const float hz = 620 + 780 * sweep;
+        const float hz = 470 + 560 * sweep;
+        // It dies away as it sinks and is silent at the bottom of the wail.
+        const float rise = std::clamp((sweep - .42f) / .33f, 0.f, 1.f);
+        const float voice = rise * rise * (3 - 2 * rise);
         phase += hz / R;
         float x = 0;
         for (int k = 1; k <= 9; k += 2)
@@ -1124,7 +1127,7 @@ Buf alarm()
         body.run(x, 900, 1.1f);
         float y = std::tanh((horn.bp * 1.3f + body.bp * .7f) * 1.8f);
         const float edge = std::min(1.f, t / .03f) * std::min(1.f, std::max(0.f, (float(b.size()) / R - t) / .06f));
-        b[i] = y * edge * .7f;
+        b[i] = y * edge * voice * .7f;
     }
     lowpass(b, 7000);
     return finish(reverb(b, .5f, .5f, .1f, .3f), .7f);

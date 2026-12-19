@@ -542,7 +542,8 @@ MoveResult World::simulateMovement(const PhysicsWorld &physics, Fighter &f, cons
         const auto &build = spec(f.build);
         const bool press = c.ability && !f.abilityHeld;
         f.abilityHeld = c.ability;
-        f.motor.pace = build.pace * (f.loaded ? kit::loadedPace : 1.f);
+        const bool barrel = f.holding >= Fighter::kBarrel;
+        f.motor.pace = build.pace * (barrel ? kit::barrelPace : f.loaded ? kit::loadedPace : 1.f);
         f.gear = f.loaded || c.use || (c.gear==Gear::Beam && f.build!=Build::Medium) ? Gear::Weapon : c.gear;
         if (f.build != Build::Medium)
         {
@@ -690,7 +691,7 @@ void World::updateFighter(int slot, const Command &c)
         throwArmed_[size_t(slot)] |= !c.fire;
         if (c.fire && throwArmed_[size_t(slot)])
         {
-            toss(slot, kit::tossSpeed);
+            toss(slot, kit::tossSpeed * (f.holding >= Fighter::kBarrel ? kit::barrelToss : 1.f));
             arsenal.cooldown = std::max(arsenal.cooldown, .35f);
         }
         return;

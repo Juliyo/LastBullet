@@ -294,7 +294,7 @@ void World::updateBarrels()
             const bool thrown = b.culprit >= 0 && before.length() > 8;
             const bool victim =
                 thrown && hitCapsule(state_, b.position, before.normalized(), reach, b.culprit, far) >= 0;
-            const bool touched = tumble(b.position, b.velocity, canister::radius, .3f);
+            const bool touched = tumble(b.position, b.velocity, canister::radius, .3f, kit::barrelGravity);
             if (victim || (touched && (before - b.velocity).length() > 8))
             {
                 pop(int(i));

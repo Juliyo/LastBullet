@@ -77,11 +77,12 @@ inline constexpr int fireDamage = 13, gasDamage = 9; // five times per second
 inline constexpr float lobSpeed = 34.f, lobLift = 3.5f, lobGravity = 19.f;
 inline constexpr float domeToss = 19.f;
 inline constexpr float fragFuse = 2.f;
-inline constexpr float grabReach = 5.6f;
+inline constexpr float grabReach = 7.f;
 inline constexpr float scannerDelay = 18.f, scannerRange = 24.f;
 inline constexpr float contactTime = 3.f, pingTime = 6.f, pingDelay = 1.1f;
 inline constexpr float tossSpeed = 32.f;
 inline constexpr float loadedPace = .9f; // with both hands busy
+inline constexpr float barrelPace = .97f, barrelToss = 1.25f, barrelGravity = 22.f; // barrels are light
 } // namespace kit
 
 // Things on the floor with a life of their own.

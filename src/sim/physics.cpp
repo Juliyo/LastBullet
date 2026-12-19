@@ -537,7 +537,9 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
             const float t = std::clamp((s.position - cable.entrance).dot(along) / along.lengthSq(), 0.f, 1.f);
             const Vec3 d = s.position - (cable.entrance + along * t);
             const float flat = d.flat().length();
-            if (flat < zipReach && d.y > -zipBelow && d.y < zipAbove && flat + std::abs(d.y) * .3f < bestDistance)
+            // In the air an arm reaches further: jumping at a cable should catch it.
+            const float reach = s.grounded ? zipReach : zipReach * 1.3f;
+            if (flat < reach && d.y > -zipBelow && d.y < zipAbove + (s.grounded ? 0.f : .8f) && flat + std::abs(d.y) * .3f < bestDistance)
             {
                 best = int(i);
                 bestDistance = flat + std::abs(d.y) * .3f;

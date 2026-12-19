@@ -254,6 +254,7 @@ void Application::latchInput(bool active)
     fireLatch |= IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
     jumpLatch |= IsKeyPressed(KEY_SPACE);
     zipLatch |= IsKeyPressed(KEY_E);
+    zipReach = IsKeyPressed(KEY_E) ? .4f : IsKeyDown(KEY_E) ? std::max(0.f, zipReach - GetFrameTime()) : 0.f;
     reloadLatch |= IsKeyPressed(KEY_R);
     const auto &s=session->state();
     int slot=session->localSlot();
@@ -375,9 +376,11 @@ Command Application::sampleInput(bool active)
         c.reload = reloadLatch;
         c.sprint=IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
         c.select=int8_t(selectLatch);
-        c.zip=zipLatch;
         int slot=session->localSlot();
         auto &s=session->state();
+        // Once on a cable the reach is spent: holding E does not take the next one.
+        if(slot>=0 && s.fighters[size_t(slot)].motor.zip>=0) zipReach=0;
+        c.zip=zipLatch || zipReach>0;
         if(slot>=0 && s.match.mode==GameMode::Heist && s.match.phase==Phase::Playing)
         {
             const auto &me=s.fighters[size_t(slot)];

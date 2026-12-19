@@ -61,6 +61,7 @@ class Application
     double beforeSeen = 0, afterSeen = 0; // world ticks of before and after
     uint32_t sequence = 0;
     bool jumpLatch = false, reloadLatch = false, fireLatch = false, zipLatch = false;
+    float zipReach = 0; // E held after a press keeps reaching for a cable a moment longer
     // E as in The Finals: a tap picks up or drops, a hold revives or opens.
     float useHeld = 0;
     bool useTap = false;
