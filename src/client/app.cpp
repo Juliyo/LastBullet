@@ -321,7 +321,7 @@ void Application::cheer(float level)
     if (time - cheerTime > 2.2f || level >= 1)
     {
         cheerTime = time;
-        audio->play2D(gfx::Cue::Cheer, .25f + .45f * level, .96f + .08f * level);
+        audio->roar(.2f + .5f * level, .97f + .06f * level);
     }
 }
 
@@ -473,6 +473,29 @@ void Application::step(bool active, ai::Bot *pilot)
             audio->announce(gfx::Line::Minute);
             excitement = std::max(excitement, .7f);
         }
+        // The last ten seconds: a tock each second, sharper at the end, and the buzzer at zero.
+        if (heistMatch && now.phase == Phase::Playing && now.heist.clock < was.heist.clock)
+        {
+            const int before = (was.heist.clock + kTickRate - 1) / kTickRate;
+            const int left = (now.heist.clock + kTickRate - 1) / kTickRate;
+            if (left < before && left <= 10)
+            {
+                if (left > 0)
+                {
+                    audio->play2D(gfx::Cue::Tick, left <= 3 ? .95f : .7f, left <= 3 ? 1.25f : 1.f);
+                }
+                else
+                {
+                    audio->play2D(gfx::Cue::Arrive, 1.f, .7f);
+                }
+            }
+        }
+        // The countdown before the match: the same tock, and the chime at the start.
+        if (was.phase == Phase::Countdown && now.phase == Phase::Countdown &&
+            int(std::ceil(now.timer)) < int(std::ceil(was.timer)) && now.timer > 0)
+        {
+            audio->play2D(gfx::Cue::Tick, .8f);
+        }
         if (was.winner < 0 && now.winner >= 0)
         {
             if (heistMatch)
@@ -485,7 +508,20 @@ void Application::step(bool active, ai::Bot *pilot)
     const bool live = session->state().match.phase == Phase::Playing ||
                       session->state().match.phase == Phase::Countdown;
     excitement = std::max(0.f, excitement - kTickDt * .12f);
-    audio->crowd(live, excitement);
+    // Distrito has stands on its six sides: the murmur grows as the listener nears them.
+    float nearness = 0;
+    if (session->map().arena == Arena::Distrito)
+    {
+        const Vec3 at = heard;
+        float out = 0;
+        for (int k = 0; k < 3; k++)
+        {
+            const float a = float(k) * kPi / 3;
+            out = std::max(out, std::abs(at.x * std::sin(a) + at.z * std::cos(a)));
+        }
+        nearness = std::clamp((out - 55) / 50, 0.f, 1.f);
+    }
+    audio->crowd(live, excitement, nearness);
     before = blended ? std::move(after) : session->state();
     after = session->state();
     blended = true;
@@ -735,6 +771,7 @@ void Application::present(const GameEvent &e)
         effects->spawnFlash(e.a, gfx::skinColor(fighter(e.actor) ? fighter(e.actor)->skin : e.actor));
         if (e.actor == me)
         {
+            audio->play2D(gfx::Cue::Arrive, .75f);
             yaw = s.fighters[size_t(me)].yaw;
             viewPortalTurn = s.fighters[size_t(me)].portalTurn;
             pitch = 0;
@@ -1480,6 +1517,7 @@ int Application::run()
                     blendView(accumulator / kTickDt);
                     camera = matchCamera(accumulator / kTickDt);
                     audio->listen(vv(camera.position), yaw);
+                    heard = vv(camera.position);
                     inMatch = true;
                 }
             }

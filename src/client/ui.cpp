@@ -396,34 +396,60 @@ void heistPanel(Canvas &c, const HudInfo &h)
     const auto &s = *h.state;
     const auto &l = s.match.heist;
     const int squad = s.fighters[size_t(h.local)].squad;
-    constexpr float cell = 154;
+    // The squads, richest first, in the top left corner; the player's own stands out.
+    std::array<int, heist::squads> order{};
     for (int i = 0; i < heist::squads; i++)
     {
-        float x = 640 + (float(i) - 1.5f) * cell;
-        Color tone = squadColor(i);
-        bool own = i == squad;
-        c.rect(x + 1, 19, cell - 2, 53, own ? Color{26, 47, 74, 226} : Fade(dark, .84f));
-        c.text(own ? "TU ESCUADRA" : heist::names[i], x + 13, 32, 13, own ? WHITE : muted, 0, true, 1.2f);
+        order[size_t(i)] = i;
+    }
+    std::stable_sort(order.begin(), order.end(),
+                     [&](int a, int b) { return l.cash[size_t(a)] > l.cash[size_t(b)]; });
+    rlPushMatrix();
+    rlTranslatef(-c.dx, 0, 0);
+    float y = 20;
+    for (int place = 0; place < heist::squads; place++)
+    {
+        const int i = order[size_t(place)];
+        const Color tone = squadColor(i);
+        const bool own = i == squad;
+        const float w = own ? 296 : 268, tall = own ? 38 : 28;
+        c.rect(24, y, w, tall, own ? Fade(tone, .34f) : Fade(dark, .62f));
+        c.rect(24, y, own ? 4 : 2, tall, tone);
+        c.text(std::to_string(place + 1), 40, y + tall / 2, own ? 20 : 15, own ? WHITE : muted, .5f, true);
+        c.rect(54, y + tall / 2 - (own ? 10 : 7), own ? 20 : 14, own ? 20 : 14, tone);
         for (int n = 0, alive = s.members(i, true), all = s.members(i); n < all; n++)
         {
-            c.rect(x + cell - 17 - float(n) * 8, 51, 5, 10, n < alive ? tone : Color{74, 86, 112, 220});
+            c.rect(57 + float(n) * (own ? 5.f : 3.5f), y + tall / 2 - (own ? 6 : 4), own ? 3 : 2, own ? 12 : 8,
+                   n < alive ? WHITE : Fade(dark, .8f));
         }
-        c.text(money(l.cash[size_t(i)]), x + 13, 53, 22, tone, 0, true);
-        c.rect(x + 1, 69, cell - 2, 3, {60, 76, 108, 208});
-        c.rect(x + 1, 69,
-               (cell - 2) * std::clamp(float(l.cash[size_t(i)]) / float(std::max(1, s.match.goal())), 0.f, 1.f), 3,
-               tone);
+        c.text(money(l.cash[size_t(i)]), own ? 86.f : 80.f, y + tall / 2, own ? 21.f : 16.f, own ? WHITE : tone, 0,
+               true);
         if (const int coming = int(std::count_if(l.loot.begin(), l.loot.end(),
                                                  [&](const Loot &x) {
                                                      return x.status == LootStatus::Transfer && x.owner == i;
                                                  })))
         {
-            // What the running transfer would add.
-            float from = std::clamp(float(l.cash[size_t(i)]) / float(s.match.goal()), 0.f, 1.f);
-            float to = std::clamp(float(l.cash[size_t(i)] + coming * l.prize()) / float(s.match.goal()), 0.f, 1.f);
-            c.rect(x + 1 + (cell - 2) * from, 69, (cell - 2) * (to - from), 3,
-                   Fade(WHITE, .45f + .35f * std::sin(h.time * 6)));
+            // What a running transfer would add, just outside the row.
+            c.text("+" + money(coming * l.prize()), 24 + w + 8, y + tall / 2, own ? 18.f : 15.f,
+                   Fade(gold, .7f + .3f * std::sin(h.time * 6)), 0, true);
         }
+        c.text(heist::names[i], 24 + w - 10, y + tall / 2, own ? 11.f : 10.f, own ? WHITE : muted, 1, true, 1);
+        y += tall + 4;
+    }
+    rlPopMatrix();
+    // The clock, alone in the middle; the last ten seconds count down big.
+    const int left = (l.clock + kTickRate - 1) / kTickRate;
+    char clock[16];
+    std::snprintf(clock, sizeof clock, "%d:%02d", left / 60, left % 60);
+    const bool late = left <= 60;
+    c.text(clock, 640, 34, 26, late && std::sin(h.time * 8) > 0 ? red : WHITE, .5f, true);
+    if (s.match.phase == Phase::Playing && left <= 10 && left > 0)
+    {
+        const float into = 1 - float(l.clock % kTickRate) / float(kTickRate);
+        const float pop = 1 + .45f * std::exp(-into * 9), alpha = std::min(1.f, (1 - into) * 3 + .25f);
+        const Color tone = left <= 3 ? red : WHITE;
+        c.text(std::to_string(left), 642, 152, 86 * pop, Fade(dark, alpha * .6f), .5f, true);
+        c.text(std::to_string(left), 640, 150, 86 * pop, Fade(tone, alpha), .5f, true);
     }
     // One line for each loot in play, with the letter of its marker. A vault
     // still to come is only announced when nothing else is going on.
@@ -437,7 +463,7 @@ void heistPanel(Canvas &c, const HudInfo &h)
         {
             continue;
         }
-        const float y = 77 + row++ * 31;
+        const float y = 56 + row++ * 31;
         string label, right;
         Color tone = gold;
         float progress = 0;
@@ -693,14 +719,6 @@ void buildCards(Canvas &c, const HudInfo &h, Texture hud)
 void showPanel(Canvas &c, const HudInfo &h)
 {
     const auto &l = h.state->match.heist;
-    const int left = (l.clock + kTickRate - 1) / kTickRate;
-    const bool late = left <= 60;
-    char clock[16];
-    std::snprintf(clock, sizeof clock, "%d:%02d", left / 60, left % 60);
-    c.rect(410, 77, 52, 29, Fade(dark, .84f));
-    c.text(clock, 436, 91, 17, late && std::sin(h.time * 8) > 0 ? red : WHITE, .5f, true);
-    c.rect(818, 77, 52, 29, Fade(dark, .84f));
-    c.text(std::to_string(l.opened), 844, 91, 17, gold, .5f, true);
     if (l.show == Show::None || h.state->match.phase != Phase::Playing)
     {
         return;
@@ -725,41 +743,44 @@ void showPanel(Canvas &c, const HudInfo &h)
     }
 }
 
-// The other pilots of the squad, under the map.
-void squadList(Canvas &c, const HudInfo &h, float y)
+// The other pilots of the squad.
+void squadList(Canvas &c, const HudInfo &h)
 {
+    // The other pilots of the squad, one slim line each, above the health panel.
     const auto &s = *h.state;
-    const float x = 27 - c.dx;
-    y -= c.dy;
+    std::vector<int> mates;
     for (int i = 0; i < kMaxPlayers; i++)
     {
-        const auto &f = s.fighters[size_t(i)];
-        if (!f.active || !s.allied(h.local, i))
+        if (s.fighters[size_t(i)].active && i != h.local && s.allied(h.local, i))
         {
-            continue;
+            mates.push_back(i);
         }
-        c.rect(x, y, 158, 34, Fade(dark, .84f));
-        c.rect(x, y, 3, 34, pilotColor(s, i));
-        c.text(f.name, x + 13, y + 13, 17, f.alive() ? WHITE : red);
+    }
+    const float x = 28 - c.dx;
+    float y = 604 + c.dy - float(mates.size()) * 26;
+    for (int i : mates)
+    {
+        const auto &f = s.fighters[size_t(i)];
+        const Color tone = pilotColor(s, i);
+        c.rect(x, y, 200, 22, Fade(dark, .55f));
+        c.text(string(1, spec(f.build).name[0]), x + 11, y + 11, 13, tone, .5f, true);
+        c.text(f.name, x + 26, y + 11, 15, f.alive() ? WHITE : red, 0, true);
         if (f.alive())
         {
-            float life = std::clamp(float(f.health) / float(std::max<int>(1, f.vitality)), 0.f, 1.f);
-            if (!s.match.hauling(i))
-            {
-                c.text(spec(f.build).name, x + 147, y + 13, 11, muted, 1, true);
-            }
-            c.rect(x + 13, y + 26, 133, 3, {64, 80, 113, 196});
-            c.rect(x + 13, y + 26, 133 * life, 3, life < .35f ? red : lime);
+            const float life = std::clamp(float(f.health) / float(std::max<int>(1, f.vitality)), 0.f, 1.f);
+            c.rect(x + 122, y + 9, 66, 4, Fade(dark, .8f));
+            c.rect(x + 122, y + 9, 66 * life, 4, life < .35f ? red : WHITE);
             if (s.match.hauling(i))
             {
-                DrawPoly({x + 143, y + 13}, 4, 6, 0, gold);
+                DrawPoly({x + 112, y + 11}, 4, 5, 0, gold);
             }
         }
         else
         {
-            c.text(std::to_string(int(std::ceil(f.respawn))) + " s", x + 147, y + 13, 16, red, 1, true);
+            c.text(f.respawn > 0 ? std::to_string(int(std::ceil(f.respawn))) + " s" : "CAÍDO", x + 188, y + 11, 13,
+                   red, 1, true);
         }
-        y += 38;
+        y += 26;
     }
 }
 
@@ -1546,6 +1567,9 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
     gauge(44, 666, 20, (health * 20 + vitality - 1) / vitality, 209, healthColour);
     if (s.match.phase == Phase::Playing && p.alive() && !p.motor.grounded)
     {
+        // Beside the health panel: the corner above it belongs to the squad.
+        rlPushMatrix();
+        rlTranslatef(252, 59, 0);
         bool spare = !p.motor.airJumpUsed;
         if (p.motor.canRedirect)
         {
@@ -1564,6 +1588,7 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
             c.text(spare ? "DOBLE SALTO" : "SALTO AGOTADO", 42, 594, 15, spare ? cyan : muted, 0, true, 1.f);
             DrawTriangle({186, 587}, {180, 599}, {192, 599}, spare ? cyan : line);
         }
+        rlPopMatrix();
     }
     Weapon w = arsenal.current;
     int clip = arsenal.clip[size_t(w)], reserve = arsenal.reserve[size_t(w)];
@@ -1997,10 +2022,11 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
                 }
             }
             minimap(c, *h, plan, deck);
-            if (h->state->match.mode == GameMode::Heist)
-            {
-                squadList(c, *h, 219);
-            }
+        }
+        if (h->state->match.mode == GameMode::Heist && !IsKeyDown(KEY_TAB) &&
+            h->state->match.phase != Phase::Intermission)
+        {
+            squadList(c, *h);
         }
         if (page == Screen::Match)
         {

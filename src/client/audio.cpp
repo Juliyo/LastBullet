@@ -167,7 +167,39 @@ Audio::Audio(const std::filesystem::path &assets, bool mute)
         }
         lines[i] = LoadSoundFromWave(Wave{unsigned(pcm.size()), unsigned(kForgeRate), 16, 1, pcm.data()});
     }
+    // The stands, recorded (tools/make_crowd.py).
+    const auto stands = assets.parent_path() / "art" / "sounds" / "crowd";
+    murmur = LoadSound((stands / "murmur.wav").string().c_str());
+    if (IsSoundValid(murmur))
+    {
+        for (auto &copy : bed)
+        {
+            copy = LoadSoundAlias(murmur);
+        }
+    }
+    for (const char *name : {"cheer0", "cheer1", "applause"})
+    {
+        Sound s = LoadSound((stands / (std::string(name) + ".wav")).string().c_str());
+        if (IsSoundValid(s))
+        {
+            roars.push_back(s);
+        }
+    }
     setVolumes(.8f, .5f);
+}
+
+void Audio::roar(float volume, float pitch)
+{
+    if (!enabled || roars.empty())
+    {
+        return;
+    }
+    // The applause is the quieter one: kept for the smaller moments.
+    const size_t pick = volume < .45f && roars.size() > 2 ? 2 : size_t(random.range(0, 1.999f));
+    Sound &s = roars[std::min(pick, roars.size() - 1)];
+    SetSoundVolume(s, std::clamp(volume, 0.f, 1.f));
+    SetSoundPitch(s, pitch);
+    PlaySound(s);
 }
 
 void Audio::announce(Line line)
@@ -185,10 +217,11 @@ void Audio::announce(Line line)
     pendingAge = 0;
 }
 
-void Audio::crowd(bool on, float excitement)
+void Audio::crowd(bool on, float excitement, float nearness)
 {
     bedOn = on;
-    bedTarget = on ? .22f + .5f * std::clamp(excitement, 0.f, 1.f) : 0.f;
+    const float near = std::clamp(nearness, 0.f, 1.f);
+    bedTarget = on ? .035f + .4f * near * near + .08f * std::clamp(excitement, 0.f, 1.f) : 0.f;
 }
 
 Audio::~Audio()
@@ -225,6 +258,21 @@ Audio::~Audio()
         {
             UnloadSound(line);
         }
+    }
+    for (auto &copy : bed)
+    {
+        if (IsSoundValid(copy))
+        {
+            UnloadSoundAlias(copy);
+        }
+    }
+    if (IsSoundValid(murmur))
+    {
+        UnloadSound(murmur);
+    }
+    for (auto &s : roars)
+    {
+        UnloadSound(s);
     }
     CloseAudioDevice();
 }
@@ -367,8 +415,7 @@ void Audio::update()
         }
     }
     // The stands: two copies of the loop take turns, a hair overlapped.
-    auto &bed = voices[size_t(Cue::CrowdBed)].near;
-    if (!bed.empty())
+    if (IsSoundValid(murmur))
     {
         const float rate = bedTarget > bedLevel ? 1.6f : .5f;
         bedLevel += std::clamp(bedTarget - bedLevel, -rate * dt, rate * dt);

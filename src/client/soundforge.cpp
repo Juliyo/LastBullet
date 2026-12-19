@@ -574,20 +574,62 @@ Buf hit(uint32_t seed, bool head)
 
 Buf elimination(uint32_t seed)
 {
+    // A body blow, a falling sub drop and a bright two-note "cha-ching" with a shimmer
+    // that rises into it: the kill lands in the chest and rings in the ears.
     Random random(seed);
-    Buf b = blank(1.1f);
-    Filter punch;
+    Buf b = blank(1.4f);
+    Filter punch, crack, air;
+    float sub = 0;
     for (size_t i = 0; i < b.size(); i++)
     {
         float t = seconds(i);
-        punch.run(random.range(-1, 1), 220, .8f);
-        b[i] = punch.lp * 3.f * strike(t, 22, .001f) + std::sin(2 * kPi * 62 * t) * .6f * strike(t, 16, .002f);
+        punch.run(random.range(-1, 1), 260, .9f);
+        crack.run(random.range(-1, 1), 3200, 1.4f);
+        sub += 2 * kPi * (95 * std::exp(-t * 7) + 38) / R;
+        b[i] = punch.lp * 3.4f * strike(t, 26, .0008f) + crack.bp * .9f * strike(t, 90, .0002f) +
+               std::sin(sub) * .85f * strike(t, 5.5f, .003f);
+        // The shimmer: filtered noise swelling up to the bell.
+        air.run(random.range(-1, 1), 7000, .7f);
+        b[i] += air.bp * .16f * swell(t, .0f, .09f) * (t < .09f ? 1.f : std::exp(-(t - .09f) * 18));
     }
-    ring(b, .02f, {{1568, 7, .4f}, {3136, 10, .14f}, {4704, 16, .07f}}, 1, 1, random);
-    ring(b, .11f, {{2093, 6, .42f}, {4186, 9, .15f}, {6279, 15, .07f}}, 1, 1, random);
+    ring(b, .05f, {{1319, 6, .42f}, {2638, 9, .16f}, {3957, 14, .08f}}, 1, 1, random);
+    ring(b, .12f, {{1976, 4.5f, .5f}, {3951, 7, .18f}, {5927, 12, .08f}}, 1, 1, random);
     Buf jingle = coins(seed + 3);
-    add(b, jingle, .1f, .35f);
-    return finish(reverb(b, .78f, .3f, .18f, .6f), .9f, 1.3f);
+    add(b, jingle, .12f, .28f);
+    return finish(reverb(b, .8f, .35f, .2f, .8f, 1.6f), .92f, 1.35f);
+}
+
+// The arena drops a pilot in: three rising electronic notes, the last one held.
+Buf arrive()
+{
+    Buf b = blank(1.2f);
+    const float notes[][3] = {{.0f, 784, .09f}, {.08f, 1175, .09f}, {.16f, 1568, .55f}};
+    for (const auto &n : notes)
+    {
+        for (size_t i = size_t(n[0] * R); i < b.size(); i++)
+        {
+            const float t = seconds(i) - n[0];
+            const float p = 2 * kPi * n[1] * t;
+            const float env = std::min(1.f, t * 400) * std::exp(-t / n[2] * 2.2f);
+            b[i] += (std::sin(p) * .55f + std::sin(2 * p) * .18f + (std::sin(p) > 0 ? .07f : -.07f)) * env;
+        }
+    }
+    return finish(reverb(b, .75f, .4f, .25f, .7f, 1.6f), .8f);
+}
+
+// One second of the final countdown: a dry wooden tock with a short electronic blip.
+Buf tick(uint32_t seed)
+{
+    Random random(seed);
+    Buf b = blank(.25f);
+    Filter wood;
+    for (size_t i = 0; i < b.size(); i++)
+    {
+        const float t = seconds(i);
+        wood.run(random.range(-1, 1), 1900, 3.5f);
+        b[i] = wood.bp * 1.4f * strike(t, 140, .0002f) + std::sin(2 * kPi * 1046 * t) * .45f * strike(t, 28, .001f);
+    }
+    return finish(reverb(b, .8f, .3f, .15f, .3f), .75f);
 }
 
 // --------------------------------------------------------------- objective --
@@ -852,134 +894,6 @@ struct Throat
     }
 };
 
-// The stands between two moments: a murmur of voices, a few claps and whistles.
-// The loop is cut so that its end runs into its start.
-Buf crowdBed(uint32_t seed)
-{
-    constexpr float length = 8, overlap = 1;
-    Random random(seed);
-    Buf b = blank(length + overlap);
-    constexpr size_t count = 26;
-    std::array<Throat, count> throats;
-    std::array<float, count> pitch{}, next{}, until{}, f1{}, f2{};
-    Filter hiss, body;
-    for (size_t n = 0; n < b.size(); n++)
-    {
-        const float t = seconds(n);
-        float v = 0;
-        for (size_t i = 0; i < count; i++)
-        {
-            // Each one says something, stops, and starts again.
-            if (t >= next[i])
-            {
-                pitch[i] = random.range(110, 280);
-                f1[i] = random.range(380, 820);
-                f2[i] = random.range(900, 2100);
-                until[i] = t + random.range(.25f, 1.1f);
-                next[i] = until[i] + random.range(.05f, .9f);
-            }
-            const float on = swell(t, until[i] - 1.2f, until[i]) > 0 ? std::min(1.f, (until[i] - t) * 8) : 0.f;
-            if (on > 0)
-            {
-                v += throats[i].run(pitch[i] * (1 + .04f * std::sin(t * 7 + float(i))), f1[i], f2[i]) * on;
-            }
-        }
-        hiss.run(random.range(-1, 1), 1400, .6f);
-        body.run(hiss.lp, 250, .7f);
-        b[n] = v * .05f + (hiss.lp - body.lp) * .35f * (.8f + .2f * std::sin(t * .9f));
-    }
-    // A handful of claps, scattered.
-    for (int k = 0; k < 30; k++)
-    {
-        const size_t at = size_t(random.range(0, length + overlap - .1f) * R);
-        Filter f;
-        for (size_t i = 0; i < size_t(.03f * R) && at + i < b.size(); i++)
-        {
-            f.run(random.range(-1, 1), 1800, 1.2f);
-            b[at + i] += f.bp * .5f * std::exp(-float(i) / (.006f * R));
-        }
-    }
-    // Fold the tail onto the head.
-    const size_t loop = size_t(length * R), fold = size_t(overlap * R);
-    for (size_t i = 0; i < fold; i++)
-    {
-        const float k = float(i) / float(fold);
-        b[i] = b[i] * k + b[loop + i] * (1 - k);
-    }
-    b.resize(loop);
-    highpass(b, 90);
-    float peak = 0;
-    for (float s : b)
-    {
-        peak = std::max(peak, std::abs(s));
-    }
-    for (float &s : b)
-    {
-        s *= .5f / std::max(peak, 1e-4f);
-    }
-    return b;
-}
-
-// The stands on their feet: a roar, whistles and a storm of claps.
-Buf cheer(uint32_t seed)
-{
-    Random random(seed);
-    Buf b = blank(3.8f);
-    constexpr size_t count = 36;
-    std::array<Throat, count> throats;
-    std::array<float, count> pitch{}, start{}, f1{}, f2{};
-    for (size_t i = 0; i < count; i++)
-    {
-        pitch[i] = random.range(150, 420);
-        start[i] = random.range(0, .35f);
-        f1[i] = random.range(600, 900);
-        f2[i] = random.range(1100, 1700);
-    }
-    Filter roar, body;
-    for (size_t n = 0; n < b.size(); n++)
-    {
-        const float t = seconds(n), env = std::min(1.f, t * 5) * std::exp(-t * .75f);
-        float v = 0;
-        for (size_t i = 0; i < count; i++)
-        {
-            const float s = t - start[i];
-            if (s > 0)
-            {
-                v += throats[i].run(pitch[i] * (1 + .25f * std::min(1.f, s * 3) - .1f * s), f1[i], f2[i]) *
-                     std::min(1.f, s * 9);
-            }
-        }
-        roar.run(random.range(-1, 1), 2600, .6f);
-        body.run(roar.lp, 300, .7f);
-        b[n] = (v * .045f + (roar.lp - body.lp) * 1.1f) * env;
-    }
-    for (int k = 0; k < 3; k++)
-    {
-        // Two fingers in the mouth: up, then down.
-        const float at = random.range(.1f, 1.f), hz = random.range(2100, 2900);
-        float phase = 0;
-        for (size_t i = 0; i < size_t(.7f * R) && size_t(at * R) + i < b.size(); i++)
-        {
-            const float s = seconds(i);
-            phase += hz * (1 + .25f * std::sin(std::min(s * 4.5f, kPi))) / R;
-            b[size_t(at * R) + i] += std::sin(2 * kPi * phase) * .12f * swell(s, 0, .7f);
-        }
-    }
-    for (int k = 0; k < 160; k++)
-    {
-        const float at = random.range(0, 3.2f);
-        const size_t from = size_t(at * R);
-        Filter f;
-        const float gain = .55f * std::exp(-at * .7f);
-        for (size_t i = 0; i < size_t(.025f * R) && from + i < b.size(); i++)
-        {
-            f.run(random.range(-1, 1), random.range(1300, 2400), 1.3f);
-            b[from + i] += f.bp * gain * std::exp(-float(i) / (.005f * R));
-        }
-    }
-    return finish(reverb(b, .9f, .5f, .45f, 1.4f, 1.6f), .85f);
-}
-
 // "Ooooh": the whole stand holds its breath at once.
 Buf gasp(uint32_t seed)
 {
@@ -1148,10 +1062,9 @@ void forgeSounds(const std::function<void(Forged &&)> &sink)
     put(Cue::ShieldUp, shield(7, true), 3);
     put(Cue::ShieldDown, shield(8, false), 3);
     put(Cue::Crowd, crowd(17), 2);
-    put(Cue::CrowdBed, crowdBed(18), 2);
-    put(Cue::Cheer, cheer(19), 2);
-    put(Cue::Cheer, cheer(20), 2);
     put(Cue::Gasp, gasp(21), 2);
+    put(Cue::Arrive, arrive(), 2);
+    put(Cue::Tick, tick(23), 3);
     put(Cue::Gasp, gasp(22), 2);
     put(Cue::Fanfare, fanfare(), 2);
     put(Cue::Bounce, bounce(9), 3);

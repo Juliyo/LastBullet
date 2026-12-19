@@ -57,9 +57,9 @@ enum class Cue
     ReloadShotgun,
     ReloadMachine,
     Beep,
-    CrowdBed, // the stands, looped under the whole match
-    Cheer,
     Gasp,
+    Arrive, // the arena drops a pilot in; also the final buzzer
+    Tick,   // a second of the final countdown
     Count
 };
 
@@ -120,8 +120,11 @@ class Audio
     void setVolumes(float master, float music);
     // The hosts: one line at a time, the rest wait a moment or give up.
     void announce(Line line);
-    // The stands: on during a match, louder as the action rises (0..1).
-    void crowd(bool on, float excitement);
+    // The stands: on during a match, barely heard from the middle of the arena and
+    // louder near them (nearness 0..1) and as the action rises (excitement 0..1).
+    void crowd(bool on, float excitement, float nearness);
+    // The stands on their feet: a recorded ovation.
+    void roar(float volume, float pitch = 1);
 
     // Offline demo export. The callback receives the game's own mix before
     // master volume, without opening a device or recording desktop audio.
@@ -140,6 +143,9 @@ class Audio
     std::array<Sound, size_t(Line::Count)> lines{};
     std::vector<Line> pending;
     float pendingAge = 0, speaking = 0;
+    Sound murmur{};
+    std::array<Sound, 2> bed{}; // two copies of the murmur take turns
+    std::vector<Sound> roars;
     bool bedOn = false;
     int bedVoice = 0;
     float bedLevel = 0, bedTarget = 0, bedClock = 1e9f;

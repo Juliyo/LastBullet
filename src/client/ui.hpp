@@ -122,7 +122,7 @@ class Interface
     std::array<Texture, 12> plans{}; // Landing, the levels of Vértice and those of Distrito
     Shader header{};
     RenderTexture board{};
-    bool minimapVisible = true;
+    bool minimapVisible = false; // M shows it; the arena is clean without
     int focus = 0, ipIndex = 0;
     bool replace = false;
     net::Discovery discovery;

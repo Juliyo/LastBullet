@@ -220,5 +220,9 @@ antena del ligero).
 La voz del presentador (`art/sounds/announcer/`, en inglés) se genera con
 `tools/make_announcer.py` usando Chatterbox (MIT, Resemble AI), que toma como
 referencia el locutor del Voiceover Pack de Kenney (CC0, kenney.nl). El juego
-le añade la megafonía del estadio al cargarla. El
-público se sintetiza en `src/client/soundforge.cpp`.
+le añade la megafonía del estadio al cargarla.
+
+El público (`art/sounds/crowd/`) sale de grabaciones CC0 de BigSoundBank
+(bigsoundbank.com: aplausos de 300 y 600 personas, gritos de adolescentes y una
+multitud de 50 a 60 personas), mezcladas con `tools/make_crowd.py`. El "oooh"
+sigue sintetizado en `src/client/soundforge.cpp`.
