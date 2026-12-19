@@ -64,7 +64,7 @@ namespace kit
 inline constexpr float dashSpeed = 41.f, dashTime = .2f;
 inline constexpr float chargeSpeed = 27.f, chargeTime = 1.15f;
 inline constexpr int chargeDamage = 110;
-inline constexpr float beamReach = 22.f, beamHeal = 60.f; // per second
+inline constexpr float beamReach = 30.f, beamHeal = 60.f; // per second
 inline constexpr float beamStart = .12f;                  // gauge needed to switch it on
 inline constexpr float cloakTime = 7.f;
 inline constexpr float regenDelay = 7.f, regenRate = 55.f;

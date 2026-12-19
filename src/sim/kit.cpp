@@ -163,14 +163,16 @@ int WorldState::healTarget(int slot,const PhysicsWorld &physics) const
 {
     const auto &f=fighters[size_t(slot)];
     Vec3 eye=f.eye(),view=forwardFrom(f.yaw,f.pitch);
-    float best=.9f;
+    // Generous like picking things up: about 40 degrees off the sight still
+    // counts, and the mate already on the beam keeps it.
+    float best=.76f;
     int target=-1;
     for(int i=0;i<kMaxPlayers;++i)
     {
         const auto &o=fighters[size_t(i)];
         if(!o.alive() || !allied(slot,i)) continue;
         Vec3 to=o.chest()-eye;
-        float facing=to.normalized().dot(view)+(i==f.beam?.08f:0.f);
+        float facing=to.normalized().dot(view)+(i==f.beam?.15f:0.f);
         if(to.lengthSq()<kit::beamReach*kit::beamReach && facing>best && physics.lineOfSight(eye,o.chest()))
         {
             best=facing;
@@ -229,16 +231,16 @@ void World::updateKit(int slot, const Command &c)
         int best = -1;
         if (c.ability && !c.use && !busy && f.motor.zip<0 && f.energy > (f.beam >= 0 ? 0.f : kit::beamStart))
         {
-            int target=state_.healTarget(slot,*physics_);
-            if(target>=0 && state_.fighters[size_t(target)].health<state_.fighters[size_t(target)].vitality)
-                best=target;
+            // A mate at full health stays on the beam; the health just tops out.
+            best=state_.healTarget(slot,*physics_);
         }
         f.beam = int8_t(best);
         if (best >= 0)
         {
             auto &o = state_.fighters[size_t(best)];
             o.health = int16_t(std::min<int>(o.vitality, o.health + int(kit::beamHeal * kTickDt + .5f)));
-            f.energy = std::max(0.f, f.energy - build.cost * kTickDt);
+            const bool full = o.health >= o.vitality;
+            f.energy = std::max(0.f, f.energy - build.cost * kTickDt * (full ? .5f : 1.f));
             f.protection = 0;
         }
         else

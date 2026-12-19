@@ -503,13 +503,14 @@ void World::updateLoot(int box)
         break;
     }
     case LootStatus::Loose: {
-        tumble(h.position, h.velocity, lootRadius, .35f); // a heavy box
+        // Light enough to throw far, heavy enough not to bounce about.
+        tumble(h.position, h.velocity, lootRadius, .35f, heist::lootGravity);
         if (h.position.y < physics_->killHeight() || --h.timer == 0)
         {
             resetLoot(box, 2 * kTickRate);
             break;
         }
-        if (int s = stationAt(h.position - Vec3{0, 1, 0}, 2.9f); s >= 0 && lastHolder >= 0)
+        if (int s = stationAt(h.position - Vec3{0, 1, 0}, heist::dunkReach); s >= 0 && lastHolder >= 0)
         {
             deposit(box, s, state_.fighters[size_t(lastHolder)].squad);
             break;
@@ -520,7 +521,10 @@ void World::updateLoot(int box)
         {
             const auto &f = state_.fighters[size_t(i)];
             Vec3 d = h.position - f.motor.position;
-            if (f.alive() && f.holding < 0 && !state_.match.hauling(i) && d.y > -1.f && d.y < 4.5f && d.flat().length() < nearest &&
+            // Players take it with E, or catch it in the air (a pass); bots
+            // still scoop it up by walking over it.
+            const bool flying = h.velocity.lengthSq() > 9;
+            if ((f.bot || flying) && f.alive() && f.holding < 0 && !state_.match.hauling(i) && d.y > -1.f && d.y < 4.5f && d.flat().length() < nearest &&
                 (i != lastHolder || !delay))
             {
                 nearest = d.flat().length();

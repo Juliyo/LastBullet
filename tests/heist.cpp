@@ -219,6 +219,21 @@ struct Rig
     {
         return world.map().stations[heist().station[size_t(i)]];
     }
+    // Look at the loose loot and press E, a tick at a time.
+    bool take(int i, int ticks = 120)
+    {
+        for (int t = 0; t < ticks && heist().carrier != i; t += 2)
+        {
+            Vec3 d = (heist().position - pilot(i).eye()).normalized();
+            held[size_t(i)].yaw = yawTowards(d);
+            held[size_t(i)].pitch = pitchTowards(d);
+            held[size_t(i)].grab = heist().status == LootStatus::Loose;
+            run(1);
+            held[size_t(i)].grab = false;
+            run(1);
+        }
+        return heist().carrier == i;
+    }
     void shoot(int from, Vec3 at)
     {
         auto &f = pilot(from);
@@ -246,7 +261,7 @@ void every(std::shared_ptr<const MapData> map)
         r.held[0].use = true;
         r.run(heist::vaultTicks + 30);
         r.held[0].use = false;
-        check(r.heist().status == LootStatus::Carried, "vault " + std::to_string(v) + " does not open");
+        check(r.take(0), "vault " + std::to_string(v) + " does not open");
     }
 }
 
@@ -287,10 +302,7 @@ void rules(std::shared_ptr<const MapData> map)
     r.run(heist::vaultTicks + 40);
     use = false;
     check(r.saw(HeistEvent::Opened), "never opened");
-    for (int t = 0; t < 120 && r.heist().status != LootStatus::Carried; t++)
-    {
-        r.run(1);
-    }
+    r.take(0);
     check(r.heist().carrier == 0, "loot was not picked up by the pilot next to it");
 
     // A pass to a team mate on the open plaza.
@@ -313,6 +325,7 @@ void rules(std::shared_ptr<const MapData> map)
         r.put(0, here);
         r.put(mate, r.heist().position - Vec3{0, .4f, 0});
         r.run(2);
+        r.take(mate);
     }
     check(r.heist().carrier == mate, "team mate cannot catch the loot");
     r.events.clear();
@@ -377,7 +390,7 @@ void rules(std::shared_ptr<const MapData> map)
     r.heist().timer = 600;
     r.heist().position = r.pilot(0).motor.position + Vec3{0, 1, 0};
     r.heist().velocity = {};
-    r.run(3);
+    r.take(0);
     check(r.heist().carrier >= 0 && r.state().allied(0, r.heist().carrier) + (r.heist().carrier == 0), "no pickup");
     const int runner = r.heist().carrier;
     r.put(runner, r.station(1).stand);

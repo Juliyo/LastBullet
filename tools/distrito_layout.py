@@ -86,7 +86,14 @@ def solid(kind, x, y, z, w, h, d, turn=0.):
     c = place((x, y, z))
     solids.append((kind, c, w, h, d, a))
     barriers.append((kind, c, w, h, d, a))
-    collider(kind, (c[0], y+h/2, c[2]), (w, h, d), (0, a, 0))
+    if kind == 'car':
+        # Shaped like the car, not its parking box: the body low and long,
+        # the cabin narrower and shorter on top, so shots past the bonnet,
+        # the boot or the sloping windows reach whoever hides there.
+        collider(kind, (c[0], y+h*.26, c[2]), (w*.97, h*.52, d*.95), (0, a, 0))
+        collider(kind, (c[0], y+h*.7, c[2]), (w*.8, h*.36, d*.5), (0, a, 0))
+    else:
+        collider(kind, (c[0], y+h/2, c[2]), (w, h, d), (0, a, 0))
     if kind in ('crate', 'kiosk', 'planter', 'car') and y < 1:
         intents.append((kind, x, z, w, h, d, turn, frame))
 

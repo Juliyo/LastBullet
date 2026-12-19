@@ -758,6 +758,7 @@ void World::fire(int slot)
     std::array<int, kMaxPlayers> hurt{};
     std::array<Vec3, kMaxPlayers> where{};
     std::array<bool, kMaxPlayers> heads{};
+    std::array<int, kMaxPlayers> pelletHits{};
     std::vector<std::pair<int, int>> pieces;
     int dome = -1, domeDamage = 0, barrel = -1;
     for (int pellet = 0; pellet < s.pellets; pellet++)
@@ -796,7 +797,8 @@ void World::fire(int slot)
         }
         else if (victim >= 0)
         {
-            float falloff = s.pellets > 1 ? std::clamp(1.25f - reach / 30.f, .3f, 1.f) : 1.f;
+            float falloff = s.pellets > 1 ? std::clamp(1.3f - reach / 32.f, .3f, 1.f) : 1.f;
+            pelletHits[size_t(victim)]++;
             // Above the shoulders. In Atraco it hurts more, as in the arena shows.
             const bool head = end.y > state_.fighters[size_t(victim)].eye().y - .55f;
             const float bonus = head && heist ? (s.pellets > 1 ? 1.25f : 1.5f) : 1.f;
@@ -836,6 +838,14 @@ void World::fire(int slot)
         if (hurt[size_t(i)])
         {
             damage(slot, i, hurt[size_t(i)], w, where[size_t(i)], eye, heads[size_t(i)]);
+            // A full shotgun blast shoves the victim back.
+            auto &o = state_.fighters[size_t(i)];
+            if (s.pellets > 1 && o.alive() && pelletHits[size_t(i)] >= s.pellets / 2)
+            {
+                const Vec3 shove = (o.motor.position - f.motor.position).flat().normalized();
+                o.motor.velocity += shove * (1.2f * float(pelletHits[size_t(i)])) + Vec3{0, 2.5f, 0};
+                o.motor.grounded = false;
+            }
         }
     }
 }

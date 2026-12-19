@@ -1849,6 +1849,11 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
     self.health = 0;
     self.respawn = 8.2f;
     capture("builds.png", matchCamera(1), true);
+    self.lastAttacker = int8_t(&rival - w.fighters.data());
+    self.arsenal.reloading = .5f;
+    capture("killed.png", matchCamera(1), true);
+    self.lastAttacker = -1;
+    self.arsenal.reloading = 0;
     become(self, Build::Medium);
     become(mate, Build::Heavy);
     // The weapons of every build, and the pilots seen from the side.

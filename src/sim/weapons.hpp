@@ -45,7 +45,7 @@ inline constexpr std::array<WeaponSpec, kWeaponCount> kWeapons{{
     // A bolt action: the bolt is worked between shots (the view model shows it).
     {"SNIPER", 100, 5, 2, 1.3f, 1.f, .014f, 0, 400, .05f, .34f, 145},
     {"LANZACOHETES", 0, 5, 2, .35f, 1.5f, 0, 0, 0, .05f, .85f, 0},
-    {"ESCOPETA", 13, 7, 4, .66f, 1.5f, .062f, .045f, 42, .05f, .85f, 15, 10},
+    {"ESCOPETA", 18, 6, 4, .92f, 1.5f, .055f, .036f, 45, .07f, .85f, 26, 10},
     {"AMETRALLADORA", 15, 70, 3, .092f, 2.6f, .042f, .02f, 130, .011f, .8f, 20},
 }};
 

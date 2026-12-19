@@ -884,10 +884,10 @@ void heistPrompt(Canvas &c, const HudInfo &h)
     // The same choice the simulation makes when E is pressed.
     const int grabbable = h.physics ? s.grabbable(h.local, *h.physics) : -1;
     const bool figure = grabbable >= 0 && grabbable < Fighter::kLoot,
-               barrel = grabbable >= Fighter::kBarrel;
-    if ((figure || barrel) && me.task == Task::None)
+               barrel = grabbable >= Fighter::kBarrel, loot = grabbable >= Fighter::kLoot && !barrel;
+    if ((figure || barrel || loot) && me.task == Task::None)
     {
-        string grab = figure ? "LLEVAR" : "COGER EL BIDÓN";
+        string grab = figure ? "LLEVAR" : loot ? "COGER EL BOTÍN" : "COGER EL BIDÓN";
         float w = c.width(grab, 15, true, .8f) + 46;
         c.rect(640 - w / 2, 396, w, 28, Fade(dark, .84f));
         c.rect(640 - w / 2 + 6, 401, 18, 18, WHITE);
@@ -1710,14 +1710,14 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
     {
         heistPrompt(c, h);
     }
-    if (arsenal.reloading > 0 && !s.match.hauling(h.local) && p.holding < 0)
+    if (arsenal.reloading > 0 && p.alive() && !s.match.hauling(h.local) && p.holding < 0)
     {
         float k = 1 - arsenal.reloading / spec(w).reloadTime;
         c.rect(583, 447, 114, 4, panel);
         c.rect(583, 447, 114 * k, 4, amber);
         c.text("RECARGANDO", 640, 425, 20, amber, .5f, true);
     }
-    else if (arsenal.ammo(w) == 0 && !loaded && !squads)
+    else if (arsenal.ammo(w) == 0 && !loaded && !squads && p.alive())
     {
         c.text("SIN MUNICIÓN", 640, 425, 20, amber, .5f, true);
     }
@@ -1752,7 +1752,36 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
         c.rect(640 - width / 2, 500, width, 28, Fade(dark, alpha * .82f));
         c.text(h.noticeText, 640, 514, 19, Fade(cyan, alpha), .5f, true);
     }
-    if (s.match.phase == Phase::Countdown || (!p.alive() && s.match.phase == Phase::Playing))
+    if (!p.alive() && s.match.phase == Phase::Playing)
+    {
+        // Down: who did it, big and in their colour, and a small clock to the
+        // way back, out of the way of the view.
+        const bool known = p.lastAttacker >= 0 && p.lastAttacker != h.local;
+        const float x0 = 640 - 190, y0 = 300, wide = 380, tall = 78;
+        c.rect(x0, y0, wide, tall, Fade(dark, .82f));
+        c.rect(x0, y0, wide, 3, red);
+        c.text(known ? "TE HA ABATIDO" : "HAS CAÍDO", x0 + 18, known ? y0 + 22 : y0 + tall / 2, known ? 13.f : 24.f,
+               known ? muted : WHITE, 0, true, 2);
+        if (known)
+        {
+            const auto &k = s.fighters[size_t(p.lastAttacker)];
+            c.text(k.name, x0 + 18, y0 + 52, 28, pilotColor(s, p.lastAttacker), 0, true, 1);
+        }
+        const Vector2 dial{x0 + wide - 42, y0 + tall / 2};
+        const float total = std::max(p.respawn, squads ? heist::respawn : 3.f);
+        DrawCircleV(dial, 27, Fade(panel, .9f));
+        DrawRing(dial, 24, 28, -90, -90 + 360 * std::clamp(p.respawn / total, 0.f, 1.f), 40, red);
+        c.text(std::to_string(std::max(1, int(std::ceil(p.respawn)))), dial.x, dial.y + 1, 24, WHITE, .5f, true);
+        if (squads && s.members(p.squad, true) > 0)
+        {
+            c.text("Tu escuadra puede reanimarte con la tecla E", 640, y0 + tall + 18, 16, WHITE, .5f);
+        }
+        if (squads)
+        {
+            buildCards(c, h, hud);
+        }
+    }
+    if (s.match.phase == Phase::Countdown)
     {
         bool countdown = s.match.phase == Phase::Countdown;
         c.rect(435, 275, 410, 136, panel);
