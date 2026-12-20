@@ -80,8 +80,9 @@ struct EquipmentControls
             selected=Gear::Weapon;
             if(swap)
             {
-                auto &b=spec(me.build);
-                c.select=int8_t(me.arsenal.current==b.primary ? b.secondary : b.primary);
+                // Atraco carries one gun a life: the arsenal has no other to
+                // select, so X books the other one for the next life.
+                c.arm=int8_t(1-me.arm);
             }
         }
         else if((key>=2 && key<=3) || turn)

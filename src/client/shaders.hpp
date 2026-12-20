@@ -1,18 +1,33 @@
 #pragma once
+#include <string>
 // GLSL 3.30 programs. Scene shading is HDR; the composite pass tone maps.
 namespace lb::gl
 {
 inline constexpr int kMaxLights = 48;
 
-constexpr auto litVertex = R"GLSL(#version 330
+// Raylib maps the second UV pair to attribute 5. The weights occupy
+// normalised vertex colour and the live palette is shared by all passes.
+inline const std::string skinning = R"GLSL(#version 330
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;
+in vec2 vertexTexCoord2;
+in vec4 vertexColor;
+uniform mat4 mvp;
+uniform int surface;
+uniform mat4 joints[15];
+mat4 skin() {
+    if (surface != 6) return mat4(1.);
+    ivec2 pair = ivec2(vertexTexCoord2 + .5);
+    return joints[pair.x / 16] * vertexColor.r + joints[pair.x % 16] * vertexColor.g
+         + joints[pair.y / 16] * vertexColor.b + joints[pair.y % 16] * vertexColor.a;
+}
+)GLSL";
+
+inline const std::string litVertex = skinning + R"GLSL(
 in vec3 vertexNormal;
 in vec4 vertexTangent;
-in vec4 vertexColor;
 out vec4 fragPaint;
 out vec3 localPosition;
-uniform mat4 mvp;
 uniform mat4 matModel;
 uniform mat4 matNormal;
 uniform mat4 lightVP;
@@ -23,17 +38,19 @@ out vec3 fragNormal;
 out vec4 fragTangent;
 out vec4 fragShadow;
 void main() {
-    vec4 world = matModel * vec4(vertexPosition, 1.0);
+    mat4 bones = skin();
+    vec4 p = bones * vec4(vertexPosition, 1.0);
+    vec4 world = matModel * p;
     fragPosition = world.xyz;
     fragPaint = vertexColor;
     localPosition = vertexPosition;
     fragTexCoord = vertexTexCoord;
     // Some soldier vertices have no normal: never normalize a zero vector.
-    vec3 normal = (matNormal * vec4(vertexNormal, 0.0)).xyz;
+    vec3 normal = (matNormal * vec4(mat3(bones) * vertexNormal, 0.0)).xyz;
     fragNormal = dot(normal, normal) > 1e-8 ? normalize(normal) : vec3(0.0, 1.0, 0.0);
-    fragTangent = vec4((matModel * vec4(vertexTangent.xyz, 0.0)).xyz, vertexTangent.w);
+    fragTangent = vec4((matModel * vec4(mat3(bones) * vertexTangent.xyz, 0.0)).xyz, vertexTangent.w);
     fragShadow = lightVP * world;
-    gl_Position = mvp * vec4(vertexPosition, 1.0);
+    gl_Position = mvp * p;
     gl_Position.z -= depthBias * gl_Position.w;
 }
 )GLSL";
@@ -151,13 +168,14 @@ vec3 shade(vec3 albedo, vec3 n, vec3 v, vec3 l, vec3 radiance, float rough, vec3
 
 void main() {
     vec4 base = texture(texture0, fragTexCoord) * colDiffuse;
-    if (surface != 2 && base.a < 0.4) discard;
+    bool equipment = surface == 5 || surface == 6;
+    if (surface != 2 && !equipment && base.a < 0.4) discard;
     if (ghost > 0. && fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))) < ghost) discard;
     // 0 original items, 1 architecture, 2 GLB kit, 3 pressure suit, 4 helmet.
     // Keep the artists' colour blocking, independently of props in the same clip.
     float shell = 0.;
     vec3 team = hsv2rgb(vec3(max(0.,teamHue),.755,.96));
-    if (surface >= 3) {
+    if (surface == 3 || surface == 4) {
         vec3 hsv = rgb2hsv(base.rgb);
         float blue = smoothstep(.54,.6,hsv.x)*(1.-smoothstep(.76,.83,hsv.x))*smoothstep(.15,.55,hsv.y);
         float white = (1.-hsv.y)*smoothstep(.45,.94,hsv.z);
@@ -199,17 +217,18 @@ void main() {
     float specMask = texture(texture1, fragTexCoord).r;
     float rough = mix(0.88, 0.32, specMask);
     vec3 f0 = vec3(mix(0.03, 0.22, specMask));
-    if (surface >= 3) {
+    if (surface == 3 || surface == 4) {
         rough = surface==4 ? .33 : mix(.81,.46,shell);
         f0 = vec3(mix(.029,.063,shell));
     }
 
     vec3 n = dot(fragNormal, fragNormal) > 1e-8 ? normalize(fragNormal) : vec3(0.0, 1.0, 0.0);
     if (!gl_FrontFacing) n = -n;
-    if ((debugMask & 4) == 0 && surface <= 1 && dot(fragTangent.xyz, fragTangent.xyz) > 0.01) {
+    vec4 normalMap = (surface <= 1 || equipment) ? texture(texture2, fragTexCoord) : vec4(.5,.5,1.,0.);
+    if ((debugMask & 4) == 0 && (surface <= 1 || equipment) && dot(fragTangent.xyz, fragTangent.xyz) > 0.01) {
         vec3 t = normalize(fragTangent.xyz - n * dot(n, fragTangent.xyz));
         vec3 b = cross(n, t) * (fragTangent.w < 0.0 ? -1.0 : 1.0);
-        vec3 tn = texture(texture2, fragTexCoord).xyz * 2.0 - 1.0;
+        vec3 tn = normalMap.xyz * 2.0 - 1.0;
         vec3 mapped = mat3(t, b, n) * tn;
         if (dot(mapped, mapped) > 1e-8) n = normalize(mapped);
     }
@@ -217,6 +236,28 @@ void main() {
     // projection local so fine wear on moving armour or props travels with it.
     vec3 selfLight = vec3(0);
     float gloss = 0.;
+    if (equipment) {
+        // Packed by import_equipment.py. Alpha is material data on this
+        // opaque surface, never coverage. Keep the same lighting in both views.
+        rough = clamp(base.a, .19, .84);
+        float metal = normalMap.a;
+        if (surface == 6) {
+            // Fabric panels receive team dye without tinting their fasteners.
+            shell = normalMap.a;
+            albedo *= mix(vec3(1.), pow(team, vec3(1.65)), shell);
+            metal = .26 * (1.-smoothstep(.26,.55,rough));
+            if (base.a > .93) {
+                // Dark curved glass with a narrow illuminated reflection.
+                float strip = exp(-abs(localPosition.y - 1.738 - abs(localPosition.x)*.14) * 92.);
+                albedo = mix(vec3(.008,.025,.048), vec3(.12,.77,.94), .07+strip*.85);
+                rough = .21;
+                metal = .32;
+            }
+        }
+        f0 = mix(vec3(.042), max(albedo, vec3(.12)), metal);
+        selfLight = albedo * smoothstep(.91, .99, base.a) * 2.3;
+        albedo *= 1. - .51 * metal;
+    }
     if (surface == 1 || surface == 2) {
         vec3 geom = normalize(cross(dFdx(fragPosition),dFdy(fragPosition)));
         if (dot(geom,geom) < .5 || any(isnan(geom))) geom = n;
@@ -505,12 +546,9 @@ void main() {
 }
 )GLSL";
 
-constexpr auto depthVertex = R"GLSL(#version 330
-in vec3 vertexPosition;
-in vec2 vertexTexCoord;
-uniform mat4 mvp;
+inline const std::string depthVertex = skinning + R"GLSL(
 out vec2 fragTexCoord;
-void main() { fragTexCoord = vertexTexCoord; gl_Position = mvp * vec4(vertexPosition, 1.0); }
+void main() { fragTexCoord = vertexTexCoord; gl_Position = mvp * (skin() * vec4(vertexPosition, 1.0)); }
 )GLSL";
 constexpr auto depthFragment = R"GLSL(#version 330
 in vec2 fragTexCoord;
@@ -518,7 +556,7 @@ uniform sampler2D texture0;
 uniform int surface;
 out vec4 finalColor;
 void main() {
-    if (surface != 2 && texture(texture0, fragTexCoord).a < 0.4) discard;
+    if (surface != 2 && surface < 5 && texture(texture0, fragTexCoord).a < 0.4) discard;
     finalColor = vec4(1.0);
 }
 )GLSL";

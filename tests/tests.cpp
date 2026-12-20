@@ -236,6 +236,25 @@ void weaponsAndRockets()
 // Lag compensation: a sniper shot aimed at where a running target was drawn a
 // few ticks ago lands, and the same shot without that moment misses. Tried
 // from spawns and headings until nothing stands between the two.
+// Every gun hurts at any distance: full damage up to its range, less after.
+void rangeFalloff()
+{
+    for (int i = 0; i < kWeaponCount; i++)
+    {
+        const auto &s = spec(Weapon(i));
+        if (Weapon(i) == Weapon::Rocket)
+        {
+            continue;
+        }
+        CHECK(falloff(s, 1) == 1.f);
+        CHECK(falloff(s, 300) > .1f);
+        CHECK(falloff(s, 900) == falloff(s, 300) || falloff(s, 900) > .1f);
+        CHECK(falloff(s, 60) >= falloff(s, 120));
+        CHECK(kShotReach > 250);
+    }
+    CHECK(falloff(spec(Weapon::Smg), spec(Weapon::Smg).range) == 1.f);
+}
+
 void lagCompensation()
 {
     auto map = landing();
@@ -876,6 +895,7 @@ int main(int argc, char **argv)
         {"map", mapIsTheOriginal},
         {"spawns", everySpawnHasFloor},
         {"lag", lagCompensation},
+        {"falloff", rangeFalloff},
         {"movement", movementIsDeterministicAndBlocked},
         {"navigation", navigationReachesEveryPickup},
         {"landing-detours", replanAfterKnockback},

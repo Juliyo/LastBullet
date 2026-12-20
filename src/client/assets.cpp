@@ -258,6 +258,10 @@ ModelLibrary::~ModelLibrary()
             UnloadModel(m->model);
         }
     }
+    for (const auto &[id, texture] : embedded)
+    {
+        UnloadTexture(texture);
+    }
 }
 
 void ModelLibrary::setShader(Shader s)
@@ -284,8 +288,10 @@ const StaticModel *ModelLibrary::get(const std::string &relative)
     }
     auto path = root / relative;
     bool station = relative.starts_with("props/");
-    // Imported CC0 models keep the textures and colours of their own files.
-    const bool imported = relative.starts_with("art/props/");
+    // Imported meshes carry embedded textures and tangent frames.
+    const bool outfit = relative.starts_with("art/outfits/");
+    const bool equipment = outfit || relative.starts_with("art/equipment/");
+    const bool imported = equipment || relative.starts_with("art/props/");
     bool kit = relative.starts_with("art/") && !imported;
     if (imported)
     {
@@ -321,7 +327,9 @@ const StaticModel *ModelLibrary::get(const std::string &relative)
         if (IsModelValid(model))
         {
             result = std::make_unique<StaticModel>();
-            result->surface = kit       ? StaticModel::Surface::Prop
+            result->surface = outfit ? StaticModel::Surface::Outfit
+                              : equipment ? StaticModel::Surface::Equipment
+                              : kit       ? StaticModel::Surface::Prop
                               : station ? StaticModel::Surface::Station
                                         : StaticModel::Surface::Actor;
             const auto *infos = catalog.find(relative);
@@ -329,14 +337,24 @@ const StaticModel *ModelLibrary::get(const std::string &relative)
             {
                 auto &m = model.materials[i];
                 m.shader = lit;
-                for (int map : {MATERIAL_MAP_ALBEDO, MATERIAL_MAP_NORMAL})
+                for (int map = MATERIAL_MAP_ALBEDO; map <= MATERIAL_MAP_BRDF; ++map)
                 {
                     auto &t = m.maps[map].texture;
-                    if (t.id > rlGetTextureIdDefault() && t.mipmaps <= 1)
+                    if (t.id <= rlGetTextureIdDefault())
+                    {
+                        continue;
+                    }
+                    if ((map == MATERIAL_MAP_ALBEDO || map == MATERIAL_MAP_NORMAL) && t.mipmaps <= 1)
                     {
                         GenTextureMipmaps(&t);
                         SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);
+                        if (equipment)
+                        {
+                            SetTextureFilter(t, TEXTURE_FILTER_ANISOTROPIC_4X);
+                            SetTextureWrap(t, TEXTURE_WRAP_REPEAT);
+                        }
                     }
+                    embedded.emplace(t.id, t);
                 }
                 if (m.maps[MATERIAL_MAP_ALBEDO].texture.id <= rlGetTextureIdDefault())
                 {

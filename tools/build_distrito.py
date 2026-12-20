@@ -354,14 +354,15 @@ def planter(c, w, h, d, angle):
     box(p+Y*h*.5, (w, h, d), CONCRETE, .06, r)
     box(p+Y*(h-.16), (w+.01, .1, d+.01), NEON[s], 0, r)
     box(p+Y*(h+.01), (w-.36, .06, d-.36), LEAVES[2], 0, r)
-    top = p+Y*(h+rng.uniform(2.6, 3.4))
-    tube(p+Y*h, top, .16, RUST, 8)
+    # The tree is a model of its own (art/trees, see below) so that it gets
+    # colliders fitted to it. Draw the same numbers so the rest stays put.
+    rng.uniform(2.6, 3.4)
     for k in range(4):
-        a = k*pi/2+rng.uniform(-.4, .4)
-        at = top+Vector((cos(a)*.85, rng.uniform(-.3, .5), sin(a)*.85)) if k else top+Y*.8
-        size = rng.uniform(1.0, 1.4)
-        rings(at, Y, [(-size*.8, size*.45), (-size*.3, size), (size*.35, size*.85), (size*.8, size*.35)],
-              LEAVES[rng.randrange(3)], 9)
+        rng.uniform(-.4, .4)
+        if k:
+            rng.uniform(-.3, .5)
+        rng.uniform(1.0, 1.4)
+        rng.randrange(3)
 
 
 # One mesh for each side of every street, so that none of them is too big.
@@ -688,6 +689,24 @@ for kind, c, w, h, d, a in layout.solids:
         zone = zone_of
         save(f'Crate{number}')
         number += 1
+
+# -------------------------------------------------------------------- trees --
+# The trees of the planters, standing on the planter's top at the origin.
+# They live in art/trees: the build fits their colliders like the props'.
+mesh_kit.OUT = ROOT/'art'/'trees'
+mesh_kit.OUT.mkdir(parents=True, exist_ok=True)
+for variant in range(layout.TREES):
+    tree_rng = random.Random(40+variant)
+    top = Vector((0, tree_rng.uniform(2.6, 3.4), 0))
+    tube(Vector((0, 0, 0)), top, .16, RUST, 8)
+    for k in range(4):
+        a = k*pi/2+tree_rng.uniform(-.4, .4)
+        at = top+Vector((cos(a)*.85, tree_rng.uniform(-.3, .5), sin(a)*.85)) if k else top+Y*.8
+        size = tree_rng.uniform(1.0, 1.4)
+        rings(at, Y, [(-size*.8, size*.45), (-size*.3, size), (size*.35, size*.85), (size*.8, size*.35)],
+              LEAVES[tree_rng.randrange(3)], 9)
+    save(f'Tree{variant}')
+mesh_kit.OUT = layout.OUT
 
 # ---------------------------------------------------------------- canisters --
 for kind, (body, mark) in enumerate(((finish('c4322a'), GOLD), (finish('e07a1c'), HOT), (finish('6f9a2d'), finish('b8ff4a', 6)))):

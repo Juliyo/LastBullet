@@ -141,6 +141,10 @@ def hand(trigger):
     # Wrist cuff and the sleeve, leaving the screen at the bottom corner.
     wrist = Vector((-GRIP - 1.3, -7.6, -2.6))
     axis = Vector((-.28, -.62, -.73)).normalized()
+    sleeve(wrist, axis)
+
+
+def sleeve(wrist, axis):
     rings(wrist, axis, [(-2.2, 3.05), (.5, 3.55), (5., 4.1), (11., 4.6), (19., 5.25),
                         (27., 5.6), (40., 5.9)], RUBBER, 28, .3)
     rings(wrist, axis, [(1.2, 3.95), (2.6, 4.35), (8.4, 4.95), (13.6, 5.35), (15.4, 5.1)], DARK, 24, .16)
@@ -232,7 +236,15 @@ def mirror_x():
             verts[i] = (-x, y, z)
 
 
+def fp_sleeve():
+    # The imported gloves have wrist bones. Aim each forearm independently
+    # from that joint so that the bracer stays attached during interactions.
+    sleeve(Vector((0, 0, 0)), Vector((0, -1, 0)))
+    export('Sleeve', False)
+
+
 def fp_hands():
+    fp_sleeve()
     hand(True)
     export('HandGrip', False)
     hand(False)

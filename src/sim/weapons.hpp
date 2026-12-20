@@ -32,7 +32,7 @@ struct WeaponSpec
     float reloadTime;   // seconds ("recarga")
     float spread;       // radians, hip fire
     float aimedSpread;
-    float range;
+    float range;   // full damage up to here; less beyond, never none (see falloff)
     float recoil;  // view kick in radians
     float aimZoom; // field of view multiplier while aiming
     int heistDamage;
@@ -79,6 +79,22 @@ inline constexpr float collisionRadius = .35f;
 inline const WeaponSpec &spec(Weapon w)
 {
     return kWeapons[size_t(w)];
+}
+
+// Every bullet flies this far: past its range a weapon still hurts.
+inline constexpr float kShotReach = 1000;
+// The share of the damage left at a distance. Full up to the weapon's range,
+// then down over one and a half ranges more to a floor that never ends.
+// The shotgun's pellets spread and fall off sooner, to a lower floor.
+inline float falloff(const WeaponSpec &s, float distance)
+{
+    if (s.pellets > 1)
+    {
+        return std::clamp(1.3f - distance / 38.f, .15f, 1.f);
+    }
+    constexpr float floor = .35f;
+    const float past = std::max(0.f, distance - s.range) / (1.5f * s.range);
+    return std::max(floor, 1 - past * (1 - floor));
 }
 
 // Ammunition and timers carried by one fighter.

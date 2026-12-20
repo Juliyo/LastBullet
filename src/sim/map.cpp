@@ -344,7 +344,8 @@ void readArena(MapData &map, const json &root, Arena arena)
     {
         for (const auto &d : root.at("dressing"))
         {
-            map.dressing.push_back({d.at(0).get<std::string>(), vector3(d.at(1)), d.at(2).get<float>(), vector3(d.at(3))});
+            map.dressing.push_back({d.at(0).get<std::string>(), vector3(d.at(1)), d.at(2).get<float>(), vector3(d.at(3)),
+                                    d.size() > 4 && d.at(4).get<int>() != 0});
         }
     }
     readStructure(map, root.at("cells"));
@@ -526,7 +527,45 @@ MapData MapData::load(const std::filesystem::path &file)
     }
     std::stringstream text;
     text << in.rdbuf();
-    return parse(text.str(), file.stem().string());
+    MapData map = parse(text.str(), file.stem().string());
+    // art/<arena>/<arena>.json: the fitted pieces are in art/colliders.
+    const auto colliders = file.parent_path().parent_path() / "colliders";
+    for (const auto &d : map.dressing)
+    {
+        if (!d.solid || map.shapes.contains(d.model))
+        {
+            continue;
+        }
+        const auto path = colliders / (dressingStem(d.model) + ".json");
+        std::ifstream shape(path, std::ios::binary);
+        if (!shape)
+        {
+            throw std::runtime_error("Cannot open " + path.string() + " (build the colliders target)");
+        }
+        auto &pieces = map.shapes[d.model];
+        const json file = json::parse(shape); // kept alive: the loop walks inside it
+        for (const auto &hull : file.at("hulls"))
+        {
+            ConvexPiece piece;
+            for (size_t i = 0; i + 2 < hull.size(); i += 3)
+            {
+                piece.points.push_back({hull[i].get<float>(), hull[i + 1].get<float>(), hull[i + 2].get<float>()});
+            }
+            if (file.contains("faces") && pieces.size() < file.at("faces").size())
+            {
+                for (const auto &v : file.at("faces")[pieces.size()])
+                {
+                    piece.faces.push_back(v.get<uint16_t>());
+                }
+            }
+            pieces.push_back(std::move(piece));
+        }
+        if (pieces.empty())
+        {
+            throw std::runtime_error(path.string() + ": no pieces");
+        }
+    }
+    return map;
 }
 
 MapData MapData::loadArena(const std::filesystem::path &assets, Arena arena)

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(LastBullet VERSION 3.5.0 LANGUAGES C CXX)
+project(LastBullet VERSION 3.5.1 LANGUAGES C CXX)
 include(FetchContent)
 include(CTest)
 
@@ -106,13 +106,13 @@ if(LB_CLIENT)
     FetchContent_MakeAvailable(raylib)
     target_compile_definitions(raylib PRIVATE SUPPORT_FILEFORMAT_JPG=1 SUPPORT_FILEFORMAT_MP3=1)
 
-    add_library(lb_animation STATIC src/client/assets.cpp src/client/motion.cpp src/client/pilot.cpp)
+    add_library(lb_animation STATIC src/client/assets.cpp src/client/motion.cpp src/client/pilot.cpp src/client/outfit.cpp)
     target_link_libraries(lb_animation PUBLIC lb_sim raylib PRIVATE nlohmann_json::nlohmann_json)
     target_include_directories(lb_animation SYSTEM PUBLIC ${raylib_SOURCE_DIR}/src)
     lb_warnings(lb_animation)
 
     file(GLOB client_sources CONFIGURE_DEPENDS src/client/*.cpp)
-    list(FILTER client_sources EXCLUDE REGEX "/(assets|motion|pilot)\\.cpp$")
+    list(FILTER client_sources EXCLUDE REGEX "/(assets|motion|pilot|outfit)\\.cpp$")
     add_executable(LastBullet WIN32 ${client_sources})
     target_compile_definitions(LastBullet PRIVATE LB_VERSION="${PROJECT_VERSION}")
     target_link_libraries(LastBullet PRIVATE lb_game lb_ragdoll lb_animation nlohmann_json::nlohmann_json)
@@ -125,13 +125,36 @@ if(LB_CLIENT)
         install(FILES art/icons/LastBullet.png DESTINATION art/icons)
     endif()
     # The maps, the weapons and the imported props; the hosts and the stands.
-    install(DIRECTORY art/landing art/vertice art/distrito art/arsenal art/props DESTINATION art
+    install(DIRECTORY art/landing art/vertice art/distrito art/arsenal art/equipment art/outfits art/props art/trees DESTINATION art
             FILES_MATCHING PATTERN "*.glb")
     install(DIRECTORY art/sounds DESTINATION art FILES_MATCHING PATTERN "*.wav")
     install(DIRECTORY art/orbit DESTINATION art FILES_MATCHING PATTERN "*.jpg" PATTERN "CREDITOS.txt")
     install(FILES ${raylib_SOURCE_DIR}/LICENSE DESTINATION licenses RENAME raylib.txt)
     install(FILES ${raylib_SOURCE_DIR}/src/external/glfw/LICENSE.md DESTINATION licenses RENAME glfw.txt)
 endif()
+
+# Fits the colliders of the imported props to their meshes (V-HACD, part of
+# Bullet's sources). The files are kept in the repository; each build
+# fits again only the models whose bytes changed, so a new or edited model
+# never needs a hand-made box.
+file(GLOB vhacd_sources ${bullet_SOURCE_DIR}/Extras/VHACD/src/*.cpp)
+add_library(lb_vhacd STATIC EXCLUDE_FROM_ALL ${vhacd_sources})
+target_include_directories(lb_vhacd SYSTEM PUBLIC ${bullet_SOURCE_DIR}/Extras/VHACD/inc
+                                                  ${bullet_SOURCE_DIR}/Extras/VHACD/public)
+target_include_directories(lb_vhacd SYSTEM PRIVATE ${bullet_SOURCE_DIR}/src)
+target_link_libraries(lb_vhacd PRIVATE LinearMath)
+target_compile_options(lb_vhacd PRIVATE -w)
+add_executable(LastBulletColliders tools/bake_colliders.cpp)
+target_link_libraries(LastBulletColliders PRIVATE lb_vhacd nlohmann_json::nlohmann_json)
+lb_warnings(LastBulletColliders)
+file(GLOB prop_models CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/art/props/*.glb
+                                         ${CMAKE_CURRENT_SOURCE_DIR}/art/trees/*.glb)
+add_custom_target(colliders ALL
+    COMMAND LastBulletColliders art/colliders art/props art/trees
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    DEPENDS ${prop_models}
+    COMMENT "Fitting the colliders of art/props and art/trees")
+install(DIRECTORY art/colliders DESTINATION art FILES_MATCHING PATTERN "*.json")
 
 # Bakes the 191 OBJ frames of the original soldier into one binary file.
 add_executable(LastBulletBake tools/bake_character.cpp)

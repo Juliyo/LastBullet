@@ -207,7 +207,15 @@ público): barriles, cajas, bolsas, generadores y demás de
 [KayKit City Builder Bits](https://kaylousberg.itch.io/city-builder-bits) de
 Kay Lousberg. `tools/import_props.py` los convierte desde `build/packs/` y
 `tools/distrito_layout.py` los reparte junto a contenedores, quioscos y
-jardineras, con su colisión.
+jardineras.
+
+Su colisión no se ajusta a mano. `LastBulletColliders`
+(`tools/bake_colliders.cpp`) descompone la malla de cada `.glb` de
+`art/props/` y `art/trees/` en piezas convexas con V-HACD, que viene con las fuentes de
+Bullet, y las guarda en `art/colliders/<modelo>.json`. Cada compilación
+vuelve a ajustar solo los modelos que han cambiado, así que basta con añadir
+o editar un modelo. El servidor y el cliente colocan esas piezas igual que se
+dibuja el modelo. Con F3 se ven sobre la escena.
 
 Las armas (`art/arsenal/`) son propias: `tools/build_arsenal.py` modela en
 Blender la pistola, el fusil, el francotirador, la escopeta y la ametralladora

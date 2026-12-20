@@ -6,7 +6,7 @@ namespace lb
 namespace
 {
 constexpr float pickupReach = 2.2f;
-constexpr float hitRadius = .65f;
+constexpr float hitRadius = kHitRadius;
 } // namespace
 
 // Distance from a ray to a vertical capsule, or a negative value on a miss.
@@ -793,8 +793,8 @@ void World::fire(int slot)
         Vec3 dir = (forward + rightFrom(f.yaw) * (std::cos(angle) * radius) +
                     forward.cross(rightFrom(f.yaw)) * (std::sin(angle) * radius))
                        .normalized();
-        auto wall = physics_->raycast(eye, eye + dir * s.range);
-        float reach = wall.hit ? wall.distance : s.range;
+        auto wall = physics_->raycast(eye, eye + dir * kShotReach);
+        float reach = wall.hit ? wall.distance : kShotReach;
         float hitDistance;
         int victim = hitCapsule(state_, eye, dir, reach, slot, hitDistance);
         if (victim >= 0)
@@ -823,12 +823,12 @@ void World::fire(int slot)
         }
         else if (victim >= 0)
         {
-            float falloff = s.pellets > 1 ? std::clamp(1.3f - reach / 38.f, .4f, 1.f) : 1.f;
+            const float share = falloff(s, reach);
             pelletHits[size_t(victim)]++;
             // Above the shoulders. In Atraco it hurts more, as in the arena shows.
-            const bool head = end.y > state_.fighters[size_t(victim)].eye().y - .55f;
+            const bool head = end.y > state_.fighters[size_t(victim)].eye().y - kHeadLine;
             const float bonus = head && heist ? (s.pellets > 1 ? 1.25f : 1.5f) : 1.f;
-            hurt[size_t(victim)] += std::max(1, int(std::lround(float(power) * falloff * bonus)));
+            hurt[size_t(victim)] += std::max(1, int(std::lround(float(power) * share * bonus)));
             heads[size_t(victim)] = heads[size_t(victim)] || head;
             if (!head || where[size_t(victim)].lengthSq() == 0)
             {

@@ -22,7 +22,7 @@ try {
                       'assets\maps\landing.json','art\vertice\vertice.json',
                       'art\distrito\distrito.json','art\distrito\Cashbox.glb','assets\models.json',
                       'art\arsenal\Rifle.glb','art\arsenal\Burst.glb','art\arsenal\Shotgun.glb',
-                      'art\props\Sedan.glb','art\sounds\announcer\start.wav','art\sounds\crowd\murmur.wav') {
+                      'art\props\Sedan.glb','art\colliders\Sedan.json','art\sounds\announcer\start.wav','art\sounds\crowd\murmur.wav') {
         if (!(Test-Path -LiteralPath (Join-Path $game $file) -PathType Leaf)) {
             throw "Missing $file"
         }

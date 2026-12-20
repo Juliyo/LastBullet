@@ -19,6 +19,9 @@ constexpr float kSoldierScale = rig::scale;
 // Preserve the original view-model framing while increasing depth precision
 // at the opposite end of the courtyard (notably the LCDs and decals).
 constexpr float kViewShrink = .425f;
+// The weapons in first person, a size up so they fill the gloves' grip.
+// Third person keeps the fit table's scale.
+constexpr float kViewGun = 1.3f;
 constexpr float kNear = .1f, kFar = 620;
 // Depth offset, in normalized device units, between stacked coplanar props.
 // About 1 cm at 20 m with the near plane above; far below a wall's thickness.
@@ -154,9 +157,9 @@ Color skinColor(int skin)
 
 Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
 {
-    lit = LoadShaderFromMemory(gl::litVertex, gl::litFragment);
-    xray = LoadShaderFromMemory(gl::litVertex, gl::xrayFragment);
-    depth = LoadShaderFromMemory(gl::depthVertex, gl::depthFragment);
+    lit = LoadShaderFromMemory(gl::litVertex.c_str(), gl::litFragment);
+    xray = LoadShaderFromMemory(gl::litVertex.c_str(), gl::xrayFragment);
+    depth = LoadShaderFromMemory(gl::depthVertex.c_str(), gl::depthFragment);
     sprite = LoadShaderFromMemory(nullptr, gl::spriteFragment);
     skyShader = LoadShaderFromMemory(nullptr, gl::sky);
     down = LoadShaderFromMemory(nullptr, gl::downsample);
@@ -187,6 +190,30 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     catalog = std::make_unique<MaterialCatalog>(root / "models.json");
     models = std::make_unique<ModelLibrary>(root, *textures, *catalog, lit);
     city = std::make_unique<City>(*models);
+    // Warm up the embedded maps before the first shot or respawn. LoadModel
+    // decodes the PNGs synchronously and would stall a frame on first use.
+    for (const auto &gun : guns)
+    {
+        if (!models->get(gun.path))
+        {
+            throw std::runtime_error(std::string("Falta el modelo ") + gun.path);
+        }
+    }
+    for (auto file : outfits)
+    {
+        if (!models->get(file))
+            throw std::runtime_error(std::string("Falta el personaje ") + file);
+    }
+    for (const char *file : {frag.path, gas.path, fire.path, dome.path, pad.path, cloak.path,
+                             "art/equipment/Gloves.glb", "art/landing/Sleeve.glb",
+                             "art/equipment/Tablet.glb", "art/equipment/Paddle.glb", "art/equipment/Loot.glb",
+                             "art/equipment/Case.glb", "art/equipment/Cartridge.glb", "art/equipment/RocketShell.glb"})
+    {
+        if (!models->get(file))
+        {
+            throw std::runtime_error(std::string("Falta el modelo ") + file);
+        }
+    }
     for (size_t c = 0; c < kClipCount; c++)
     {
         clips[c] =
@@ -371,7 +398,60 @@ void Renderer::resize()
     }
 }
 
-void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader shader)
+// Local transforms for the parts of a weapon that are free to move.
+// Bone coordinates are in the same space as the imported meshes.
+static Matrix jointTransform(Hardware part, const Mechanism &action)
+{
+    Mat3 turn;
+    Vec3 pivot, travel;
+    switch (part)
+    {
+    case Hardware::Magazine:
+        travel = action.magazine;
+        break;
+    case Hardware::Handle:
+        if (action.weapon == Weapon::Sniper)
+        {
+            pivot = {0, .0468f, .072f};
+            turn = Mat3::rotationZ(-.98f * action.rack);
+        }
+        else
+        {
+            travel.z = -.062f * action.rack;
+            break;
+        }
+        [[fallthrough]];
+    case Hardware::Bolt:
+        travel.z = -action.cycle * (action.weapon == Weapon::Sniper ? .08f : .042f);
+        break;
+    case Hardware::Slide:
+        travel.z = -.035f * action.cycle;
+        break;
+    case Hardware::Lever:
+        turn = Mat3::rotationX(-1.06f * action.cycle);
+        break;
+    case Hardware::Hammer:
+        turn = Mat3::rotationX(-.51f * action.cycle);
+        break;
+    case Hardware::Rocket:
+        travel.z = .66f * action.reload;
+        travel.x = .33f * action.reload;
+        break;
+    case Hardware::Shell:
+        travel.y = .029f * action.cycle;
+        break;
+    case Hardware::Vent:
+        pivot = {-.004f, .03f, 0};
+        turn = Mat3::rotationZ(action.vent);
+        break;
+    default:
+        return MatrixIdentity();
+    }
+    return compose(pivot - turn * pivot + travel, turn, {1, 1, 1});
+}
+
+void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader shader, const Mechanism *action,
+                          int only, Texture screen)
 {
     if (!m)
     {
@@ -382,6 +462,11 @@ void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader 
     {
         SetShaderValue(shader, shader.id == lit.id ? loc.surface : depthSurface, &surface, SHADER_UNIFORM_INT);
     }
+    else if (shader.id == xray.id)
+    {
+        SetShaderValue(shader, GetShaderLocation(xray,"surface"), &surface, SHADER_UNIFORM_INT);
+    }
+    const bool rigid = m->surface != StaticModel::Surface::Outfit;
     float stretch = 1;
     if (culling)
     {
@@ -392,7 +477,11 @@ void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader 
     }
     for (int i = 0; i < m->model.meshCount; i++)
     {
-        if (culling && size_t(i) < m->spheres.size())
+        if (only >= 0 && i != only)
+        {
+            continue;
+        }
+        if (culling && rigid && size_t(i) < m->spheres.size())
         {
             const Vector4 &s = m->spheres[size_t(i)];
             Vector3 c = Vector3Transform({s.x, s.y, s.z}, transform);
@@ -415,8 +504,54 @@ void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader 
         mat.shader = shader;
         mat.maps[MATERIAL_MAP_BRDF].texture.id = shadowBinding;
         mat.maps[MATERIAL_MAP_OCCLUSION].texture = detail;
-        DrawMesh(m->model.meshes[i], mat, transform);
+        const auto &mesh = m->model.meshes[i];
+        if (screen.id && mesh.colors && mesh.colors[1] == 0)
+        {
+            // Material is a shallow copy. Never leave a temporary render
+            // target bound on the model used by another pilot.
+            auto &albedo = mat.maps[MATERIAL_MAP_ALBEDO].texture;
+            const auto previous = albedo;
+            albedo = screen;
+            DrawMesh(mesh, mat, transform);
+            albedo = previous;
+        }
+        else if (action && mesh.colors)
+        {
+            const auto part = Hardware(255 - mesh.colors[3]);
+            DrawMesh(mesh, mat, MatrixMultiply(jointTransform(part, *action), transform));
+        }
+        else
+        {
+            DrawMesh(mesh, mat, transform);
+        }
     }
+}
+
+bool Renderer::drawOutfit(const rig::Pose &pose, Build build, Shader shader, const OutfitPose &suit)
+{
+    const auto *model = models->get(outfits[int(build)]);
+    if (!model) return false;
+    // The local bounds of a sleeve or glove in the bind pose have no
+    // relation to the animated position. Cull the whole fighter instead.
+    if (culling)
+    {
+        Vec3 pivot = pose[rig::Hips].centre;
+        for (const auto &p : frustum)
+        {
+            if (p.x * pivot.x + p.y * pivot.y + p.z * pivot.z + p.w < -3.4f)
+                return true;
+        }
+    }
+    std::array<Matrix,rig::Count> transforms;
+    for (size_t i = 0; i < transforms.size(); ++i)
+    {
+        auto &bone = suit.joint[i];
+        transforms[i] = compose(bone.origin,bone.basis,{1,1,1});
+    }
+    rlEnableShader(shader.id);
+    rlSetUniformMatrices(GetShaderLocation(shader,"joints[0]"),transforms.data(),int(transforms.size()));
+    drawStatic(model,MatrixIdentity(),shader);
+    return true;
 }
 
 void Renderer::drawPilot(const rig::Pose &pose, Shader shader, float bulk, int build)
@@ -621,7 +756,7 @@ void Renderer::drawDistrito(const Frame &f, Shader shader, bool shadowPass, Laye
         // Parked cars and the clutter of the streets.
         for (const auto &d : f.map->dressing)
         {
-            drawStatic(models->get("art/props/" + d.model + ".glb"),
+            drawStatic(models->get(dressingFile(d.model)),
                        compose(d.position, Mat3::fromEulerYXZ({0, d.yaw, 0}), d.scale), shader);
         }
         if (!shadowPass)
@@ -723,11 +858,14 @@ void Renderer::drawGadgets(const Frame &f, Shader shader)
     {
         if (d.kind == DeviceKind::Pad)
         {
-            drawStatic(part("Trampoline"), compose(d.position, Mat3::rotationY(d.position.x), {1, 1, 1}), shader);
+            drawStatic(models->get(pad.path), compose(d.position, Mat3::rotationY(d.position.x),
+                                               {pad.world,pad.world,pad.world}), shader);
         }
         else if (d.kind == DeviceKind::Dome)
         {
-            drawStatic(part("Emitter"), compose(d.position, Mat3::rotationY(f.time), {1, 1, 1}), shader);
+            drawStatic(models->get(dome.path), compose(d.position + Vec3{0,.17f,0},
+                       Mat3::rotationY(f.time) * Mat3::rotationX(-kPi / 2),
+                       {dome.world,dome.world,dome.world}), shader);
         }
     }
     for (int i = 0; i < kMaxPlayers; i++)
@@ -738,9 +876,9 @@ void Renderer::drawGadgets(const Frame &f, Shader shader)
         {
             continue;
         }
-        float spin = p.motor.velocity.lengthSq() > 1 ? f.time * 4 : 0;
-        drawStatic(part("Figure" + std::to_string(p.squad)),
-                   compose(p.motor.position, Mat3::rotationY(-p.yaw + spin), {1.15f, 1.15f, 1.15f}), shader);
+        Vec3 at = p.motor.position;
+        const Mat3 pose = fallenPose(i, at, Mat3::rotationY(-p.yaw));
+        drawStatic(part("Figure" + std::to_string(p.squad)), compose(at, pose, {1.15f, 1.15f, 1.15f}), shader);
     }
 }
 
@@ -885,12 +1023,230 @@ void Renderer::drawLoot(const Frame &f, Shader shader)
                      Vec3{0, .1f, 0};
             }
         }
-        drawStatic(models->get("art/distrito/Cashbox.glb"), compose(at, turn, {1.3f, 1.3f, 1.3f}), shader);
+        drawStatic(models->get("art/equipment/Loot.glb"), compose(at, turn, {1.9f, 1.9f, 1.9f}), shader);
+    }
+}
+
+// A rotation of angle radians about a unit axis.
+Mat3 aboutAxis(Vec3 k, float angle)
+{
+    const float c = std::cos(angle), s = std::sin(angle);
+    auto turn = [&](Vec3 v) { return v * c + k.cross(v) * s + k * (k.dot(v) * (1 - c)); };
+    return fromColumns(turn({1, 0, 0}), turn({0, 1, 0}), turn({0, 0, 1}));
+}
+
+// The figure of a fallen pilot: a helmet on a heavy base. The server only
+// moves its centre, so its tilt is played here: knocked over by the hit, it
+// topples, rocks and comes to rest on its side; thrown, it tumbles end over
+// end along its flight. Once a frame, whatever the number of passes.
+void Renderer::updateFallen(const Frame &f)
+{
+    if (!f.state)
+    {
+        return;
+    }
+    const auto &s = *f.state;
+    const float dt = std::clamp(f.dt, 0.f, .05f);
+    const Vec3 up{0, 1, 0};
+    // Lying, the wide base keeps the helmet end a little lower: about 106 degrees.
+    constexpr float rest = 1.84f;
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        const auto &p = s.fighters[size_t(i)];
+        auto &g = fallen[size_t(i)];
+        const bool carried =
+            std::any_of(s.fighters.begin(), s.fighters.end(), [&](const Fighter &o) { return o.holding == i; });
+        if (!p.active || p.alive() || carried)
+        {
+            g.live = false;
+            continue;
+        }
+        const Vec3 position = p.motor.position;
+        if (!g.live)
+        {
+            // Knocked backwards, with a little twist of its own.
+            g.live = true;
+            g.orient = Mat3::rotationY(-p.yaw);
+            g.lastPosition = position;
+            const Vec3 back = forwardFrom(p.yaw).flat().normalized() * -1.f;
+            g.spin = up.cross(back) * 2.4f + up * (float((i * 37) % 7) - 3) * .25f;
+        }
+        Vec3 velocity = dt > 0 ? (position - g.lastPosition) / dt : Vec3{};
+        g.lastPosition = position;
+        if (velocity.lengthSq() > 900 || f.instantExposure)
+        {
+            velocity = {}; // moved in one go: revived, or back at a spawn
+        }
+        // A scripted capture shows it already settled.
+        const int steps = f.instantExposure ? 150 : 1;
+        const float h = f.instantExposure ? 1 / 60.f : dt;
+        for (int step = 0; step < steps; step++)
+        {
+            const Vec3 axis = g.orient.column(1);
+            const float tilt = std::acos(std::clamp(axis.y, -1.f, 1.f));
+            const bool flying = std::abs(velocity.y) > 1.5f || velocity.flat().length() > 2.5f;
+            if (flying)
+            {
+                // End over end along the throw, keeping any twist about its length.
+                const Vec3 roll = up.cross(velocity.flat()) * .9f + axis * g.spin.dot(axis);
+                g.spin = lerp(g.spin, roll, 1 - std::exp(-3 * h));
+            }
+            else
+            {
+                Vec3 fall = up.cross(axis);
+                if (fall.lengthSq() < 1e-6f)
+                {
+                    fall = up.cross(Vec3{std::cos(float(i)), 0, std::sin(float(i))}); // balanced: any side
+                }
+                fall = fall.normalized();
+                float rate = g.spin.dot(fall);
+                if (tilt < rest)
+                {
+                    rate += 9.f * std::max(.15f, std::sin(tilt)) * h; // gravity tips it further
+                }
+                else if (rate > 0)
+                {
+                    rate *= -.3f; // hits the floor and rocks back a little
+                }
+                if (tilt > rest - .15f)
+                {
+                    rate *= std::exp(-3 * h);
+                }
+                // The floor takes the rest of the spin.
+                g.spin = fall * rate + (g.spin - fall * g.spin.dot(fall)) * std::exp(-5 * h);
+            }
+            const float angle = g.spin.length() * h;
+            if (angle > 1e-5f)
+            {
+                g.orient = aboutAxis(g.spin.normalized(), angle) * g.orient;
+            }
+            if (!flying)
+            {
+                const float over = std::acos(std::clamp(g.orient.column(1).y, -1.f, 1.f)) - rest;
+                const Vec3 fall = up.cross(g.orient.column(1));
+                if (over > 0 && fall.lengthSq() > 1e-6f)
+                {
+                    g.orient = aboutAxis(fall.normalized(), -over) * g.orient;
+                }
+            }
+            // Keep it a rotation.
+            Vec3 y = g.orient.column(1).normalized();
+            Vec3 x = g.orient.column(0);
+            x = (x - y * x.dot(y)).normalized();
+            g.orient = fromColumns(x, y, x.cross(y));
+        }
+    }
+}
+
+// Where to draw a figure so its lowest point rests on the floor under it.
+// Its parts, scaled by 1.15: the base disc (radius .64, .23 tall), the
+// helmet (a ball of .44 around 1.15) and the crest at 1.79.
+Mat3 Renderer::fallenPose(int slot, Vec3 &at, Mat3 upright) const
+{
+    const auto &g = fallen[size_t(slot)];
+    if (!g.live)
+    {
+        return upright; // in somebody's hands
+    }
+    const Vec3 u = g.orient.column(1);
+    const float flat = std::sqrt(std::max(0.f, 1 - u.y * u.y));
+    constexpr float middle = .69f;
+    float low = std::min({-middle * u.y - .64f * flat, (.23f - middle) * u.y - .64f * flat,
+                          (1.15f - middle) * u.y - .44f, (1.79f - middle) * u.y});
+    // Turn about its middle, then lift it so it sits on the floor.
+    at = at + Vec3{0, -low, 0} - u * middle;
+    return g.orient;
+}
+
+// F3: what Bullet and the hit test see. Only what is near and in front of
+// the camera, in plain lines: the whole district is thousands of shapes.
+void Renderer::drawColliders(const Frame &f)
+{
+    constexpr float reach = 70;
+    const Vec3 eye = vv(f.camera.position), ahead = (vv(f.camera.target) - eye).normalized();
+    auto visible = [&](Vec3 centre, float radius) {
+        const Vec3 d = centre - eye;
+        return d.lengthSq() < (reach + radius) * (reach + radius) && d.dot(ahead) > -radius;
+    };
+    for (const auto &p : f.map->props)
+    {
+        if (!visible(p.colliderCenter, p.colliderHalf.length()))
+        {
+            continue;
+        }
+        rlPushMatrix();
+        Matrix m = compose(p.colliderCenter, p.basis, {1, 1, 1});
+        rlMultMatrixf(MatrixToFloat(m));
+        DrawCubeWires({0, 0, 0}, p.colliderHalf.x * 2, p.colliderHalf.y * 2, p.colliderHalf.z * 2, LIME);
+        rlPopMatrix();
+    }
+    // The pieces fitted to the solid props' meshes, as Bullet places them.
+    for (const auto &d : f.map->dressing)
+    {
+        const auto found = f.map->shapes.find(d.model);
+        if (!d.solid || found == f.map->shapes.end() || !visible(d.position, 6))
+        {
+            continue;
+        }
+        const Mat3 turn = Mat3::fromEulerYXZ({0, d.yaw, 0});
+        auto at = [&](Vec3 p) { return rv(d.position + turn * Vec3{p.x * d.scale.x, p.y * d.scale.y, p.z * d.scale.z}); };
+        for (const auto &piece : found->second)
+        {
+            for (size_t t = 0; t + 2 < piece.faces.size(); t += 3)
+            {
+                const Vector3 a = at(piece.points[piece.faces[t]]), b = at(piece.points[piece.faces[t + 1]]),
+                              c = at(piece.points[piece.faces[t + 2]]);
+                DrawLine3D(a, b, SKYBLUE);
+                DrawLine3D(b, c, SKYBLUE);
+                DrawLine3D(c, a, SKYBLUE);
+            }
+        }
+    }
+    for (const auto &n : f.map->nav)
+    {
+        if (visible(n.position, 1))
+        {
+            const Vector3 c = rv(n.position + Vec3{0, .2f, 0});
+            DrawLine3D({c.x - .25f, c.y, c.z}, {c.x + .25f, c.y, c.z}, ORANGE);
+            DrawLine3D({c.x, c.y, c.z - .25f}, {c.x, c.y, c.z + .25f}, ORANGE);
+            DrawLine3D({c.x, c.y - .25f, c.z}, {c.x, c.y + .25f, c.z}, ORANGE);
+        }
+    }
+    if (!f.state)
+    {
+        return;
+    }
+    // The pilots: in red the capsule shots are tested against (lag
+    // compensated on the server, where they were on the shooter's screen),
+    // with the line above which a hit is a headshot; in yellow the narrower
+    // capsule that collides with the level.
+    for (int i = 0; i < kMaxPlayers; i++)
+    {
+        const auto &p = f.state->fighters[size_t(i)];
+        if (!p.active || !p.alive() || (i == f.local && f.viewModel))
+        {
+            continue;
+        }
+        const Vec3 feet = p.motor.position;
+        constexpr float hit = kHitRadius, body = tuning::capsuleRadius, tall = tuning::capsuleHeight;
+        DrawCapsuleWires(rv(feet + Vec3{0, hit, 0}), rv(feet + Vec3{0, tall - hit, 0}), hit, 8, 3, RED);
+        DrawCapsuleWires(rv(feet + Vec3{0, body, 0}), rv(feet + Vec3{0, tall - body, 0}), body, 8, 2, YELLOW);
+        const float head = p.eye().y - kHeadLine;
+        for (int k = 0; k < 16; k++)
+        {
+            const float a0 = float(k) * kPi / 8, a1 = float(k + 1) * kPi / 8;
+            DrawLine3D(rv({feet.x + std::cos(a0) * hit, head, feet.z + std::sin(a0) * hit}),
+                       rv({feet.x + std::cos(a1) * hit, head, feet.z + std::sin(a1) * hit}), MAGENTA);
+        }
     }
 }
 
 void Renderer::resetMatch()
 {
+    for (auto &g : fallen)
+    {
+        g.live = false;
+    }
     dynamics.reset();
     dynamicMap = staticShadowMap = layeredMap = nullptr;
     city->clear();
@@ -904,6 +1260,8 @@ void Renderer::resetMatch()
     }
     lastForward = {};
     lagPitch = lagYaw = lower = recoil = bob = sway = 0;
+    viewSprint = viewWork = viewGear = viewDash = 0;
+    shownGear = Gear::Weapon;
     holdIn = holdYaw = holdPitch = holdSwing = 0;
     holdForward = holdVelocity = {};
 }
@@ -1092,6 +1450,16 @@ void Renderer::drawMenuHero(const Frame &f, Shader shader, bool shadowPass)
     }
     rig::Pose hero;
     bool ok = samplePilot(clip, pose, origin, Mat3::rotationY(1.165f), hero);
+    if(ok && f.map->arena == Arena::Distrito)
+    {
+        const auto &gun = weaponFit(Weapon::Assault);
+        auto suit = dress(hero,Build::Medium,Mat3::rotationY(1.165f),&gun);
+        if (drawOutfit(hero, Build::Medium, shader, suit))
+        {
+            drawStatic(models->get(gun.path),compose(suit.weapon.origin,suit.weapon.basis,{1,1,1}),shader);
+            return;
+        }
+    }
     if (ok)
     {
         drawPilot(hero, shader);
@@ -1157,28 +1525,64 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
             const auto &source = a.fitted ? actors.front() : a;
             const Weapon w = fighter.arsenal.current;
             const bool healer = fighter.gear == Gear::Beam;
-            const bool special =
-                a.fitted && (healer || w == Weapon::Shotgun || w == Weapon::Machine || w == Weapon::Rocket || w == Weapon::Smg || w == Weapon::Carbine);
+            const bool special = a.fitted && fighter.alive();
             const bool busy = f.state->match.hauling(i) || fighter.holding >= 0;
-            if (a.fitted)
+            OutfitPose suit;
+            const auto &gun = weaponFit(w,healer);
+            bool clothed = false;
+            if (a.fitted && heist)
             {
-                drawPilot(a.rig, shader, bulk, heist ? int(fighter.build) : -1);
+                const bool armed = !busy && fighter.task == Task::None &&
+                                   (fighter.gear == Gear::Weapon || healer);
+                const float reload = std::sin(kPi * std::clamp(fighter.arsenal.reloading / spec(w).reloadTime,0.f,1.f));
+                suit = dress(a.rig, fighter.build, a.mount.rotation, armed ? &gun : nullptr, reload);
+                clothed = drawOutfit(a.rig, fighter.build, shader, suit);
             }
-            drawSkinned(*clips[size_t(a.clip)], *source.poses[size_t(a.clip)], m, shader, a.fitted ? &a.rig : nullptr,
-                        busy || special);
+            if (!clothed)
+            {
+                if (a.fitted)
+                {
+                    drawPilot(a.rig, shader, bulk, heist ? int(fighter.build) : -1);
+                }
+                drawSkinned(*clips[size_t(a.clip)], *source.poses[size_t(a.clip)], m, shader, a.fitted ? &a.rig : nullptr,
+                            busy || special);
+            }
             if (special && !busy)
             {
-                // In the right hand, along the line of sight.
-                Vec3 ahead = forwardFrom(fighter.yaw, fighter.pitch), side = rightFrom(fighter.yaw);
-                Vec3 above = side.cross(ahead);
-                // The arsenal's origin is the top of its pistol grip.
-                const float size = w == Weapon::Machine ? .36f : w == Weapon::Rocket ? .3f : .32f;
-                const Vec3 grip{0, -.38f, -.1f};
-                Mat3 basis = fromColumns(side * -1.f, above, ahead);
-                drawStatic(healer ? models->get("art/arsenal/Healer.glb") : weaponModel(w),
-                           compose(a.rig[rig::HandR].centre - basis * (grip * size), basis,
-                                                   {size, size, size}),
-                           shader);
+                // Follow the same rotations as the animated hands. Looking only
+                // at the fighter's yaw would make the rifle float during a sprint.
+                const Mat3 basis = a.mount.rotation * Mat3::rotationY(kPi);
+                if (fighter.task != Task::None)
+                {
+                    const bool reviving = fighter.task == Task::Revive;
+                    const float size = reviving ? 2.5f : 1.8f;
+                    drawStatic(models->get(reviving ? "art/equipment/Paddle.glb" : "art/equipment/Tablet.glb"),
+                        compose(a.rig[rig::HandR].centre + basis * Vec3{0,.11f,.12f},
+                                basis * Mat3::rotationY(kPi*.5f), {size, size, size}), shader);
+                }
+                else if (fighter.gear == Gear::Grenade || fighter.gear == Gear::Gadget)
+                {
+                    const auto &device = deviceFit(fighter.build, fighter.gear);
+                    const float size = device.handheld * 2.7f;
+                    drawStatic(models->get(device.path),
+                        compose(a.rig[rig::HandL].centre + basis * (Vec3{0,.12f,.09f} - device.centre * size),
+                                basis, {size,size,size}), shader);
+                }
+                else
+                {
+                    if(clothed)
+                    {
+                        drawStatic(models->get(gun.path),compose(suit.weapon.origin,suit.weapon.basis,{1,1,1}),shader);
+                    }
+                    else
+                    {
+                        const float size = 2.23f * gun.scale;
+                        const Vec3 grip = gun.grip - Vec3{0,.039f,.013f};
+                        drawStatic(models->get(gun.path),
+                                   compose(a.rig[rig::HandR].centre - basis * (grip * size), basis,
+                                           {size, size, size}), shader);
+                    }
+                }
             }
         }
         if (fighter.cloak > 0)
@@ -1263,6 +1667,11 @@ void Renderer::drawMates(const Frame &f)
                            {kSoldierScale, kSoldierScale, kSoldierScale});
         if (a.fitted)
         {
+            const auto &gun = weaponFit(mate.arsenal.current, mate.gear == Gear::Beam);
+            const bool armed = !s.match.hauling(i) && mate.holding < 0 && mate.task == Task::None &&
+                               (mate.gear == Gear::Weapon || mate.gear == Gear::Beam);
+            auto suit = dress(a.rig,mate.build,a.mount.rotation,armed ? &gun : nullptr);
+            if(drawOutfit(a.rig,mate.build,xray,suit)) continue;
             drawPilot(a.rig, xray, bulk, int(mate.build));
         }
         const auto &source = a.fitted ? actors.front() : a;
@@ -1277,11 +1686,7 @@ void Renderer::drawMates(const Frame &f)
 
 const StaticModel *Renderer::weaponModel(Weapon w)
 {
-    // tools/build_arsenal.py; the rocket launcher is still the 2017 model.
-    static const char *files[] = {"art/arsenal/Pistol.glb", "art/arsenal/Rifle.glb",   "art/arsenal/Sniper.glb",
-                                  "art/arsenal/Rocket.glb", "art/arsenal/Shotgun.glb", "art/arsenal/Machine.glb",
-                                  "art/arsenal/Burst.glb"};
-    return models->get(files[size_t(looks(w))]);
+    return models->get(weaponFit(w).path);
 }
 
 void Renderer::drawPickups(const Frame &f, Shader shader)
@@ -1407,28 +1812,17 @@ void Renderer::drawCore(Shader shader)
 
 void Renderer::drawProjectiles(const Frame &f, Shader shader)
 {
-    const auto *shell = models->get("items/rocket_shell.obj");
-    if (!shell)
-    {
-        return;
-    }
-    Vec3 e = vv(shell->bounds.max) - vv(shell->bounds.min);
-    int axis = e.x >= e.y && e.x >= e.z ? 0 : e.y >= e.z ? 1 : 2;
+    const auto *shell = models->get("art/equipment/RocketShell.glb");
     for (const auto &p : f.state->projectiles)
     {
         if (p.kind != Shell::Rocket)
         {
-            static const char *files[] = {"",
-                                          "art/distrito/Shell0.glb",
-                                          "art/distrito/Shell1.glb",
-                                          "art/distrito/Shell2.glb",
-                                          "art/distrito/Meteor.glb",
-                                          "art/arsenal/DomeShell.glb"};
-            const float scale = p.kind == Shell::Dome ? 1.6f : 1.f;
-            drawStatic(models->get(files[size_t(p.kind)]),
+            const DeviceFit *device = p.kind == Shell::Dome ? &dome : p.kind == Shell::Frag ? &frag :
+                                      p.kind == Shell::Gas ? &gas : p.kind == Shell::Fire ? &fire : nullptr;
+            const float size = device ? device->world : 1.f;
+            drawStatic(models->get(device ? device->path : "art/distrito/Meteor.glb"),
                        compose(p.position, Mat3::rotationY(f.time * 7) * Mat3::rotationZ(f.time * 11),
-                               {scale, scale, scale}),
-                       shader);
+                               {size, size, size}), shader);
             continue;
         }
         Vec3 fwd = p.velocity.normalized();
@@ -1438,21 +1832,28 @@ void Renderer::drawProjectiles(const Frame &f, Shader shader)
         }
         Vec3 side = std::abs(fwd.y) > .95f ? Vec3{1, 0, 0} : Vec3{0, 1, 0}.cross(fwd).normalized();
         Vec3 upv = fwd.cross(side);
-        Vec3 cols[3];
-        cols[axis] = fwd;
-        cols[(axis + 1) % 3] = side;
-        cols[(axis + 2) % 3] = upv;
-        drawStatic(shell,
-                   fitted(shell, p.position, fromColumns(cols[0], cols[1], cols[2]), .9f / extent(shell->bounds)),
-                   shader);
+        drawStatic(shell, fitted(shell, p.position, fromColumns(side, upv, fwd), .9f / extent(shell->bounds)), shader);
     }
 }
 
 // Where the telekinesis puts the load and the fist, in front of the eye.
-constexpr float holdAhead = 1.25f, holdSide = .2f, holdBelow = .12f, holdLoot = .4f, holdFigure = .32f,
+constexpr float holdAhead = 1.25f, holdSide = .2f, holdBelow = .12f, holdLoot = .62f, holdFigure = .32f,
                 holdBarrel = .36f;
 constexpr float fistAhead = .5f, fistSide = .1f, fistBelow = .07f, fistRake = 8, fistTurn = -20,
                 fistSize = .0135f;
+
+void Renderer::drawHand(HandPose pose, Vec3 at, Mat3 basis, float size, Vec3 elbow)
+{
+    drawStatic(models->get("art/equipment/Gloves.glb"), compose(at,basis,{size,size,size}),lit,nullptr,int(pose));
+    const Vec3 joint = at + basis*(wrist(pose)*size);
+    Vec3 axis = (joint - elbow).normalized();
+    Vec3 across = axis.cross(basis.column(2)).normalized();
+    if (across.lengthSq() < .5f) across = axis.cross(basis.column(0)).normalized();
+    const Mat3 bracer = fromColumns(across, axis, across.cross(axis));
+    float radius = .0087f*size;
+    drawStatic(models->get("art/landing/Sleeve.glb"),
+               compose(joint-axis*(.026f*size),bracer,{radius,size*.013f,radius}),lit);
+}
 
 void Renderer::drawViewModel(const Frame &f)
 {
@@ -1515,7 +1916,8 @@ void Renderer::drawViewModel(const Frame &f)
                           Mat3::rotationY(.25f * std::sin(t * .9f) + holdYaw * 3 + (1 - rise) * 1.2f) *
                           Mat3::rotationX(.08f * std::sin(t * 1.7f) - holdPitch * 2.5f + lift * .15f) *
                           Mat3::rotationZ(-lean * .22f + strideX * 4);
-        drawStatic(models->get("art/distrito/" + name + ".glb"), compose(at, turn, {size, size, size}), lit);
+        drawStatic(models->get(loot ? "art/equipment/Loot.glb" : "art/distrito/" + name + ".glb"),
+                   compose(at, turn, {size, size, size}), lit);
         // The fist follows less than the load and clenches a touch as it settles.
         const Vec3 fist = eye + ahead * fistAhead +
                           side * (fistSide - holdYaw * .8f + strideX * .7f) -
@@ -1528,7 +1930,7 @@ void Renderer::drawViewModel(const Frame &f)
                           Mat3::rotationY(radians(fistTurn) + holdYaw * 1.5f) * Mat3::rotationZ(wristRoll);
         float hue = kTeamHues[me.skin % kMaxPlayers], noHue = -1;
         SetShaderValue(lit, loc.teamHue, &hue, SHADER_UNIFORM_FLOAT);
-        drawStatic(models->get("art/landing/HandGrip.glb"), compose(fist, hold, {fistSize, fistSize, fistSize}), lit);
+        drawHand(HandPose::Grip, fist, hold, fistSize*100, eye + side*.3f - above*.37f);
         SetShaderValue(lit, loc.teamHue, &noHue, SHADER_UNIFORM_FLOAT);
         // A faint shimmer under the load, where the hand holds it up.
         const Color tone = skinColor(me.skin);
@@ -1555,8 +1957,8 @@ void Renderer::drawViewModel(const Frame &f)
         shownHealer = healer;
         lower = 1;
     }
-    const size_t k = healer ? 7 : size_t(looks(w));
-    const auto *model = healer ? models->get("art/arsenal/Healer.glb") : weaponModel(w);
+    const auto &gun = weaponFit(w, healer);
+    const auto *model = models->get(gun.path);
     if (!model)
     {
         return;
@@ -1572,22 +1974,35 @@ void Renderer::drawViewModel(const Frame &f)
     {
         lower = std::max(lower, std::min(1.f, arsenal.switching * 4));
     }
-    float reload = 0;
-    if (arsenal.reloading > 0)
+    const auto smooth = [](float from, float to, float t) {
+        float x = std::clamp((t-from)/(to-from),0.f,1.f);
+        return x*x*(3-2*x);
+    };
+    float progress = arsenal.reloading > 0 && !healer ? std::clamp(1-arsenal.reloading/spec(w).reloadTime,0.f,1.f) : 0.f;
+    float reload = smooth(0, .27f, progress) * (1-smooth(.71f, 1, progress));
+    const float elapsed = std::max(0.f, spec(w).fireInterval - arsenal.cooldown);
+    const float shot = !healer && arsenal.cooldown > 0 && arsenal.switching <= 0 && !f.reducedMotion
+                        ? std::sin(kPi*std::min(1.f, elapsed/.076f)) : 0.f;
+    const float t = elapsed/spec(w).fireInterval;
+    const float cycle = !healer && arsenal.reloading<=0 && !f.reducedMotion ?
+                         smooth(.25f,.51f,t)*(1-smooth(.55f,.81f,t)) : 0.f;
+    const float bolt = w == Weapon::Sniper ? cycle : 0.f;
+    const float pump = w == Weapon::Shotgun ? cycle : 0.f;
+    const float remove = smooth(.23f,.47f,progress)*(1-smooth(.52f,.73f,progress));
+    const float rack = smooth(.73f,.82f,progress)*(1-smooth(.82f,.91f,progress));
+    Mechanism action;
+    action.weapon = w;
+    action.cycle = std::max(shot, rack);
+    action.rack = rack;
+    if (w == Weapon::Sniper || w == Weapon::Shotgun)
     {
-        float k = 1 - arsenal.reloading / spec(w).reloadTime;
-        reload = std::sin(std::clamp(k, 0.f, 1.f) * kPi);
+        action.cycle = std::max(rack,cycle);
+        action.rack = std::max(rack, smooth(.18f,.31f,t)*(1-smooth(.74f,.86f,t)));
     }
-    // Between shots the sniper's bolt and the shotgun's pump are worked: the
-    // rifle rolls over for the bolt, the shotgun's fore-end slides back.
-    float cycle = 0;
-    if ((w == Weapon::Sniper || w == Weapon::Shotgun) && !healer && arsenal.reloading <= 0 &&
-        arsenal.switching <= 0 && arsenal.cooldown > 0 && !f.reducedMotion)
-    {
-        const float k = 1 - arsenal.cooldown / spec(w).fireInterval, from = w == Weapon::Sniper ? .18f : .14f;
-        cycle = k > from && k < .9f ? std::sin((k - from) / (.9f - from) * kPi) : 0.f;
-    }
-    const float bolt = w == Weapon::Sniper ? cycle : 0.f, pump = w == Weapon::Shotgun ? cycle * .62f : 0.f;
+    action.reload = remove;
+    action.magazine = (w == Weapon::Machine ? Vec3{.095f,-.21f,-.06f}
+                         : w == Weapon::Pistol ? Vec3{.015f,-.18f,-.045f} : Vec3{.044f,-.245f,-.034f}) * remove;
+    action.vent = healer && me.beam >= 0 && !f.reducedMotion ? f.time*14 : 0;
     // The shotgun's blast throws it back and up hard, then it settles.
     const float blast = w == Weapon::Shotgun && !f.reducedMotion ? recoil * recoil : 0.f;
     float aimK = f.aimBlend;
@@ -1605,6 +2020,7 @@ void Renderer::drawViewModel(const Frame &f)
     // shoulder going in, and it swings back up after.
     ease(viewDash, me.motor.dashTime > 0 && me.build == Build::Heavy && !f.reducedMotion ? 1.f : 0.f,
          me.motor.dashTime > 0 ? 12.f : 5.f);
+    if (me.task!=Task::None) shownTask=me.task;
     ease(viewWork, me.task != Task::None ? 1.f : 0.f, 10);
     ease(viewGear, me.gear != Gear::Weapon && me.gear != Gear::Beam ? 1.f : 0.f, 14);
     const float sprintK = viewSprint * (1 - aimK), workK = viewWork, gearK = viewGear * (1 - workK);
@@ -1617,27 +2033,19 @@ void Renderer::drawViewModel(const Frame &f)
         bob += f.dt * 5 * sprintK;
     }
     // The view models face +Z with -X to the right, in camera space (right, up, ahead).
-    // The arsenal is placed by its grip, where the right hand is, and fitted
-    // to a length. Aiming puts the sight line, at a height in the arsenal's
-    // units, on the centre of the screen. The eighth entry is the healer.
-    static const float sights[] = {.56f, 1.09f, 1.12f, 1.24f, .82f, 1.55f, 1.0f, 1.3f};
-    static const Vec3 grip[] = {{.15f, -.17f, .4f}, {.17f, -.2f, .36f},  {.17f, -.2f, .36f}, {.19f, -.23f, .3f},
-                                {.17f, -.21f, .36f}, {.2f, -.27f, .38f}, {.16f, -.19f, .4f},  {.18f, -.22f, .42f}};
-    static const float sightDepth[] = {.4f, .3f, .26f, .3f, .32f, .34f, .32f, .34f};
-    static const float lengths[] = {.23f, .7f, .9f, .92f, .78f, .84f, .52f, .46f};
-    float zExtent = std::max(.01f, model->bounds.max.z - model->bounds.min.z);
-    float s0 = lengths[k] / zExtent;
-    Vec3 aim{0, -s0 * sights[k], sightDepth[k]};
-    Vec3 off = lerp(grip[k], aim, aimK);
+    const float s0 = gun.scale * kViewGun;
+    const Vec3 aim{gun.sight.x * s0, -s0 * gun.sight.y, gun.sight.z};
+    Vec3 off = lerp(gun.hip, aim, aimK);
     float bobAmount = f.reducedMotion ? 0.f : (1 - aimK * .8f) * speed;
-    off.x += std::sin(bob) * .012f * bobAmount + std::sin(sway * .9f) * .002f;
-    off.y += -std::abs(std::cos(bob)) * .014f * bobAmount + std::sin(sway * 1.3f) * .002f;
-    off.y -= (reload * .1f + lower * .15f);
-    off.z -= recoil * .06f + pump * .13f + blast * .16f;
+    off.x += std::sin(bob) * .012f * bobAmount + std::sin(sway * .9f) * .002f*(1-aimK);
+    off.y += -std::abs(std::cos(bob)) * .014f * bobAmount + std::sin(sway * 1.3f) * .002f*(1-aimK);
+    off += Vec3{-.033f,.052f,.085f} * reload;
+    off.y -= lower * .17f;
+    off.z -= recoil * .053f + pump * .051f + blast * .09f;
     off += Vec3{.05f, -.12f, -.12f} * viewDash;
     off.y += blast * .045f;
     off += Vec3{-.05f, -.05f, -.03f} * bolt + Vec3{-.04f, .03f, 0} * pump;
-    off += Vec3{.02f, -.07f, -.07f} * sprintK + Vec3{.02f, -.34f, -.1f} * workK + Vec3{.06f, -.1f, -.04f} * gearK;
+    off += Vec3{.02f, -.07f, -.03f} * sprintK + Vec3{.02f, -.55f, -.1f} * workK + Vec3{.06f, -.31f, -.02f} * gearK;
     off.y -= std::abs(std::sin(bob)) * .02f * sprintK * (f.reducedMotion ? 0.f : 1.f);
 
     Vec3 eye = vv(f.camera.position);
@@ -1659,13 +2067,14 @@ void Renderer::drawViewModel(const Frame &f)
     lastForward = fwd;
     off.x -= lagYaw * .3f * (1 - aimK * .7f);
     off.y -= lagPitch * .3f * (1 - aimK * .7f);
-    float tilt = recoil * .08f - reload * .3f - lower * .4f - .38f * sprintK - .9f * workK - .25f * gearK +
-                 .55f * pump + .1f * bolt + .42f * blast - .45f * viewDash;
+    float tilt = recoil * .08f + reload * .09f - lower * .4f - .38f * sprintK - .9f * workK - .25f * gearK +
+                 .28f * pump + .1f * bolt + .34f * blast - .45f * viewDash;
     Vec3 fwd2 = fwd * std::cos(tilt) + upv * std::sin(tilt);
     Vec3 up2 = upv * std::cos(tilt) - fwd * std::sin(tilt);
     // Turned inwards and rolled while sprinting.
-    const float yawIn = .38f * sprintK + .2f * bolt + .25f * pump,
-                roll = .42f * sprintK + .2f * gearK + .75f * bolt - .45f * pump + .08f * blast + .6f * viewDash;
+    const float yawIn = .38f * sprintK + .2f * bolt + .25f * pump + .38f*reload,
+                roll = .42f * sprintK + .2f * gearK + .52f * bolt - .24f * pump + .08f * blast + .6f * viewDash
+                       + .62f*reload;
     Vec3 right2 = right * std::cos(yawIn) + fwd2 * std::sin(yawIn);
     fwd2 = fwd2 * std::cos(yawIn) - right * std::sin(yawIn);
     Vec3 right3 = right2 * std::cos(roll) + up2 * std::sin(roll);
@@ -1689,73 +2098,88 @@ void Renderer::drawViewModel(const Frame &f)
     // Cloaked: the weapon and the gloves are half there, like the pilot.
     const float see = me.cloak > 0 ? .58f : 0.f;
     SetShaderValue(lit, loc.ghost, &see, SHADER_UNIFORM_FLOAT);
-    drawStatic(model, compose(anchor, basis, {s, s, s}), lit);
-
-    // Both gloves close around the weapon's own grips. Sockets are in the
-    // weapon's units: just below the top of the grip, and its rake in degrees.
-    // The left hand rides the foregrip and drops away while reloading. The
-    // pistol is held with the right hand only.
-    struct Socket
+    if (workK < .88f && gearK < .97f)
     {
-        Vec3 at;
-        float rake, size;
-    };
-    static constexpr Socket grips[] = {{{0, -.12f, -.03f}, 13, 1.f},
-                                       {{0, -.12f, -.04f}, 17, 1.12f},
-                                       {{0, -.12f, -.05f}, 20, 1.1f},
-                                       {{0, -.12f, -.04f}, 16, 1.1f},
-                                       {{0, -.12f, -.05f}, 19, 1.05f},
-                                       {{0, -.12f, -.03f}, 13, 1.1f},
-                                       {{0, -.12f, -.04f}, 16, 1.1f},
-                                       {{0, -.12f, -.04f}, 17, 1.1f}};
-    static constexpr Socket holds[] = {{{0, 0, 0}, 0, 0},
-                                       {{0, .26f, 2.5f}, 4, 1.12f},
-                                       {{0, -.04f, 1.6f}, 0, 1.1f},
-                                       {{0, -.04f, 1.75f}, 0, 1.1f},
-                                       {{0, -.04f, 1.9f}, 0, 1.1f},
-                                       {{0, .22f, 2.2f}, 4, 1.1f},
-                                       {{0, -.42f, 1.55f}, 8, 1.1f},
-                                       {{0, -.1f, 1.18f}, 0, 1.1f}};
+        drawStatic(model, compose(anchor, basis, {s,s,s}), lit, &action,-1,healer ? f.terminal:Texture{});
+    }
+
     float hue = kTeamHues[me.skin % kMaxPlayers], noHue = -1;
     SetShaderValue(lit, loc.teamHue, &hue, SHADER_UNIFORM_FLOAT);
-    auto glove = [&](const char *file, const Socket &socket, Vec3 shift) {
-        float rake = radians(socket.rake);
-        Mat3 tilt = fromColumns({1, 0, 0}, {0, std::cos(rake), std::sin(rake)}, {0, -std::sin(rake), std::cos(rake)});
-        Vec3 at = anchor + basis * (socket.at * s) + shift * kViewShrink;
-        float size = .01f * kViewShrink * socket.size;
-        drawStatic(models->get(file), compose(at, basis * tilt, {size, size, size}), lit);
+    const Mat3 camera = fromColumns(-right, upv, fwd);
+    auto point = [&](Vec3 local) { return eye + camera * (local*kViewShrink); };
+    auto hand = [&](HandPose pose, Vec3 at, Mat3 axes, float scale=1.f) {
+        const bool rightArm = pose==HandPose::Trigger || pose==HandPose::Point || pose==HandPose::Grip;
+        const Vec3 elbow=point({rightArm ? -.325f:.325f,-.41f,.04f});
+        drawHand(pose,at,axes,kViewShrink*scale,elbow);
     };
-    // Working the bolt, the right hand leaves the grip: up to the handle, back, forward.
-    const float pull = bolt > 0 ? std::sin(std::min(1.f, bolt * 1.4f) * kPi * .5f) : 0.f;
-    glove("art/landing/HandGrip.glb", grips[k], (upv * .09f + right * .05f - fwd * .12f * bolt) * pull);
-    if (holds[k].size > 0)
+    if(workK < .88f && gearK < .97f)
     {
-        glove("art/landing/HandHold.glb", holds[k], (upv * -.07f - fwd * .03f) * reload - fwd * .34f * pump);
+        const float pull = w == Weapon::Sniper ? action.rack : 0;
+        Vec3 gripPoint = lerp(gun.grip, Vec3{-.038f,.061f,.081f-.084f*bolt}, pull);
+        gripPoint += Vec3{0,-.055f,.054f}*pump;
+        hand(HandPose::Trigger,anchor+basis*(gripPoint*s),basis*Mat3::rotationX(radians(gun.rake)-.85f*pump+.35f*pull));
+        const float reach = smooth(.06f,.23f,progress)*(1-smooth(.74f,.97f,progress));
+        if((gun.support.lengthSq() > .0001f || reach > .01f) && gearK < .16f)
+        {
+            Vec3 left = gun.support.lengthSq() > .0001f ? gun.support : Vec3{.19f,-.36f,.15f};
+            Vec3 feed = gun.feed + action.magazine;
+            if(w == Weapon::Rocket) feed = gun.feed + Vec3{.33f,0,.66f}*remove;
+            Vec3 support = lerp(left,feed,reach);
+            support.x += .048f*std::sin(reach*kPi);
+            hand(HandPose::Support,anchor+basis*(support*s),basis*Mat3::rotationX(.09f-.24f*reach)*
+                 Mat3::rotationZ(reach*.85f),1.03f);
+        }
     }
-    if (gearK > .02f && shownGear != Gear::Weapon && shownGear != Gear::Beam)
+
+    if (gearK > .02f && (shownGear == Gear::Grenade || shownGear == Gear::Gadget))
     {
-        // The device in the left hand, held out and ready to throw.
-        std::string file = shownGear == Gear::Scanner ? "Drone"
-                           : shownGear == Gear::Grenade
-                               ? "Shell" + std::to_string(int(spec(me.build).shell) - 1)
-                           : me.build == Build::Medium ? "Trampoline"
-                           : me.build == Build::Heavy  ? "DomeShell"
-                                                       : "Emitter";
-        const float size = shownGear == Gear::Grenade   ? .34f
-                           : shownGear == Gear::Scanner ? .075f
-                           : me.build == Build::Medium  ? .042f
-                           : me.build == Build::Heavy   ? .3f
-                                                        : .18f;
-        float rise = 1 - gearK;
-        float spin = f.reducedMotion ? 0.f : f.time * (shownGear == Gear::Scanner ? 2.f : .6f);
-        Vec3 at = eye + (right * -.2f + upv * (-.17f - .25f * rise) + fwd * .42f +
-                         upv * (.006f * std::sin(sway * 2.1f))) *
-                            kViewShrink;
-        Mat3 hold = fromColumns(right, upv, fwd) * Mat3::rotationY(spin) * Mat3::rotationX(-.35f);
-        drawStatic(models->get((file == "DomeShell" ? "art/arsenal/" : "art/distrito/") + file + ".glb"),
-                   compose(at, hold, {size * kViewShrink, size * kViewShrink, size * kViewShrink}), lit);
-        glove("art/landing/HandHold.glb", {{0, 0, 0}, -30, 1.f},
-              right * -.2f + upv * (-.2f - .25f * rise) + fwd * .4f - (anchor - eye) * (1 / kViewShrink));
+        const auto &device=deviceFit(me.build,shownGear);
+        const float rise = 1-gearK;
+        const float drift = f.reducedMotion ? 0.f : std::sin(sway*2.15f);
+        Vec3 at = point({.17f,-.125f-.265f*rise+.004f*drift,.38f});
+        Mat3 hold = camera * Mat3::rotationZ(-.22f+.4f*rise) * Mat3::rotationY(-.74f) *
+                    Mat3::rotationX(&device==&pad ? -.55f:.12f);
+        const float size=device.handheld*kViewShrink;
+        drawStatic(models->get(device.path),compose(at-hold*(device.centre*size),hold,{size,size,size}),lit);
+        const bool round = &device==&pad || &device==&dome;
+        hand(round?HandPose::Support:HandPose::Carry,at+camera*(
+             Vec3{.006f,round?-.01f:.012f,-.01f}*kViewShrink),
+             camera*Mat3::rotationZ(-.3f)*Mat3::rotationX(-.14f),1.13f);
+    }
+
+    if (workK>.02f)
+    {
+        const float rise=1-workK;
+        const float phase=f.reducedMotion ? 0.f : float(me.taskTicks)*kTickDt;
+        if(shownTask==Task::Revive)
+        {
+            // A pair of paddles closes in and compresses with each pulse.
+            const float beat=std::pow(std::max(0.f,std::sin(phase*11.f)),4.f);
+            for (float side : {-1.f,1.f})
+            {
+                Vec3 at=point({side*(.14f+.11f*rise-.017f*beat), -.105f-.26f*rise-.035f*beat, .43f+.032f*beat});
+                Mat3 tilt=camera*Mat3::rotationZ(side*-.32f)*Mat3::rotationX(.64f+.12f*beat);
+                const float size=1.32f*kViewShrink;
+                drawStatic(models->get("art/equipment/Paddle.glb"),compose(at,tilt,{size,size,size}),lit);
+                hand(side<0?HandPose::Grip:HandPose::Clamp,at+tilt*(Vec3{0,.007f,-.017f}*size),tilt);
+            }
+        }
+        else
+        {
+            // A stable screen in the left hand and an independently animated
+            // index touching the lower row. The UI stays readable on the move.
+            const Vec3 at=point({.143f,-.108f-.32f*rise+.003f*std::sin(phase*3),.433f});
+            Mat3 face=camera*Mat3::rotationY(.18f)*Mat3::rotationZ(.15f+.22f*rise)*Mat3::rotationX(.29f);
+            const float size=.91f*kViewShrink;
+            drawStatic(models->get("art/equipment/Tablet.glb"),
+                       compose(at,face*Mat3::rotationY(-kPi*.5f),{size,size,size}),lit,nullptr,-1,f.terminal);
+            hand(HandPose::Clamp,at+face*(Vec3{.093f,-.025f,.012f}*size),face*Mat3::rotationZ(-.18f));
+            float tap=std::abs(std::sin(phase*7.f));
+            Mat3 finger=face*Mat3::rotationY(.77f)*Mat3::rotationX(-.12f);
+            const Vec3 tip{-0.001f,.06f,.084f};
+            Vec3 onGlass=at+face*(Vec3{-.026f+.027f*std::sin(phase*3.1f),-.087f,-.013f-.028f*tap}*size);
+            hand(HandPose::Point,onGlass-finger*(tip*kViewShrink),finger);
+        }
     }
     SetShaderValue(lit, loc.teamHue, &noHue, SHADER_UNIFORM_FLOAT);
     const float solid = 0;
@@ -2467,6 +2891,7 @@ void Renderer::render(const Frame &f, Effects &effects)
     }
     placeCore(f);
     placeObjectives(f);
+    updateFallen(f);
     placeAuras(f);
     if (f.state && f.state->match.mode == GameMode::Heist)
     {
@@ -2521,18 +2946,7 @@ void Renderer::render(const Frame &f, Effects &effects)
     rlEnableColorBlend();
     if (f.colliders)
     {
-        for (const auto &p : f.map->props)
-        {
-            rlPushMatrix();
-            Matrix m = compose(p.colliderCenter, p.basis, {1, 1, 1});
-            rlMultMatrixf(MatrixToFloat(m));
-            DrawCubeWires({0, 0, 0}, p.colliderHalf.x * 2, p.colliderHalf.y * 2, p.colliderHalf.z * 2, LIME);
-            rlPopMatrix();
-        }
-        for (const auto &n : f.map->nav)
-        {
-            DrawSphere(rv(n.position), .2f, ORANGE);
-        }
+        drawColliders(f);
     }
     if (f.state)
     {

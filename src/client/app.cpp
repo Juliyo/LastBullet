@@ -276,7 +276,8 @@ void Application::latchInput(bool active)
                 useTap=!(me.loaded || me.holding>=0);
             }
             else if(IsKeyDown(KEY_E)) useHeld+=GetFrameTime();
-            if(IsKeyReleased(KEY_E) && useTap && useHeld<kTapTime) kitInput.grab=true;
+            if (IsKeyReleased(KEY_E) && useTap && useHeld<kTapTime && me.motor.zip<0 && !me.loaded)
+                kitInput.grab=true;
             if(!IsKeyDown(KEY_E)) useTap=false;
             kitInput.ping|=IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE);
             kitInput.cancel|=IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
@@ -394,10 +395,17 @@ Command Application::sampleInput(bool active)
                 kitInput.apply(c,me,fireLatch);
                 feedback.healing=c.gear==Gear::Beam && c.ability;
                 if(!kitInput.warning.empty()) warn(kitInput.warning);
-                else if(c.grab && !me.loaded && s.grabbable(slot,session->physics())<0)
+                else if(c.grab && !me.loaded && !c.zip && me.motor.zip<0 && s.grabbable(slot,session->physics())<0 &&
+                        s.interaction(session->map(),slot).task==Task::None)
                     warn("Acércate y mira al objeto");
                 else if(c.use && me.loaded && time-feedback.warningTime>1.8f)
                     warn("Lanza la carga con clic izquierdo");
+                if(c.arm>=0)
+                {
+                    const auto &b=spec(me.wanted);
+                    warn(std::string("Al reaparecer: ")+spec(c.arm ? b.secondary : b.primary).name);
+                    audio->play2D(gfx::Cue::Ready,.34f);
+                }
                 if(old!=kitInput.selected)
                 {
                     feedback.gearTime=time;
@@ -409,7 +417,7 @@ Command Application::sampleInput(bool active)
     }
     c.squad = int8_t(std::exchange(ui->squadRequest, -1));
     c.build = int8_t(std::exchange(ui->buildRequest, -1));
-    c.arm = int8_t(std::exchange(ui->armRequest, -1));
+    if(ui->armRequest>=0) c.arm = int8_t(std::exchange(ui->armRequest, -1));
     if(!active) kitInput={};
     jumpLatch = reloadLatch = fireLatch = zipLatch = false;
     selectLatch = -1;
@@ -1645,6 +1653,7 @@ int Application::run()
         if (frame.map->arena == Arena::Distrito)
         {
             frame.screen = ui->billboard(inMatch ? &info : nullptr, time);
+            if (inMatch) frame.terminal = ui->deviceScreen(info);
         }
         renderer->render(frame, *effects);
         Action action = ui->draw(settings, inMatch ? &info : nullptr);
@@ -1941,15 +1950,18 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
         aimBlend = 1;
         first(("aim" + std::to_string(i) + ".png").c_str(), street, street + ahead * 20.f + Vec3{0, 3, 0});
         aimBlend = 0;
-        if (Build(i / 2) == Build::Light)
+        self.arsenal.reloading = spec(self.arsenal.current).reloadTime * .68f;
+        first(("reload" + std::to_string(i) + ".png").c_str(), street, street + ahead * 20.f + Vec3{0,3,0});
+        self.arsenal.reloading = 0;
+        if (self.arsenal.current == Weapon::Sniper || self.arsenal.current == Weapon::Shotgun)
         {
-            // Between two shots: the bolt pulled back, the pump racked.
+            // Between two shots: the bolt pulled back, the lever worked.
             auto &arsenal = self.arsenal;
             arsenal.reloading = arsenal.switching = 0;
             arsenal.cooldown = spec(arsenal.current).fireInterval * (1 - .53f);
-            first(i % 2 ? "fp-bolt.png" : "fp-pump.png", street, street + ahead * 20.f + Vec3{0, 3, 0});
+            first(self.arsenal.current == Weapon::Sniper ? "fp-bolt.png" : "fp-pump.png", street, street + ahead * 20.f + Vec3{0, 3, 0});
             arsenal.cooldown = 0;
-            if (i % 2 == 0)
+            if (self.arsenal.current == Weapon::Shotgun)
             {
                 // The blast itself, a moment after the trigger.
                 renderer->kick(.8f);
@@ -1970,9 +1982,61 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
     }
     renderer->resetMatch();
     first("pilots.png", street, street + ahead * 7.f + Vec3{0, 2, 0});
+    {
+        // Inspect the three real outfits without a weapon, markers or
+        // foreground scenery hiding the grip, cuffs or back of the vest.
+        auto fighters = w.fighters;
+        Vec3 centre{5.7f,42.01f,94.f};
+        const Vec3 view = Vec3{-.21f,0,-1}.normalized();
+        const Vec3 right = view.cross({0,1,0});
+        for(int i=0;i<3;i++)
+        {
+            auto &o = w.fighters[size_t(6 + i == me ? 5 : 6 + i)];
+            o.motor.position = centre - Vec3{0,2,0} + right * (float(i-1)*2.12f);
+            o.yaw = yawTowards(-view + right * (.88f-.87f*i));
+            o.pitch = 0;
+            o.skin = heist::skins[i];
+            o.task = Task::None;
+            o.gear = Gear::Weapon;
+        }
+        renderer->resetMatch();
+        overlook("crew.png",rv(centre-view*7.6f + Vec3{0,-.26f,0}),rv(centre),35);
+        overlook("crew-back.png",rv(centre+view*6.9f),rv(centre),39);
+        debug = true;
+        overlook("colliders-crew.png",rv(centre-view*7.6f + Vec3{0,-.26f,0}),rv(centre),35);
+        debug = false;
+        for(int i=0;i<3;i++)
+        {
+            auto &o = w.fighters[size_t(6 + i == me ? 5 : 6 + i)];
+            Vec3 at = o.motor.position + Vec3{0,2.85f,0};
+            overlook(("outfit"+std::to_string(i)+".png").c_str(),rv(at-view*3.35f-right*1.72f),
+                     rv(at),37);
+        }
+        w.fighters = fighters;
+        renderer->resetMatch();
+    }
     // The climbing ropes: up the back of the tower and of the market.
     first("rope-tower.png", {-4, 0, 111}, {-10.5f, 16, 104});
     first("rope-market.png", {89.5f, 0, 67.8f}, {83, 12, 64});
+    {
+        // The colliders fitted to the props (F3), over a parked car and a pile.
+        auto shoot = [&](const char *name, auto pick) {
+            for (const auto &d : map->dressing)
+            {
+                if (d.solid && pick(d.model))
+                {
+                    const Vec3 side = Mat3::fromEulerYXZ({0, d.yaw + 35, 0}) * Vec3{0, 0, 1};
+                    debug = true;
+                    overlook(name, rv(d.position + side * 7.5f + Vec3{0, 4.5f, 0}), rv(d.position + Vec3{0, 1, 0}), 50);
+                    debug = false;
+                    return;
+                }
+            }
+        };
+        shoot("colliders-car.png", [](const std::string &m) { return m == "Sedan" || m == "Taxi" || m == "Police"; });
+        shoot("colliders-pile.png", [](const std::string &m) { return m == "Generator" || m == "HandTruck"; });
+        shoot("colliders-tree.png", [](const std::string &m) { return m.starts_with("trees/"); });
+    }
     {
         // Each action with its own pose: sprint, a machine, the loot overhead.
         auto pick = [&](int i) -> Fighter & { return w.fighters[size_t(6 + i == me ? 5 : 6 + i)]; };
@@ -2013,8 +2077,30 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
         capture("fp-sprint.png", matchCamera(1), true);
         self.motor.sprinting = false;
         self.task = Task::Vault;
+        self.taskTicks = taskDuration(self.task)*2/3;
         capture("fp-work.png", matchCamera(1), true);
+        self.task = Task::Station;
+        self.taskTicks = taskDuration(self.task)/3;
+        capture("fp-steal.png", matchCamera(1), true);
+        self.task = Task::Revive;
+        self.patient = int8_t(&mate-w.fighters.data());
+        const auto oldName=mate.name;
+        mate.name="Vega";
+        self.taskTicks = taskDuration(self.task)*2/3;
+        capture("fp-revive.png", matchCamera(1), true);
+        mate.name=oldName;
         self.task = Task::None;
+        self.patient = -1;
+        self.taskTicks = 0;
+        for(auto build : {Build::Light,Build::Heavy})
+        {
+            become(self,build);
+            self.gear = Gear::Grenade;
+            first(build == Build::Light ? "fp-frag.png":"fp-fire.png",street,street + ahead * 20.f + Vec3{0,3,0});
+            self.gear = Gear::Gadget;
+            first(build == Build::Light ? "fp-emitter.png":"fp-dome.png",street,street + ahead * 20.f + Vec3{0,3,0});
+        }
+        become(self,Build::Medium);
         self.gear = Gear::Grenade;
         first("fp-grenade.png", street, street + ahead * 20.f + Vec3{0, 3, 0});
         self.gear = Gear::Gadget;
@@ -2183,7 +2269,10 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
 void Application::renderShots()
 {
     std::filesystem::create_directories(options.shots);
+    const char *selectedShots = std::getenv("LASTBULLET_SHOTS");
     auto capture = [&](const char *name, const Camera3D &camera, bool hud) {
+        if(selectedShots && *selectedShots && std::string_view(selectedShots).find(name) == std::string_view::npos)
+            return;
         spectator = !hud;
         hurt = 0;
         for (int i = 0; i < 3; i++)
@@ -2200,6 +2289,7 @@ void Application::renderShots()
                     info = hudFor(camera);
                 }
                 frame.screen = ui->billboard(session ? &info : nullptr, time);
+                if (session) frame.terminal = ui->deviceScreen(info);
             }
             renderer->render(frame, *effects);
             if (hud && session)
@@ -2467,7 +2557,8 @@ void Application::renderShots()
     }
     auto oldKills = self.kills;
     self.kills = 4;
-    feedback = {yaw + 1.04f, time - .16f, time - .24f, 4, 2, "Atlas"};
+    feedback = {.damageYaw=yaw + 1.04f, .damageTime=time - .16f, .killTime=time - .24f,
+                .streak=4, .multi=2, .defeated="Atlas", .warning={}};
     hitMarker = .198f;
     effects->eliminate(self.motor.position + forwardFrom(yaw) * 7.f, gfx::skinColor(2));
     effects->hit(self.eye() + forwardFrom(yaw) * 5.f + rightFrom(yaw) * 1.5f, self.eye(), true);

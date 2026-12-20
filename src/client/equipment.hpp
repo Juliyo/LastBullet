@@ -1,0 +1,97 @@
+#pragma once
+#include "sim/world.hpp"
+
+namespace lb::gfx
+{
+// The FBX assemblies use metres. +Z points down the barrel, +X left, Y up.
+// Hip is a camera offset (right, up, forward). Sight is the *optical centre*,
+// not the highest vertex of the receiver. The last entry is the medical tool.
+struct WeaponFit
+{
+    const char *path;
+    Vec3 hip, sight;
+    float scale;
+    Vec3 grip, support;
+    float rake;
+    Vec3 feed, muzzle;
+};
+
+inline constexpr WeaponFit guns[] = {
+    {"art/equipment/Pistol.glb", {.14f,-.163f,.38f}, {0,.074f,.35f}, 1.06f,
+        {0,.025f,-.004f},{}, 21, {0,-.05f,-.02f},{0,.043f,.146f}},
+    {"art/equipment/Rifle.glb", {.164f,-.212f,.395f}, {0,.137f,.335f}, .91f,
+        {0,.028f,-.004f},{0,.06f,.29f}, 17, {0,-.056f,.16f},{0,.079f,.616f}},
+    {"art/equipment/Sniper.glb", {.17f,-.186f,.39f}, {0,.088f,.32f}, .91f,
+        {0,.018f,-.006f},{0,.012f,.28f}, 35, {0,-.002f,.14f},{0,.047f,.716f}},
+    {"art/equipment/Rocket.glb", {.19f,-.218f,.41f}, {.005f,.177f,.39f}, .74f,
+        {0,.012f,0},{.002f,.033f,.135f}, 2, {0,.095f,.29f},{0,.095f,.204f}},
+    {"art/equipment/Shotgun.glb", {.163f,-.175f,.455f}, {0,.095f,.46f}, .92f,
+        {0,.004f,-.10f},{0,.039f,.233f}, 23, {0,.02f,.015f},{0,.06f,.651f}},
+    {"art/equipment/Machine.glb", {.175f,-.241f,.408f}, {0,.207f,.36f}, .82f,
+        {0,.023f,-.011f},{0,.076f,.292f}, 19, {.092f,.021f,.06f},{0,.11f,.794f}},
+    {"art/equipment/Smg.glb", {.15f,-.237f,.416f}, {0,.166f,.325f}, .96f,
+        {0,.031f,-.007f},{0,.079f,.24f}, 22, {0,-.052f,.145f},{0,.096f,.387f}},
+    {"art/equipment/Carbine.glb", {.157f,-.228f,.403f}, {0,.182f,.33f}, .9f,
+        {0,.03f,-.01f},{0,.077f,.283f}, 23, {0,-.032f,.13f},{0,.098f,.633f}},
+    {"art/equipment/Healer.glb", {.162f,-.2f,.37f}, {0,.12f,.29f}, .86f,
+        {0,.031f,-.01f},{.025f,-.01f,.26f}, 31, {},{.009f,.03f,.724f}},
+};
+static_assert(std::size(guns) == kWeaponCount + 1);
+inline const WeaponFit &weaponFit(Weapon weapon, bool healing = false)
+{
+    return guns[healing ? kWeaponCount : size_t(weapon)];
+}
+
+struct DeviceFit
+{
+    const char *path;
+    float handheld, world;
+    Vec3 centre;
+};
+// Same assets in hand, held by another pilot, in flight and on the ground.
+inline constexpr DeviceFit frag{"art/equipment/Frag.glb", 1.08f, 3.2f, {}};
+inline constexpr DeviceFit gas{"art/equipment/Gas.glb", .88f, 2.45f, {}};
+inline constexpr DeviceFit fire{"art/equipment/Fire.glb", 1.25f, 4.f, {}};
+inline constexpr DeviceFit dome{"art/equipment/Dome.glb", 1.56f, 7.8f, {}};
+inline constexpr DeviceFit pad{"art/equipment/Pad.glb", .088f, kit::padRadius, {0,.05f,0}};
+inline constexpr DeviceFit cloak{"art/equipment/Cloak.glb", .59f, 1.f, {0,.115f,0}};
+inline const DeviceFit &deviceFit(Build build, Gear gear)
+{
+    if (gear == Gear::Grenade)
+    {
+        return build == Build::Light ? frag : build == Build::Medium ? gas : fire;
+    }
+    return build == Build::Light ? cloak : build == Build::Medium ? pad : dome;
+}
+
+// Primitive order in equipment_gloves.py. The sleeve follows the wrist
+// rather than rotating rigidly around a gun or clipping through the screen.
+enum class HandPose { Trigger, Support, Carry, Point, Open, Clamp, Grip };
+inline Vec3 wrist(HandPose pose)
+{
+    switch (pose)
+    {
+    case HandPose::Support: return {.037f,-.045f,-.066f};
+    case HandPose::Carry: return {.043f,-.055f,-.074f};
+    case HandPose::Point:
+    case HandPose::Open: return {0,0,-.09f};
+    case HandPose::Clamp: return {.032f,-.055f,-.074f};
+    default: return {-.032f,-.055f,-.074f};
+    }
+}
+
+// Packed per primitive by tools/equipment_parts.py.
+enum class Hardware : uint8_t
+{
+    Frame, Magazine, Bolt, Slide, Lever, Hammer, Rocket, Shell, Vent, Handle
+};
+
+// Articulation is entirely cosmetic. Never change when a round leaves the
+// chamber, when a magazine refills, or the server's hitscan direction.
+struct Mechanism
+{
+    Weapon weapon = Weapon::Pistol;
+    float cycle = 0, reload = 0, rack = 0, vent = 0;
+    Vec3 magazine{};
+};
+} // namespace lb::gfx

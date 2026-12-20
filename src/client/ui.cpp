@@ -196,8 +196,8 @@ struct Marker
     float size = 11;
     float near = 8; // hidden closer than this: the thing itself is enough
     float progress = -1; // a ring around the mark, 0 to 1
-    string detail;       // a second line under the label, in the tone
-    string letter;       // not empty: a round objective with this letter in it
+    string detail{};       // a second line under the label, in the tone
+    string letter{};       // not empty: a round objective with this letter in it
     bool diamond = false; // the loot on the move: a rhombus instead of a circle
     bool clear = false;   // see-through while the crosshair is on it
 };
@@ -493,6 +493,16 @@ void heistMarkers(Canvas &c, const HudInfo &h)
         {
             worldMarker(c, h, {f.motor.position + Vec3{0, 1.6f, 0}, red, "", true, .95f, 8, 3});
         }
+        // A squad mark (middle button): the event and its sound arrive, so
+        // show where it points too.
+        const auto &signal = h.feedback.pings[size_t(i)];
+        const float age = h.time - signal.since;
+        if (age >= 0 && age < kit::pingTime && f.active && (i == h.local || s.allied(h.local, i)))
+        {
+            worldMarker(c, h, {signal.at, cyan, "", false, std::min(1.f, (kit::pingTime - age) * 2),
+                               9 + 4 * std::exp(-8 * age), 0, 1 - age / kit::pingTime,
+                               i == h.local ? "TU MARCA" : f.name});
+        }
     }
 }
 
@@ -748,7 +758,8 @@ void kitBar(Canvas &c, const HudInfo &h)
             }
         }
         const Color ink = usable || busy ? WHITE : Fade(WHITE, .32f);
-        const float wait = i == 1 ? p.gadget : i == 2 ? p.grenade : 0;
+        // The specialization recharges too: count it down like the others.
+        const float wait = EquipmentControls::cooldown(p, held[i]);
         const bool counting = !usable && wait > 0;
         const Vector2 o{x + w / 2 + 4, y + 22};
         if (counting)
@@ -1351,6 +1362,11 @@ void minimap(Canvas &c, const HudInfo &h, Texture plan, int deck)
                 DrawCircleV(q, 4.6f, dark);
                 DrawCircleV(q, 3.3f, f.alive() ? pilotColor(s, i) : red);
             }
+            const auto &ping = h.feedback.pings[size_t(i)];
+            if (h.time >= ping.since && h.time - ping.since < kit::pingTime && (h.local == i || s.allied(h.local, i)))
+            {
+                spot(ping.at, cyan, 5, true);
+            }
         }
         for (int box = 0; box < heist::loots; box++)
         {
@@ -1911,6 +1927,10 @@ Interface::~Interface()
     {
         UnloadRenderTexture(board);
     }
+    if (terminal.id)
+    {
+        UnloadRenderTexture(terminal);
+    }
     UnloadFont(title);
     UnloadFont(body);
     for (auto plan : plans)
@@ -1956,6 +1976,66 @@ void Interface::loading(const std::string &text)
         c.text(text, 640, 676, 22, cyan, .5f, true, 2);
     }
     EndDrawing();
+}
+
+// Render into the face of the tablet or the medical tool. Use the same
+// authoritative progress as the HUD so interrupted actions never run on.
+Texture Interface::deviceScreen(const HudInfo &hudInfo)
+{
+    if (!hudInfo.state || hudInfo.local < 0 || hudInfo.state->match.mode != GameMode::Heist)
+    {
+        return {};
+    }
+    const auto &me = hudInfo.state->fighters[size_t(hudInfo.local)];
+    const bool stealing = me.task == Task::Station;
+    const bool reader = stealing || me.task == Task::Vault;
+    if (!me.alive() || (!reader && me.gear != Gear::Beam))
+    {
+        return {};
+    }
+    if (!terminal.id)
+    {
+        terminal = LoadRenderTexture(336,448);
+        SetTextureFilter(terminal.texture,TEXTURE_FILTER_BILINEAR);
+        SetTextureWrap(terminal.texture,TEXTURE_WRAP_CLAMP);
+    }
+    auto centre = [&](const string &str, float y, float size, Color ink, float space=1) {
+        float w=MeasureTextEx(title,str.c_str(),size,space).x;
+        DrawTextEx(title,str.c_str(),{168-w*.5f,y-size*.5f},size,space,ink);
+    };
+    BeginTextureMode(terminal);
+    ClearBackground({7,14,25,255});
+    if (reader)
+    {
+        const float k=std::clamp(float(me.taskTicks)/taskDuration(me.task),0.f,1.f);
+        const Color tone=stealing ? Color{255,113,65,255}:cyan;
+        DrawRectangle(0,0,336,62,tone);
+        centre((stealing?string("ROBO  "):string("CAJA  "))+(me.box ? "B" : "A"),31,35,dark,3);
+        for(int x=0;x<336;x+=24) DrawLine(x,62,x,448,{19,33,50,255});
+        for(int y=62;y<448;y+=24) DrawLine(0,y,336,y,{19,33,50,255});
+        const Vector2 at{168,206};
+        for(int i=0;i<32;++i)
+        {
+            float a=270+float(i)*11.25f;
+            DrawRing(at,95,111,a,a+9,4, float(i)/32<k ? tone:Color{61,79,99,255});
+        }
+        DrawRing(at,85,87,0,360,64,Fade(tone,.54f));
+        centre(std::to_string(int(k*100))+"%",206,53,WHITE);
+        centre(money(hudInfo.state->match.heist.prize()),355,39,gold);
+        DrawRectangle(24,396,288,18,{26,49,71,255});
+        DrawRectangle(24,396,int(288*k),18,tone);
+    }
+    else
+    {
+        const Color tone=me.energy<kit::beamStart ? red:mint;
+        DrawRectangle(144,54,48,153,tone);
+        DrawRectangle(94,103,148,55,tone);
+        centre(std::to_string(int(std::round(me.energy*100)))+"%",302,119,WHITE);
+        DrawRectangle(22,392,292,30,{52,75,92,255});
+        DrawRectangle(22,392,int(292*me.energy),30,tone);
+    }
+    EndTextureMode();
+    return terminal.texture;
 }
 
 // The giant screens of Distrito: the money of each squad and the last news.

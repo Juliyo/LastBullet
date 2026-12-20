@@ -16,6 +16,9 @@ namespace lb
 inline constexpr int kMaxPlayers = 9; // three squads of three
 inline constexpr int kTickRate = 60;
 inline constexpr float kTickDt = 1.f / kTickRate;
+// Shots test a capsule this wide, from the feet to the top of the motor's;
+// a hit higher than this below the eyes is a headshot.
+inline constexpr float kHitRadius = .65f, kHeadLine = .55f;
 
 struct Command
 {

@@ -3,6 +3,7 @@
 #include "core/math.hpp"
 #include <array>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -149,13 +150,30 @@ struct BarrelSpot
     uint8_t kind;
 };
 
-// A street prop drawn by the client. Its collider, if any, is among the boxes.
+// A street prop drawn by the client. A solid one collides with the convex
+// pieces fitted to its own mesh (art/colliders/<model>.json, see
+// tools/bake_colliders.cpp), placed exactly as it is drawn.
 struct Dressing
 {
-    std::string model; // art/props/<model>.glb
+    std::string model; // art/props/<model>.glb, or art/<folder>/<name>.glb for "folder/name"
     Vec3 position;     // its footprint's centre, on the floor
     float yaw;         // degrees, as the boxes
     Vec3 scale;
+    bool solid = false;
+};
+// The file drawn for a dressing model, and the name of its fitted pieces.
+inline std::string dressingFile(const std::string &model)
+{
+    return model.find('/') == std::string::npos ? "art/props/" + model + ".glb" : "art/" + model + ".glb";
+}
+inline std::string dressingStem(const std::string &model)
+{
+    return model.substr(model.rfind('/') + 1);
+}
+struct ConvexPiece
+{
+    std::vector<Vec3> points;
+    std::vector<uint16_t> faces; // triangles over the points, for the debug view
 };
 
 struct MapData
@@ -176,6 +194,8 @@ struct MapData
     std::vector<LooseProp> loose;
     std::vector<BarrelSpot> barrels;
     std::vector<Dressing> dressing;
+    // The pieces of every solid dressing model, in the model's own space.
+    std::map<std::string, std::vector<ConvexPiece>> shapes;
     std::vector<Machine> vaults, stations;
     Aabb bounds;
 

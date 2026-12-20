@@ -71,7 +71,9 @@ struct StaticModel
         Station,
         Prop,
         Suit,
-        Helmet
+        Helmet,
+        Equipment,
+        Outfit
     };
     Surface surface = Surface::Actor;
 };
@@ -92,6 +94,8 @@ class ModelLibrary
     const MaterialCatalog &catalog;
     Shader lit;
     std::map<std::string, std::unique_ptr<StaticModel>> models;
+    // LoadModel owns the mesh arrays but leaves embedded GPU images to us.
+    std::map<unsigned, Texture> embedded;
 };
 
 // One baked vertex animation set (soldier_rifle, soldier_rocket, ...).

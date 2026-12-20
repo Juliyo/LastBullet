@@ -31,7 +31,7 @@ class Scenery
     btCollisionWorld &world;
     const MapData &map;
     std::vector<std::pair<btCollisionObject *, float>> loose; // and how far each one has fallen
-    std::vector<std::unique_ptr<btBoxShape>> shapes;
+    std::vector<std::unique_ptr<btCollisionShape>> shapes;
     std::vector<std::unique_ptr<btCollisionObject>> bodies;
     std::vector<btCollisionObject *> panels;
     std::vector<bool> standing;
@@ -73,6 +73,35 @@ class Scenery
                     loose[k] = {body.get(), 0.f};
                 }
             }
+            insert(body.get());
+        }
+        // The solid props of the streets: the convex pieces fitted to the mesh,
+        // scaled, turned and placed as the client draws the model.
+        for (const auto &d : map.dressing)
+        {
+            const auto found = map.shapes.find(d.model);
+            if (!d.solid || found == map.shapes.end())
+            {
+                continue;
+            }
+            auto compound = std::make_unique<btCompoundShape>(true, int(found->second.size()));
+            for (const auto &piece : found->second)
+            {
+                auto hull = std::make_unique<btConvexHullShape>();
+                for (Vec3 p : piece.points)
+                {
+                    hull->addPoint(btVector3(p.x * d.scale.x, p.y * d.scale.y, p.z * d.scale.z), false);
+                }
+                hull->recalcLocalAabb();
+                hull->setMargin(0.f);
+                compound->addChildShape(btTransform::getIdentity(), hull.get());
+                shapes.push_back(std::move(hull));
+            }
+            auto &body = bodies.emplace_back(std::make_unique<btCollisionObject>());
+            body->setWorldTransform(btTransform(matrix(Mat3::fromEulerYXZ({0, d.yaw, 0})), vector(d.position)));
+            body->setCollisionShape(compound.get());
+            body->setUserIndex(-1);
+            shapes.push_back(std::move(compound));
             insert(body.get());
         }
         world.updateAabbs();

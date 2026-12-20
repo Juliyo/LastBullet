@@ -87,11 +87,9 @@ def solid(kind, x, y, z, w, h, d, turn=0.):
     solids.append((kind, c, w, h, d, a))
     barriers.append((kind, c, w, h, d, a))
     if kind == 'car':
-        # Shaped like the car, not its parking box: the body low and long,
-        # the cabin narrower and shorter on top, so shots past the bonnet,
-        # the boot or the sloping windows reach whoever hides there.
-        collider(kind, (c[0], y+h*.26, c[2]), (w*.97, h*.52, d*.95), (0, a, 0))
-        collider(kind, (c[0], y+h*.7, c[2]), (w*.8, h*.36, d*.5), (0, a, 0))
+        # No box: the car model parked here collides with the pieces fitted
+        # to its own mesh (tools/bake_colliders.cpp).
+        pass
     else:
         collider(kind, (c[0], y+h/2, c[2]), (w, h, d), (0, a, 0))
     if kind in ('crate', 'kiosk', 'planter', 'car') and y < 1:
@@ -423,12 +421,17 @@ def market():
     rope(place((-14, 0, 105.2)), place((-14, 24, 99.4)))  # clear of the crane at x = -9
 
 
+TREES = 4    # variants in art/trees, one on every planter
+planted = []  # (x, z, frame) of every planter: its tree goes on top
+
+
 def greenery(cars, trees):
     """Parked cars, low cover that a jump clears, and planters that are stepped on."""
     for x, z, turn in cars:
         solid('car', x, 0, z, 3.6, 3.1, 8.2, turn)
     for x, z in trees:
         solid('planter', x, 0, z, 2.6, .35, 2.6)  # under the step: walked over, never a snag
+        planted.append((x, z, frame))
 
 
 free = []     # waypoints that are dropped when something stands there
@@ -663,7 +666,8 @@ def room_for(c, w, d, a, parent=None):
     return all(math.dist(p, c) > radius+1.5 for p, _ in canisters)
 
 
-def dress(name, local, yaw, frame_, scale=None, solid_=True, parent=None):
+def dress(name, local, yaw, frame_, scale=None, solid_=True, parent=None, collide=None):
+    """solid_ keeps it clear of the rest; collide makes it block (its fitted mesh)."""
     global frame
     frame = frame_
     c = place(local)
@@ -675,10 +679,10 @@ def dress(name, local, yaw, frame_, scale=None, solid_=True, parent=None):
         return False
     if solid_ and not room_for(c, w, d, a, parent):
         return False
-    dressing.append([name, c, round(a, 2), [round(v, 3) for v in s]])
+    collide = solid_ if collide is None else collide
+    dressing.append([name, c, round(a, 2), [round(v, 3) for v in s], int(collide)])
     if solid_:
         barriers.append(('prop', c, w, h, d, a))
-        collider('prop', (c[0], h/2, c[2]), (w, h, d), (0, a, 0))
     return True
 
 
@@ -689,11 +693,11 @@ def dress_streets():
         rng = random.Random(f'{kind}{x:.1f}{z:.1f}{turn:.0f}')
         if kind == 'car':
             # One scale for the three axes: a car keeps its own shape, as long
-            # as its parking box allows. The box is the car's collider.
+            # as its parking box allows. Its mesh is its collider.
             name = rng.choice(CARS)
             pw, ph, pd = PROPS[name]
             k = min((w-.06)/pw, (d-.06)/pd)
-            dress(name, (x, 0, z), turn, sector, [k, k, k], False)
+            dress(name, (x, 0, z), turn, sector, [k, k, k], False, collide=True)
             continue
         for _ in range(2 if kind == 'crate' else 1):
             pile = rng.choice(PILES[kind])
@@ -736,6 +740,11 @@ def fill_streets():
 
 
 def bake():
+    # The trees block: trunk and crown collide with the pieces fitted to them.
+    for x, z, sector in planted:
+        k = int(abs(x*7.3+z*3.1)) % TREES
+        PROPS.setdefault(f'trees/Tree{k}', [1, 1, 1])
+        dress(f'trees/Tree{k}', (x, .35, z), (x*37+z*11) % 360, sector, [1, 1, 1], False, collide=True)
     dress_streets()
     fill_streets()
     for p, _ in nodes:

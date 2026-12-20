@@ -5,7 +5,9 @@
 #include "client/assets.hpp"
 #include "client/city.hpp"
 #include "client/effects.hpp"
+#include "client/equipment.hpp"
 #include "client/motion.hpp"
+#include "client/outfit.hpp"
 #include "sim/ragdoll.hpp"
 #include "sim/world.hpp"
 #include <array>
@@ -31,6 +33,7 @@ struct Frame
     bool colliders = false;       // debug: draw the Bullet boxes
     bool instantExposure = false; // scripted captures: no eye adaptation delay
     Texture screen{};             // what the giant screens of Distrito show
+    Texture terminal{};           // the local action or medical instrument
 };
 
 // Where the pilot of the main menu stands in each arena.
@@ -160,6 +163,17 @@ class Renderer
     float recoil = 0, bob = 0, sway = 0, lower = 0, lastSpin = 0;
     Vec3 lastForward; // view model inertia follows the look direction
     float lagYaw = 0, lagPitch = 0;
+    // The figures of the fallen: the server moves them, this tips them over.
+    struct Fallen
+    {
+        bool live = false;
+        Mat3 orient;
+        Vec3 spin, lastPosition;
+    };
+    std::array<Fallen, kMaxPlayers> fallen{};
+    void updateFallen(const Frame &f);
+    void drawColliders(const Frame &f);
+    Mat3 fallenPose(int slot, Vec3 &at, Mat3 upright) const;
     // Telekinesis: how far the hand is raised (0 to 1), and the load's sway.
     float holdIn = 0, holdYaw = 0, holdPitch = 0, holdSwing = 0;
     Vec3 holdForward, holdVelocity;
@@ -168,6 +182,7 @@ class Renderer
     float viewSprint = 0, viewWork = 0, viewGear = 0; // first person: sprint, busy hands, gadget out
     float viewDash = 0;                               // the heavy charge: weapon tucked in
     Gear shownGear = Gear::Weapon;
+    Task shownTask = Task::None;
     struct Loc
     {
         int viewPos, sunDir, sunColor, skyAmbient, groundAmbient, fogColor, fogDensity, emissiveGain, shadowTexel,
@@ -176,8 +191,11 @@ class Renderer
     } loc{};
 
     void resize();
-    void drawStatic(const StaticModel *m, const Matrix &transform, Shader shader);
+    void drawStatic(const StaticModel *m, const Matrix &transform, Shader shader, const Mechanism *action = nullptr,
+                    int only = -1, Texture screen = {});
+    void drawHand(HandPose pose, Vec3 at, Mat3 basis, float size, Vec3 elbow);
     // build: -1 outside Atraco, else the gear that tells light, medium and heavy apart.
+    bool drawOutfit(const rig::Pose &pose, Build build, Shader shader, const OutfitPose &suit);
     void drawPilot(const rig::Pose &pose, Shader shader, float bulk = 1, int build = -1);
     void drawSkinned(const VertexAnimation &clip, VertexAnimation::Instance &inst, const Matrix &transform,
                      Shader shader, const rig::Pose *pilot, bool unarmed = false);

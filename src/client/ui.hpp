@@ -119,13 +119,14 @@ class Interface
     void loading(const std::string &text);
     void demoCard(bool credits, bool hint, Arena arena);
     Texture billboard(const HudInfo *hud, float time);
+    Texture deviceScreen(const HudInfo &hud);
 
   private:
     Font title{}, body{};
     Texture logo{}, hud{}, scope{}, splash{};
     std::array<Texture, 12> plans{}; // Landing, the levels of Vértice and those of Distrito
     Shader header{};
-    RenderTexture board{};
+    RenderTexture board{}, terminal{};
     bool minimapVisible = false; // M shows it; the arena is clean without
     int focus = 0, ipIndex = 0;
     bool replace = false;
