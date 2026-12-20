@@ -733,7 +733,8 @@ void Renderer::drawGadgets(const Frame &f, Shader shader)
     for (int i = 0; i < kMaxPlayers; i++)
     {
         const auto &p = s.fighters[size_t(i)];
-        if (!p.active || p.alive() || held == i || (i == f.local && f.viewModel))
+        // The pilot's own figure too: the death camera looks at it.
+        if (!p.active || p.alive() || held == i)
         {
             continue;
         }

@@ -2,7 +2,9 @@
 #   .\scripts\build.ps1
 #   .\scripts\build.ps1 -Package -Build build-remake
 #   .\scripts\build.ps1 -Media D:\old\media
-param([switch]$Package, [string]$Media, [string]$Build = 'build')
+#   .\scripts\build.ps1 -Package -SkipTests   (the tests already passed on this build)
+#   .\scripts\build.ps1 -Package -Fast        (no tests, quicker and a little larger ZIP)
+param([switch]$Package, [string]$Media, [string]$Build = 'build', [switch]$SkipTests, [switch]$Fast)
 $ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot\.."
 try {
@@ -18,8 +20,10 @@ try {
     if ($Media -or $missing) {
         & "$PSScriptRoot\import-media.ps1" -Media $Media -Baker "$Build\LastBulletBake.exe"
     }
-    ctest --test-dir $Build --output-on-failure -j 3
-    if ($LASTEXITCODE) { throw 'Tests failed' }
+    if (!$SkipTests -and !$Fast) {
+        ctest --test-dir $Build --output-on-failure -j 3
+        if ($LASTEXITCODE) { throw 'Tests failed' }
+    }
     if ($Package) {
         cmake --install $Build --prefix dist/LastBullet
         if ($LASTEXITCODE) { throw 'Install failed' }
@@ -30,6 +34,7 @@ try {
         $prefix = (Resolve-Path -LiteralPath 'dist\LastBullet').Path + '\'
         $output = Join-Path $PWD 'LastBullet-win64.zip'
         $temp = Join-Path $PWD ("dist\LastBullet-" + [guid]::NewGuid().ToString('N') + '.zip')
+        $level = if ($Fast) { 'Fastest' } else { 'Optimal' }
         $archive = [IO.Compression.ZipFile]::Open($temp, 'Create')
         try {
             foreach ($path in (Get-Content -LiteralPath "$Build\install_manifest.txt" -Encoding UTF8)) {
@@ -38,7 +43,7 @@ try {
                     throw "Unexpected install path: $path"
                 }
                 $name = 'LastBullet/' + $full.Substring($prefix.Length).Replace('\','/')
-                [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $full, $name, 'Optimal')
+                [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $full, $name, $level)
             }
         } finally { $archive.Dispose() }
         Move-Item -LiteralPath $temp -Destination $output -Force

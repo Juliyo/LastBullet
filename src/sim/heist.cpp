@@ -505,6 +505,18 @@ void World::updateLoot(int box)
     case LootStatus::Loose: {
         // Light enough to throw far, heavy enough not to bounce about.
         tumble(h.position, h.velocity, lootRadius, .35f, heist::lootGravity);
+        // Dropped onto a medium's trampoline it springs back up.
+        for (const auto &d : state_.devices)
+        {
+            const Vec3 off = h.position - d.position;
+            if (d.kind == DeviceKind::Pad && h.velocity.y <= 0 && off.y > -.3f && off.y < 1.f &&
+                off.flat().length() < kit::padRadius)
+            {
+                h.velocity = {h.velocity.x * .6f, tuning::padLift * .7f, h.velocity.z * .6f};
+                emit({EventType::Kit, -1, -1, uint8_t(KitEvent::Bounce), 0, h.position, {}});
+                break;
+            }
+        }
         if (h.position.y < physics_->killHeight() || --h.timer == 0)
         {
             resetLoot(box, 2 * kTickRate);

@@ -895,7 +895,8 @@ void heistPrompt(Canvas &c, const HudInfo &h)
             {
                 continue;
             }
-            const Vec3 along = cable.exit - cable.entrance;
+            const Vec3 along =
+                cable.rope ? Vec3{0, cable.exit.y - cable.entrance.y, 0} : cable.exit - cable.entrance;
             const float t = std::clamp((me.motor.position - cable.entrance).dot(along) / along.lengthSq(), 0.f, 1.f);
             const Vec3 d = me.motor.position - (cable.entrance + along * t);
             if (d.flat().length() < tuning::zipReach && d.y > -tuning::zipBelow && d.y < tuning::zipAbove)
@@ -903,7 +904,7 @@ void heistPrompt(Canvas &c, const HudInfo &h)
                 c.rect(640 - 70, 432, 140, 30, Fade(dark, .84f));
                 c.rect(640 - 64, 437, 20, 20, WHITE);
                 c.text("E", 640 - 54, 447, 15, dark, .5f, true);
-                c.text("TIROLINA", 640 - 36, 447, 15, WHITE, 0, true, .8f);
+                c.text(cable.rope ? "TREPAR" : "TIROLINA", 640 - 36, 447, 15, WHITE, 0, true, .8f);
                 return;
             }
         }

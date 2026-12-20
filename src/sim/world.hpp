@@ -309,8 +309,8 @@ inline constexpr int taskDuration(Task task)
 // rocket takes several at once.
 namespace panel
 {
-inline constexpr uint8_t integrity = 160;
-inline constexpr float rocketRadius = 3.9f, fragRadius = 3.1f, barrelRadius = 5.f;
+inline constexpr uint8_t integrity = 230; // a dozen rifle rounds (it was eight)
+inline constexpr float rocketRadius = 3.3f, fragRadius = 2.6f, barrelRadius = 4.3f;
 // What the others get to know about a piece: whole, cracked or gone.
 inline constexpr int level(uint8_t left)
 {
@@ -613,7 +613,7 @@ class World
         uint32_t tick = UINT32_MAX;
         std::array<Vec3, kMaxPlayers> position{};
     };
-    static constexpr double kMaxRewind = 15; // ticks, a quarter of a second
+    static constexpr double kMaxRewind = 24; // ticks, 0.4 s: past it, as far back as allowed
     std::array<Trail, 32> trail_{};
     std::array<uint32_t, kMaxPlayers> seen_{};
     std::array<uint8_t, kMaxPlayers> burstLeft_{}; // rounds of the current burst still to go

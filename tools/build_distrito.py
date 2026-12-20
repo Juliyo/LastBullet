@@ -760,7 +760,7 @@ save('Meteor')
 
 # ------------------------------------------------------------------ cables --
 for a, b, radius, flight, *zip_line in layout.transits:
-    if not zip_line:
+    if not zip_line or zip_line[0] == 'rope':
         continue
     p, q = Vector(layout.nodes[a][0]), Vector(layout.nodes[b][0])
     ahead = Vector((q.x-p.x, 0, q.z-p.z)).normalized()
@@ -781,6 +781,25 @@ for a, b, radius, flight, *zip_line in layout.transits:
     for i in range(3):
         for k in SIDES:
             box(p+Y*.03+ahead*(i*.5-.5)+side*k*.28, (.66, .03, .16), ICE if i != 1 else WHITE, 0, r @ rotation(k*.6))
+# Climbing ropes: a davit over the edge of the roof, a thick rope down the
+# facade with knots for the hands, and the same marking on the street.
+for a, b, radius, flight, *zip_line in layout.transits:
+    if not zip_line or zip_line[0] != 'rope':
+        continue
+    p, q = Vector(layout.nodes[a][0]), Vector(layout.nodes[b][0])
+    inward = Vector((q.x-p.x, 0, q.z-p.z)).normalized()
+    side = inward.cross(Y)
+    r = rotation(atan2(inward.x, inward.z))
+    head = Vector((p.x, q.y+3.4, p.z))
+    foot = Vector((q.x, q.y, q.z))-inward*1.2
+    for k in SIDES:
+        beam(foot+side*k*.6, head+side*k*.12+Y*.2, .14, .14, STEEL, 0)
+    box(head+Y*.25, (.5, .5, .5), GOLD_METAL, .03, r)
+    box(head+Y*.25-inward*.28, (.36, .12, .04), ICE, 0, r)
+    tube(head, Vector((p.x, p.y+.35, p.z)), .09, finish('c9a46a', 3), 8)
+    for i in range(1, int((head.y-p.y)/1.6)):
+        cyl(Vector((p.x, head.y-i*1.6, p.z)), Y, .16, .14, finish('a8834e', 3), 0, 10)
+    loop(p+Y*.06, Y, radius, .05, ICE, 32)
 save('Cables')
 
 # ------------------------------------------------------------- the audience --

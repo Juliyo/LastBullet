@@ -59,6 +59,7 @@ class Application
     bool blended = false;
     float blendAlpha = 1;
     double beforeSeen = 0, afterSeen = 0; // world ticks of before and after
+    double shownSeen = 0; // the tick of the others in the last frame drawn
     uint32_t sequence = 0;
     bool jumpLatch = false, reloadLatch = false, fireLatch = false, zipLatch = false;
     float zipReach = 0; // E held after a press keeps reaching for a cable a moment longer

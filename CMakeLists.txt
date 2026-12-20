@@ -124,7 +124,10 @@ if(LB_CLIENT)
     else()
         install(FILES art/icons/LastBullet.png DESTINATION art/icons)
     endif()
-    install(DIRECTORY art/landing art/vertice art/distrito DESTINATION art FILES_MATCHING PATTERN "*.glb")
+    # The maps, the weapons and the imported props; the hosts and the stands.
+    install(DIRECTORY art/landing art/vertice art/distrito art/arsenal art/props DESTINATION art
+            FILES_MATCHING PATTERN "*.glb")
+    install(DIRECTORY art/sounds DESTINATION art FILES_MATCHING PATTERN "*.wav")
     install(DIRECTORY art/orbit DESTINATION art FILES_MATCHING PATTERN "*.jpg" PATTERN "CREDITOS.txt")
     install(FILES ${raylib_SOURCE_DIR}/LICENSE DESTINATION licenses RENAME raylib.txt)
     install(FILES ${raylib_SOURCE_DIR}/src/external/glfw/LICENSE.md DESTINATION licenses RENAME glfw.txt)

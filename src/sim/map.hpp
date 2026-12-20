@@ -92,6 +92,7 @@ struct Transit
     Vec3 entrance, exit;
     float radius;
     float flight; // seconds for the arc, zero for instantaneous travel
+    bool rope = false; // a Zip that climbs: straight up from the entrance, then over onto the exit
 };
 
 // Open, level places where the reactor core of Núcleo can appear. Each one

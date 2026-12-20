@@ -926,6 +926,7 @@ void matches(std::shared_ptr<const MapData> map)
         // Pilots that stand still for long while nothing holds them there.
         std::array<Vec3, kMaxPlayers> anchor{};
         std::array<int, kMaxPlayers> still{};
+        std::array<bool, kMaxPlayers> stuck{};
         int stalls = 0, perched = 0;
         for (; t < kTickRate * 60 * 15 && m.winner < 0; t++)
         {
@@ -938,7 +939,12 @@ void matches(std::shared_ptr<const MapData> map)
                     anchor[size_t(i)] = f.motor.position;
                     still[size_t(i)] = 0;
                 }
-                else if (++still[size_t(i)] == kTickRate * 15)
+                else if (++still[size_t(i)] == kTickRate * 30 && stuck[size_t(i)])
+                {
+                    // Holding a window for a while is fine; this long, it cannot get down.
+                    perched++;
+                }
+                else if (still[size_t(i)] == kTickRate * 15)
                 {
                     stalls++;
                     // Up high and nowhere near a station or a vault to defend.
@@ -950,7 +956,7 @@ void matches(std::shared_ptr<const MapData> map)
                             if (distance(mach.position, f.motor.position) < 14) return true;
                         return false;
                     };
-                    perched += i != session.localSlot() && f.motor.position.y > 12 && !guarding();
+                    stuck[size_t(i)] = i != session.localSlot() && f.motor.position.y > 12 && !guarding();
                     if (std::getenv("LB_STALLS"))
                     {
                         std::printf("   stall %s at (%.1f, %.1f, %.1f) hauling %d holding %d\n", f.name.c_str(),

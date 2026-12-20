@@ -1,6 +1,7 @@
 # Test the shipping client and server from a fresh directory outside
 # the project, without relying on copies of assets in the build tree.
-param([ValidateRange(1,65530)][int]$Port = 39622)
+# -Quick checks the files and plays one online Atraco instead of all eight modes.
+param([ValidateRange(1,65530)][int]$Port = 39622, [switch]$Quick)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = Split-Path -Parent $PSScriptRoot
@@ -19,7 +20,9 @@ try {
     $game = Join-Path $work 'LastBullet'
     foreach ($file in 'LastBullet.exe','LastBulletServer.exe','portable.txt','LEEME.txt',
                       'assets\maps\landing.json','art\vertice\vertice.json',
-                      'art\distrito\distrito.json','art\distrito\Cashbox.glb','assets\models.json') {
+                      'art\distrito\distrito.json','art\distrito\Cashbox.glb','assets\models.json',
+                      'art\arsenal\Rifle.glb','art\arsenal\Burst.glb','art\arsenal\Shotgun.glb',
+                      'art\props\Sedan.glb','art\sounds\announcer\start.wav','art\sounds\crowd\murmur.wav') {
         if (!(Test-Path -LiteralPath (Join-Path $game $file) -PathType Leaf)) {
             throw "Missing $file"
         }
@@ -35,6 +38,10 @@ try {
         Build = $work
         Graphics = $true
         WaitForPlayers = $true
+    }
+    if ($Quick) {
+        & "$PSScriptRoot\test-network.ps1" @options -Heist -Port $Port
+        return
     }
     foreach ($vertical in $false,$true) {
         foreach ($mode in @{}, @{ Arsenal = $true }, @{ Core = $true }) {

@@ -233,6 +233,83 @@ void weaponsAndRockets()
     CHECK(s.fighters[size_t(a)].arsenal.clip[size_t(Weapon::Rocket)] < 5);
 }
 
+// Lag compensation: a sniper shot aimed at where a running target was drawn a
+// few ticks ago lands, and the same shot without that moment misses. Tried
+// from spawns and headings until nothing stands between the two.
+void lagCompensation()
+{
+    auto map = landing();
+    // 1 hit, 0 miss, -1 something in the way.
+    auto shoot = [&](bool compensated, size_t spawn, float turn) {
+        World world(map, {.fragLimit = 5, .countdown = 0});
+        const int a = world.join("Alpha", false), b = world.join("Bravo", false);
+        world.step();
+        auto &s = world.state();
+        s.fighters[size_t(a)].motor.position = map->spawns[spawn].position;
+        const float yaw = turn;
+        s.fighters[size_t(b)].motor = s.fighters[size_t(a)].motor;
+        s.fighters[size_t(b)].motor.position += forwardFrom(yaw) * 14;
+        s.fighters[size_t(a)].protection = s.fighters[size_t(b)].protection = 0;
+        s.fighters[size_t(a)].arsenal.give(Weapon::Sniper);
+        Command shooter, runner;
+        shooter.yaw = yaw;
+        shooter.aim = true;
+        shooter.select = int8_t(Weapon::Sniper);
+        runner.yaw = yaw + kPi; // facing the shooter, running across its view
+        runner.strafe = 1;
+        std::vector<Vec3> drawn;
+        for (int i = 0; i < 40; i++)
+        {
+            shooter.sequence++;
+            runner.sequence++;
+            world.submit(a, shooter);
+            world.submit(b, runner);
+            world.step();
+            shooter.select = -1;
+            drawn.push_back(s.fighters[size_t(b)].chest());
+        }
+        // What the shooter had on screen: six ticks ago, half way to the next.
+        const Vec3 seen = lerp(drawn[drawn.size() - 7], drawn[drawn.size() - 6], .5f);
+        const Vec3 eye = s.fighters[size_t(a)].eye();
+        if (distance(drawn.back(), drawn[drawn.size() - 8]) < 1.2f || !world.physics().lineOfSight(eye, seen) ||
+            !world.physics().lineOfSight(eye, drawn.back()) || s.fighters[size_t(a)].motor.position.y < -5)
+        {
+            return -1;
+        }
+        shooter.yaw = yawTowards(seen - eye);
+        shooter.pitch = pitchTowards(seen - eye);
+        shooter.fire = true;
+        shooter.seen = compensated ? uint32_t(std::lround((double(s.tick) - 6.5) * 4)) : 0u;
+        shooter.sequence++;
+        runner.sequence++;
+        world.submit(a, shooter);
+        world.submit(b, runner);
+        world.step();
+        int hit = 0;
+        for (const auto &e : world.takeEvents())
+        {
+            hit |= e.type == EventType::Hit && e.target == b;
+        }
+        return hit;
+    };
+    int tried = 0;
+    for (size_t spawn = 0; spawn < map->spawns.size() && tried < 4; spawn++)
+    {
+        for (float turn = 0; turn < 2 * kPi && tried < 4; turn += kPi / 4)
+        {
+            const int with = shoot(true, spawn, turn);
+            if (with < 0)
+            {
+                continue;
+            }
+            tried++;
+            CHECK(with == 1);
+            CHECK(shoot(false, spawn, turn) == 0);
+        }
+    }
+    CHECK(tried == 4);
+}
+
 // Bots must keep moving: over 6 minutes per difficulty, no bot may stay within
 // 2.5 m for 6 s unless it was fighting (standing to shoot is fine).
 void botsDoNotGetStuck(std::shared_ptr<const MapData> map)
@@ -798,6 +875,7 @@ int main(int argc, char **argv)
         {"fuzzy", fuzzyMatchesOriginalRules},
         {"map", mapIsTheOriginal},
         {"spawns", everySpawnHasFloor},
+        {"lag", lagCompensation},
         {"movement", movementIsDeterministicAndBlocked},
         {"navigation", navigationReachesEveryPickup},
         {"landing-detours", replanAfterKnockback},

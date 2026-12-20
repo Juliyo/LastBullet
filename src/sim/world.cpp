@@ -761,9 +761,11 @@ void World::fire(int slot)
     std::array<bool, kMaxPlayers> moved{};
     if (seen_[size_t(slot)] > 0 && !f.bot)
     {
-        const double when = double(seen_[size_t(slot)]) * .25;
+        // A pilot further behind than the limit is put back as far as allowed,
+        // not left with no compensation at all.
+        const double when = std::max(double(seen_[size_t(slot)]) * .25, double(state_.tick) - kMaxRewind);
         const double back = double(state_.tick) - when;
-        if (back > 0 && back <= kMaxRewind)
+        if (back > 0)
         {
             for (int i = 0; i < kMaxPlayers; i++)
             {

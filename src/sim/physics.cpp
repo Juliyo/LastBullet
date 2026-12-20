@@ -273,6 +273,41 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
     {
         // Hanging from a cable: straight ahead until its end, or until the jump.
         const auto &cable = impl->transits[size_t(s.zip)];
+        if (cable.rope)
+        {
+            // Hand over hand up the facade, then over the edge onto the roof.
+            const Vec3 top{cable.entrance.x, cable.exit.y + .6f, cable.entrance.z};
+            const float climb = (cable.exit.y - cable.entrance.y) / std::max(.1f, cable.flight - .4f);
+            const bool up = s.position.y < top.y - .02f;
+            const Vec3 goal = up ? top : cable.exit + Vec3{0, .6f, 0};
+            const Vec3 left = goal - s.position;
+            const float step = (up ? climb : 7.f) * dt;
+            s.grounded = false;
+            s.airJumpUsed = false;
+            s.launchTime = .1f;
+            if (intent.jump)
+            {
+                // Kicking off the wall, back the way the pilot came.
+                s.zip = -1;
+                s.launchTime = 0;
+                s.velocity = (cable.entrance - cable.exit).flat().normalized() * 6.f + Vec3{0, jumpSpeed * .8f, 0};
+                s.portalTime = .5f;
+                result.jumped = true;
+                return result;
+            }
+            if (!up && left.length() <= step)
+            {
+                s.zip = -1;
+                s.launchTime = 0;
+                s.position = cable.exit + Vec3{0, skin, 0};
+                s.velocity = (cable.exit - cable.entrance).flat().normalized() * 2.f;
+                s.portalTime = .5f;
+                return result;
+            }
+            s.velocity = left.normalized() * (up ? climb : 7.f);
+            s.position += left.length() <= step ? left : s.velocity * dt;
+            return result;
+        }
         const Vec3 end = s.zipBack ? cable.entrance : cable.exit, start = s.zipBack ? cable.exit : cable.entrance;
         Vec3 left = end - s.position, along = end - start;
         const float speed = along.length() / cable.flight;
@@ -533,7 +568,8 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
             {
                 continue;
             }
-            const Vec3 along = cable.exit - cable.entrance;
+            // A rope hangs straight down from above its foot.
+            const Vec3 along = cable.rope ? Vec3{0, cable.exit.y - cable.entrance.y, 0} : cable.exit - cable.entrance;
             const float t = std::clamp((s.position - cable.entrance).dot(along) / along.lengthSq(), 0.f, 1.f);
             const Vec3 d = s.position - (cable.entrance + along * t);
             const float flat = d.flat().length();
@@ -549,10 +585,10 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
         if (best >= 0)
         {
             const auto &cable = impl->transits[size_t(best)];
-            const Vec3 along = cable.exit - cable.entrance;
-            bool back = intent.look.flat().dot(along.flat()) < 0;
+            const Vec3 along = cable.rope ? Vec3{0, cable.exit.y - cable.entrance.y, 0} : cable.exit - cable.entrance;
+            bool back = !cable.rope && intent.look.flat().dot(along.flat()) < 0; // a rope only goes up
             // Nothing is left that way: ride it the other way.
-            if ((back ? bestT : 1 - bestT) * along.length() < 1.5f)
+            if (!cable.rope && (back ? bestT : 1 - bestT) * along.length() < 1.5f)
             {
                 back = !back;
             }

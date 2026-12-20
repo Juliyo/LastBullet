@@ -173,6 +173,12 @@ def zipline(a, b, speed=19.):
     transits.append((node(a), node(b), 1.35, round(math.dist(a, b)/speed, 3), 'zip'))
 
 
+def rope(a, b):
+    """A climbing rope down a facade: a is its foot on the street, b where it leaves
+    the pilot on the roof. Both are already in world space. It climbs at 11 m/s."""
+    transits.append((node(a), node(b), 1.35, round((b[1]-a[1])/11+.4, 3), 'rope'))
+
+
 def canister(kind, x, y, z):
     canisters.append((place((x, y, z)), kind))
 
@@ -341,6 +347,8 @@ def skyscraper():
                           (0, -10, 40, 78), (2, 10, 24, 78)):
         canister(kind, x, y, z)
     launch((-17, 0, 58), (-half-3.6, 16, 75.5), 1.75)
+    # The roof is five flights up: a rope at the back goes straight there.
+    rope(place((-10.5, 0, 106)), place((-10.5, 40, 101.6)))
 
 
 def market():
@@ -411,6 +419,8 @@ def market():
                           (0, 3.8, 24, 96), (0, 1, 32, 81)):
         canister(kind, x, y, z)
     launch((22, 0, 59), (half+3.6, 16, 74.5), 1.75)
+    # And one at the back straight up to the building site.
+    rope(place((-14, 0, 105.2)), place((-14, 24, 99.4)))  # clear of the crane at x = -9
 
 
 def greenery(cars, trees):
@@ -557,7 +567,6 @@ for sector in range(3):
     over, hut = place((14.2, 16, 48.7), sector*120.), place((15.6, 8, 42.4))
     zipline(over, hut)
     link(over, place((11.6, 16, 47.6), sector*120.))
-    zipline(place((18.8, 8, 45.6)), place((-10.3, 16, 41.2), sector*120.+120))
     link(hut, place((15.6, 0, 53.4)), False)
     canister(0, -19, 0, 40.5)
     canister(1, 8.6, 0, 47.5)

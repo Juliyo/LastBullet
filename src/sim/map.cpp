@@ -311,7 +311,8 @@ void readArena(MapData &map, const json &root, Arena arena)
             throw std::runtime_error("arena: invalid transit");
         }
         auto kind = t.size() > 4 ? TransitKind::Zip : flight > 0 ? TransitKind::Launch : TransitKind::Portal;
-        map.transits.push_back({kind, from, to, point(from), point(to), radius, flight});
+        const bool rope = t.size() > 4 && t.at(4) == "rope";
+        map.transits.push_back({kind, from, to, point(from), point(to), radius, flight, rope});
         map.nav[size_t(from)].links = {to};
     }
     for (const auto &lamp : root.at("lights"))

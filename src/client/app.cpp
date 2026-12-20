@@ -178,6 +178,7 @@ void Application::leave()
     feedback = {};
     effects->clear();
     eyeValid = viewPortalTurn = blended = false;
+    shownSeen = 0;
     blendAlpha = 1;
     accumulator = notice = viewKick = hitMarker = hurt = aimBlend = landDip = roll = 0;
     jumpLatch = reloadLatch = fireLatch = zipLatch = false;
@@ -361,10 +362,11 @@ Command Application::sampleInput(bool active)
     c.yaw = yaw;
     c.pitch = pitch;
     c.portalTurn = viewPortalTurn;
-    if (blended)
+    // The moment on screen when the player pressed: kept from the last frame
+    // drawn, since several ticks may run before the next one.
+    if (blended && shownSeen > 0)
     {
-        const double at = beforeSeen + (afterSeen - beforeSeen) * double(blendAlpha);
-        c.seen = at > 0 ? uint32_t(std::lround(at * 4)) : 0u;
+        c.seen = uint32_t(std::lround(shownSeen * 4));
     }
     if (active)
     {
@@ -583,6 +585,10 @@ void Application::blendView(float alpha)
     {
         blendAlpha = std::clamp(alpha, 0.f, 1.f);
         blendStates(before, after, blendAlpha, kTickDt, shown);
+        // With vertical sync this frame reaches the screen one frame later:
+        // that is the picture the player reacts to.
+        const double onScreen = std::min(2.0, double(GetFrameTime()) / double(kTickDt));
+        shownSeen = beforeSeen + (afterSeen - beforeSeen) * double(blendAlpha) - onScreen;
     }
 }
 
@@ -1315,17 +1321,21 @@ Camera3D Application::matchCamera(float alpha) const
     cam.fovy = verticalFov(float(settings.fov)+rush) * zoom;
     if (!f.alive())
     {
-        // Death camera: orbit above the body.
+        // Death camera: a slow orbit round the pilot's own figure, which sits
+        // in the upper half of the screen, clear of the class cards below.
         float a = time * .3f;
-        Vec3 at = renderer->followBody(me, f.motor.position + Vec3{0, 1, 0});
-        Vec3 from = at + Vec3{std::sin(a) * 7, 6, std::cos(a) * 7};
+        // In Atraco the fallen are figures where they stand; elsewhere a body tumbles.
+        const Vec3 figure = f.motor.position + Vec3{0, 1, 0};
+        Vec3 at = s.match.mode == GameMode::Heist ? figure : renderer->followBody(me, figure);
+        Vec3 from = at + Vec3{std::sin(a) * 6.5f, 3.4f, std::cos(a) * 6.5f};
         auto hit = session->physics().raycast(at, from);
         if (hit.hit)
         {
             from = at + (from - at).normalized() * std::max(1.f, hit.distance - .4f);
         }
         cam.position = rv(from);
-        cam.target = rv(at);
+        // Aim below it by the same share of the distance, so it keeps its place on screen.
+        cam.target = rv(at - Vec3{0, 3.f * distance(from, at) / 7.34f, 0});
         return cam;
     }
     Vec3 eye = eyeValid ? lerp(eyePrevious, eyeCurrent, alpha) : f.eye();
@@ -1810,6 +1820,7 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
     overlook("ring.png", {30, 19, 60}, {70, 15, 58}, 70);
     overlook("top.png", {0, 262, 6}, {0, 0, 0}, 54);
     overlook("skyline.png", {-6, 42.5f, 102}, {50, 20, -60}, 70);
+
     // The street props, at eye height: a pile against a container and a parked car.
     for (auto [shot, model] : {std::pair{"props.png", "BarrelOld"}, std::pair{"cars.png", "Taxi"}})
     {
@@ -1959,6 +1970,9 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
     }
     renderer->resetMatch();
     first("pilots.png", street, street + ahead * 7.f + Vec3{0, 2, 0});
+    // The climbing ropes: up the back of the tower and of the market.
+    first("rope-tower.png", {-4, 0, 111}, {-10.5f, 16, 104});
+    first("rope-market.png", {89.5f, 0, 67.8f}, {83, 12, 64});
     {
         // Each action with its own pose: sprint, a machine, the loot overhead.
         auto pick = [&](int i) -> Fighter & { return w.fighters[size_t(6 + i == me ? 5 : 6 + i)]; };
