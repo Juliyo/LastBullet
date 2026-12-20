@@ -183,6 +183,7 @@ class Renderer
     Vec3 holdForward, holdVelocity;
     Weapon shownWeapon = Weapon::Pistol;
     bool shownHealer = false;
+    float viewStride = 0; // first person: how much of a walk the weapon shows
     float viewSprint = 0, viewWork = 0, viewGear = 0; // first person: sprint, busy hands, gadget out
     float viewDash = 0;                               // the heavy charge: weapon tucked in
     Gear shownGear = Gear::Weapon;

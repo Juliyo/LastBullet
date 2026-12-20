@@ -23,8 +23,10 @@ inline constexpr WeaponFit guns[] = {
         {0,.028f,-.004f},{0,.06f,.29f}, 17, {0,-.056f,.16f},{0,.079f,.616f}},
     {"art/equipment/Sniper.glb", {.17f,-.186f,.39f}, {0,.088f,.32f}, .91f,
         {0,.018f,-.006f},{0,.012f,.28f}, 35, {0,-.002f,.14f},{0,.047f,.716f}},
-    {"art/equipment/Rocket.glb", {.19f,-.218f,.41f}, {.005f,.177f,.39f}, .74f,
-        {0,.012f,0},{.002f,.033f,.135f}, 2, {0,.095f,.29f},{0,.095f,.204f}},
+    // The 2017 launcher (tools/build_arsenal.py): its own units, the grip
+    // at the origin and the tube 6.7 long, so a small scale gives 1 m.
+    {"art/arsenal/Rocket.glb", {.23f,-.26f,.37f}, {0,1.24f,.32f}, .106f,
+        {0,-.12f,-.04f},{0,-.04f,1.75f}, 16, {0,.62f,3.6f},{0,.62f,3.95f}},
     {"art/equipment/Shotgun.glb", {.163f,-.175f,.455f}, {0,.095f,.46f}, .92f,
         {0,.004f,-.10f},{0,.039f,.233f}, 23, {0,.02f,.015f},{0,.06f,.651f}},
     {"art/equipment/Machine.glb", {.175f,-.241f,.408f}, {0,.207f,.36f}, .82f,

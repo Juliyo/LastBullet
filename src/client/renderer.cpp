@@ -22,6 +22,13 @@ constexpr float kViewShrink = .425f;
 // The weapons in first person, a size up so they fill the gloves' grip.
 // Third person keeps the fit table's scale.
 constexpr float kViewGun = 1.3f;
+// The hip position is drawn this much nearer the eye: the same place on the
+// screen, the weapon and the hands larger.
+constexpr float kViewNear = .93f;
+// From the hip the weapon sits low, its sight about two thirds down the
+// screen, and points in a little towards the crosshair.
+constexpr Vec3 kViewDrop{0, -.056f, 0};
+constexpr float kViewToe = .05f;
 constexpr float kNear = .1f, kFar = 620;
 // Depth offset, in normalized device units, between stacked coplanar props.
 // About 1 cm at 20 m with the near plane above; far below a wall's thickness.
@@ -1978,9 +1985,17 @@ void Renderer::drawViewModel(const Frame &f)
     {
         return;
     }
-    // Procedural motion: walk bob, idle sway, recoil, reload and switch dips.
-    float speed = me.motor.grounded ? me.motor.velocity.flat().length() / tuning::runSpeed : 0;
-    bob += f.dt * (2 + 9 * speed);
+    // Procedural motion: footsteps, idle sway, recoil, reload and switch dips.
+    // The footsteps keep a real cadence, about 1.7 a second walking and 2.8
+    // running; one cycle of bob is two steps. They fade in and out with the
+    // speed instead of snapping, and stop in the air.
+    const float speed = me.motor.grounded ? me.motor.velocity.flat().length() / tuning::runSpeed : 0;
+    const float gaitTarget = std::min(speed, 1.4f);
+    viewStride = f.instantExposure ? gaitTarget : std::lerp(viewStride, gaitTarget, 1 - std::exp(-f.dt * 7));
+    if (speed > .03f)
+    {
+        bob = std::fmod(bob + f.dt * kPi * (1.35f + 1.45f * gaitTarget), 2 * kPi);
+    }
     sway += f.dt;
     recoil = std::max(0.f, recoil - f.dt * 6);
     lower = f.instantExposure ? 0.f : std::max(0.f, lower - f.dt * 4);
@@ -2039,21 +2054,17 @@ void Renderer::drawViewModel(const Frame &f)
     ease(viewWork, me.task != Task::None ? 1.f : 0.f, 10);
     ease(viewGear, me.gear != Gear::Weapon && me.gear != Gear::Beam ? 1.f : 0.f, 14);
     const float sprintK = viewSprint * (1 - aimK), workK = viewWork, gearK = viewGear * (1 - workK);
-    if (f.reducedMotion)
-    {
-        bob += f.dt * 3 * sprintK;
-    }
-    else
-    {
-        bob += f.dt * 5 * sprintK;
-    }
     // The view models face +Z with -X to the right, in camera space (right, up, ahead).
     const float s0 = gun.scale * kViewGun;
     const Vec3 aim{gun.sight.x * s0, -s0 * gun.sight.y, gun.sight.z};
-    Vec3 off = lerp(gun.hip, aim, aimK);
-    float bobAmount = f.reducedMotion ? 0.f : (1 - aimK * .8f) * speed;
-    off.x += std::sin(bob) * .012f * bobAmount + std::sin(sway * .9f) * .002f*(1-aimK);
-    off.y += -std::abs(std::cos(bob)) * .014f * bobAmount + std::sin(sway * 1.3f) * .002f*(1-aimK);
+    Vec3 off = lerp(gun.hip * kViewNear + kViewDrop, aim, aimK);
+    // Each footfall drops the weapon and it rises over the stride; it swings
+    // to the side of the planted foot once a cycle and rolls with it.
+    const float bobAmount = f.reducedMotion ? 0.f : (1 - aimK * .85f) * viewStride;
+    const float footfall = .5f - .5f * std::cos(2 * bob), swing = std::sin(bob);
+    off.x += swing * .011f * bobAmount + std::sin(sway * .9f) * .002f*(1-aimK);
+    off.y += -footfall * .013f * bobAmount + std::sin(sway * 1.3f) * .002f*(1-aimK);
+    off.z -= footfall * .005f * bobAmount;
     off += Vec3{-.033f,.052f,.085f} * reload;
     off.y -= lower * .17f;
     off.z -= recoil * .053f + pump * .051f + blast * .09f;
@@ -2061,7 +2072,7 @@ void Renderer::drawViewModel(const Frame &f)
     off.y += blast * .045f;
     off += Vec3{-.05f, -.05f, -.03f} * bolt + Vec3{-.04f, .03f, 0} * pump;
     off += Vec3{.02f, -.07f, -.03f} * sprintK + Vec3{.02f, -.55f, -.1f} * workK + Vec3{.06f, -.31f, -.02f} * gearK;
-    off.y -= std::abs(std::sin(bob)) * .02f * sprintK * (f.reducedMotion ? 0.f : 1.f);
+    off.y -= footfall * .016f * sprintK * (f.reducedMotion ? 0.f : 1.f);
 
     Vec3 eye = vv(f.camera.position);
     Vec3 fwd = (vv(f.camera.target) - eye).normalized();
@@ -2082,13 +2093,13 @@ void Renderer::drawViewModel(const Frame &f)
     lastForward = fwd;
     off.x -= lagYaw * .3f * (1 - aimK * .7f);
     off.y -= lagPitch * .3f * (1 - aimK * .7f);
-    float tilt = recoil * .08f + reload * .09f - lower * .4f - .38f * sprintK - .9f * workK - .25f * gearK +
+    float tilt = recoil * .08f + reload * .09f - footfall * .03f * bobAmount - lower * .4f - .38f * sprintK - .9f * workK - .25f * gearK +
                  .28f * pump + .1f * bolt + .34f * blast - .45f * viewDash;
     Vec3 fwd2 = fwd * std::cos(tilt) + upv * std::sin(tilt);
     Vec3 up2 = upv * std::cos(tilt) - fwd * std::sin(tilt);
     // Turned inwards and rolled while sprinting.
-    const float yawIn = .38f * sprintK + .2f * bolt + .25f * pump + .38f*reload,
-                roll = .42f * sprintK + .2f * gearK + .52f * bolt - .24f * pump + .08f * blast + .6f * viewDash
+    const float yawIn = kViewToe * (1 - aimK) + .38f * sprintK + .2f * bolt + .25f * pump + .38f*reload + swing * .025f * bobAmount,
+                roll = swing * .04f * bobAmount + .42f * sprintK + .2f * gearK + .52f * bolt - .24f * pump + .08f * blast + .6f * viewDash
                        + .62f*reload;
     Vec3 right2 = right * std::cos(yawIn) + fwd2 * std::sin(yawIn);
     fwd2 = fwd2 * std::cos(yawIn) - right * std::sin(yawIn);

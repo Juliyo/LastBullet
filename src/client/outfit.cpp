@@ -80,15 +80,11 @@ OutfitPose dress(const AnimationLibrary &lib, Build build, const LocalPose &loca
     auto &j = result.joint;
     const auto &rig = lib.rig(build);
     const auto &id = lib.ids();
-    // The clothes were authored on a 1.85 m reference, with variants at
-    // 85 and 115 percent. Preserve class silhouettes within a common hull.
-    const float bulk = build == Build::Light ? 1.88f : build == Build::Heavy ? 2.56f : 2.17f;
-    const float height = 2.13f + (bulk - 2.17f) * .17f;
-    const float headSize = 2.15f + (bulk - 2.17f) * .49f;
-    const float hands = 2.15f + (bulk - 2.17f) * .48f;
-    const Mat3 size{{{bulk, 0, 0}, {0, height, 0}, {0, 0, bulk}}};
-    const Mat3 unsize{{{1 / bulk, 0, 0}, {0, 1 / height, 0}, {0, 0, 1 / bulk}}};
-    const Mat3 place = facing * size, unplace = unsize * transpose(facing);
+    // The build's width is already in the skeleton's rest pose, so the
+    // world scale is the same every way.
+    const BuildShape shape = buildShape(build);
+    const float height = shape.height, headSize = shape.head, hands = shape.hands;
+    const Mat3 place = scaled(facing, height), unplace = scaled(transpose(facing), 1 / height);
     auto toWorld = [&](Vec3 p) { return feet + place * p; };
     auto toModel = [&](Vec3 p) { return unplace * (p - feet); };
 
@@ -98,8 +94,12 @@ OutfitPose dress(const AnimationLibrary &lib, Build build, const LocalPose &loca
     lib.forward(rig, locals, g);
     if (std::abs(legYaw) > 1e-4f)
     {
+        // The hips turn with the legs and the spine winds back up over all
+        // three vertebrae, so no one joint of the waist twists the clothes.
         lib.turn(g, id.pelvis, Mat3::rotationY(legYaw), g[size_t(id.pelvis)].origin);
-        lib.turn(g, id.spine1, Mat3::rotationY(-legYaw), g[size_t(id.spine1)].origin);
+        lib.turn(g, id.spine1, Mat3::rotationY(-.4f * legYaw), g[size_t(id.spine1)].origin);
+        lib.turn(g, id.spine2, Mat3::rotationY(-.35f * legYaw), g[size_t(id.spine2)].origin);
+        lib.turn(g, id.spine3, Mat3::rotationY(-.25f * legYaw), g[size_t(id.spine3)].origin);
     }
     lib.turn(g, id.spine2, Mat3::rotationX(.2f * pitch), g[size_t(id.spine2)].origin);
     lib.turn(g, id.spine3, Mat3::rotationX(.25f * pitch), g[size_t(id.spine3)].origin);
@@ -233,10 +233,11 @@ OutfitPose dress(const AnimationLibrary &lib, Build build, const LocalPose &loca
         const Frame3 m = g[size_t(b)] * rig.unbind[size_t(b)];
         if (b == id.head)
         {
-            // Helmets keep their own, rounder proportions: a uniform scale
-            // about the neck.
-            const Vec3 pivot = g[size_t(b)].origin;
-            j[size_t(b)] = {toWorld(pivot) + facing * ((m.origin - pivot) * headSize), facing * scaled(m.basis, headSize)};
+            // Helmets keep their own, rounder proportions: unwidened, and a
+            // uniform scale about the neck.
+            const Frame3 &bind = rig.plain[size_t(b)];
+            const Mat3 basis = facing * scaled(g[size_t(b)].basis * transpose(bind.basis), headSize);
+            j[size_t(b)] = {toWorld(g[size_t(b)].origin) - basis * bind.origin, basis};
             continue;
         }
         j[size_t(b)] = {toWorld(m.origin), place * m.basis};

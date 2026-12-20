@@ -59,12 +59,26 @@ struct Clip
 };
 
 // One build's skeleton in the rest space of its clothes (metres, -Z forward).
+// How big each build's clothes are drawn: world units per metre across
+// (bulk) and up (height), and the helmet and the gloves, which keep their
+// own round proportions. The clothes were authored on a 1.85 m reference.
+struct BuildShape
+{
+    float bulk, height, head, hands;
+};
+BuildShape buildShape(Build build);
+
+// The skeleton fitted to one build's clothes. The build's width is set into
+// the rest pose (bind), so the bones turn rigidly and the world scale is
+// uniform: a wider or narrower body never shears as it moves. unbind takes
+// a vertex of the clothes as authored to its bone; plain is the bind
+// before the widening.
 struct BodyRig
 {
     float scale = 1; // library metres to clothes metres
     std::array<int, kBones> parent{};
     std::array<Vec3, kBones> offset{}, rest{};
-    std::array<Frame3, kBones> bind{}, unbind{};
+    std::array<Frame3, kBones> bind{}, unbind{}, plain{};
 };
 
 // Bones by role; the same order for every build.

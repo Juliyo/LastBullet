@@ -75,7 +75,7 @@ inline constexpr float domeTime = 11.f, padTime = 30.f, fireTime = 6.f, gasTime 
 inline constexpr float fireRadius = 4.6f, gasRadius = 5.2f;
 inline constexpr int fireDamage = 13, gasDamage = 9; // five times per second
 inline constexpr float lobSpeed = 34.f, lobLift = 3.5f, lobGravity = 19.f;
-inline constexpr float domeToss = 19.f;
+inline constexpr float domeToss = 31.f; // nearly as far as a grenade
 inline constexpr float fragFuse = 2.f;
 inline constexpr float grabReach = 7.f;
 inline constexpr float scannerDelay = 18.f, scannerRange = 24.f;

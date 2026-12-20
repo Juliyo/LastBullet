@@ -314,7 +314,7 @@ void World::useGadget(int slot)
     else
     {
         // Thrown like a grenade: it opens where it comes to rest.
-        launch(slot, Shell::Dome, kit::domeToss, 4.f);
+        launch(slot, Shell::Dome, kit::domeToss, 4.5f);
         return;
     }
     emit({EventType::Kit, int8_t(slot), -1, uint8_t(what), 0, f.build == Build::Light ? f.motor.position : d.position,

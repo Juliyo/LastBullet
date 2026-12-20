@@ -1214,12 +1214,8 @@ void Application::heistAlarm(float dt)
             if(loot[size_t(robbed)].owner==self.squad) audio->play2D(gfx::Cue::Alarm,.5f);
             else audio->play(gfx::Cue::Alarm,loot[size_t(robbed)].position,1.f);
         }
-        if(!healing) aidBeep=0;
-        else if((aidBeep-=dt)<=0)
-        {
-            aidBeep=.62f;
-            audio->play2D(gfx::Cue::Mend,.42f,self.beam>=0?1.f:.84f);
-        }
+        // The healing beam is silent: the glow and the health bar say enough.
+        (void)healing;
     }
     float progress = 0;
     Vec3 where = h.position;
@@ -2011,6 +2007,31 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
             Vec3 at = o.motor.position + Vec3{0,2.85f,0};
             overlook(("outfit"+std::to_string(i)+".png").c_str(),rv(at-view*3.35f-right*1.72f),
                      rv(at),37);
+        }
+        // Running: two heavies, ahead and to the side, and a medium; a few
+        // moments of the stride.
+        const Vec3 run[] = {right * -1.f, view * -1.f, right * -1.f};
+        for(int i=0;i<3;i++)
+        {
+            auto &o = w.fighters[size_t(6 + i == me ? 5 : 6 + i)];
+            become(o, i == 2 ? Build::Medium : Build::Heavy);
+            o.skin = heist::skins[i];
+            o.gear = Gear::Weapon;
+            o.motor.position = centre - Vec3{0,2,0} + right * (float(i-1)*3.2f);
+            o.motor.velocity = run[i] * tuning::runSpeed;
+            o.motor.grounded = true;
+            o.yaw = yawTowards(right * -1.f);
+        }
+        renderer->resetMatch();
+        for(int k=0;k<6;k++)
+        {
+            for(int i=0;i<3;i++)
+            {
+                auto &o = w.fighters[size_t(6 + i == me ? 5 : 6 + i)];
+                o.motor.position += run[i] * .6f;
+            }
+            overlook(("run"+std::to_string(k)+".png").c_str(),rv(centre-view*9.f+run[0]*.6f*float(k)+Vec3{0,-.5f,0}),
+                     rv(centre+run[0]*.6f*float(k)),40);
         }
         w.fighters = fighters;
         renderer->resetMatch();

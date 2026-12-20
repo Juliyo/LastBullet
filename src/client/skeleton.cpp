@@ -57,6 +57,14 @@ Mat3 transpose(const Mat3 &m)
     return r;
 }
 
+BuildShape buildShape(Build build)
+{
+    // The 85 and 115 percent variants keep the class silhouettes within a
+    // common hull.
+    const float bulk = build == Build::Light ? 1.88f : build == Build::Heavy ? 2.56f : 2.17f;
+    return {bulk, 2.13f + (bulk - 2.17f) * .17f, 2.15f + (bulk - 2.17f) * .49f, 2.15f + (bulk - 2.17f) * .48f};
+}
+
 Frame3 Frame3::inverse() const
 {
     const Mat3 t = transpose(basis);
@@ -160,7 +168,28 @@ bool AnimationLibrary::load(const std::filesystem::path &root)
             }
             bind.origin = {m[12].get<float>(), m[13].get<float>(), m[14].get<float>()};
             rig.bind[size_t(i)] = bind;
-            rig.unbind[size_t(i)] = bind.inverse();
+        }
+        // The build's width goes into the rest pose: every joint moves out
+        // or in with the clothes, and the bones between them stay rigid.
+        const BuildShape shape = buildShape(Build(b));
+        const float across = shape.bulk / shape.height;
+        const Mat3 widen{{{across, 0, 0}, {0, 1, 0}, {0, 0, across}}};
+        rig.plain = rig.bind;
+        for (auto &bind : rig.bind)
+        {
+            bind.origin = widen * bind.origin;
+        }
+        for (int i = 0; i < kBones; i++)
+        {
+            const int p = rig.parent[size_t(i)];
+            if (p >= 0)
+            {
+                const Frame3 &up = rig.bind[size_t(p)];
+                rig.offset[size_t(i)] = transpose(up.basis) * (rig.bind[size_t(i)].origin - up.origin);
+            }
+            Frame3 unbind = rig.bind[size_t(i)].inverse();
+            unbind.basis = unbind.basis * widen;
+            rig.unbind[size_t(i)] = unbind;
         }
     }
     const auto &parents = rigs[0].parent;
@@ -278,17 +307,23 @@ LocalPose BodyMotion::update(const AnimationLibrary &lib, Build build, const Gai
     const auto &rig = lib.rig(build);
     const Clip &walk = *lib.clip("Walk_Loop"), &jog = *lib.clip("Jog_Fwd_Loop"), &dash = *lib.clip("Sprint_Loop");
     // World units in a metre of the clothes: the same height dress gives them.
-    const float bulk = build == Build::Light ? 1.88f : build == Build::Heavy ? 2.56f : 2.17f;
-    const float units = (2.13f + (bulk - 2.17f) * .17f) * rig.scale;
+    const float units = buildShape(build).height * rig.scale;
     const Vec3 step = position - last;
     const bool reset = !started || step.lengthSq() > 36 || dt > .25f;
     started = true;
     last = position;
     dt = std::clamp(dt, 0.f, .1f);
     // Strides land where the feet are: the phase follows the ground covered.
+    // A step a little shorter than the clips' own, so the feet turn over
+    // quickly enough to carry the weight at game speeds; a full run leans
+    // into the sprint's drive.
     const float pace = std::clamp((gait.speed - 4.f) / 7.f, 0.f, 1.f);
+    const float drive = std::max(gait.sprint, .2f * std::clamp((gait.speed - 11.f) / 4.f, 0.f, 1.f));
     float stride = std::lerp(walk.stride, jog.stride, pace);
-    stride = std::lerp(stride, dash.stride, gait.sprint) * units;
+    // The library's run reaches far; the legs swing a little less (the heavy
+    // shorter still) and the steps shorten to match, so the feet hold.
+    const float reach = build == Build::Heavy ? .3f : .15f;
+    stride = std::lerp(stride, dash.stride, drive) * units / 1.18f * (1 - .8f * reach);
     // Legs run along the travel, never more than a right angle from the aim;
     // backwards they play in reverse.
     float heading = std::atan2(gait.travel.x, -gait.travel.z);
@@ -297,7 +332,7 @@ LocalPose BodyMotion::update(const AnimationLibrary &lib, Build build, const Gai
     {
         heading = wrapAngle(heading - kPi);
     }
-    const float target = -std::clamp(heading, -1.25f, 1.25f) * ease(gait.run * 3);
+    const float target = -std::clamp(heading, -1.05f, 1.05f) * ease(gait.run * 3);
     legs = reset ? target : std::lerp(legs, target, 1 - std::exp(-dt * 10.f));
     back = reset ? float(backwards) : std::lerp(back, float(backwards), 1 - std::exp(-dt * 10.f));
     if (reset)
@@ -314,7 +349,15 @@ LocalPose BodyMotion::update(const AnimationLibrary &lib, Build build, const Gai
     const Clip &rest = *lib.clip("Idle_Loop");
     const LocalPose idle = lib.sample(rest, time / std::max(.5f, rest.length) + seed, true);
     LocalPose moving = blend(lib.sample(walk, walkPhase, true), lib.sample(jog, walkPhase, true), pace);
-    moving = blend(moving, lib.sample(dash, walkPhase, true), gait.sprint);
+    moving = blend(moving, lib.sample(dash, walkPhase, true), drive);
+    const auto &id = lib.ids();
+    for (int side = 0; side < 2; side++)
+    {
+        for (int bone : {id.thigh[side], id.calf[side], id.foot[side]})
+        {
+            moving.rotation[size_t(bone)] = nlerp(moving.rotation[size_t(bone)], idle.rotation[size_t(bone)], reach);
+        }
+    }
     LocalPose out = blend(idle, moving, ease(gait.run));
     const Clip &low = *lib.clip("Crouch_Idle_Loop");
     out = blend(out, lib.sample(low, time / std::max(.5f, low.length) + seed, true), ease(gait.crouch));
