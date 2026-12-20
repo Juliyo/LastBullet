@@ -1,4 +1,5 @@
 #pragma once
+#include "client/skeleton.hpp"
 #include "sim/ragdoll.hpp"
 #include "sim/world.hpp"
 #include <span>
@@ -27,6 +28,8 @@ class PilotMotion
     // hauling: both hands on the loot or on something carried.
     Mount animate(const PilotTracks &tracks, const Fighter &pilot, bool onGround, bool hauling,
                   const PhysicsWorld *physics, float time, float dt, int slot, rig::Pose &out);
+    // What the clothes' skeleton plays: the same smoothed state.
+    Gait gait(bool armed) const;
 
   private:
     bool started = false, grounded = false, usedJump = false, portal = false;
@@ -36,7 +39,7 @@ class PilotMotion
     float landAge = 1, landForce = 0, kickAge = 1, turn = 0, ready = 0;
     // Actions: sprint, hands busy on a machine or a team mate, something
     // carried over the head, the swing of a throw, a dash and a gadget.
-    float sprint = 0, work = 0, haul = 0, throwAge = 1, rush = 0, gear = 0;
+    float sprint = 0, work = 0, haul = 0, throwAge = 1, rush = 0, gear = 0, speed = 0;
     bool wasHauling = false;
 };
 } // namespace lb::gfx

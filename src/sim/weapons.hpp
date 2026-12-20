@@ -49,8 +49,9 @@ inline constexpr std::array<WeaponSpec, kWeaponCount> kWeapons{{
     {"LANZACOHETES", 0, 5, 2, .35f, 1.5f, 0, 0, 0, .05f, .85f, 0},
     {"ESCOPETA", 18, 6, 4, .92f, 1.5f, .055f, .036f, 48, .07f, .85f, 26, 10},
     {"AMETRALLADORA", 15, 70, 3, .092f, 2.6f, .042f, .02f, 130, .011f, .8f, 20},
-    // Quick and forgiving up close, it fades past mid range.
-    {"SUBFUSIL", 13, 32, 4, .08f, 1.25f, .03f, .014f, 80, .01f, .78f, 14},
+    // Quick and forgiving up close, it fades past mid range. 17 each in
+    // Atraco: 15 body shots (1.1 s) bring down a medium (250).
+    {"SUBFUSIL", 15, 32, 4, .08f, 1.25f, .03f, .014f, 80, .01f, .78f, 17},
     // Three rounds for every pull, close together; the interval is between
     // bursts (burstGap apart inside one).
     // 25 rounds; 18 each in Atraco, so 20 body shots bring down a heavy (350).

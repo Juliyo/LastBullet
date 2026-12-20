@@ -2015,9 +2015,9 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
         w.fighters = fighters;
         renderer->resetMatch();
     }
-    // The climbing ropes: up the back of the tower and of the market.
-    first("rope-tower.png", {-4, 0, 111}, {-10.5f, 16, 104});
-    first("rope-market.png", {89.5f, 0, 67.8f}, {83, 12, 64});
+    // The climbing ropes: up the front of the tower and of the market.
+    first("rope-tower.png", {17.5f, 0, 64}, {12.4f, 16, 72});
+    first("rope-market.png", {52.7f, 0, 33.9f}, {58.35f, 14, 42.9f});
     {
         // The colliders fitted to the props (F3), over a parked car and a pile.
         auto shoot = [&](const char *name, auto pick) {

@@ -161,6 +161,22 @@ rig::Pose blendPoses(const rig::Pose &a, const rig::Pose &b, float t)
     return mixPoses(a, b, t);
 }
 
+Gait PilotMotion::gait(bool armed) const
+{
+    Gait g;
+    g.run = run;
+    g.sprint = sprint;
+    g.flight = flight;
+    g.arc = arc;
+    g.crouch = work * (1 - flight);
+    g.pitch = pitch;
+    g.aim = aim;
+    g.travel = travel;
+    g.speed = speed;
+    g.armed = armed;
+    return g;
+}
+
 Mount PilotMotion::animate(const PilotTracks &tracks, const Fighter &pilot, bool onGround, bool hauling,
                            const PhysicsWorld *physics, float time, float dt, int slot, rig::Pose &out)
 {
@@ -169,7 +185,7 @@ Mount PilotMotion::animate(const PilotTracks &tracks, const Fighter &pilot, bool
     auto facing = Mat3::rotationY(-pilot.yaw);
     auto local = inverse(facing);
     Vec3 v = local * m.velocity.flat();
-    float speed = v.length();
+    speed = v.length();
     Vec3 displacement = m.position - position;
     bool reset = !started || portal != pilot.portalTurn || displacement.lengthSq() > 36 || dt > .25f;
     dt = std::clamp(dt, 0.f, .1f);

@@ -15,6 +15,7 @@ inline constexpr float capsuleHeight = 4.f; // the 2017 soldier is 3.8 units tal
 inline constexpr float eyeHeight = 3.45f;
 inline constexpr float stepHeight = .65f;
 inline constexpr float zipReach = 3.8f, zipBelow = 4.6f, zipAbove = 2.3f; // where E takes hold of a cable
+inline constexpr float ropeStandoff = .9f; // a climber hangs this far out from the rope
 inline constexpr float runSpeed = 15.f;
 inline constexpr float sprintScale = 1.2f;
 inline constexpr float padLift = 38.f; // the medium's trampoline, as high as the district's jumps

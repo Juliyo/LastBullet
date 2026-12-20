@@ -603,7 +603,9 @@ void builds(std::shared_ptr<const MapData> map)
             r.pilot(3).protection = 0;
             r.events.clear();
             const auto &victim = r.pilot(3);
-            r.shoot(0, head ? victim.eye() : victim.motor.position + Vec3{0, 1.6f, 0});
+            // At the helmet as it is drawn (the head part), or at the belly.
+            const auto &skull = hitParts(victim.build)[0];
+            r.shoot(0, head ? hitPoint(victim, (skull.a + skull.b) * .5f) : victim.motor.position + Vec3{0, 2.4f, 0});
             r.run(1);
             r.held[0].fire = false;
             for (const auto &e : r.events)

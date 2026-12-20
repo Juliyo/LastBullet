@@ -14,12 +14,14 @@ in vec2 vertexTexCoord2;
 in vec4 vertexColor;
 uniform mat4 mvp;
 uniform int surface;
-uniform mat4 joints[15];
+// The 65 bones of the clothes' skeleton, then the two gloves; two joint
+// indices are packed in each texture coordinate (tools/rig_outfits.py).
+uniform mat4 joints[67];
 mat4 skin() {
     if (surface != 6) return mat4(1.);
     ivec2 pair = ivec2(vertexTexCoord2 + .5);
-    return joints[pair.x / 16] * vertexColor.r + joints[pair.x % 16] * vertexColor.g
-         + joints[pair.y / 16] * vertexColor.b + joints[pair.y % 16] * vertexColor.a;
+    return joints[pair.x / 128] * vertexColor.r + joints[pair.x % 128] * vertexColor.g
+         + joints[pair.y / 128] * vertexColor.b + joints[pair.y % 128] * vertexColor.a;
 }
 )GLSL";
 

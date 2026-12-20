@@ -105,6 +105,9 @@ class Renderer
         rig::Pose rig{};
         rig::Pose fallen[2]{}; // body at the last two ticks
         PilotMotion motion;
+        BodyMotion body;        // the clothes' skeleton
+        LocalPose locals{};
+        bool armed = false;
         Mount mount;
         Vec3 fallVelocity, lastVelocity;
         float pendingFall = 0;
@@ -115,6 +118,7 @@ class Renderer
     std::unique_ptr<TextureCache> textures;
     std::unique_ptr<MaterialCatalog> catalog;
     std::unique_ptr<ModelLibrary> models;
+    AnimationLibrary bodies; // skeleton and clips of the clothes
     std::array<std::unique_ptr<VertexAnimation>, kClipCount> clips;
     std::array<Actor, kMaxPlayers> actors;
     std::array<std::vector<rig::Pose>, Death> keys;

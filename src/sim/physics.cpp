@@ -276,7 +276,10 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
         if (cable.rope)
         {
             // Hand over hand up the facade, then over the edge onto the roof.
-            const Vec3 top{cable.entrance.x, cable.exit.y + .6f, cable.entrance.z};
+            // The body hangs off the rope's street side, not around it, so the
+            // view is never inside the rope.
+            const Vec3 out = (cable.entrance - cable.exit).flat().normalized() * ropeStandoff;
+            const Vec3 top = Vec3{cable.entrance.x, cable.exit.y + .6f, cable.entrance.z} + out;
             const float climb = (cable.exit.y - cable.entrance.y) / std::max(.1f, cable.flight - .4f);
             const bool up = s.position.y < top.y - .02f;
             const Vec3 goal = up ? top : cable.exit + Vec3{0, .6f, 0};
@@ -594,7 +597,8 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
             }
             s.zip = int8_t(best);
             s.zipBack = back;
-            s.position = cable.entrance + along * bestT + Vec3{0, skin, 0};
+            s.position = cable.entrance + along * bestT + Vec3{0, skin, 0} +
+                         (cable.rope ? (cable.entrance - cable.exit).flat().normalized() * ropeStandoff : Vec3{});
             s.velocity = {};
             s.launchTime = .1f;
             s.grounded = false;

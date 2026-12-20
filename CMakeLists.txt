@@ -106,13 +106,14 @@ if(LB_CLIENT)
     FetchContent_MakeAvailable(raylib)
     target_compile_definitions(raylib PRIVATE SUPPORT_FILEFORMAT_JPG=1 SUPPORT_FILEFORMAT_MP3=1)
 
-    add_library(lb_animation STATIC src/client/assets.cpp src/client/motion.cpp src/client/pilot.cpp src/client/outfit.cpp)
+    add_library(lb_animation STATIC src/client/assets.cpp src/client/motion.cpp src/client/pilot.cpp src/client/outfit.cpp
+        src/client/skeleton.cpp)
     target_link_libraries(lb_animation PUBLIC lb_sim raylib PRIVATE nlohmann_json::nlohmann_json)
     target_include_directories(lb_animation SYSTEM PUBLIC ${raylib_SOURCE_DIR}/src)
     lb_warnings(lb_animation)
 
     file(GLOB client_sources CONFIGURE_DEPENDS src/client/*.cpp)
-    list(FILTER client_sources EXCLUDE REGEX "/(assets|motion|pilot|outfit)\\.cpp$")
+    list(FILTER client_sources EXCLUDE REGEX "/(assets|motion|pilot|outfit|skeleton)\\.cpp$")
     add_executable(LastBullet WIN32 ${client_sources})
     target_compile_definitions(LastBullet PRIVATE LB_VERSION="${PROJECT_VERSION}")
     target_link_libraries(LastBullet PRIVATE lb_game lb_ragdoll lb_animation nlohmann_json::nlohmann_json)
@@ -125,8 +126,10 @@ if(LB_CLIENT)
         install(FILES art/icons/LastBullet.png DESTINATION art/icons)
     endif()
     # The maps, the weapons and the imported props; the hosts and the stands.
-    install(DIRECTORY art/landing art/vertice art/distrito art/arsenal art/equipment art/outfits art/props art/trees DESTINATION art
+    install(DIRECTORY art/landing art/vertice art/distrito art/arsenal art/equipment art/outfits art/anim art/props art/trees DESTINATION art
             FILES_MATCHING PATTERN "*.glb")
+    # The clothes' skeletons and the clips that move them (tools/rig_outfits.py).
+    install(DIRECTORY art/outfits art/anim DESTINATION art FILES_MATCHING PATTERN "*.json" PATTERN "*.bin")
     install(DIRECTORY art/sounds DESTINATION art FILES_MATCHING PATTERN "*.wav")
     install(DIRECTORY art/orbit DESTINATION art FILES_MATCHING PATTERN "*.jpg" PATTERN "CREDITOS.txt")
     install(FILES ${raylib_SOURCE_DIR}/LICENSE DESTINATION licenses RENAME raylib.txt)

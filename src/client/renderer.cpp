@@ -189,6 +189,10 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     textures = std::make_unique<TextureCache>(root);
     catalog = std::make_unique<MaterialCatalog>(root / "models.json");
     models = std::make_unique<ModelLibrary>(root, *textures, *catalog, lit);
+    if (!bodies.load(root.parent_path()))
+    {
+        TraceLog(LOG_WARNING, "LastBullet: art/anim or art/outfits/*.rig.json missing, clothes are not drawn");
+    }
     city = std::make_unique<City>(*models);
     // Warm up the embedded maps before the first shot or respawn. LoadModel
     // decodes the PNGs synchronously and would stall a frame on first use.
@@ -530,7 +534,7 @@ void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader 
 bool Renderer::drawOutfit(const rig::Pose &pose, Build build, Shader shader, const OutfitPose &suit)
 {
     const auto *model = models->get(outfits[int(build)]);
-    if (!model) return false;
+    if (!model || !bodies.ready()) return false;
     // The local bounds of a sleeve or glove in the bind pose have no
     // relation to the animated position. Cull the whole fighter instead.
     if (culling)
@@ -542,7 +546,7 @@ bool Renderer::drawOutfit(const rig::Pose &pose, Build build, Shader shader, con
                 return true;
         }
     }
-    std::array<Matrix,rig::Count> transforms;
+    std::array<Matrix,kSkinJoints> transforms;
     for (size_t i = 0; i < transforms.size(); ++i)
     {
         auto &bone = suit.joint[i];
@@ -1216,10 +1220,9 @@ void Renderer::drawColliders(const Frame &f)
     {
         return;
     }
-    // The pilots: in red the capsule shots are tested against (lag
-    // compensated on the server, where they were on the shooter's screen),
-    // with the line above which a hit is a headshot; in yellow the narrower
-    // capsule that collides with the level.
+    // The pilots: in red the parts bullets hit (the head in magenta), lag
+    // compensated on the server to where they were on the shooter's screen;
+    // in yellow the capsule that collides with the level.
     for (int i = 0; i < kMaxPlayers; i++)
     {
         const auto &p = f.state->fighters[size_t(i)];
@@ -1228,15 +1231,12 @@ void Renderer::drawColliders(const Frame &f)
             continue;
         }
         const Vec3 feet = p.motor.position;
-        constexpr float hit = kHitRadius, body = tuning::capsuleRadius, tall = tuning::capsuleHeight;
-        DrawCapsuleWires(rv(feet + Vec3{0, hit, 0}), rv(feet + Vec3{0, tall - hit, 0}), hit, 8, 3, RED);
+        constexpr float body = tuning::capsuleRadius, tall = tuning::capsuleHeight;
         DrawCapsuleWires(rv(feet + Vec3{0, body, 0}), rv(feet + Vec3{0, tall - body, 0}), body, 8, 2, YELLOW);
-        const float head = p.eye().y - kHeadLine;
-        for (int k = 0; k < 16; k++)
+        for (const auto &part : hitParts(p.build))
         {
-            const float a0 = float(k) * kPi / 8, a1 = float(k + 1) * kPi / 8;
-            DrawLine3D(rv({feet.x + std::cos(a0) * hit, head, feet.z + std::sin(a0) * hit}),
-                       rv({feet.x + std::cos(a1) * hit, head, feet.z + std::sin(a1) * hit}), MAGENTA);
+            DrawCapsuleWires(rv(hitPoint(p, part.a)), rv(hitPoint(p, part.b)), part.radius, 6, 2,
+                             part.head ? MAGENTA : RED);
         }
     }
 }
@@ -1400,8 +1400,15 @@ void Renderer::poseActors(const Frame &f)
         {
             a.clip = set + 1;
             clips[size_t(a.clip)]->pose(instance(actors.front(), size_t(a.clip)), 0, 0, 0);
-            a.mount = a.motion.animate(tracks, fighter, motor.grounded || waiting,
-                                     f.state->match.hauling(i) || fighter.holding >= 0, f.physics, f.time, f.dt, i, a.rig);
+            const bool busy = f.state->match.hauling(i) || fighter.holding >= 0;
+            a.mount = a.motion.animate(tracks, fighter, motor.grounded || waiting, busy, f.physics, f.time, f.dt, i,
+                                       a.rig);
+            a.armed = !busy && fighter.task == Task::None &&
+                      (fighter.gear == Gear::Weapon || fighter.gear == Gear::Beam);
+            if (bodies.ready())
+            {
+                a.locals = a.body.update(bodies, fighter.build, a.motion.gait(a.armed), motor.position, f.time, f.dt, i);
+            }
             a.fitted = true;
             continue;
         }
@@ -1453,7 +1460,11 @@ void Renderer::drawMenuHero(const Frame &f, Shader shader, bool shadowPass)
     if(ok && f.map->arena == Arena::Distrito)
     {
         const auto &gun = weaponFit(Weapon::Assault);
-        auto suit = dress(hero,Build::Medium,Mat3::rotationY(1.165f),&gun);
+        const gfx::Clip *still = bodies.ready() ? bodies.clip("Idle_Loop") : nullptr;
+        if (!still) { drawPilot(hero, shader); return; }
+        const LocalPose locals = bodies.sample(*still, f.reducedMotion ? 0.f : f.time / still->length, true);
+        auto suit = dress(bodies, Build::Medium, locals, 0, 0, origin, Mat3::rotationY(1.165f), hero,
+                          Mat3::rotationY(1.165f), &gun);
         if (drawOutfit(hero, Build::Medium, shader, suit))
         {
             drawStatic(models->get(gun.path),compose(suit.weapon.origin,suit.weapon.basis,{1,1,1}),shader);
@@ -1535,7 +1546,9 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
                 const bool armed = !busy && fighter.task == Task::None &&
                                    (fighter.gear == Gear::Weapon || healer);
                 const float reload = std::sin(kPi * std::clamp(fighter.arsenal.reloading / spec(w).reloadTime,0.f,1.f));
-                suit = dress(a.rig, fighter.build, a.mount.rotation, armed ? &gun : nullptr, reload);
+                suit = dress(bodies, fighter.build, a.locals, a.body.legYaw(), a.motion.gait(armed).pitch,
+                             fighter.motor.position, Mat3::rotationY(-fighter.yaw), a.rig, a.mount.rotation,
+                             armed ? &gun : nullptr, reload);
                 clothed = drawOutfit(a.rig, fighter.build, shader, suit);
             }
             if (!clothed)
@@ -1670,7 +1683,9 @@ void Renderer::drawMates(const Frame &f)
             const auto &gun = weaponFit(mate.arsenal.current, mate.gear == Gear::Beam);
             const bool armed = !s.match.hauling(i) && mate.holding < 0 && mate.task == Task::None &&
                                (mate.gear == Gear::Weapon || mate.gear == Gear::Beam);
-            auto suit = dress(a.rig,mate.build,a.mount.rotation,armed ? &gun : nullptr);
+            auto suit = dress(bodies, mate.build, a.locals, a.body.legYaw(), a.motion.gait(armed).pitch,
+                              mate.motor.position, Mat3::rotationY(-mate.yaw), a.rig, a.mount.rotation,
+                              armed ? &gun : nullptr);
             if(drawOutfit(a.rig,mate.build,xray,suit)) continue;
             drawPilot(a.rig, xray, bulk, int(mate.build));
         }

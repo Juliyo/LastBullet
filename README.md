@@ -217,6 +217,14 @@ vuelve a ajustar solo los modelos que han cambiado, así que basta con añadir
 o editar un modelo. El servidor y el cliente colocan esas piezas igual que se
 dibuja el modelo. Con F3 se ven sobre la escena.
 
+El esqueleto y las animaciones de la ropa de Atraco vienen de la
+[Universal Animation Library](https://quaternius.itch.io/universal-animation-library)
+de Quaternius (CC0), guardada en `third_party/quaternius-ual/`.
+`tools/rig_outfits.py` ajusta sus 65 huesos a la ropa de cada clase, le pasa
+los pesos del maniquí y empaqueta los clips en `art/anim/`. En el juego el
+cuerpo se mueve con esos clips; el arma y los guantes van donde los pone la
+pose de juego y los brazos llegan a ellos sin estirarse.
+
 Las armas (`art/arsenal/`) son propias: `tools/build_arsenal.py` modela en
 Blender la pistola, el fusil, el francotirador, la escopeta y la ametralladora
 rotativa. El lanzacohetes sigue siendo el modelo de 2017.

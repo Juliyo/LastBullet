@@ -1,5 +1,6 @@
 #pragma once
 #include "client/equipment.hpp"
+#include "client/skeleton.hpp"
 #include "sim/ragdoll.hpp"
 
 namespace lb::gfx
@@ -18,8 +19,12 @@ struct SkinTransform
 };
 struct OutfitPose
 {
-    std::array<SkinTransform,rig::Count> joint;
+    std::array<SkinTransform,kSkinJoints> joint; // the bones, then the two gloves
     SkinTransform weapon;
 };
-OutfitPose dress(const rig::Pose &pose, Build build, Mat3 carry, const WeaponFit *gun, float reload = 0);
+// The clothes on their skeleton: the body from the clips (legs turned by
+// legYaw, spine bent by pitch), weapon and gloves where the gameplay pose
+// holds them, the arms reaching for the gloves.
+OutfitPose dress(const AnimationLibrary &lib, Build build, const LocalPose &locals, float legYaw, float pitch,
+                 Vec3 feet, Mat3 facing, const rig::Pose &pose, Mat3 carry, const WeaponFit *gun, float reload = 0);
 } // namespace lb::gfx

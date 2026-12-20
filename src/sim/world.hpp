@@ -16,9 +16,9 @@ namespace lb
 inline constexpr int kMaxPlayers = 9; // three squads of three
 inline constexpr int kTickRate = 60;
 inline constexpr float kTickDt = 1.f / kTickRate;
-// Shots test a capsule this wide, from the feet to the top of the motor's;
-// a hit higher than this below the eyes is a headshot.
-inline constexpr float kHitRadius = .65f, kHeadLine = .55f;
+// Rockets and thrown things test a capsule this wide, from the feet to the
+// top of the motor's. Bullets test the body (hitParts).
+inline constexpr float kHitRadius = .65f;
 
 struct Command
 {
@@ -547,6 +547,21 @@ struct WorldState
 };
 
 float pickupRespawnTime(PickupKind kind);
+// The body shots hit: a capsule per bone, fitted to each build's clothes as
+// they stand aiming. Local to the fighter: x to the right, y up from the
+// feet, z towards where it looks.
+struct HitPart
+{
+    Vec3 a, b;
+    float radius;
+    bool head;
+};
+inline constexpr int kHitParts = 11;
+const std::array<HitPart, kHitParts> &hitParts(Build build);
+Vec3 hitPoint(const Fighter &f, Vec3 local);
+// The nearest fighter a bullet strikes, against the body's parts.
+int hitBody(const WorldState &s, Vec3 from, Vec3 dir, float maxDistance, int ignore, float &distance, bool &head);
+float raySegment(Vec3 ro, Vec3 rd, Vec3 pa, Vec3 pb, float r);
 int hitCapsule(const WorldState &s, Vec3 from, Vec3 dir, float maxDistance, int ignore, float &distance);
 float rayCapsule(Vec3 ro, Vec3 rd, Vec3 base, float height, float r);
 
