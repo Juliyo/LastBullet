@@ -154,6 +154,73 @@ bool covers(const Prop &box, Vec3 p)
            std::abs(d.dot(box.basis.column(2))) <= box.colliderHalf.z + .01f;
 }
 
+// Something that can fall, and the machine that it is.
+void adopt(MapData &map, const Prop &p, LooseProp loose)
+{
+    for (auto *list : {&map.vaults, &map.stations})
+    {
+        for (auto &m : *list)
+        {
+            if (distance(m.position, p.colliderCenter - Vec3{0, p.colliderHalf.y, 0}) < .1f)
+            {
+                m.loose = int(map.loose.size());
+            }
+        }
+    }
+    map.loose.push_back(std::move(loose));
+}
+
+// The buildings, slab by slab: see tools/distrito_layout.py.
+void readBuildings(MapData &map, const json &slabs, const json &sites)
+{
+    for (const auto &yaw : sites)
+    {
+        map.building.yaw.push_back(yaw.get<float>());
+    }
+    if (slabs.empty() || slabs.size() > 6000 || sites.empty() || sites.size() > 64)
+    {
+        throw std::runtime_error("arena: invalid buildings");
+    }
+    auto within = [](const json &v, int count) {
+        const int i = v.get<int>();
+        if (i < 0 || i >= count)
+        {
+            throw std::runtime_error("arena: invalid slab");
+        }
+        return i;
+    };
+    for (const auto &o : slabs)
+    {
+        Slab s;
+        s.site = within(o.at(0), int(sites.size()));
+        s.tone = within(o.at(1), 4) + 1; // 0 is the building of the proving ground
+        s.corner = vector3(o.at(2));
+        s.u = vector3(o.at(3)).normalized();
+        s.v = vector3(o.at(4));
+        s.v = (s.v - s.u * s.v.dot(s.u)).normalized();
+        const Vec3 size = vector3(o.at(5));
+        s.width = size.x;
+        s.height = size.y;
+        s.depth = size.z;
+        s.stuff = Stuff(within(o.at(6), kStuffCount));
+        s.front = Finish(within(o.at(7), int(Finish::Crate) + 1));
+        s.back = Finish(within(o.at(8), int(Finish::Crate) + 1));
+        s.rim = Finish(within(o.at(9), int(Finish::Crate) + 1));
+        s.grain = o.at(10).get<float>();
+        s.loose = o.at(11).get<int>() != 0;
+        for (size_t c = 12; c < o.size(); c++)
+        {
+            s.clips.push_back(vector3(o.at(c)));
+        }
+        if (std::min({s.width, s.height, s.depth}) <= 0 || std::max({s.width, s.height, s.depth}) > 200 ||
+            !(s.grain >= 1 && s.grain <= 20))
+        {
+            throw std::runtime_error("arena: invalid slab");
+        }
+        map.building.slabs.push_back(s);
+    }
+}
+
 // What holds what: neighbours in the same wall or floor, the floor under each
 // wall, and everything heavy that would fall through a hole.
 void readStructure(MapData &map, const json &cells)
@@ -170,7 +237,17 @@ void readStructure(MapData &map, const json &cells)
         cell.column = c.at(1).get<int16_t>();
         cell.row = c.at(2).get<int16_t>();
         cell.anchored = c.at(3).get<int>() != 0;
-        cell.style = Cell::Style(std::clamp(c.at(4).get<int>(), 0, int(Cell::Floor)));
+        const int style = c.at(4).get<int>();
+        if (style < Cell::Plain || style > (map.arena == Arena::Alameda ? Cell::Fixture : Cell::Floor) ||
+            (style == Cell::Fixture) != (box(map.cells.size()).zone == "fixture"))
+        {
+            throw std::runtime_error("arena: invalid piece");
+        }
+        cell.style = Cell::Style(style);
+        if (style == Cell::Fixture && c.size() > 5)
+        {
+            cell.damageScale = uint8_t(std::clamp(c.at(5).get<int>(), 1, 8));
+        }
         if (cell.group < 0 || cell.group > 1000)
         {
             throw std::runtime_error("arena: invalid group");
@@ -217,6 +294,12 @@ void readStructure(MapData &map, const json &cells)
             continue;
         }
         LooseProp loose{int(i), {}};
+        if (!map.building.slabs.empty())
+        {
+            // The simulation says where it ends up.
+            adopt(map, p, std::move(loose));
+            continue;
+        }
         for (size_t j = 0; j < map.props.size(); j++)
         {
             const auto &o = map.props[j];
@@ -226,32 +309,51 @@ void readStructure(MapData &map, const json &cells)
                 loose.levels.push_back({top, o.zone == "slab" ? map.panelOf(j) : -1});
             }
         }
+        if (map.terrain)
+        {
+            loose.levels.push_back({map.terrain.height(p.colliderCenter.x, p.colliderCenter.z), -1});
+        }
         std::sort(loose.levels.begin(), loose.levels.end(), [](const auto &a, const auto &b) { return a.y > b.y; });
         if (loose.levels.empty() || loose.levels[0].cell < 0)
         {
             continue;
         }
-        for (auto *list : {&map.vaults, &map.stations})
-        {
-            for (auto &m : *list)
-            {
-                if (distance(m.position, p.colliderCenter - Vec3{0, p.colliderHalf.y, 0}) < .1f)
-                {
-                    m.loose = int(map.loose.size());
-                }
-            }
-        }
-        map.loose.push_back(std::move(loose));
+        adopt(map, p, std::move(loose));
     }
 }
 
 void readArena(MapData &map, const json &root, Arena arena)
 {
-    if (root.at("format") != std::string(arenaId(arena)) + (arena == Arena::Distrito ? "-2" : "-1"))
+    if (root.at("format") != std::string(arenaId(arena)) + (arena == Arena::Distrito ? "-3" : heistArena(arena) ? "-2" : "-1"))
     {
         throw std::runtime_error("Unknown arena format");
     }
     map.arena = arena;
+    if (arena == Arena::Alameda && root.contains("terrain"))
+    {
+        const auto &data = root.at("terrain");
+        auto &ground = map.terrain;
+        ground.columns = data.at("columns").get<int>();
+        ground.rows = data.at("rows").get<int>();
+        ground.step = data.at("step").get<float>();
+        const auto &heights = data.at("heights");
+        if (ground.columns < 2 || ground.rows < 2 || ground.columns > 512 || ground.rows > 512 ||
+            !(ground.step >= .25f && ground.step <= 8) || !heights.is_array() ||
+            heights.size() != size_t(ground.columns * ground.rows))
+        {
+            throw std::runtime_error("arena: invalid terrain");
+        }
+        ground.heights.reserve(heights.size());
+        for (const auto &sample : heights)
+        {
+            const float y = sample.get<float>();
+            if (!std::isfinite(y) || std::abs(y) > 400)
+            {
+                throw std::runtime_error("arena: invalid elevation");
+            }
+            ground.heights.push_back(y);
+        }
+    }
     for (const auto &box : root.at("boxes"))
     {
         Prop p;
@@ -264,7 +366,7 @@ void readArena(MapData &map, const json &root, Arena arena)
         {
             throw std::runtime_error("arena: empty box");
         }
-        if (p.zone == "chunk" || p.zone == "slab")
+        if (p.zone == "chunk" || p.zone == "slab" || (map.arena == Arena::Alameda && p.zone == "fixture"))
         {
             map.panels.push_back(int(map.props.size()));
         }
@@ -318,15 +420,24 @@ void readArena(MapData &map, const json &root, Arena arena)
     for (const auto &lamp : root.at("lights"))
     {
         map.lights.push_back({vector3(lamp.at(0)), vector3(lamp.at(1)).normalized(), vector3(lamp.at(2))});
+        if (arena == Arena::Alameda && lamp.size() > 3)
+        {
+            const int panel = lamp.at(3);
+            if (panel < 0 || size_t(panel) >= map.panels.size())
+            {
+                throw std::runtime_error("arena: invalid light mounting");
+            }
+            map.lights.back().panel = panel;
+        }
     }
-    if (arena != Arena::Distrito)
+    if (!heistArena(arena))
     {
         return;
     }
-    // Every third of the arena is the base of one squad.
+    // Each squad owns one consecutive block of start points.
     for (size_t i = 0; i < map.spawns.size(); i++)
     {
-        map.spawns[i].base = int(i * 3 / map.spawns.size());
+        map.spawns[i].base = int(i * squadCount(arena) / map.spawns.size());
     }
     for (auto [name, list] : {std::pair{"vaults", &map.vaults}, std::pair{"stations", &map.stations}})
     {
@@ -346,9 +457,22 @@ void readArena(MapData &map, const json &root, Arena arena)
         {
             map.dressing.push_back({d.at(0).get<std::string>(), vector3(d.at(1)), d.at(2).get<float>(), vector3(d.at(3)),
                                     d.size() > 4 && d.at(4).get<int>() != 0});
+            if (arena == Arena::Alameda && d.size() > 5)
+            {
+                auto &detail = map.dressing.back();
+                detail.panel = d.at(5).get<int>();
+                if (detail.solid || detail.panel < 0 || size_t(detail.panel) >= map.panels.size())
+                {
+                    throw std::runtime_error("arena: invalid facade mounting");
+                }
+            }
         }
     }
-    readStructure(map, root.at("cells"));
+    if (root.contains("slabs"))
+    {
+        readBuildings(map, root.at("slabs"), root.at("sites"));
+    }
+    readStructure(map, root.value("cells", json::array()));
     const auto &cores = root.at("cores");
     if (cores.size() != map.coreSites.size() || map.barrels.size() > 96 || !map.hostsHeist())
     {
@@ -368,11 +492,33 @@ int MapData::panelOf(size_t prop) const
     return it != panels.end() && *it == int(prop) ? int(it - panels.begin()) : -1;
 }
 
-float MapData::drop(int index, const std::vector<uint8_t> &integrity) const
+float Terrain::height(float x, float z) const
+{
+    if (!*this)
+    {
+        return 0;
+    }
+    x = std::clamp(x / step + float(columns - 1) * .5f, 0.f, float(columns - 1));
+    z = std::clamp(z / step + float(rows - 1) * .5f, 0.f, float(rows - 1));
+    const int i = std::min(int(x), columns - 2), j = std::min(int(z), rows - 2);
+    const float u = x - float(i), v = z - float(j);
+    const auto *cell = heights.data() + j * columns + i;
+    if (u + v <= 1.f)
+    {
+        return cell[0] * (1.f - u - v) + cell[1] * u + cell[columns] * v;
+    }
+    return cell[columns + 1] * (u + v - 1.f) + cell[columns] * (1.f - u) + cell[1] * (1.f - v);
+}
+
+float MapData::drop(int index, const std::vector<uint8_t> &integrity, const std::vector<float> &sunk) const
 {
     if (index < 0)
     {
         return 0;
+    }
+    if (!building.slabs.empty())
+    {
+        return size_t(index) < sunk.size() ? sunk[size_t(index)] : 0.f;
     }
     const auto &levels = loose[size_t(index)].levels;
     for (const auto &level : levels)
@@ -385,10 +531,10 @@ float MapData::drop(int index, const std::vector<uint8_t> &integrity) const
     return 0;
 }
 
-Machine MapData::placed(const Machine &m, const std::vector<uint8_t> &integrity) const
+Machine MapData::placed(const Machine &m, const std::vector<uint8_t> &integrity, const std::vector<float> &sunk) const
 {
     Machine out = m;
-    float d = drop(m.loose, integrity);
+    float d = drop(m.loose, integrity, sunk);
     out.position.y -= d;
     out.stand.y -= d;
     return out;
@@ -488,6 +634,16 @@ MapData MapData::parse(const std::string &text, std::string name)
         map.bounds.max = {std::max(map.bounds.max.x, hi.x), std::max(map.bounds.max.y, hi.y),
                           std::max(map.bounds.max.z, hi.z)};
     }
+    if (const auto &terrain = map.terrain)
+    {
+        const auto [low, high] = std::minmax_element(terrain.heights.begin(), terrain.heights.end());
+        const float x = float(terrain.columns - 1) * terrain.step * .5f;
+        const float z = float(terrain.rows - 1) * terrain.step * .5f;
+        map.bounds.min = {std::min(map.bounds.min.x, -x), std::min(map.bounds.min.y, *low),
+                          std::min(map.bounds.min.z, -z)};
+        map.bounds.max = {std::max(map.bounds.max.x, x), std::max(map.bounds.max.y, *high),
+                          std::max(map.bounds.max.z, z)};
+    }
     // Spawns had no orientation in the export: face the middle of the arena.
     Vec3 middle = (map.bounds.min + map.bounds.max) * .5f;
     for (auto &s : map.spawns)
@@ -570,6 +726,10 @@ MapData MapData::load(const std::filesystem::path &file)
 
 MapData MapData::loadArena(const std::filesystem::path &assets, Arena arena)
 {
+    if (arena == Arena::Proving)
+    {
+        return provingGround();
+    }
     const std::string id = arenaId(arena);
     return load(arena == Arena::Landing ? assets / "maps/landing.json"
                                         : assets.parent_path() / "art" / id / (id + ".json"));

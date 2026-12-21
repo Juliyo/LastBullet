@@ -117,9 +117,29 @@ class AnimationLibrary
     {
         return below[size_t(bone)][size_t(ancestor)];
     }
+    // The weapon's axes in the right hand's, as the armed clips (Rifle_*,
+    // Aim_*) hold it; hasGrip is false with clips baked before them.
+    // Each build's own, with its own armed clips (<Build>:Rifle_*), when
+    // they were baked.
+    Mat3 grip(Build build) const
+    {
+        return toMat3(fitted[size_t(build)] ? buildGrip[size_t(build)] : gripRotation);
+    }
+    bool ownClips(Build build) const
+    {
+        return fitted[size_t(build)];
+    }
+    bool hasGrip() const
+    {
+        return gripped;
+    }
 
   private:
     bool loaded = false;
+    bool gripped = false;
+    Quat gripRotation{};
+    std::array<bool, kBuildCount> fitted{};
+    std::array<Quat, kBuildCount> buildGrip{};
     std::array<BodyRig, kBuildCount> rigs{};
     std::vector<Clip> clips;
     std::array<std::string, kBones> names;
@@ -131,6 +151,7 @@ class AnimationLibrary
 struct Gait
 {
     float run = 0, sprint = 0, flight = 0, arc = 0, crouch = 0, pitch = 0, aim = 0;
+    float lowered = 0; // on the move and not shooting: the weapon at low ready
     Vec3 travel{0, 0, -1};
     float speed = 0; // world units per second
     bool armed = true;

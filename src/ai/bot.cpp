@@ -649,8 +649,8 @@ int Bot::chooseLoot() const
     {
         return mine;
     }
-    std::array<Vec3, heist::squads> centre{};
-    std::array<int, heist::squads> count{};
+    std::array<Vec3, heist::maxSquads> centre{};
+    std::array<int, heist::maxSquads> count{};
     for (const auto &o : s.fighters)
     {
         if (o.active && o.alive())
@@ -687,7 +687,7 @@ int Bot::chooseLoot() const
             value += l.owner != squad && left < d / 12 + 4 ? 400.f : 0.f; // too late for it
             break;
         }
-        for (int rival = 0; rival < heist::squads; rival++)
+        for (int rival = 0; rival < round.squads; rival++)
         {
             // No hurry to be the third squad to arrive: a vault nobody is
             // fighting over pays the same and costs nothing.

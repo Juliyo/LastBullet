@@ -6,11 +6,12 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace lb::net
 {
-inline constexpr uint32_t kProtocol = 0x4C420354; // "LB" 3.5.4, the burst rifle
+inline constexpr uint32_t kProtocol = 0x4C420355; // "LB" 3.5.5, the buildings of Distrito come down
 inline constexpr int kDefaultPort = 25610;
 inline constexpr int kCommandCopies = 4;
 
@@ -26,7 +27,9 @@ enum class Message : uint8_t
     Commands,
     Snapshot,
     Events,
-    Refused
+    Refused,
+    Ruins, // what has changed in the buildings
+    Motion // and where their falling parts are
 };
 enum class Refusal : uint8_t
 {
@@ -98,6 +101,11 @@ class Reader
     bool done() const
     {
         return good && left == 0;
+    }
+    // All that is left, for whoever knows how to read it.
+    std::span<const uint8_t> rest()
+    {
+        return {data, std::exchange(left, 0)};
     }
     unsigned u8()
     {
@@ -177,4 +185,6 @@ std::vector<uint8_t> encodeSnapshot(const WorldState &state);
 bool decodeSnapshot(Reader &r, const MapData &map, WorldState &out);
 std::vector<uint8_t> encodeEvents(uint32_t tick, std::span<const GameEvent> events);
 std::optional<std::vector<GameEvent>> decodeEvents(Reader &r);
+// The buildings write their own packets (sim/structure.hpp).
+std::vector<uint8_t> encodeRuins(Message type, std::span<const uint8_t> bytes);
 } // namespace lb::net

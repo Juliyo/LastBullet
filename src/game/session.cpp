@@ -5,7 +5,7 @@ namespace lb
 {
 namespace
 {
-constexpr const char *kBotNames[] = {"Vega", "Atlas", "Lyra", "Orion", "Nova", "Io", "Zenit", "Altair"};
+constexpr const char *kBotNames[] = {"Vega", "Atlas", "Lyra", "Orion", "Nova", "Io", "Zenit", "Altair", "Duna", "Nadir", "Sol"};
 } // namespace
 
 // -------------------------------------------------------------------- host --
@@ -18,7 +18,7 @@ HostSession::HostSession(std::shared_ptr<const MapData> map, const GameSettings 
     {
         local = world.join(localName, false);
     }
-    for (int i = 0; i < std::clamp(settings.bots, 0, capacity(settings.mode) - 1); i++)
+    for (int i = 0; i < std::clamp(settings.bots, 0, capacity(settings.mode, map->arena) - 1); i++)
     {
         int slot = world.join(kBotNames[size_t(i) % std::size(kBotNames)], true);
         if (slot >= 0)
@@ -56,6 +56,22 @@ HostSession::HostSession(std::shared_ptr<const MapData> map, const GameSettings 
         };
         h.welcome = [this](int slot) {
             return net::Welcome{slot, world.state().fighters[size_t(slot)].name, world.map().name};
+        };
+        h.greet = [this](int) {
+            std::vector<std::vector<uint8_t>> out;
+            if (const auto *building = world.physics().structure())
+            {
+                Structure::Told fresh;
+                for (const auto &packet : building->news(fresh))
+                {
+                    out.push_back(net::encodeRuins(net::Message::Ruins, packet));
+                }
+                if (server->connected() <= 1)
+                {
+                    told = std::move(fresh); // nobody else was listening
+                }
+            }
+            return out;
         };
         server = std::make_unique<net::ServerTransport>(settings.port, std::move(h));
     }
@@ -99,11 +115,22 @@ void HostSession::tick(const Command &localCommand)
         if (world.state().tick % 2 == 0)
         {
             server->broadcast(net::encodeSnapshot(world.state()), net::Channel::Unreliable);
+            if (const auto *building = world.physics().structure(); building && server->connected())
+            {
+                for (const auto &packet : building->news(told))
+                {
+                    server->broadcast(net::encodeRuins(net::Message::Ruins, packet), net::Channel::Reliable);
+                }
+                if (const auto moving = building->motion(told); !moving.empty())
+                {
+                    server->broadcast(net::encodeRuins(net::Message::Motion, moving), net::Channel::Unreliable);
+                }
+            }
         }
         server->flush();
         const auto &m = world.state().match;
         net::setDiscoveryDescription(std::string(arenaName(world.map().arena)) + " / " + modeTitle(m.mode) + "   " +
-                                     std::to_string(players()) + "/" + std::to_string(capacity(m.mode)));
+                                     std::to_string(players()) + "/" + std::to_string(capacity(m.mode, world.map().arena)));
     }
     pending.insert(pending.end(), events.begin(), events.end());
 }
@@ -138,8 +165,28 @@ void RemoteSession::pump()
         return;
     }
     transport.poll([this](net::Message type, net::Reader &r) {
+        if (type == net::Message::Ruins && !physicsWorld)
+        {
+            const auto bytes = r.rest();
+            ruins.emplace_back(bytes.begin(), bytes.end());
+            return;
+        }
         if (!mapData)
         {
+            return;
+        }
+        if (type == net::Message::Ruins || type == net::Message::Motion)
+        {
+            const auto bytes = r.rest();
+            if (auto *building = physicsWorld->structure())
+            {
+                const bool fine = type == net::Message::Ruins ? building->hear(bytes.data(), bytes.size())
+                                                              : building->follow(bytes.data(), bytes.size());
+                if (!fine && type == net::Message::Ruins)
+                {
+                    failure = "El servidor ha enviado datos no válidos";
+                }
+            }
             return;
         }
         if (type == net::Message::Snapshot)
@@ -165,6 +212,15 @@ void RemoteSession::pump()
         {
             mapData = std::make_shared<const MapData>(MapData::loadArena(findAssets(), parseArena(w.map).value()));
             physicsWorld = std::make_unique<PhysicsWorld>(*mapData);
+            if (auto *building = physicsWorld->structure())
+            {
+                building->mirror();
+                for (const auto &packet : ruins)
+                {
+                    building->hear(packet.data(), packet.size());
+                }
+            }
+            ruins.clear();
             slot = w.slot;
         }
         catch (const std::exception &e)
@@ -178,7 +234,7 @@ void RemoteSession::onSnapshot(WorldState s)
 {
     buffer.push(s);
     latest = std::move(s);
-    physicsWorld->setPanels(latest.panels);
+    physicsWorld->setPanels(latest.panels, latest.sunk);
     physicsWorld->setEnvironment(latest.environment());
     received = true;
     sinceSnapshot = 0;
@@ -228,6 +284,10 @@ void RemoteSession::tick(const Command &local)
         return;
     }
     sinceSnapshot += kTickDt;
+    if (auto *building = physicsWorld->structure())
+    {
+        building->step(kTickDt);
+    }
     buffer.advance();
     Command c = local;
     c.sequence = ++sequence;

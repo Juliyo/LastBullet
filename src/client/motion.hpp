@@ -40,6 +40,7 @@ class PilotMotion
     // Actions: sprint, hands busy on a machine or a team mate, something
     // carried over the head, the swing of a throw, a dash and a gadget.
     float sprint = 0, work = 0, haul = 0, throwAge = 1, rush = 0, gear = 0, speed = 0;
+    float lowered = 0; // the weapon carried low on the move, between shots
     bool wasHauling = false;
 };
 } // namespace lb::gfx

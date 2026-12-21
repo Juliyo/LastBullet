@@ -11,7 +11,6 @@ try {
     if (!$WorkingDirectory) { $WorkingDirectory = $PWD.Path }
     if (!$Server) { $Server = "$Build\LastBulletServer.exe" }
     if (!$Client) { $Client = "$Build\LastBullet.exe" }
-    # Atraco needs the vaults of Distrito.
     $map = if ($Heist -or $Distrito) { 'distrito' } elseif ($Vertice) { 'vertice' } else { 'landing' }
     $arguments = "--port $Port --bots $(if ($Heist) { 7 } else { 4 }) --difficulty 3 --goal 3 --map $map"
     if ($WaitForPlayers) { $arguments += ' --wait-for 2' }

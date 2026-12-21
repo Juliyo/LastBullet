@@ -36,7 +36,7 @@ void release(StaticModel &m)
 
 struct Weld
 {
-    std::vector<float> positions, normals, uv;
+    std::vector<float> positions, normals, uv, tangents;
     std::vector<unsigned char> colors;
     std::vector<unsigned short> indices;
 
@@ -67,7 +67,19 @@ struct Weld
                                                         Vector3Scale(z, n[2])));
                 positions.insert(positions.end(), {v.x, v.y, v.z});
                 normals.insert(normals.end(), {o.x, o.y, o.z});
-                uv.insert(uv.end(), {0, 0});
+                if (part->surface == StaticModel::Surface::Alameda && m.texcoords && m.tangents)
+                {
+                    uv.insert(uv.end(), m.texcoords + 2 * i, m.texcoords + 2 * i + 2);
+                    const auto *t = m.tangents + 4 * i;
+                    Matrix axes = at;
+                    axes.m12 = axes.m13 = axes.m14 = 0;
+                    auto u = Vector3Normalize(Vector3Transform({t[0], t[1], t[2]}, axes));
+                    tangents.insert(tangents.end(), {u.x, u.y, u.z, t[3]});
+                }
+                else
+                {
+                    uv.insert(uv.end(), {0, 0});
+                }
             }
             colors.insert(colors.end(), m.colors, m.colors + m.vertexCount * 4);
             const int count = m.triangleCount * 3;
@@ -95,6 +107,10 @@ struct Weld
         mesh.vertices = copy(positions);
         mesh.normals = copy(normals);
         mesh.texcoords = copy(uv);
+        if (tangents.size() == size_t(mesh.vertexCount) * 4)
+        {
+            mesh.tangents = copy(tangents);
+        }
         mesh.colors = copy(colors);
         mesh.indices = copy(indices);
         UploadMesh(&mesh, false);
@@ -106,7 +122,8 @@ struct Weld
         m.materials = static_cast<Material *>(MemAlloc(sizeof(Material)));
         m.materials[0] = sample.model.materials[sample.model.meshMaterial[0]];
         m.meshMaterial = static_cast<int *>(MemAlloc(sizeof(int)));
-        out.surface = StaticModel::Surface::Prop;
+        m.meshMaterial[0] = 0;
+        out.surface = sample.surface;
         out.bounds = GetMeshBoundingBox(mesh);
         Vector3 c = Vector3Scale(Vector3Add(out.bounds.min, out.bounds.max), .5f);
         out.spheres = {{c.x, c.y, c.z, Vector3Distance(out.bounds.min, out.bounds.max) * .5f}};
@@ -126,6 +143,7 @@ void City::clear()
         release(m);
     }
     welded.clear();
+    batches.clear();
     current = nullptr;
     seen.clear();
     cracked.clear();
@@ -139,7 +157,8 @@ const StaticModel *City::look(size_t i) const
 {
     const auto &cell = current->cells[i];
     static const char *names[] = {"Plain", "Window", "Marked"};
-    std::string name = "art/distrito/";
+    const bool alameda = current->arena == Arena::Alameda;
+    std::string name = alameda ? "art/alameda/" : "art/distrito/";
     if (cell.style == Cell::Lintel || cell.style == Cell::Floor)
     {
         name += cell.style == Cell::Lintel ? "Lintel" : "Slab";
@@ -148,7 +167,11 @@ const StaticModel *City::look(size_t i) const
     {
         name += names[size_t(cell.style)] + std::to_string(cell.row);
     }
-    return models.get(name + std::to_string(owner[size_t(cell.group)]) + ".glb");
+    if (!alameda)
+    {
+        name += std::to_string(owner[size_t(cell.group)]);
+    }
+    return models.get(name + ".glb");
 }
 
 Matrix City::placement(size_t i) const
@@ -172,7 +195,8 @@ void City::weld(size_t group)
     {
         const auto &cell = current->cells[size_t(i)];
         const auto &p = current->props[size_t(current->panels[size_t(i)])];
-        if (seen[size_t(i)] == 0)
+        // Furniture is drawn from its own model, never a concrete filler.
+        if (seen[size_t(i)] == 0 || cell.style == Cell::Fixture)
         {
             continue;
         }
@@ -196,7 +220,8 @@ void City::weld(size_t group)
             const float half[3] = {p.colliderHalf.x, p.colliderHalf.y, p.colliderHalf.z};
             Vec3 out = p.basis.column(across) * sign;
             Vec3 edge = p.colliderCenter + out * half[across];
-            mesh.add(models.get((i + n) % 2 ? "art/distrito/Torn0.glb" : "art/distrito/Torn1.glb"),
+            const std::string folder = current->arena == Arena::Alameda ? "art/alameda/" : "art/distrito/";
+            mesh.add(models.get(folder + ((i + n) % 2 ? "Torn0.glb" : "Torn1.glb")),
                      matrix(edge, out, p.basis.column(along) * (half[along] * 2),
                             p.basis.column(thick) * (half[thick] * 2 / kDepth)));
         }
@@ -212,9 +237,11 @@ void City::shatter(size_t i, const PhysicsWorld *physics)
 {
     const auto &cell = current->cells[i];
     const auto &p = current->props[size_t(current->panels[i])];
-    wrecks.push_back({p.colliderCenter, p.colliderHalf, p.basis, cell.style == Cell::Floor, cell.style == Cell::Marked});
+    const bool fixture = cell.style == Cell::Fixture;
+    const bool light = fixture && cell.damageScale >= 3;
+    wrecks.push_back({p.colliderCenter, p.colliderHalf, p.basis, cell.style == Cell::Floor, light});
     const Vec3 u = p.basis.column(0), v = p.basis.column(1), n = p.basis.column(2);
-    const int count = cell.style == Cell::Floor ? 9 : 6;
+    const int count = light ? 5 : cell.style == Cell::Floor ? 9 : 6;
     const float ground = physics ? physics->floorBelow(p.colliderCenter - Vec3{0, p.colliderHalf.y + .1f, 0}, 40) : 0.f;
     for (int k = 0; k < count; k++)
     {
@@ -228,17 +255,18 @@ void City::shatter(size_t i, const PhysicsWorld *physics)
                      n * (random.range(-.85f, .85f) * p.colliderHalf.z);
         r.velocity = n * random.range(-5, 5) + u * random.range(-2, 2) + Vec3{0, random.range(-1, 4), 0};
         r.spin = Vec3{random.range(-1, 1), random.range(-1, 1), random.range(-1, 1)}.normalized();
-        float size = random.range(.35f, 1.05f);
+        float size = fixture ? random.range(.29f, .8f) : random.range(.35f, 1.05f);
         r.size = {size * random.range(.7f, 1.3f), size * random.range(.6f, 1.f), size * random.range(.7f, 1.2f)};
-        r.life = random.range(4.f, 8.f);
+        r.life = fixture ? random.range(1.7f, 3.2f) : random.range(4.f, 8.f);
         r.floor = ground + size * .18f;
         r.angle = random.range(0, 6);
-        r.kind = cell.style == Cell::Marked ? 1 : uint8_t(k % 2 ? 0 : 2);
+        r.kind = fixture ? uint8_t(light ? 3 : 4) : cell.style == Cell::Marked ? 1 : uint8_t(k % 2 ? 0 : 2);
         pieces.push_back(r);
     }
 }
 
-void City::sync(const MapData &map, const std::vector<uint8_t> &panels, const PhysicsWorld *physics, float dt)
+void City::sync(const MapData &map, const std::vector<uint8_t> &panels, const std::vector<float> &sunk,
+                const PhysicsWorld *physics, float dt)
 {
     const bool fresh = current != &map;
     if (fresh)
@@ -248,6 +276,41 @@ void City::sync(const MapData &map, const std::vector<uint8_t> &panels, const Ph
         welded.resize(map.groups.size());
         fallen.assign(map.loose.size(), 0);
         speed.assign(map.loose.size(), 0);
+        // Keep the shared meshes and world bounds across frames. A fitting's panel
+        // controls its visibility even when only part of its building has gone.
+        if (map.arena == Arena::Alameda)
+        {
+            for (const auto &d : map.dressing)
+            {
+                auto &batch = batches[d.model];
+                if (!batch.model)
+                {
+                    batch.model = models.get(dressingFile(d.model));
+                    if (!batch.model)
+                    {
+                        continue;
+                    }
+                }
+                auto basis = Mat3::fromEulerYXZ({0, d.yaw, 0});
+                if (d.panel >= 0)
+                {
+                    // A car on a slope or a sloping roof uses the same
+                    // axes as the box it is fitted to. Keep independent
+                    // orientations for pictures on walls and flat ceilings.
+                    const auto &mount = map.props[size_t(map.panels[size_t(d.panel)])];
+                    if (mount.rotation.x != 0 || mount.rotation.z != 0)
+                    {
+                        basis = mount.basis;
+                    }
+                }
+                const Matrix transform = matrix(d.position, basis.column(0) * d.scale.x, basis.column(1) * d.scale.y,
+                                                basis.column(2) * d.scale.z);
+                const auto &box = batch.model->bounds;
+                const auto centre = Vector3Transform(Vector3Scale(Vector3Add(box.min, box.max), .5f), transform);
+                const auto size = Vector3Multiply(Vector3Subtract(box.max, box.min), {d.scale.x, d.scale.y, d.scale.z});
+                batch.instances.push_back({transform, {centre.x, centre.y, centre.z, Vector3Length(size) * .5f}, d.panel});
+            }
+        }
         owner.clear();
         for (const auto &group : map.groups)
         {
@@ -293,7 +356,7 @@ void City::sync(const MapData &map, const std::vector<uint8_t> &panels, const Ph
         cracked.clear();
         for (size_t i = 0; i < seen.size(); i++)
         {
-            if (seen[i] == 1)
+            if (seen[i] == 1 && map.cells[i].style != Cell::Fixture)
             {
                 cracked.push_back({look(i), placement(i)});
             }
@@ -309,8 +372,8 @@ void City::sync(const MapData &map, const std::vector<uint8_t> &panels, const Ph
     }
     for (size_t k = 0; k < fallen.size(); k++)
     {
-        const float target = map.drop(int(k), panels);
-        if (target < fallen[k] || fresh)
+        const float target = map.drop(int(k), panels, sunk);
+        if (target < fallen[k] || fresh || !map.building.slabs.empty())
         {
             fallen[k] = target;
             speed[k] = 0;

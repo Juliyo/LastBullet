@@ -1,8 +1,9 @@
 #pragma once
-// The buildings of Distrito on screen. Each wall and floor is a single mesh
+// The buildings of the heist arenas on screen. Each wall and floor is a single mesh
 // welded from the pieces that are still standing, rebuilt when one breaks.
 #include "client/assets.hpp"
 #include "sim/world.hpp"
+#include <map>
 
 namespace lb::gfx
 {
@@ -13,7 +14,7 @@ class City
     {
         Vec3 centre, half;
         Mat3 basis;
-        bool floor = false, plaster = false;
+        bool floor = false, furnishing = false;
     };
     struct Rubble
     {
@@ -30,7 +31,8 @@ class City
     City &operator=(const City &) = delete;
 
     // Follows the state of the round. An empty list means nothing is broken.
-    void sync(const MapData &map, const std::vector<uint8_t> &panels, const PhysicsWorld *physics, float dt);
+    void sync(const MapData &map, const std::vector<uint8_t> &panels, const std::vector<float> &sunk,
+              const PhysicsWorld *physics, float dt);
     void clear();
 
     // Meshes changed since the last call: whatever was cached is out of date.
@@ -42,9 +44,28 @@ class City
     {
         return std::exchange(wrecks, {});
     }
+    int integrity(int panel) const
+    {
+        return panel < 0 ? 2 : seen[size_t(panel)];
+    }
     const std::vector<StaticModel> &walls() const
     {
         return welded;
+    }
+    struct Instance
+    {
+        Matrix transform;
+        Vector4 sphere;
+        int panel;
+    };
+    struct Batch
+    {
+        const StaticModel *model = nullptr;
+        std::vector<Instance> instances;
+    };
+    const auto &fittings() const
+    {
+        return batches;
     }
     struct Cracked
     {
@@ -70,6 +91,7 @@ class City
     const MapData *current = nullptr;
     std::vector<uint8_t> seen; // 0 gone, 1 cracked, 2 whole
     std::vector<StaticModel> welded;
+    std::map<std::string, Batch> batches;
     std::vector<int> owner; // whose colours each group wears
     std::vector<Cracked> cracked;
     std::vector<Rubble> pieces;

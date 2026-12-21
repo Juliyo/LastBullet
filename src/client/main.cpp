@@ -13,6 +13,12 @@ extern "C" __declspec(dllimport) int __stdcall MessageBoxA(void *, const char *,
 int main(int argc, char **argv)
 {
     lb::client::Options options;
+#ifdef LB_RANGE
+    options.range = true;
+#endif
+#ifdef LB_PROVING
+    options.proving = true;
+#endif
     for (int i = 1; i < argc; i++)
     {
         if (!std::strcmp(argv[i], "--smoke"))
@@ -67,7 +73,7 @@ int main(int argc, char **argv)
             options.arena = lb::parseArena(argv[++i]);
             if (!options.arena)
             {
-                std::fprintf(stderr, "Expected --map landing, --map vertice or --map distrito\n");
+                std::fprintf(stderr, "Expected --map landing, vertice or distrito\n");
                 return 2;
             }
         }
@@ -83,6 +89,26 @@ int main(int argc, char **argv)
             options.width = w;
             options.height = h;
         }
+        else if (!std::strcmp(argv[i], "--range"))
+        {
+            options.range = true;
+        }
+        else if (!std::strcmp(argv[i], "--range-shots") && i + 1 < argc)
+        {
+            // Developer check: the range's animations captured, then exit.
+            options.range = true;
+            options.rangeShots = argv[++i];
+        }
+        else if (!std::strcmp(argv[i], "--demolition"))
+        {
+            options.proving = true;
+        }
+        else if (!std::strcmp(argv[i], "--demolition-shots") && i + 1 < argc)
+        {
+            // Developer check: a script brings the building down, frame by frame.
+            options.proving = true;
+            options.provingShots = argv[++i];
+        }
         else if (!std::strcmp(argv[i], "--quick-shots"))
         {
             options.quickShots = true;
@@ -95,7 +121,7 @@ int main(int argc, char **argv)
         {
             std::fprintf(stderr, "LastBullet [--name NAME] [--connect HOST[:PORT]] [--mute] [--size WxH]\n"
                                  "           [--map landing|vertice|distrito] [--demo] [--smoke]\n"
-                                 "           [--shots DIR [--quick-shots]]\n");
+                                 "           [--shots DIR [--quick-shots]] [--range] [--demolition]\n");
             return !std::strcmp(argv[i], "--help") ? 0 : 2;
         }
     }

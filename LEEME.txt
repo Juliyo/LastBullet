@@ -12,6 +12,40 @@ Para jugar
    en Distrito con ocho bots, para completar las tres escuadras.
    Ver demo o F8 en el menú muestra una partida en el mapa elegido.
 
+Campo de pruebas
+-----------------
+
+LastBulletRange.exe abre un campo de entrenamiento en Distrito: las seis
+armas de las clases, cinco dianas que se levantan al caer y las tres
+clases repitiendo cada una de sus animaciones.
+
+  4 a 9      cambiar de arma (cada una con su clase)
+  N / B      siguiente / anterior animación de los personajes
+  G          arma principal o secundaria de los personajes
+  T          ajustar a mano el arma en primera persona:
+             flechas e Inicio / Fin la mueven, J / L la giran,
+             I / K la inclinan, Mayús da pasos grandes,
+             Retroceso vuelve a los valores originales e Intro
+             guarda los valores en ajustes_armas.txt
+  H          ocultar o mostrar la ayuda
+
+Zona de demolición
+------------------
+
+LastBulletDemolition.exe abre un patio sin enemigos con un edificio de
+tres plantas que se puede derribar: cada pared, forjado y pilar soporta
+peso, y lo que se queda sin apoyo se comba, se parte y cae.
+
+  4 a 9      cambiar de arma (9: lanzacohetes)
+  C / V      poner una carga donde miras / detonarlas todas
+  B          reconstruir el edificio
+  G          ver los esfuerzos: azul descargado, rojo a punto de romper
+  T          cámara lenta
+  H          ocultar o mostrar la ayuda
+
+Con LastBulletDemolition.exe --map distrito, la misma prueba se abre en
+Distrito, también sin enemigos.
+
 Para jugar con amigos
 ----------------------
 
@@ -75,7 +109,9 @@ borde los botines que quedan fuera de la vista.
   - Cada baja suma 250 $ a la escuadra.
   - Mantén E junto a un compañero abatido para reanimarlo.
   - Si cae la escuadra entera, pierde un 4 % de su dinero.
-  - Los tabiques con una marca roja se rompen a tiros o con un cohete.
+  - En Distrito se derriban los edificios enteros: muros, suelos, pilares,
+    pasarelas y azoteas. Lo que pierde su apoyo cae, con las cajas fuertes,
+    las estaciones y los cables que sostuviera. Cada ronda empieza intacta.
   - Una caja que nadie abre en 100 segundos se traslada a otro lugar.
   - Gana la primera escuadra que llega al objetivo, 40.000 $ por
     defecto, o la que más dinero tiene al acabar los 10 minutos.

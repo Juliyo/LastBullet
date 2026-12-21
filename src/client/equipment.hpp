@@ -4,7 +4,7 @@
 namespace lb::gfx
 {
 // The FBX assemblies use metres. +Z points down the barrel, +X left, Y up.
-// Hip is a camera offset (right, up, forward). Sight is the *optical centre*,
+// Hip is where its origin sits from the eye at the hip (right, up, forward). Sight is the *optical centre*,
 // not the highest vertex of the receiver. The last entry is the medical tool.
 struct WeaponFit
 {
@@ -14,28 +14,34 @@ struct WeaponFit
     Vec3 grip, support;
     float rake;
     Vec3 feed, muzzle;
+    // Turned in to the left at the hip (radians, negative outwards).
+    float toe = -.1f;
+    // Rolled at the hip, the top to the left (radians).
+    float cant = 0;
 };
 
+// The six weapons of the builds as set by hand in the training range
+// (LastBulletRange, T); the others keep the default turn.
 inline constexpr WeaponFit guns[] = {
-    {"art/equipment/Pistol.glb", {.14f,-.163f,.38f}, {0,.074f,.35f}, 1.06f,
+    {"art/equipment/Pistol.glb", {.052f,-.2f,.121f}, {0,.074f,.35f}, 1.06f,
         {0,.025f,-.004f},{}, 21, {0,-.05f,-.02f},{0,.043f,.146f}},
-    {"art/equipment/Rifle.glb", {.164f,-.212f,.395f}, {0,.137f,.335f}, .91f,
+    {"art/equipment/Rifle.glb", {.066f,-.229f,.13f}, {0,.137f,.335f}, .91f,
         {0,.028f,-.004f},{0,.06f,.29f}, 17, {0,-.056f,.16f},{0,.079f,.616f}},
-    {"art/equipment/Sniper.glb", {.17f,-.186f,.39f}, {0,.088f,.32f}, .91f,
-        {0,.018f,-.006f},{0,.012f,.28f}, 35, {0,-.002f,.14f},{0,.047f,.716f}},
+    {"art/equipment/Sniper.glb", {.092f,-.182f,.268f}, {0,.088f,.32f}, .91f,
+        {0,.018f,-.006f},{0,.012f,.28f}, 35, {0,-.002f,.14f},{0,.047f,.716f}, .075f},
     // The 2017 launcher (tools/build_arsenal.py): its own units, the grip
     // at the origin and the tube 6.7 long, so a small scale gives 1 m.
-    {"art/arsenal/Rocket.glb", {.23f,-.26f,.37f}, {0,1.24f,.32f}, .106f,
-        {0,-.12f,-.04f},{0,-.04f,1.75f}, 16, {0,.62f,3.6f},{0,.62f,3.95f}},
-    {"art/equipment/Shotgun.glb", {.163f,-.175f,.455f}, {0,.095f,.46f}, .92f,
-        {0,.004f,-.10f},{0,.039f,.233f}, 23, {0,.02f,.015f},{0,.06f,.651f}},
-    {"art/equipment/Machine.glb", {.175f,-.241f,.408f}, {0,.207f,.36f}, .82f,
-        {0,.023f,-.011f},{0,.076f,.292f}, 19, {.092f,.021f,.06f},{0,.11f,.794f}},
-    {"art/equipment/Smg.glb", {.15f,-.237f,.416f}, {0,.166f,.325f}, .96f,
-        {0,.031f,-.007f},{0,.079f,.24f}, 22, {0,-.052f,.145f},{0,.096f,.387f}},
-    {"art/equipment/Carbine.glb", {.157f,-.228f,.403f}, {0,.182f,.33f}, .9f,
-        {0,.03f,-.01f},{0,.077f,.283f}, 23, {0,-.032f,.13f},{0,.098f,.633f}},
-    {"art/equipment/Healer.glb", {.162f,-.2f,.37f}, {0,.12f,.29f}, .86f,
+    {"art/arsenal/Rocket.glb", {.11f,-.214f,.3f}, {0,1.24f,.32f}, .106f,
+        {0,-.12f,-.04f},{0,-.04f,1.75f}, 16, {0,.62f,3.6f},{0,.62f,3.95f}, .022f},
+    {"art/equipment/Shotgun.glb", {.086f,-.19f,.242f}, {0,.095f,.46f}, .92f,
+        {0,.004f,-.10f},{0,.039f,.233f}, 23, {0,.02f,.015f},{0,.06f,.651f}, .018f, -.052f},
+    {"art/equipment/Machine.glb", {.068f,-.239f,.204f}, {0,.207f,.36f}, .82f,
+        {0,.023f,-.011f},{0,.076f,.292f}, 19, {.092f,.021f,.06f},{0,.11f,.794f}, .005f},
+    {"art/equipment/Smg.glb", {.094f,-.265f,.274f}, {0,.166f,.325f}, .96f,
+        {0,.031f,-.007f},{0,.079f,.24f}, 22, {0,-.052f,.145f},{0,.096f,.387f}, .109f, .12f},
+    {"art/equipment/Carbine.glb", {.066f,-.259f,.235f}, {0,.182f,.33f}, .9f,
+        {0,.03f,-.01f},{0,.077f,.283f}, 23, {0,-.032f,.13f},{0,.098f,.633f}, .057f},
+    {"art/equipment/Healer.glb", {.08f,-.2f,.115f}, {0,.12f,.29f}, .86f,
         {0,.031f,-.01f},{.025f,-.01f,.26f}, 31, {},{.009f,.03f,.724f}},
 };
 static_assert(std::size(guns) == kWeaponCount + 1);
@@ -95,5 +101,8 @@ struct Mechanism
     Weapon weapon = Weapon::Pistol;
     float cycle = 0, reload = 0, rack = 0, vent = 0;
     Vec3 magazine{};
+    bool spent = false;
+    // In first person the closed action hides the chambered shell.
+    bool closed = false; // the shell has left the port: none in the chamber yet
 };
 } // namespace lb::gfx

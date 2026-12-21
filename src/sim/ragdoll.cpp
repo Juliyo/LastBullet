@@ -176,8 +176,21 @@ struct RagdollWorld::Impl
     btDiscreteDynamicsWorld world{&dispatcher, &broadphase, &solver, &config};
     bullet::Scenery scenery;
     std::array<std::unique_ptr<Doll>, kMaxPlayers> dolls;
+    std::vector<std::unique_ptr<btCollisionObject>> blocks; // of the buildings
+    uint64_t seen = 0;
+    ~Impl()
+    {
+        for (auto &b : blocks)
+        {
+            if (b)
+            {
+                world.removeCollisionObject(b.get());
+            }
+        }
+    }
     explicit Impl(const MapData &map) : scenery(world, map)
     {
+        world.setForceUpdateAllAabbs(false);
         world.setGravity({0, -tuning::gravity, 0});
         world.getSolverInfo().m_numIterations = 18;
         world.getSolverInfo().m_splitImpulse = true;
@@ -222,9 +235,38 @@ void RagdollWorld::read(int slot, rig::Pose &pose) const
         pose[i] = {vector(t.getOrigin()), matrix(t.getBasis()), vector(t * limbs[i].pivot), limbs[i].length};
     }
 }
-void RagdollWorld::setPanels(const std::vector<uint8_t> &integrity)
+void RagdollWorld::setPanels(const std::vector<uint8_t> &integrity, const std::vector<float> &sunk)
 {
-    impl->scenery.sync(integrity);
+    impl->scenery.sync(integrity, sunk);
+}
+void RagdollWorld::follow(const Structure &structure)
+{
+    if (structure.changes() == impl->seen)
+    {
+        return;
+    }
+    impl->seen = structure.changes();
+    auto &world = impl->world;
+    auto &blocks = impl->blocks;
+    const auto &chunks = structure.chunks();
+    blocks.resize(chunks.size());
+    for (size_t i = 0; i < chunks.size(); i++)
+    {
+        const bool up = structure.state(int(i)) == Structure::Standing;
+        if (up && !blocks[i])
+        {
+            blocks[i] = std::make_unique<btCollisionObject>();
+            blocks[i]->setCollisionShape(const_cast<btCollisionShape *>(structure.shape(int(i))));
+            blocks[i]->setWorldTransform(btTransform(btQuaternion::getIdentity(), vector(chunks[i].centre)));
+            world.addCollisionObject(blocks[i].get(), btBroadphaseProxy::StaticFilter,
+                                     btBroadphaseProxy::AllFilter ^ btBroadphaseProxy::StaticFilter);
+        }
+        else if (!up && blocks[i])
+        {
+            world.removeCollisionObject(blocks[i].get());
+            blocks[i].reset();
+        }
+    }
 }
 void RagdollWorld::impulse(Vec3 origin, float magnitude)
 {

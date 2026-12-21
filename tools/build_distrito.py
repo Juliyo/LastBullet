@@ -2,7 +2,9 @@
 
 blender -b --factory-startup --python-exit-code 1 --python tools/build_distrito.py
 Every solid comes from distrito_layout.py, the same boxes the server collides
-with. Anything added here is flush with them or out of reach.
+with. Anything added here is flush with them or out of reach. The buildings are
+not here: the client makes their meshes from the slabs that the server brings
+down (src/client/ruins.cpp).
 """
 import random
 import sys
@@ -212,94 +214,7 @@ cyl(Y*24.03, Y, 2.2, .03, DEEP[3], 0, 32)
 save('Tower')
 
 
-# ------------------------------------------------------------------ blocks --
-def slab(c, w, d, h, angle, style):
-    r = rotation(radians(angle))
-    u, v = r @ X, r @ Z
-    p, s = Vector(c), zone(c)
-    if style == 'bridge':
-        s = NEUTRAL
-    box(p-Y*.14, (w, .28, d), ROOF if style != 'bridge' else PAVER, 0, r)
-    box(p-Y*(h*.5+.14), (w-.12, h-.28, d-.12), STEEL, 0, r)
-    for side in range(4):
-        q = r @ rotation(side*pi/2)
-        a, b = q @ X, q @ Z
-        length, depth = (w, d) if side % 2 == 0 else (d, w)
-        e = p+b*depth*.5
-        box(e-b*.03-Y*.62, (length-.3, .34, .07), PAINT[s], 0, q)
-        box(e-b*.02-Y*.90, (length-.5, .07, .07), NEON[s], 0, q)
-        if min(w, d) > 4.5:
-            box(e-b*.32+Y*.010, (length-1.1, .014, .22), PAINT[s], 0, q)
-    # Ceiling fittings over whoever walks below.
-    n = max(1, int(w/9))
-    for k in range(n):
-        q = p+u*((k+.5)/n-.5)*w-Y*(h+.03)
-        box(q, (.7, .10, min(d*.6, 9)), BLACK, 0, r)
-        box(q-Y*.06, (.34, .04, min(d*.55, 8.4)), LIGHT, 0, r)
-
-
-def girders(c, w, d, h, angle):
-    """The frame of a floor that breaks. The slabs inside are separate."""
-    r = rotation(radians(angle))
-    u, v = r @ X, r @ Z
-    p, s, B = Vector(c), zone(c), layout.BEAM
-    for side in range(4):
-        q = r @ rotation(side*pi/2)
-        a, b = q @ X, q @ Z
-        length, depth = (w, d) if side % 2 == 0 else (d-2*B, w)
-        m = p+b*(depth-B)*.5
-        box(m-Y*.14, (length, .28, B), ROOF, 0, q)
-        box(m-Y*(h*.5+.14), (length-.02, h-.28, B-.06), STEEL, 0, q)
-        whole = w if side % 2 == 0 else d
-        e = p+b*depth*.5
-        box(e-b*.03-Y*.62, (whole-.3, .34, .07), PAINT[s], 0, q)
-        box(e-b*.02-Y*.90, (whole-.5, .07, .07), NEON[s], 0, q)
-        box(e-b*.32+Y*.010, (whole-1.1, .014, .22), PAINT[s], 0, q)
-        box(e-b*(B-.10)+Y*.010, (whole-2*B+.2, .014, .12), STRIPE, 0, q)
-        for k in range(int(length/2.2)):
-            box(m-Y*(h+.03)+a*((k+.5)/int(length/2.2)-.5)*length, (.16, .08, B-.2), GUNMETAL, 0, q)
-
-
-def column(c, w, h, d, angle):
-    """Steel skeleton that stays up when the walls are gone."""
-    r = rotation(radians(angle))
-    u, v = r @ X, r @ Z
-    p, s = Vector(c), zone(c)
-    for k in SIDES:
-        box(p+v*k*(d*.5-.07)+Y*h*.5, (w, h, .14), STEEL, 0, r)
-    box(p+Y*h*.5, (.22, h, d-.2), GUNMETAL, 0, r)
-    for y in (.18, h-.18):
-        box(p+Y*y, (w+.12, .36, d+.12), INK, .03, r)
-    for k in SIDES:
-        box(p+v*k*(d*.5+.005)+Y*2.6, (w-.2, .9, .02), PAINT[s], 0, r)
-        box(p+v*k*(d*.5+.01)+Y*3.3, (w-.2, .09, .03), NEON[s], 0, r)
-
-
-def incline(a, b, width, centre, length, yaw, pitch):
-    r = rotation(yaw) @ Matrix.Rotation(pitch, 3, 'X')
-    p, s = Vector(centre), zone(centre)
-    u, n, v = (r @ axis for axis in (X, Y, Z))
-    box(p-n*.12, (width-.16, .74, length-.04), STEEL, 0, r)
-    box(p+n*.38, (width, .24, length), PAVER, 0, r)
-    for k in SIDES:
-        e = p+u*k*(width*.5-.2)
-        box(e+n*.508, (.36, .02, length), PAINT[s], 0, r)
-        box(p+u*k*(width*.5+.005)-n*.05, (.04, .16, length-.4), NEON[s], 0, r)
-    for k in range(int(length/1.5)):
-        box(p+v*(-length*.5+.9+k*1.5)+n*.505, (width-.9, .016, .12), INK, 0, r)
-
-
-def pillar(c, w, h, d, angle):
-    r = rotation(radians(angle))
-    p, s = Vector(c), zone(c)
-    box(p+Y*h*.5, (w-.1, h, d-.1), CONCRETE, .05, r)
-    for y, size in ((.35, .7), (h-.3, .6)):
-        box(p+Y*y, (w, size, d), STEEL, .04, r)
-    box(p+Y*2.6, (w-.02, .5, d-.02), PAINT[s], 0, r)
-    for y in (2.25, 2.95):
-        box(p+Y*y, (w+.01, .08, d+.01), NEON[s], 0, r)
-
-
+# --------------------------------------------------- what stands on the ground --
 def crate(c, w, h, d, angle):
     """Freight containers, ribbed, in the colour of the street they are in."""
     r = rotation(radians(angle))
@@ -365,85 +280,38 @@ def planter(c, w, h, d, angle):
         rng.randrange(3)
 
 
-# One mesh for each side of every street, so that none of them is too big.
-BATCHES = [(f'{name}{"ABC"[i]}', i if inner is not None and name in ('Block', 'High') else NEUTRAL, i, inner)
-           for name, inner in (('Block', True), ('High', False), ('Plaza', True), ('Market', False)) for i in range(3)]
-groups = {name: [] for name, *_ in BATCHES}
-
-
-def batch(p):
-    inner, owner = hypot(p[0], p[2]) < 59, zone(p)
-    if owner == NEUTRAL:
-        return ('Plaza' if inner else 'Market')+'ABC'[int((degrees(atan2(p[0], p[2])) % 360)//120)]
-    return ('Block' if inner else 'High')+'ABC'[owner]
-
-
-for deck in layout.decks:
-    if deck[5] not in ('street', 'ring', 'crown'):
-        groups[batch(deck[0])].append(lambda d=deck: girders(*d[:5]) if d[6] else slab(*d[:6]))
-for ramp in layout.ramps:
-    groups[batch(ramp[3])].append(lambda q=ramp: incline(*q))
-for solid in layout.solids:
-    kind, c, w, h, d, a = solid
-    if kind == 'crate' and c[1] > 1:
-        continue    # on a floor that breaks: see Crate0..8
-    if kind in ('pillar', 'column', 'crate', 'kiosk', 'planter'):
-        groups[batch(c)].append(lambda f=globals()[kind], q=solid[1:]: f(*q))
-for name, key, i, inner in BATCHES:
-    for make in groups[name]:
-        make()
-    if key != NEUTRAL and inner:
-        # A sign on the roof and the number of the block over the terrace.
-        r = rotation(radians(key*120))
+# One mesh for each third of the map, so that none of them is too big.
+for i in range(3):
+    for kind, c, w, h, d, a in layout.solids:
+        if kind in ('crate', 'kiosk', 'planter') and c[1] < 1 and int((degrees(atan2(c[0], c[2])) % 360)//120) == i:
+            globals()[kind](c, w, h, d, a)
+    # A crane over every building site.
+    for r in (rotation(radians(i*120+60)), ):
         u, v = r @ X, r @ Z
-        for p, side in ((v*45.98+Y*13.2, 1), (v*32.02+Y*13.6, -1)):
-            for dx in (-5.5, ):
-                digit(p+u*dx+v*side*.06, u*side, Y, key+1, 1.9, NEON[key])
-    elif key != NEUTRAL:
-        r = rotation(radians(key*120))
-        u, v = r @ X, r @ Z
-        # The skyscraper ends in a sign that is seen from the whole district.
-        for side in SIDES:
-            at = v*88+u*side*12.6+Y*46
-            for k in SIDES:
-                beam(at+v*k*3.4-Y*6, at+v*k*3.4+Y*3.2, .3, .3, STEEL, 0)
-            box(at, (.5, 6.4, 8.4), INK, .05, r)
-            for y in SIDES:
-                box(at+u*side*.27+Y*y*3.1, (.06, .16, 8.2), NEON[key], 0, r)
-            digit(at+u*side*.3, v*-side, Y, key+1, 4.6, NEON[key])
-        mast = v*101+Y*40
-        tube(mast, mast+Y*15, .22, GUNMETAL, 8)
-        for k in range(3):
-            loop(mast+Y*(6+k*4), Y, .9-k*.2, .07, NEON[key], 20)
-        box(mast+Y*15.2, (.5, .5, .5), HOT, 0, r)
-    elif not inner:
-        # A crane over every building site.
-        for r in (rotation(radians(i*120+60)), ):
-            u, v = r @ X, r @ Z
-            foot = v*105.4-u*9
-            for x in SIDES:
-                for z in SIDES:
-                    beam(foot+u*x*.8+v*z*.8, foot+u*x*.8+v*z*.8+Y*52, .2, .2, YELLOW, 0)
-            for k in range(17):
-                s = 1 if k % 2 else -1
-                for z in SIDES:
-                    beam(foot+u*s*.8+v*z*.8+Y*k*3, foot-u*s*.8+v*z*.8+Y*(k*3+3), .11, .11, YELLOW, 0)
-                    beam(foot+v*s*.8+u*z*.8+Y*k*3, foot-v*s*.8+u*z*.8+Y*(k*3+3), .11, .11, YELLOW, 0)
-            head = foot+Y*53
-            box(head+Y*.6, (2.4, 2.2, 2.4), STEEL, .08, r)
-            arm = (v*-1+u*.35).normalized()
-            for k in SIDES:
-                beam(head+Y*1.8+u*k*.6-arm*12, head+Y*1.8+u*k*.6+arm*40, .24, .24, YELLOW, 0)
-            beam(head+Y*3.6-arm*2, head+Y*3.6+arm*34, .2, .2, YELLOW, 0)
-            for k in range(18):
-                beam(head+Y*1.8+arm*(k*2), head+Y*3.6+arm*(k*2+1), .1, .1, YELLOW, 0)
-            box(head-arm*10.5+Y*.8, (2.6, 2.4, 2.6), CONCRETE_DARK, .05, r)
-            box(head+u*1.7+Y*.2-arm*-.4, (1.4, 2.0, 1.6), GLASS, .05, r)
-            hook = head+arm*27
-            tube(hook+Y*1.8, hook-Y*7, .05, CHROME, 6)
-            box(hook-Y*8.2, (5.5, 1.1, .5), STEEL, 0, r @ rotation(.5))
-            box(head+arm*40+Y*2.1, (.5, .5, .5), HOT, 0, r)
-    save(name)
+        foot = v*105.4-u*9
+        for x in SIDES:
+            for z in SIDES:
+                beam(foot+u*x*.8+v*z*.8, foot+u*x*.8+v*z*.8+Y*52, .2, .2, YELLOW, 0)
+        for k in range(17):
+            s = 1 if k % 2 else -1
+            for z in SIDES:
+                beam(foot+u*s*.8+v*z*.8+Y*k*3, foot-u*s*.8+v*z*.8+Y*(k*3+3), .11, .11, YELLOW, 0)
+                beam(foot+v*s*.8+u*z*.8+Y*k*3, foot-v*s*.8+u*z*.8+Y*(k*3+3), .11, .11, YELLOW, 0)
+        head = foot+Y*53
+        box(head+Y*.6, (2.4, 2.2, 2.4), STEEL, .08, r)
+        arm = (v*-1+u*.35).normalized()
+        for k in SIDES:
+            beam(head+Y*1.8+u*k*.6-arm*12, head+Y*1.8+u*k*.6+arm*40, .24, .24, YELLOW, 0)
+        beam(head+Y*3.6-arm*2, head+Y*3.6+arm*34, .2, .2, YELLOW, 0)
+        for k in range(18):
+            beam(head+Y*1.8+arm*(k*2), head+Y*3.6+arm*(k*2+1), .1, .1, YELLOW, 0)
+        box(head-arm*10.5+Y*.8, (2.6, 2.4, 2.6), CONCRETE_DARK, .05, r)
+        box(head+u*1.7+Y*.2-arm*-.4, (1.4, 2.0, 1.6), GLASS, .05, r)
+        hook = head+arm*27
+        tube(hook+Y*1.8, hook-Y*7, .05, CHROME, 6)
+        box(hook-Y*8.2, (5.5, 1.1, .5), STEEL, 0, r @ rotation(.5))
+        box(head+arm*40+Y*2.1, (.5, .5, .5), HOT, 0, r)
+    save('Yard'+'ABC'[i])
 
 
 # ---------------------------------------------------------------- boosters --
@@ -579,117 +447,6 @@ for y in SIDES:
 beam((-.2, .42, 0), (.2, .42, 0), .07, .07, CHROME, 0)
 save('Cashbox')
 
-# ------------------------------------------------- pieces of the buildings --
-# One template for each look, row and owner, at the size of a typical piece.
-# The client scales it to the real one and welds the pieces of a wall
-# together. Broken edges are separate: they only appear next to a hole.
-W, H, D = layout.TILE, layout.STOREY/layout.ROWS, .6
-
-
-def chunk(style, row, s):
-    wall = DRYWALL if style == layout.MARKED else PLASTER[s]
-    if style == layout.LINTEL:
-        h = layout.STOREY-layout.DOOR
-        box((0, 0, 0), (W, h, D), DEEP[s], 0)
-        for k in SIDES:
-            box((0, .08, k*(D*.5+.02)), (W, .75, .08), INK, 0)
-            box((0, .08, k*(D*.5+.07)), (W, .16, .05), NEON[s], 0)
-            box((0, .07-h*.5, k*(D*.5+.02)), (W, .14, .08), STRIPE, 0)
-        return
-    box((0, 0, 0), (W, H, D), wall, 0)
-    for k in SIDES:
-        f = k*D*.5
-        if row == 0:
-            box((0, .4-H*.5, f+k*.02), (W, .8, .07), CONCRETE_DARK, 0)
-        if row == 2:
-            box((0, H*.5-.28, f+k*.03), (W, .34, .08), PAINT[s], 0)
-            box((0, H*.5-.62, f+k*.03), (W, .07, .08), NEON[s], 0)
-        if style == layout.MARKED:
-            # The mark of a wall that comes down easily.
-            for x in SIDES:
-                box((x*(W*.5-.05), 0, f+k*.01), (.10, H, .04), CONCRETE_DARK, 0)
-            if row == 0:
-                box((0, .62-H*.5, f+k*.06), (W, .42, .03), STRIPE, 0)
-            if row == 1:
-                for i in range(8):
-                    a = i*pi/4+.2
-                    q = Matrix.Rotation(a, 3, 'Z')
-                    box(Vector((0, 0, f+k*.01))+q @ X*.62, (.42 if i % 2 else .66, .12, .04), ORANGE, 0, q)
-        elif style == layout.WINDOW and row == 1:
-            box((0, 0, f+k*.03), (1.86, 2.1, .08), STEEL, 0)
-            box((0, 0, f+k*.06), (1.6, 1.84, .06), INK, 0)
-            for j in range(4):
-                lit = (s+j) % 3 == 0
-                box((0, .66-j*.44, f+k*.095), (1.44, .30, .02), GLOW if lit else finish('26394d', 17), 0)
-            box((0, -1.08, f+k*.10), (1.95, .12, .16), CONCRETE, 0)
-        elif style == layout.PLAIN and row == 1:
-            box((0, .05, f+k*.03), (W-.5, 1.7, .07), DEEP[s], 0)
-            for j in range(4):
-                box((0, .62-j*.4, f+k*.07), (W-.9, .13, .04), GUNMETAL, 0)
-
-
-NAMES = {layout.PLAIN: 'Plain', layout.WINDOW: 'Window', layout.MARKED: 'Marked'}
-for s in range(4):
-    for style, name in NAMES.items():
-        for row in range(layout.ROWS):
-            chunk(style, row, s)
-            save(f'{name}{row}{s}')
-    chunk(layout.LINTEL, 2, s)
-    save(f'Lintel{s}')
-    # A slab, its top at +.5. Scaled to about 4.4 x 1 x 4.4.
-    S = layout.SLAB
-    box((0, .36, 0), (S, .28, S), ROOF, 0)
-    box((0, -.14, 0), (S, .72, S), CONCRETE_DARK, 0)
-    for x in SIDES:
-        box((x*(S*.5-.04), .507, 0), (.08, .016, S), CONCRETE_DARK, 0)
-        box((0, .507, x*(S*.5-.04)), (S, .016, .08), CONCRETE_DARK, 0)
-        box((x*S*.25, -.53, 0), (.3, .06, S), STEEL, 0)
-    box((0, -.53, 0), (.9, .08, S*.62), BLACK, 0)
-    box((0, -.58, 0), (.42, .04, S*.54), LIGHT, 0)
-    save(f'Slab{s}')
-
-# Torn edge: concrete teeth and bent bars sticking out towards +X from x = 0.
-# Runs along Y, one unit long, and gets stretched along the side of the hole.
-for kind in range(2):
-    rng.seed(40+kind)
-    n = 7
-    for i in range(n):
-        y = (i+.5)/n-.5
-        out = rng.uniform(.10, .42)
-        half = .5/n*1.15
-        d = D*.5-.02
-        pts = [(0, y-half, -d), (0, y+half, -d), (0, y+half, d), (0, y-half, d),
-               (out, y+rng.uniform(-.03, .03), rng.uniform(-.16, .16))]
-        shape([Vector(p) for p in pts], [(0, 1, 2, 3), (0, 4, 1), (1, 4, 2), (2, 4, 3), (3, 4, 0)], CONCRETE, 0)
-    for i in range(3):
-        y, z = (i-1)*.3+rng.uniform(-.05, .05), rng.choice(SIDES)*.13
-        tip = Vector((rng.uniform(.35, .6), y+rng.uniform(-.05, .05), z+rng.uniform(-.15, .15)))
-        beam((0, y, z), tip, .045, .045, RUST, 0)
-        beam(tip, tip+Vector((.14, rng.uniform(-.07, .07), rng.uniform(-.1, .1))), .04, .04, RUST, 0)
-    save(f'Torn{kind}')
-
-# What flies when something breaks.
-for kind, colour in enumerate((CONCRETE, DRYWALL, CONCRETE_DARK)):
-    rng.seed(70+kind)
-    pts = [Vector((x*rng.uniform(.6, 1), y*rng.uniform(.5, 1), z*rng.uniform(.35, .7)))*.5
-           for x in SIDES for y in SIDES for z in SIDES]
-    shape(pts, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)], colour, 0)
-    if kind != 1:
-        beam((-.2, .1, .05), (.75, .2, .1), .05, .05, RUST, 0)
-        beam((.1, -.5, -.05), (.05, .68, 0), .05, .05, RUST, 0)
-    save(f'Rubble{kind}')
-
-# Crates on floors that can break: they fall with them, so they are loose.
-number = 0
-for kind, c, w, h, d, a in layout.solids:
-    if kind == 'crate' and c[1] > 1:
-        home, zone_of = zone(c), zone
-        zone = lambda _: home
-        crate((0, -h*.5, 0), w, h, d, 0)
-        zone = zone_of
-        save(f'Crate{number}')
-        number += 1
-
 # -------------------------------------------------------------------- trees --
 # The trees of the planters, standing on the planter's top at the origin.
 # They live in art/trees: the build fits their colliders like the props'.
@@ -778,7 +535,8 @@ rings((0, 0, 0), Vector((.3, 1, .2)), [(h*.9, r*1.03) for h, r in rock[1:4]], HO
 save('Meteor')
 
 # ------------------------------------------------------------------ cables --
-for a, b, radius, flight, *zip_line in layout.transits:
+# Each one on its own: it is gone when what holds it falls.
+for number, (a, b, radius, flight, *zip_line) in enumerate(layout.transits):
     if not zip_line or zip_line[0] == 'rope':
         continue
     p, q = Vector(layout.nodes[a][0]), Vector(layout.nodes[b][0])
@@ -800,9 +558,10 @@ for a, b, radius, flight, *zip_line in layout.transits:
     for i in range(3):
         for k in SIDES:
             box(p+Y*.03+ahead*(i*.5-.5)+side*k*.28, (.66, .03, .16), ICE if i != 1 else WHITE, 0, r @ rotation(k*.6))
+    save(f'Cable{number}')
 # Climbing ropes: a davit over the edge of the roof, a thick rope down the
 # facade with knots for the hands, and the same marking on the street.
-for a, b, radius, flight, *zip_line in layout.transits:
+for number, (a, b, radius, flight, *zip_line) in enumerate(layout.transits):
     if not zip_line or zip_line[0] != 'rope':
         continue
     p, q = Vector(layout.nodes[a][0]), Vector(layout.nodes[b][0])
@@ -819,7 +578,7 @@ for a, b, radius, flight, *zip_line in layout.transits:
     for i in range(1, int((head.y-p.y)/1.6)):
         cyl(Vector((p.x, head.y-i*1.6, p.z)), Y, .16, .14, finish('a8834e', 3), 0, 10)
     loop(p+Y*.06, Y, radius, .05, ICE, 32)
-save('Cables')
+    save(f'Cable{number}')
 
 # ------------------------------------------------------------- the audience --
 # Six floating stands around the street, full of people, with their screens.

@@ -8,11 +8,13 @@
 #include "client/equipment.hpp"
 #include "client/motion.hpp"
 #include "client/outfit.hpp"
+#include "client/ruins.hpp"
 #include "sim/ragdoll.hpp"
 #include "sim/world.hpp"
 #include <array>
 #include <filesystem>
 #include <memory>
+#include <optional>
 
 namespace lb::gfx
 {
@@ -39,7 +41,8 @@ struct Frame
 // Where the pilot of the main menu stands in each arena.
 inline Vec3 heroStand(Arena arena)
 {
-    return arena == Arena::Distrito  ? Vec3{5.6f, 16.01f, 44.2f}
+    return arena == Arena::Alameda   ? Vec3{17.f, 16.01f, 103.f}
+           : arena == Arena::Distrito ? Vec3{5.6f, 16.01f, 44.2f}
            : arena == Arena::Vertice ? Vec3{-1.2f, 32.01f, 2.4f}
                                      : Vec3{48.7f, 3.67f, -20.1f};
 }
@@ -52,6 +55,10 @@ class Renderer
   public:
     explicit Renderer(const std::filesystem::path &assets);
     ~Renderer();
+    Ruins &ruins()
+    {
+        return buildings;
+    }
     Renderer(const Renderer &) = delete;
     Renderer &operator=(const Renderer &) = delete;
 
@@ -136,8 +143,8 @@ class Renderer
     std::vector<const StaticModel *> propModels;
     std::vector<std::pair<float, int>> propOrder;
     std::vector<int> propLayer; // depth layer of each prop, against coplanar neighbours
-    Texture nebula{}, detail{}, earth{}, night{}, clouds{}, moon{};
-    int depthSurface = -1;
+    Texture nebula{}, detail{}, earth{}, night{}, clouds{}, moon{}, alamedaSky{};
+    int depthSurface = -1, depthInstanced = -1, litInstanced = -1;
     std::array<int, 10> skyLoc{-1};
     unsigned shadowFbo = 0;
     // The station never moves: its sun depth is drawn once and copied each frame.
@@ -145,6 +152,7 @@ class Renderer
     Texture staticShadowColor{}, staticShadowDepth{};
     const MapData *staticShadowMap = nullptr;
     std::unique_ptr<City> city;
+    Ruins buildings;
     std::vector<Aura> auras;
     // Main pass only: skip meshes outside the view frustum.
     bool culling = false;
@@ -165,6 +173,39 @@ class Renderer
     std::vector<Beacon> beacons;
     unsigned shadowBinding = 0;
     float recoil = 0, bob = 0, sway = 0, lower = 0, lastSpin = 0;
+    // Spent shotgun shells in flight from the first-person weapon.
+    struct Casing
+    {
+        Vec3 at, velocity, spin;
+        Mat3 basis;
+        float size = 1, angle = 0, age = 0;
+    };
+    std::vector<Casing> casings;
+    // In Atraco a pilot bursts into coins when it falls: they jump out of the
+    // chest, bounce once on the floor and lie there a few seconds.
+    struct Coin
+    {
+        Vec3 at, velocity, spin;
+        float angle = 0, age = 0, floor = 0, yaw = 0;
+        bool resting = false;
+    };
+    std::vector<Coin> coins;
+    void spillCoins(const Frame &f, Vec3 head, Vec3 velocity, int seed);
+    void moveCoins(const Frame &f);
+    void drawCoins(const Frame &f, Shader shader);
+
+  public:
+    // The training range sets these by hand: where each weapon sits at the
+    // hip in first person and how it is turned (indexed as guns[]).
+    struct ViewFit
+    {
+        Vec3 hip;
+        float toe = 0, cant = 0;
+    };
+    std::array<std::optional<ViewFit>, std::size(guns)> viewFits{};
+
+  private:
+    bool shellOut = false;
     Vec3 lastForward; // view model inertia follows the look direction
     float lagYaw = 0, lagPitch = 0;
     // The figures of the fallen: the server moves them, this tips them over.
@@ -198,7 +239,7 @@ class Renderer
     void resize();
     void drawStatic(const StaticModel *m, const Matrix &transform, Shader shader, const Mechanism *action = nullptr,
                     int only = -1, Texture screen = {});
-    void drawHand(HandPose pose, Vec3 at, Mat3 basis, float size, Vec3 elbow);
+    void drawHand(HandPose pose, Vec3 at, Mat3 basis, float size, Vec3 elbow, float tuck = 0);
     // build: -1 outside Atraco, else the gear that tells light, medium and heavy apart.
     bool drawOutfit(const rig::Pose &pose, Build build, Shader shader, const OutfitPose &suit);
     void drawPilot(const rig::Pose &pose, Shader shader, float bulk = 1, int build = -1);
@@ -211,6 +252,7 @@ class Renderer
         Dynamic, // soldiers, pickups and rockets
     };
     void drawScene(const Frame &f, Shader shader, bool shadowPass, Layer layer = Layer::All);
+    void drawRuins(Shader shader, bool shadowPass, Layer layer, bool glass = false);
     void layerProps(const MapData &map);
     void drawActors(const Frame &f, Shader shader, bool shadowPass);
     void drawMates(const Frame &f); // the own squad through walls
@@ -219,7 +261,9 @@ class Renderer
     void drawProjectiles(const Frame &f, Shader shader);
     void placeCore(const Frame &f);
     void drawCore(Shader shader);
-    void drawDistrito(const Frame &f, Shader shader, bool shadowPass, Layer layer);
+    void drawFittings(Shader shader);
+    bool visible(Vector4 sphere) const;
+    void drawCity(const Frame &f, Shader shader, bool shadowPass, Layer layer);
     void placeObjectives(const Frame &f);
     void drawLoot(const Frame &f, Shader shader);
     void drawGadgets(const Frame &f, Shader shader);

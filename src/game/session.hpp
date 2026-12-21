@@ -124,6 +124,7 @@ class HostSession final : public Session
     World world;
     ai::BotDirector bots;
     std::unique_ptr<net::ServerTransport> server;
+    Structure::Told told; // what the clients know of the buildings
     std::vector<GameEvent> pending;
     int local = -1;
 };
@@ -179,6 +180,7 @@ class RemoteSession final : public Session
     WorldState latest, view;
     SnapshotBuffer buffer;
     std::vector<GameEvent> pending;
+    std::vector<std::vector<uint8_t>> ruins; // heard before the map was loaded
     std::array<Command, 128> history{};
     uint32_t sequence = 0;
     int slot = -1;

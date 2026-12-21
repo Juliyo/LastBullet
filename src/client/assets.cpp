@@ -291,7 +291,8 @@ const StaticModel *ModelLibrary::get(const std::string &relative)
     // Imported meshes carry embedded textures and tangent frames.
     const bool outfit = relative.starts_with("art/outfits/");
     const bool equipment = outfit || relative.starts_with("art/equipment/");
-    const bool imported = equipment || relative.starts_with("art/props/");
+    const bool district = relative.starts_with("art/alameda/");
+    const bool imported = equipment || district || relative.starts_with("art/props/");
     bool kit = relative.starts_with("art/") && !imported;
     if (imported)
     {
@@ -329,6 +330,7 @@ const StaticModel *ModelLibrary::get(const std::string &relative)
             result = std::make_unique<StaticModel>();
             result->surface = outfit ? StaticModel::Surface::Outfit
                               : equipment ? StaticModel::Surface::Equipment
+                              : district  ? StaticModel::Surface::Alameda
                               : kit       ? StaticModel::Surface::Prop
                               : station ? StaticModel::Surface::Station
                                         : StaticModel::Surface::Actor;
@@ -348,7 +350,7 @@ const StaticModel *ModelLibrary::get(const std::string &relative)
                     {
                         GenTextureMipmaps(&t);
                         SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);
-                        if (equipment)
+                        if (equipment || district)
                         {
                             SetTextureFilter(t, TEXTURE_FILTER_ANISOTROPIC_4X);
                             SetTextureWrap(t, TEXTURE_WRAP_REPEAT);

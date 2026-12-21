@@ -7,6 +7,10 @@
 #include <span>
 #include <vector>
 
+namespace lb
+{
+class PhysicsWorld;
+}
 namespace lb::gfx
 {
 struct DynamicLight
@@ -86,7 +90,9 @@ class Effects
     void spawnFlash(Vec3 at, Color team);
     void pickup(Vec3 at, Color color);
     void coreBlast(Vec3 at);
-    void collapse(Vec3 at, const Mat3 &basis, Vec3 half, bool floor); // a piece of a building comes down
+    void collapse(Vec3 at, const Mat3 &basis, Vec3 half, bool floor, bool furnishing);
+    void rubbleDust(Vec3 at, Vec3 velocity, float size, bool red); // masonry giving way
+    void shards(Vec3 at, Vec3 velocity);                    // a pane bursting
     void burn(Vec3 at, float radius, float dt);                       // one frame of a fire
     void poison(Vec3 at, float radius, float dt);                     // and of a cloud of gas
     void shellTrail(Vec3 at, Color colour, float dt);
@@ -105,7 +111,7 @@ class Effects
     void update(float dt);
     void draw(const Camera3D &camera, Shader sprite, std::span<const Pad> pads, const MapData &map, float time,
               int quality, const Ferry &ferry, const CoreGlow &core, std::span<const Beacon> beacons,
-              std::span<const Aura> auras = {}, Texture screen = {}) const;
+              std::span<const Aura> auras = {}, Texture screen = {}, const PhysicsWorld *physics = nullptr) const;
     void collectLights(std::vector<DynamicLight> &out) const;
     float shakeAmount() const
     {

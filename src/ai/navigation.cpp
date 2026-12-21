@@ -194,7 +194,9 @@ void NavGraph::addBreaches(const MapData &map)
         for (int s = 0; s <= steps; s++)
         {
             Vec3 p = lerp(a, b, float(s) / float(steps));
-            bool held = false;
+            // In Alameda the bottom of a new opening often rests directly
+            // on the surveyed terrain instead of a separate floor box.
+            bool held = solids && map.terrain && std::abs(map.terrain.height(p.x, p.z) - p.y) < .1f;
             for (size_t i : near)
             {
                 const auto &prop = map.props[i];

@@ -448,28 +448,60 @@ void Effects::coreBlast(Vec3 at)
     }
 }
 
-void Effects::collapse(Vec3 at, const Mat3 &basis, Vec3 half, bool floor)
+void Effects::collapse(Vec3 at, const Mat3 &basis, Vec3 half, bool floor, bool furnishing)
 {
     const Vec3 u = basis.column(0), v = basis.column(1), n = basis.column(2);
     auto inside = [&] {
         return at + u * random.range(-half.x, half.x) + v * random.range(-half.y, half.y) +
                n * random.range(-half.z, half.z);
     };
-    for (int i = 0; i < (floor ? 10 : 7); i++)
+    for (int i = 0; i < (furnishing ? 3 : floor ? 10 : 7); i++)
     {
         Vec3 out = floor ? Vec3{random.range(-2, 2), random.range(-3, .6f), random.range(-2, 2)}
                          : n * random.range(-3.4f, 3.4f) + Vec3{0, random.range(-.8f, 1.f), 0};
-        emit({inside(), out, 0, random.range(1.f, 2.4f), random.range(1.2f, 2.5f), 1.4f, 1.9f, .5f,
+        const float scale = furnishing ? .44f : 1.f;
+        emit({inside(), out, 0, random.range(1.f, 2.4f) * scale, random.range(1.2f, 2.5f) * scale, 1.4f, 1.9f, .5f,
               random.range(-1, 1), random.range(0, 6.28f), {198, 188, 170, 140}, false, true});
     }
     // Small dark specks, and the sparks of the cut bars.
     for (int i = 0; i < 12; i++)
     {
         Vec3 d{random.range(-6, 6), random.range(-1, 6), random.range(-6, 6)};
-        bool spark = i % 4 == 0;
+        bool spark = !furnishing && i % 4 == 0;
         emit({inside(), d, 0, random.range(.5f, 1.1f), spark ? .07f : random.range(.12f, .3f), 0, .4f, 24,
               random.range(-9, 9), random.range(0, 6.28f),
-              spark ? Color{255, 190, 110, 255} : Color{206, 196, 176, 255}, spark, !spark});
+              spark ? Color{255, 190, 110, 255} : furnishing ? Color{158, 111, 76, 255} : Color{206, 196, 176, 255},
+              spark, !spark});
+    }
+}
+
+void Effects::rubbleDust(Vec3 at, Vec3 velocity, float size, bool red)
+{
+    const Color tone = red ? Color{190, 158, 138, 120} : Color{200, 194, 182, 120};
+    const int puffs = size > 1.2f ? 3 : size > .7f ? 2 : 1;
+    for (int i = 0; i < puffs; i++)
+    {
+        const Vec3 any{random.range(-1, 1), random.range(-1, 1), random.range(-1, 1)};
+        emit({at + any * (size * .3f), velocity + any * .9f, 0, random.range(1.8f, 3.f) + size * .8f,
+              size * random.range(.9f, 1.5f), 1.3f + size * .45f, 1.5f, .3f, random.range(-.7f, .7f), random.range(0, 6.28f),
+              tone, false, true});
+    }
+    for (int i = 0; i < 3; i++)
+    {
+        const Vec3 any{random.range(-1, 1), random.range(-.4f, 1), random.range(-1, 1)};
+        emit({at, velocity + any * 5.f, 0, random.range(.5f, 1.2f), random.range(.07f, .2f), 0, .3f, 26, random.range(-9, 9),
+              random.range(0, 6.28f), red ? Color{150, 88, 66, 255} : Color{176, 170, 160, 255}, false, false});
+    }
+}
+
+void Effects::shards(Vec3 at, Vec3 velocity)
+{
+    for (int i = 0; i < 12; i++)
+    {
+        const Vec3 any{random.range(-1, 1), random.range(-1, 1), random.range(-1, 1)};
+        emit({at + any * .6f, velocity * random.range(.2f, .9f) + any * 3.5f, 0, random.range(.5f, 1.2f),
+              random.range(.06f, .2f), 0, .4f, 24, random.range(-12, 12), random.range(0, 6.28f), {205, 232, 240, 210}, i % 3 == 0,
+              false});
     }
 }
 
@@ -1126,7 +1158,7 @@ void Effects::collectLights(std::vector<DynamicLight> &out) const
 
 void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> pads, const MapData &map, float time,
                    int quality, const Ferry &ferry, const CoreGlow &core, std::span<const Beacon> beacons,
-                   std::span<const Aura> auras, Texture screen) const
+                   std::span<const Aura> auras, Texture screen, const PhysicsWorld *physics) const
 {
     Vec3 eye{camera.position.x, camera.position.y, camera.position.z};
     Vec3 front = (Vec3{camera.target.x, camera.target.y, camera.target.z} - eye).normalized();
@@ -1290,8 +1322,13 @@ void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> p
     {
         hologram(eye, p, time);
     }
-    for (const auto &t : map.transits)
+    for (size_t i = 0; i < map.transits.size(); i++)
     {
+        const auto &t = map.transits[i];
+        if (physics && physics->severed(int(i)))
+        {
+            continue;
+        }
         if ((t.entrance - eye).dot(front) > -3 || (t.exit - eye).dot(front) > -3)
         {
             transitField(eye, right, up, t, time);

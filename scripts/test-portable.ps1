@@ -1,12 +1,13 @@
 # Test the shipping client and server from a fresh directory outside
 # the project, without relying on copies of assets in the build tree.
-# -Quick checks the files and plays one online Atraco instead of all eight modes.
-param([ValidateRange(1,65530)][int]$Port = 39622, [switch]$Quick)
+# -Quick checks the files and plays both online Atraco arenas.
+param([ValidateRange(1,65527)][int]$Port = 39622, [switch]$Quick,
+      [string]$Package = 'LastBullet-win64.zip')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = Split-Path -Parent $PSScriptRoot
-$zip = Join-Path $root 'LastBullet-win64.zip'
-$checksum = Get-Content -LiteralPath (Join-Path $root 'dist\LastBullet-win64.zip.sha256') -Raw
+$zip = Join-Path $root $Package
+$checksum = Get-Content -LiteralPath (Join-Path $root "dist\$Package.sha256") -Raw
 if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne ($checksum -split '\s+')[0]) {
     throw 'ZIP checksum mismatch. Rebuild with scripts\build.ps1 -Package.'
 }
@@ -18,7 +19,7 @@ $work = (New-Item -ItemType Directory -Path (Join-Path $parent $name)).FullName
 try {
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $work)
     $game = Join-Path $work 'LastBullet'
-    foreach ($file in 'LastBullet.exe','LastBulletServer.exe','portable.txt','LEEME.txt',
+    foreach ($file in 'LastBullet.exe','LastBulletRange.exe','LastBulletServer.exe','portable.txt','LEEME.txt',
                       'assets\maps\landing.json','art\vertice\vertice.json',
                       'art\distrito\distrito.json','art\distrito\Cashbox.glb','assets\models.json',
                       'art\arsenal\Rifle.glb','art\arsenal\Burst.glb','art\arsenal\Shotgun.glb',

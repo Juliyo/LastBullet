@@ -4,6 +4,8 @@
 // as long as their Bullet collision objects.
 #include "sim/map.hpp"
 #include <btBulletCollisionCommon.h>
+#include <BulletCollision/CollisionShapes/btHeightfieldTerrainShape.h>
+#include <algorithm>
 #include <memory>
 #include <vector>
 
@@ -45,6 +47,21 @@ class Scenery
   public:
     Scenery(btCollisionWorld &world, const MapData &map) : world(world), map(map)
     {
+        // The map outlives both Bullet worlds. No copy of the heightfield,
+        // and no second approximation of the slopes for the ragdolls.
+        if (const auto &ground = map.terrain)
+        {
+            const auto [low, high] = std::minmax_element(ground.heights.begin(), ground.heights.end());
+            auto &shape = shapes.emplace_back(std::make_unique<btHeightfieldTerrainShape>(
+                ground.columns, ground.rows, ground.heights.data(), *low, *high, 1, false));
+            shape->setLocalScaling(btVector3(ground.step, 1, ground.step));
+            shape->setMargin(0.f);
+            auto &body = bodies.emplace_back(std::make_unique<btCollisionObject>());
+            body->setWorldTransform(btTransform(btQuaternion::getIdentity(), btVector3(0, (*low + *high) * .5f, 0)));
+            body->setCollisionShape(shape.get());
+            body->setUserIndex(-1);
+            insert(body.get());
+        }
         loose.resize(map.loose.size());
         panels.resize(map.panels.size());
         standing.assign(map.panels.size(), true);
@@ -107,7 +124,7 @@ class Scenery
         world.updateAabbs();
     }
     // Removes the walls that have been broken, or puts them back.
-    void sync(const std::vector<uint8_t> &integrity)
+    void sync(const std::vector<uint8_t> &integrity, const std::vector<float> &sunk)
     {
         for (size_t i = 0; i < panels.size() && i < integrity.size(); i++)
         {
@@ -130,7 +147,7 @@ class Scenery
         for (size_t k = 0; k < loose.size(); k++)
         {
             auto &[body, fallen] = loose[k];
-            float now = map.drop(int(k), integrity);
+            float now = map.drop(int(k), integrity, sunk);
             if (body && std::abs(now - fallen) > .01f)
             {
                 btTransform t = body->getWorldTransform();

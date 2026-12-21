@@ -120,11 +120,13 @@ class Interface
     void demoCard(bool credits, bool hint, Arena arena);
     Texture billboard(const HudInfo *hud, float time);
     Texture deviceScreen(const HudInfo &hud);
+    // A block of lines on a dark panel at (x, y); the first one is its title.
+    void notes(const std::vector<std::string> &lines, float x, float y);
 
   private:
     Font title{}, body{};
     Texture logo{}, hud{}, scope{}, splash{};
-    std::array<Texture, 12> plans{}; // Landing, the levels of Vértice and those of Distrito
+    std::array<Texture, 18> plans{}; // Landing, Vértice (5), Distrito (6), Alameda (6)
     Shader header{};
     RenderTexture board{}, terminal{};
     bool minimapVisible = false; // M shows it; the arena is clean without

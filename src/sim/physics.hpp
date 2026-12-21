@@ -67,6 +67,7 @@ struct RayHit
     float distance = 0;
     Vec3 point, normal;
     int panel = -1; // breakable wall that was hit
+    int chunk = -1; // or piece of a building
 };
 
 // What the show changes for everybody. Clients get it with each snapshot.
@@ -89,9 +90,12 @@ class PhysicsWorld
 
     // Matches the breakable walls with the state of the round. The machines
     // and crates that stood on a broken floor end up on the one below.
-    void setPanels(const std::vector<uint8_t> &integrity);
+    void setPanels(const std::vector<uint8_t> &integrity, const std::vector<float> &sunk = {});
     void setEnvironment(Environment e);
     const Environment &environment() const;
+
+    // The building that carries its own weight, on the maps that have one.
+    Structure *structure() const;
 
     RayHit raycast(Vec3 from, Vec3 to) const;
     bool lineOfSight(Vec3 from, Vec3 to) const
@@ -107,6 +111,12 @@ class PhysicsWorld
     // Finds the floor under a point (used to place pickups and spawns).
     float floorBelow(Vec3 point, float maxDrop = 50) const;
     float killHeight() const;
+    // Where something left on this spot is once its floor has come down.
+    Vec3 settled(Vec3 point) const;
+    // Whether a cable or a pad has lost what it was fixed to.
+    bool severed(int transit) const;
+    // Whether a lamp of the map has come down with its ceiling.
+    bool dark(int light) const;
     const std::vector<Transit> &transits() const;
 };
 } // namespace lb

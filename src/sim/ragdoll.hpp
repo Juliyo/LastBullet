@@ -10,6 +10,7 @@
 namespace lb
 {
 struct MapData;
+class Structure;
 namespace rig
 {
 enum Bone
@@ -56,6 +57,8 @@ class RagdollWorld
     void step(float dt);
     void read(int slot, rig::Pose &pose) const;
     void impulse(Vec3 origin, float magnitude);
-    void setPanels(const std::vector<uint8_t> &integrity);
+    void setPanels(const std::vector<uint8_t> &integrity, const std::vector<float> &sunk);
+    // The buildings that carry their own weight, as they stand now.
+    void follow(const Structure &structure);
 };
 } // namespace lb

@@ -72,10 +72,15 @@ void Settings::load()
     game.fragLimit = integer(values, "fragLimit", game.fragLimit, 5, 50);
     game.mode = GameMode(integer(values, "mode", int(game.mode), 0, 3));
     arena = Arena(integer(values, "arena", int(arena), 0, kArenaCount - 1));
-    if (game.mode == GameMode::Heist)
+    if (arena == Arena::Alameda)
+    {
+        game.mode = GameMode::Heist;
+    }
+    else if (game.mode == GameMode::Heist)
     {
         arena = Arena::Distrito;
     }
+    game.bots = std::min(game.bots, capacity(game.mode, arena) - 1);
     game.port = integer(values, "port", game.port, 1024, 65535);
     sensitivity = integer(values, "sensitivity", sensitivity, 1, 15);
     volume = integer(values, "volume", volume, 0, 100);

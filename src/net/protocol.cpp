@@ -37,6 +37,28 @@ void writePieces(Writer &w, const std::vector<uint8_t> &panels)
         }
     }
 }
+// The machines that have gone down with their floor, to the centimetre.
+void writeSunk(Writer &w, const std::vector<float> &sunk)
+{
+    w.u8(unsigned(sunk.size()));
+    for (float s : sunk)
+    {
+        w.u16(unsigned(std::clamp(s * 100.f, 0.f, 65535.f)));
+    }
+}
+bool readSunk(Reader &r, const MapData &map, std::vector<float> &sunk)
+{
+    if (r.u8() != unsigned(map.loose.size() & 255))
+    {
+        return false;
+    }
+    sunk.resize(map.loose.size());
+    for (float &s : sunk)
+    {
+        s = float(r.u16()) / 100.f;
+    }
+    return true;
+}
 bool readPieces(Reader &r, std::vector<uint8_t> &panels)
 {
     constexpr uint8_t values[] = {panel::integrity, panel::integrity / 2, 0};
@@ -116,10 +138,11 @@ bool readKit(Reader &r, const MapData &map, Fighter &f)
         f.motor.dash.z = r.f32(100);
         f.motor.dash.y = r.f32(100);
     }
-    if (f.squad >= heist::squads || task > unsigned(Task::Revive) || f.patient < -1 || f.patient >= kMaxPlayers || f.box >= heist::loots ||
-        build >= unsigned(kBuildCount) || wanted >= unsigned(kBuildCount) || f.beam < -1 || f.beam >= kMaxPlayers ||
+    const int slots = capacity(GameMode::Heist, map.arena);
+    if (f.squad >= squadCount(map.arena) || task > unsigned(Task::Revive) || f.patient < -1 || f.patient >= slots || f.box >= heist::loots ||
+        build >= unsigned(kBuildCount) || wanted >= unsigned(kBuildCount) || f.beam < -1 || f.beam >= slots ||
         f.holding < -1 || f.holding >= Fighter::kBarrel + int(map.barrels.size()) ||
-        (f.holding >= kMaxPlayers && f.holding < Fighter::kBarrel) || f.motor.zip < -1 ||
+        (f.holding >= slots && f.holding < Fighter::kBarrel) || f.motor.zip < -1 ||
         f.motor.zip >= int(map.transits.size()) ||
         (f.motor.zip >= 0 && map.transits[size_t(f.motor.zip)].kind != TransitKind::Zip))
     {
@@ -181,7 +204,7 @@ bool readDevices(Reader &r, const MapData &map, WorldState &s)
         d.health = int16_t(r.i16());
         d.left = r.f32(100);
         d.position = r.vec(5000);
-        if (kind > unsigned(DeviceKind::Dome) || d.squad >= heist::squads || d.owner < -1 || d.owner >= kMaxPlayers)
+        if (kind > unsigned(DeviceKind::Dome) || d.squad >= s.match.heist.squads || d.owner < -1 || d.owner >= capacity(GameMode::Heist, map.arena))
         {
             return false;
         }
@@ -265,11 +288,15 @@ std::vector<uint8_t> encodeCommands(std::span<const Command> commands)
         w.i8(c.forward);
         w.i8(c.strafe);
         w.i8(c.select);
+        // Keep the original three squad codes. Only Alameda needs the
+        // fourth one, using the spare high bit of the last action byte.
+        const unsigned team = unsigned(c.squad + 1);
         w.u8(unsigned(c.jump) | unsigned(c.fire) << 1 | unsigned(c.reload) << 2 | unsigned(c.aim) << 3 |
-             unsigned(c.portalTurn) << 4 | unsigned(c.use) << 5 | unsigned(c.squad + 1) << 6);
+             unsigned(c.portalTurn) << 4 | unsigned(c.use) << 5 | (team & 3) << 6);
         w.u8(unsigned(c.ability) | unsigned(c.gadget) << 1 | unsigned(c.grenade) << 2 | unsigned(c.grab) << 3 |
              unsigned(c.build + 1) << 4 | unsigned(c.sprint) << 6 | unsigned(c.scan) << 7);
-        w.u8(unsigned(c.gear) | unsigned(c.ping) << 3 | unsigned(c.zip) << 4 | unsigned(c.arm + 1) << 5);
+        w.u8(unsigned(c.gear) | unsigned(c.ping) << 3 | unsigned(c.zip) << 4 | unsigned(c.arm + 1) << 5 |
+             (team & 4) << 5);
         w.u32(c.seen);
     }
     return std::move(w.bytes);
@@ -297,7 +324,6 @@ std::optional<std::vector<Command>> decodeCommands(Reader &r)
         c.aim = flags & 8;
         c.portalTurn = flags & 16;
         c.use = flags & 32;
-        c.squad = int8_t(int(flags >> 6) - 1);
         unsigned kit = r.u8();
         c.ability = kit & 1;
         c.gadget = kit & 2;
@@ -307,12 +333,13 @@ std::optional<std::vector<Command>> decodeCommands(Reader &r)
         c.sprint = kit & 64;
         c.scan = kit & 128;
         unsigned action = r.u8();
+        c.squad = int8_t(int((flags >> 6) | ((action & 128) >> 5)) - 1);
         c.gear = Gear(action & 7);
         c.ping = action & 8;
         c.zip = action & 16;
         c.arm = int8_t(int(action >> 5 & 3) - 1);
         c.seen = r.u32();
-        if(c.gear > Gear::Scanner || (action&0x80) || c.arm > 1)
+        if(c.gear > Gear::Scanner || c.squad >= heist::maxSquads || c.arm > 1)
         {
             return std::nullopt;
         }
@@ -362,9 +389,9 @@ std::vector<uint8_t> encodeSnapshot(const WorldState &s)
             w.u16(l.timer);
             w.vec(l.position);
         }
-        for (int cash : h.cash)
+        for (int i = 0; i < h.squads; ++i)
         {
-            w.u32(uint32_t(cash));
+            w.u32(uint32_t(h.cash[size_t(i)]));
         }
         w.u16(unsigned(h.clock));
         w.u8(unsigned(h.show));
@@ -441,6 +468,7 @@ std::vector<uint8_t> encodeSnapshot(const WorldState &s)
     {
         writeDevices(w, s); // and no weapon pads
         writePieces(w, s.panels);
+        writeSunk(w, s.sunk);
         return std::move(w.bytes);
     }
     w.u8(unsigned(s.pickups.size()));
@@ -449,6 +477,7 @@ std::vector<uint8_t> encodeSnapshot(const WorldState &s)
         w.f32(p.respawn);
     }
     writePieces(w, s.panels);
+    writeSunk(w, s.sunk);
     return std::move(w.bytes);
 }
 
@@ -466,6 +495,11 @@ bool decodeSnapshot(Reader &r, const MapData &map, WorldState &out)
         return false;
     }
     s.match.mode = GameMode(mode);
+    if (map.arena == Arena::Alameda && s.match.mode != GameMode::Heist)
+    {
+        return false;
+    }
+    const int slots = capacity(s.match.mode, map.arena);
     auto &c = s.match.core;
     if (s.match.mode == GameMode::Core)
     {
@@ -485,6 +519,7 @@ bool decodeSnapshot(Reader &r, const MapData &map, WorldState &out)
     auto &h = s.match.heist;
     if (s.match.mode == GameMode::Heist)
     {
+        h.squads = squadCount(map.arena);
         for (auto &l : h.loot)
         {
             unsigned status = r.u8();
@@ -497,16 +532,17 @@ bool decodeSnapshot(Reader &r, const MapData &map, WorldState &out)
             l.used = uint8_t(r.u8());
             l.timer = uint16_t(r.u16());
             l.position = r.vec(5000);
-            if (status > unsigned(LootStatus::Transfer) || l.carrier < -1 || l.carrier >= kMaxPlayers ||
-                (l.status == LootStatus::Carried) != (l.carrier >= 0) || l.owner < -1 || l.owner >= heist::squads ||
+            if (status > unsigned(LootStatus::Transfer) || l.carrier < -1 || l.carrier >= slots ||
+                (l.status == LootStatus::Carried) != (l.carrier >= 0) || l.owner < -1 || l.owner >= h.squads ||
                 (l.status == LootStatus::Transfer) != (l.owner >= 0) || l.vault >= map.vaults.size() ||
                 std::max(l.station[0], l.station[1]) >= map.stations.size() || l.used > 1)
             {
                 return false;
             }
         }
-        for (auto &cash : h.cash)
+        for (int i = 0; i < h.squads; ++i)
         {
+            auto &cash = h.cash[size_t(i)];
             cash = int32_t(r.u32());
             if (cash < 0 || cash > s.match.goal())
             {
@@ -525,13 +561,13 @@ bool decodeSnapshot(Reader &r, const MapData &map, WorldState &out)
     }
     s.match.winner = r.i8();
     s.match.round = r.u32();
-    if (phase > unsigned(Phase::Intermission) || s.match.winner >= kMaxPlayers)
+    if (phase > unsigned(Phase::Intermission) || s.match.winner >= slots)
     {
         return false;
     }
     unsigned active = r.u16();
     auto missing = [&](int slot) { return slot >= 0 && !(active & (1u << slot)); };
-    if (missing(c.carrier) || missing(h.loot[0].carrier) || missing(h.loot[1].carrier) || active >> kMaxPlayers)
+    if (missing(c.carrier) || missing(h.loot[0].carrier) || missing(h.loot[1].carrier) || active >> slots)
     {
         return false;
     }
@@ -625,7 +661,7 @@ bool decodeSnapshot(Reader &r, const MapData &map, WorldState &out)
     if (s.match.mode == GameMode::Heist)
     {
         s.pickups.resize(map.pickups.size());
-        if (!readDevices(r, map, s) || !readPieces(r, s.panels) || !r.done())
+        if (!readDevices(r, map, s) || !readPieces(r, s.panels) || !readSunk(r, map, s.sunk) || !r.done())
         {
             return false;
         }
@@ -642,7 +678,7 @@ bool decodeSnapshot(Reader &r, const MapData &map, WorldState &out)
     {
         p.respawn = r.f32(1000);
     }
-    if (!readPieces(r, s.panels) || !r.done())
+    if (!readPieces(r, s.panels) || !readSunk(r, map, s.sunk) || !r.done())
     {
         return false;
     }
@@ -694,5 +730,13 @@ std::optional<std::vector<GameEvent>> decodeEvents(Reader &r)
         return std::nullopt;
     }
     return out;
+}
+
+std::vector<uint8_t> encodeRuins(Message type, std::span<const uint8_t> bytes)
+{
+    Writer w;
+    w.u8(unsigned(type));
+    w.bytes.insert(w.bytes.end(), bytes.begin(), bytes.end());
+    return std::move(w.bytes);
 }
 } // namespace lb::net

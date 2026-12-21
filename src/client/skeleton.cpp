@@ -131,7 +131,23 @@ bool AnimationLibrary::load(const std::filesystem::path &root)
         clip.data.assign(blob.begin() + std::ptrdiff_t(offset), blob.begin() + std::ptrdiff_t(offset + count));
         clips.push_back(std::move(clip));
     }
+    gripped = meta.contains("grip") && meta["grip"].size() == 4;
+    if (gripped)
+    {
+        const auto &q = meta["grip"];
+        gripRotation = {q[0].get<float>(), q[1].get<float>(), q[2].get<float>(), q[3].get<float>()};
+    }
     static constexpr const char *kBuildNames[kBuildCount] = {"Light", "Medium", "Heavy"};
+    for (int b = 0; b < kBuildCount; b++)
+    {
+        fitted[size_t(b)] = false;
+        if (meta.contains("grips") && meta["grips"].contains(kBuildNames[b]))
+        {
+            const auto &q = meta["grips"][kBuildNames[b]];
+            buildGrip[size_t(b)] = {q[0].get<float>(), q[1].get<float>(), q[2].get<float>(), q[3].get<float>()};
+            fitted[size_t(b)] = clip(std::string(kBuildNames[b]) + ":Rifle_Walk_Loop") != nullptr;
+        }
+    }
     for (int b = 0; b < kBuildCount; b++)
     {
         std::ifstream file(under(root, (std::string("art/outfits/") + kBuildNames[b] + ".rig.json").c_str()));
@@ -344,25 +360,65 @@ LocalPose BodyMotion::update(const AnimationLibrary &lib, Build build, const Gai
         walkPhase = wrap01(walkPhase + (backwards ? -1.f : 1.f) * std::min(step.flat().length(), dt * 40.f) / stride);
     }
     const float seed = float(slot) * .37f;
-    // The pistol stance stands side on; a rifle is held square, so the
-    // plain idle carries the body and the arms reach for the weapon.
-    const Clip &rest = *lib.clip("Idle_Loop");
-    const LocalPose idle = lib.sample(rest, time / std::max(.5f, rest.length) + seed, true);
-    LocalPose moving = blend(lib.sample(walk, walkPhase, true), lib.sample(jog, walkPhase, true), pace);
-    moving = blend(moving, lib.sample(dash, walkPhase, true), drive);
     const auto &id = lib.ids();
-    for (int side = 0; side < 2; side++)
-    {
-        for (int bone : {id.thigh[side], id.calf[side], id.foot[side]})
+    // The stride takes over from the idle as soon as the feet travel: at a
+    // walk the legs step instead of the standing pose sliding along.
+    // (gait.run is slower to fill; at a run both are whole.)
+    const float going = std::max(ease(gait.run), ease(std::clamp((gait.speed - .3f) / 1.8f, 0.f, 1.f)));
+    // The whole mix from one set of clips: the library's own, or the same
+    // clips with arms that carry (Rifle_) or shoulder (Aim_) a weapon.
+    static constexpr const char *kOwn[kBuildCount] = {"Light:", "Medium:", "Heavy:"};
+    auto mix = [&](std::string_view prefix) {
+        auto pick = [&](const char *name) -> const Clip & {
+            const Clip *armed = nullptr;
+            if (!prefix.empty() && lib.ownClips(build))
+            {
+                armed = lib.clip(kOwn[size_t(build)] + std::string(prefix) + name);
+            }
+            if (!armed && !prefix.empty())
+            {
+                armed = lib.clip(std::string(prefix) + name);
+            }
+            return armed ? *armed : *lib.clip(name);
+        };
+        // The pistol stance stands side on; a rifle is held square, so the
+        // plain idle carries the body.
+        const Clip &rest = pick("Idle_Loop");
+        const LocalPose idle = lib.sample(rest, time / std::max(.5f, rest.length) + seed, true);
+        LocalPose moving =
+            blend(lib.sample(pick("Walk_Loop"), walkPhase, true), lib.sample(pick("Jog_Fwd_Loop"), walkPhase, true), pace);
+        moving = blend(moving, lib.sample(pick("Sprint_Loop"), walkPhase, true), drive);
+        for (int side = 0; side < 2; side++)
         {
-            moving.rotation[size_t(bone)] = nlerp(moving.rotation[size_t(bone)], idle.rotation[size_t(bone)], reach);
+            for (int bone : {id.thigh[side], id.calf[side], id.foot[side]})
+            {
+                moving.rotation[size_t(bone)] = nlerp(moving.rotation[size_t(bone)], idle.rotation[size_t(bone)], reach);
+            }
+        }
+        LocalPose out = blend(idle, moving, going);
+        const Clip &low = pick("Crouch_Idle_Loop");
+        out = blend(out, lib.sample(low, time / std::max(.5f, low.length) + seed, true), ease(gait.crouch));
+        const Clip &air = pick("Jump_Loop");
+        return blend(out, lib.sample(air, time / std::max(.5f, air.length) + seed, true), ease(gait.flight));
+    };
+    LocalPose out = mix({});
+    if (gait.armed && lib.hasGrip())
+    {
+        // Armed, the arms come from the clips that hold the weapon: carried
+        // low on the move, shouldered to aim or shoot, blended between.
+        const LocalPose held = blend(mix("Aim_"), mix("Rifle_"), std::clamp(gait.lowered, 0.f, 1.f));
+
+        for (int b = 0; b < kBones; b++)
+        {
+            for (int side = 0; side < 2; side++)
+            {
+                if (b == id.clavicle[side] || lib.descends(b, id.clavicle[side]))
+                {
+                    out.rotation[size_t(b)] = held.rotation[size_t(b)];
+                }
+            }
         }
     }
-    LocalPose out = blend(idle, moving, ease(gait.run));
-    const Clip &low = *lib.clip("Crouch_Idle_Loop");
-    out = blend(out, lib.sample(low, time / std::max(.5f, low.length) + seed, true), ease(gait.crouch));
-    const Clip &air = *lib.clip("Jump_Loop");
-    out = blend(out, lib.sample(air, time / std::max(.5f, air.length) + seed, true), ease(gait.flight));
     return out;
 }
 } // namespace lb::gfx

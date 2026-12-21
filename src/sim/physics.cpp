@@ -1,5 +1,6 @@
 #include "sim/physics.hpp"
 #include "sim/bullet_map.hpp"
+#include <btBulletDynamicsCommon.h>
 #include <vector>
 
 namespace lb
@@ -15,6 +16,8 @@ Vec3 vec(const btVector3 &v)
     return {v.x(), v.y(), v.z()};
 }
 constexpr float skin = .02f;
+// What stops a pilot or a shot: the level, and the rubble big enough.
+constexpr int solid = btBroadphaseProxy::StaticFilter | btBroadphaseProxy::DebrisFilter | 64; // and the mounds
 constexpr float centerOffset = tuning::capsuleHeight * .5f;
 
 // Ignores contacts the shape is already leaving, so a capsule resting on a
@@ -69,16 +72,45 @@ struct PhysicsWorld::Impl
     btDefaultCollisionConfiguration config;
     btCollisionDispatcher dispatcher{&config};
     btDbvtBroadphase broadphase;
-    btCollisionWorld world{&dispatcher, &broadphase, &config};
+    btSequentialImpulseConstraintSolver solver;
+    std::unique_ptr<btCollisionWorld> owned;
+    btCollisionWorld &world;
     bullet::Scenery scenery;
+    std::unique_ptr<Structure> structure;
     btCapsuleShape capsule{tuning::capsuleRadius, tuning::capsuleHeight - 2 * tuning::capsuleRadius};
     btCollisionObject probe;
     float floorLevel = 0;
     std::vector<Transit> transits;
+    std::vector<std::pair<int, int>> anchors; // chunks under both ends of each one
+    std::vector<int> lamps; // and over each light
     Environment environment;
 
-    explicit Impl(const MapData &map) : scenery(world, map), transits(map.transits)
+    explicit Impl(const MapData &map)
+        : owned(map.building.slabs.empty() ? std::make_unique<btCollisionWorld>(&dispatcher, &broadphase, &config)
+                                           : std::make_unique<btDiscreteDynamicsWorld>(&dispatcher, &broadphase,
+                                                                                       &solver, &config)),
+          world(*owned), scenery(world, map), transits(map.transits)
     {
+        if (!map.building.slabs.empty())
+        {
+            structure = std::make_unique<Structure>(static_cast<btDiscreteDynamicsWorld &>(world), map.building);
+        }
+        for (const auto &t : transits)
+        {
+            // What each end is fixed to, when that can fall.
+            auto &hold = anchors.emplace_back(-1, -1);
+            if (structure && t.kind != TransitKind::Portal)
+            {
+                hold.first = structure->between(t.entrance + Vec3{0, .5f, 0}, t.entrance - Vec3{0, 1.2f, 0});
+                hold.second = t.kind == TransitKind::Zip
+                                  ? structure->between(t.exit + Vec3{0, .5f, 0}, t.exit - Vec3{0, 1.2f, 0})
+                                  : -1;
+            }
+        }
+        for (const auto &l : map.lights)
+        {
+            lamps.push_back(structure ? structure->between(l.position, l.position + Vec3{0, 2, 0}) : -1);
+        }
         probe.setCollisionShape(&capsule);
         floorLevel = map.bounds.min.y;
     }
@@ -95,7 +127,7 @@ struct PhysicsWorld::Impl
         }
         SweepCallback cb(at(from).getOrigin(), at(to).getOrigin());
         cb.m_collisionFilterGroup = btBroadphaseProxy::CharacterFilter;
-        cb.m_collisionFilterMask = btBroadphaseProxy::StaticFilter;
+        cb.m_collisionFilterMask = solid;
         world.convexSweepTest(&capsule, at(from), at(to), cb, skin * .5f);
         if (!cb.hasHit())
         {
@@ -111,7 +143,7 @@ struct PhysicsWorld::Impl
             probe.setWorldTransform(at(feet));
             PenetrationCallback cb(&probe);
             cb.m_collisionFilterGroup = btBroadphaseProxy::CharacterFilter;
-            cb.m_collisionFilterMask = btBroadphaseProxy::StaticFilter;
+            cb.m_collisionFilterMask = solid;
             world.contactTest(&probe, cb);
             if (cb.deepest < .001f)
             {
@@ -182,9 +214,14 @@ PhysicsWorld::PhysicsWorld(const MapData &map) : impl(std::make_unique<Impl>(map
 }
 PhysicsWorld::~PhysicsWorld() = default;
 
-void PhysicsWorld::setPanels(const std::vector<uint8_t> &integrity)
+void PhysicsWorld::setPanels(const std::vector<uint8_t> &integrity, const std::vector<float> &sunk)
 {
-    impl->scenery.sync(integrity);
+    impl->scenery.sync(integrity, sunk);
+}
+
+Structure *PhysicsWorld::structure() const
+{
+    return impl->structure.get();
 }
 
 void PhysicsWorld::setEnvironment(Environment e)
@@ -198,8 +235,18 @@ const Environment &PhysicsWorld::environment() const
 
 RayHit PhysicsWorld::raycast(Vec3 from, Vec3 to) const
 {
-    btCollisionWorld::ClosestRayResultCallback cb(bt(from), bt(to));
-    cb.m_collisionFilterMask = btBroadphaseProxy::StaticFilter;
+    // Remembers which part of a compound was hit.
+    struct Closest : btCollisionWorld::ClosestRayResultCallback
+    {
+        using ClosestRayResultCallback::ClosestRayResultCallback;
+        int child = -1;
+        btScalar addSingleResult(btCollisionWorld::LocalRayResult &r, bool world) override
+        {
+            child = r.m_localShapeInfo ? r.m_localShapeInfo->m_triangleIndex : -1;
+            return ClosestRayResultCallback::addSingleResult(r, world);
+        }
+    } cb(bt(from), bt(to));
+    cb.m_collisionFilterMask = solid;
     impl->world.rayTest(bt(from), bt(to), cb);
     RayHit hit;
     if (cb.hasHit())
@@ -209,6 +256,7 @@ RayHit PhysicsWorld::raycast(Vec3 from, Vec3 to) const
         hit.point = vec(cb.m_hitPointWorld);
         hit.normal = vec(cb.m_hitNormalWorld).normalized();
         hit.panel = cb.m_collisionObject->getUserIndex();
+        hit.chunk = impl->structure ? Structure::chunkOf(cb.m_collisionObject, cb.child) : -1;
     }
     return hit;
 }
@@ -223,7 +271,7 @@ RayHit PhysicsWorld::sweepSphere(Vec3 from, Vec3 to, float radius) const
     btSphereShape sphere(radius);
     btTransform a(btQuaternion::getIdentity(), bt(from)), b(btQuaternion::getIdentity(), bt(to));
     btCollisionWorld::ClosestConvexResultCallback cb(bt(from), bt(to));
-    cb.m_collisionFilterMask = btBroadphaseProxy::StaticFilter;
+    cb.m_collisionFilterMask = solid;
     impl->world.convexSweepTest(&sphere, a, b, cb);
     if (cb.hasHit())
     {
@@ -239,6 +287,24 @@ float PhysicsWorld::floorBelow(Vec3 p, float maxDrop) const
 {
     auto hit = raycast(p + Vec3{0, .5f, 0}, p - Vec3{0, maxDrop, 0});
     return hit.hit ? hit.point.y : p.y;
+}
+
+Vec3 PhysicsWorld::settled(Vec3 p) const
+{
+    return impl->structure ? Vec3{p.x, floorBelow(p, 60), p.z} : p;
+}
+
+bool PhysicsWorld::severed(int transit) const
+{
+    const auto [a, b] = impl->anchors[size_t(transit)];
+    auto lost = [&](int chunk) { return chunk >= 0 && impl->structure->state(chunk) != Structure::Standing; };
+    return lost(a) || lost(b);
+}
+
+bool PhysicsWorld::dark(int light) const
+{
+    const int chunk = impl->lamps[size_t(light)];
+    return chunk >= 0 && impl->structure->state(chunk) != Structure::Standing;
 }
 
 float PhysicsWorld::killHeight() const
@@ -269,6 +335,11 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
     const float gravity = tuning::gravity * impl->environment.gravity;
     const float runSpeed = tuning::runSpeed * s.pace * impl->environment.pace *
                            (s.sprinting ? tuning::sprintScale : 1.f);
+    if (s.zip >= 0 && severed(s.zip))
+    {
+        s.zip = -1; // the cable comes down, and the pilot with it
+        s.grounded = false;
+    }
     if (s.zip >= 0)
     {
         // Hanging from a cable: straight ahead until its end, or until the jump.
@@ -567,7 +638,7 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
         for (size_t i = 0; i < impl->transits.size(); ++i)
         {
             const auto &cable = impl->transits[i];
-            if (cable.kind != TransitKind::Zip)
+            if (cable.kind != TransitKind::Zip || severed(int(i)))
             {
                 continue;
             }
@@ -612,7 +683,7 @@ MoveResult PhysicsWorld::move(MotorState &s, const MoveIntent &intent, float dt)
     for (size_t i = 0; i < impl->transits.size(); ++i)
     {
         const auto &pad = impl->transits[i];
-        if (pad.kind == TransitKind::Zip)
+        if (pad.kind == TransitKind::Zip || severed(int(i)))
         {
             continue;
         }

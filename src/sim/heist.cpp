@@ -1,5 +1,5 @@
 // Rules of Atraco: the route of the loot from a vault to a station, what each
-// pilot does with the use key, and the three squads.
+// pilot does with the use key, and the squads.
 #include "sim/world.hpp"
 #include <algorithm>
 
@@ -25,7 +25,8 @@ int World::chooseSquad(bool bot)
     {
         return 0;
     }
-    std::array<int, heist::squads> humans{}, total{};
+    const int squads = state_.match.heist.squads;
+    std::array<int, heist::maxSquads> humans{}, total{};
     for (const auto &f : state_.fighters)
     {
         if (f.active)
@@ -38,7 +39,7 @@ int World::chooseSquad(bool bot)
     auto value = [&](int s) {
         return bot ? -total[size_t(s)] : humans[size_t(s)] >= heist::squadSize ? -1 : humans[size_t(s)];
     };
-    for (int s = 1; s < heist::squads; s++)
+    for (int s = 1; s < squads; s++)
     {
         if (value(s) > value(best))
         {
@@ -52,7 +53,7 @@ int World::chooseSquad(bool bot)
         {
             if (f.active && f.bot && f.squad == best)
             {
-                f.squad = uint8_t(std::min_element(total.begin(), total.end()) - total.begin());
+                f.squad = uint8_t(std::min_element(total.begin(), total.begin() + squads) - total.begin());
                 f.skin = heist::skins[f.squad];
                 break;
             }
@@ -64,7 +65,7 @@ int World::chooseSquad(bool bot)
 void World::changeSquad(int slot, int squad)
 {
     auto &f = state_.fighters[size_t(slot)];
-    if (!f.active || squad >= heist::squads || f.squad == squad)
+    if (!f.active || squad < 0 || squad >= state_.match.heist.squads || f.squad == squad)
     {
         return;
     }
@@ -179,6 +180,7 @@ void World::updateShow()
 void World::resetHeist()
 {
     state_.match.heist = {};
+    state_.match.heist.squads = squadCount(map_->arena);
     for (int box = 0; box < heist::loots; box++)
     {
         resetLoot(box, kTickRate);
@@ -208,7 +210,7 @@ void World::resetLoot(int box, int wait)
                              [&](int i) { return i == old || (!opening && i == other.vault); });
     l = {};
     l.vault = uint8_t(vaults[0].second);
-    l.position = map_->placed(map_->vaults[l.vault], state_.panels).stand;
+    l.position = map_->placed(map_->vaults[l.vault], state_.panels, state_.sunk).stand;
     const auto stations = rank(map_->stations, l.position, 45, [&](int i) {
         return !opening && (i == other.station[0] || i == other.station[1]);
     });

@@ -194,10 +194,15 @@ World::World(std::shared_ptr<const MapData> map, MatchRules rules)
 {
     if (rules_.mode == GameMode::Heist && !map_->hostsHeist())
     {
-        throw std::invalid_argument("Atraco needs the Distrito arena");
+        throw std::invalid_argument("Atraco needs vaults and stations");
+    }
+    if (map_->arena == Arena::Alameda && rules_.mode != GameMode::Heist)
+    {
+        throw std::invalid_argument("Alameda only supports Atraco");
     }
     state_.pickups.resize(map_->pickups.size());
     state_.panels.assign(map_->panels.size(), panel::integrity);
+    state_.sunk.assign(map_->loose.size(), 0.f);
     state_.match.fragLimit = std::clamp(rules_.fragLimit, 1, 99);
     state_.match.mode = rules_.mode;
     state_.match.phase = rules_.lobby ? Phase::Lobby : Phase::Countdown;
@@ -237,11 +242,11 @@ int World::join(std::string name, bool bot)
         unique = name.substr(0, 13) + "_" + std::to_string(suffix);
     }
     int vacant = 0;
-    while (vacant < capacity(rules_.mode) && state_.fighters[size_t(vacant)].active)
+    while (vacant < capacity(rules_.mode, map_->arena) && state_.fighters[size_t(vacant)].active)
     {
         vacant++;
     }
-    if (vacant == capacity(rules_.mode))
+    if (vacant == capacity(rules_.mode, map_->arena))
     {
         return -1;
     }
@@ -463,7 +468,13 @@ void World::restartRound()
         state_.devices.clear();
     }
     state_.panels.assign(map_->panels.size(), panel::integrity);
-    physics_->setPanels(state_.panels);
+    state_.sunk.assign(map_->loose.size(), 0.f);
+    sinking_.assign(map_->loose.size(), 0.f);
+    physics_->setPanels(state_.panels, state_.sunk);
+    if (auto *building = physics_->structure())
+    {
+        building->rebuild();
+    }
     state_.projectiles.clear();
     for (auto &p : state_.pickups)
     {
@@ -512,7 +523,7 @@ void World::placeCore()
     int site = (int(c.site) + 1 + random_.below(kCoreSites - 1)) % kCoreSites;
     c = {};
     c.site = uint8_t(site);
-    c.position = map_->coreSites[size_t(site)].position;
+    c.position = physics_->settled(map_->coreSites[size_t(site)].position);
     emit({EventType::Core, -1, -1, uint8_t(CoreEvent::Moved), 0, c.position, {}});
 }
 
@@ -888,6 +899,12 @@ void World::fire(int slot)
     std::array<bool, kMaxPlayers> heads{};
     std::array<int, kMaxPlayers> pelletHits{};
     std::vector<std::pair<int, int>> pieces;
+    struct Struck
+    {
+        int chunk, power;
+        Vec3 at, dir;
+    };
+    std::vector<Struck> struck;
     int dome = -1, domeDamage = 0, barrel = -1;
     for (int pellet = 0; pellet < s.pellets; pellet++)
     {
@@ -942,6 +959,10 @@ void World::fire(int slot)
         {
             pieces.push_back({wall.panel, power});
         }
+        else if (wall.chunk >= 0)
+        {
+            struck.push_back({wall.chunk, power, end, dir});
+        }
     }
     for (int i = 0; i < kMaxPlayers; i++)
     {
@@ -961,6 +982,10 @@ void World::fire(int slot)
     for (auto [piece, power] : pieces)
     {
         hitPanel(piece, power);
+    }
+    for (const auto &k : struck)
+    {
+        physics_->structure()->strike(k.chunk, float(k.power), k.at, k.dir);
     }
     for (int i = 0; i < kMaxPlayers; i++)
     {
@@ -1076,7 +1101,7 @@ void World::collectPickups(int slot)
     {
         const auto &spot = map_->pickups[i];
         auto &state = state_.pickups[i];
-        Vec3 d = spot.position - (f.motor.position + Vec3{0, 1, 0});
+        Vec3 d = physics_->settled(spot.position) - (f.motor.position + Vec3{0, 1, 0});
         if (!state.available() || d.flat().length() > pickupReach || std::abs(d.y) > 3)
         {
             continue;
@@ -1408,6 +1433,7 @@ void World::step()
     if (m.phase == Phase::Playing)
     {
         updateProjectiles();
+        updateBuilding();
     }
     if (m.phase == Phase::Playing && m.mode == GameMode::Core)
     {

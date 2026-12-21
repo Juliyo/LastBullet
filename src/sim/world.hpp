@@ -13,7 +13,7 @@
 
 namespace lb
 {
-inline constexpr int kMaxPlayers = 9; // three squads of three
+inline constexpr int kMaxPlayers = 12; // storage for the largest arena, not the lobby limit
 inline constexpr int kTickRate = 60;
 inline constexpr float kTickDt = 1.f / kTickRate;
 // Rockets and thrown things test a capsule this wide, from the feet to the
@@ -145,9 +145,14 @@ inline const char *modeTitle(GameMode mode)
            : mode == GameMode::Arsenal ? "Arsenal"
                                        : "Clásico";
 }
-inline constexpr int capacity(GameMode mode)
+namespace heist
 {
-    return mode == GameMode::Heist ? kMaxPlayers : 8;
+inline constexpr int squadSize = 3;
+inline constexpr int maxSquads = kMaxPlayers / squadSize;
+} // namespace heist
+inline constexpr int capacity(GameMode mode, Arena arena = Arena::Distrito)
+{
+    return mode == GameMode::Heist ? squadCount(arena) * heist::squadSize : 8;
 }
 
 // Núcleo: a single unstable reactor core for everybody. Carrying it scores
@@ -197,7 +202,6 @@ struct CoreState
 // take the transfer over, so nothing is decided before the last second.
 namespace heist
 {
-inline constexpr int squads = 3, squadSize = 3;
 inline constexpr int loots = 2; // vaults in play at the same time
 inline constexpr int goalScale = 2000; // credits for each "kill" of the configured goal
 inline constexpr int lootValue = 10000, killValue = 250;
@@ -219,9 +223,9 @@ inline constexpr float lootReach = 2.2f, reviveReach = 3.f;
 inline constexpr float throwSpeed = 31.f;
 inline constexpr float lootGravity = 22.f; // m/s² on a loose box (pilots fall at 30)
 inline constexpr float dunkReach = 4.6f;   // a thrown box this close to a station starts the transfer
-// The squads go by nicknames; their colours stay cyan, orange and violet.
-inline constexpr const char *names[squads] = {"RACCOON MAFIA", "SPICY MEATBALLS", "TURBO GRANNIES"};
-inline constexpr uint8_t skins[squads] = {6, 1, 5};
+// Alameda adds a green fourth squad. Existing colours and IDs are unchanged.
+inline constexpr const char *names[maxSquads] = {"RACCOON MAFIA", "SPICY MEATBALLS", "TURBO GRANNIES", "LIME BANDITS"};
+inline constexpr uint8_t skins[maxSquads] = {6, 1, 5, 3};
 } // namespace heist
 
 // What the producers of the contest come up with while a vault is on.
@@ -264,7 +268,8 @@ struct Loot // the case of a vault, wherever it is
 struct HeistState
 {
     std::array<Loot, heist::loots> loot; // each one on its own route
-    std::array<int32_t, heist::squads> cash{};
+    int squads = squadCount(Arena::Distrito);
+    std::array<int32_t, heist::maxSquads> cash{};
     int clock = heist::roundTicks; // at zero the richest squad wins
     Show show = Show::None;
     uint16_t showTimer = 0;
@@ -292,7 +297,7 @@ struct HeistState
     int leader() const // -1 on a tie
     {
         int best = 0, tied = 0;
-        for (int s = 1; s < heist::squads; s++)
+        for (int s = 1; s < squads; s++)
         {
             tied = cash[size_t(s)] == cash[size_t(best)] ? 1 : cash[size_t(s)] > cash[size_t(best)] ? 0 : tied;
             best = cash[size_t(s)] > cash[size_t(best)] ? s : best;
@@ -497,6 +502,7 @@ struct WorldState
     std::vector<Projectile> projectiles;
     std::vector<PickupState> pickups;
     std::vector<uint8_t> panels; // integrity of each breakable piece
+    std::vector<float> sunk;     // how far each machine has fallen with the floor
     std::vector<Device> devices;
     std::vector<Canister> canisters;
     MatchState match;
@@ -509,11 +515,11 @@ struct WorldState
 
     Machine vault(const MapData &map, int box) const
     {
-        return map.placed(map.vaults[match.heist.loot[size_t(box)].vault], panels);
+        return map.placed(map.vaults[match.heist.loot[size_t(box)].vault], panels, sunk);
     }
     Machine station(const MapData &map, int box, int which) const
     {
-        return map.placed(map.stations[match.heist.loot[size_t(box)].station[size_t(which)]], panels);
+        return map.placed(map.stations[match.heist.loot[size_t(box)].station[size_t(which)]], panels, sunk);
     }
     // What movement depends on, the same for the server and the prediction.
     Environment environment() const
@@ -685,6 +691,8 @@ class World
     void hitPanel(int index, int amount);
     void breakPanels(const std::vector<int> &pieces);
     void breakAround(Vec3 at, float radius, bool floors = true);
+    void updateBuilding();
+    std::vector<float> sinking_; // how fast each machine is falling
     void resetBarrels();
     void updateBarrels();
     void light(int barrel, int culprit);

@@ -26,5 +26,6 @@ struct OutfitPose
 // legYaw, spine bent by pitch), weapon and gloves where the gameplay pose
 // holds them, the arms reaching for the gloves.
 OutfitPose dress(const AnimationLibrary &lib, Build build, const LocalPose &locals, float legYaw, float pitch,
-                 Vec3 feet, Mat3 facing, const rig::Pose &pose, Mat3 carry, const WeaponFit *gun, float reload = 0);
+                 Vec3 feet, Mat3 facing, const rig::Pose &pose, Mat3 carry, const WeaponFit *gun, float reload = 0,
+                 float follow = 0, float lowered = 0);
 } // namespace lb::gfx

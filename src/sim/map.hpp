@@ -1,6 +1,6 @@
 #pragma once
 // Gameplay geometry, navigation and spawn points, shared by server and client.
-#include "core/math.hpp"
+#include "sim/structure.hpp"
 #include <array>
 #include <filesystem>
 #include <map>
@@ -15,12 +15,24 @@ enum class Arena : uint8_t
 {
     Landing,
     Vertice,
-    Distrito
+    Distrito,
+    Proving, // the demolition test; not among the arenas a match can choose
+    Alameda  // retired: nothing offers it any more
 };
 inline constexpr int kArenaCount = 3;
+inline constexpr bool heistArena(Arena arena)
+{
+    return arena == Arena::Distrito || arena == Arena::Alameda;
+}
+inline constexpr int squadCount(Arena arena)
+{
+    return arena == Arena::Alameda ? 4 : 3;
+}
 inline const char *arenaId(Arena arena)
 {
-    return arena == Arena::Distrito ? "distrito" : arena == Arena::Vertice ? "vertice" : "landing";
+    return arena == Arena::Proving ? "prueba"
+           : arena == Arena::Alameda ? "alameda"
+           : arena == Arena::Distrito ? "distrito" : arena == Arena::Vertice ? "vertice" : "landing";
 }
 inline std::optional<Arena> parseArena(std::string_view name)
 {
@@ -35,12 +47,16 @@ inline std::optional<Arena> parseArena(std::string_view name)
 }
 inline const char *arenaTitle(Arena arena)
 {
-    return arena == Arena::Distrito ? "DISTRITO" : arena == Arena::Vertice ? "VÉRTICE" : "LANDING";
+    return arena == Arena::Proving ? "ZONA DE DEMOLICIÓN"
+           : arena == Arena::Alameda ? "ALAMEDA"
+           : arena == Arena::Distrito ? "DISTRITO" : arena == Arena::Vertice ? "VÉRTICE" : "LANDING";
 }
 // The same names as the player reads them inside a sentence.
 inline const char *arenaName(Arena arena)
 {
-    return arena == Arena::Distrito ? "Distrito" : arena == Arena::Vertice ? "Vértice" : "Landing";
+    return arena == Arena::Proving ? "Zona de demolición"
+           : arena == Arena::Alameda ? "Alameda"
+           : arena == Arena::Distrito ? "Distrito" : arena == Arena::Vertice ? "Vértice" : "Landing";
 }
 
 enum class PickupKind : uint8_t
@@ -62,6 +78,7 @@ struct Prop
 struct MapLight
 {
     Vec3 position, direction, color;
+    int panel = -1; // optional mounting on a destructible ceiling
 };
 struct PickupSpot
 {
@@ -115,7 +132,7 @@ struct Machine
     int loose = -1; // when it stands on a floor that can break
 };
 
-// One piece of a breakable wall or floor.
+// One piece of a breakable wall, floor or free-standing furnishing.
 struct Cell
 {
     enum Style : uint8_t
@@ -124,11 +141,13 @@ struct Cell
         Window,
         Marked,
         Lintel,
-        Floor
+        Floor,
+        Fixture
     };
     int16_t group = 0, column = 0, row = 0;
     bool anchored = false;
     Style style = Plain;
+    uint8_t damageScale = 1; // multiplier for light, removable cover
     int support = -1; // floor cell this one stands on
     std::vector<int> neighbours;
 };
@@ -160,6 +179,7 @@ struct Dressing
     float yaw;         // degrees, as the boxes
     Vec3 scale;
     bool solid = false;
+    int panel = -1; // visible fittings removed with their respective panel
 };
 // The file drawn for a dressing model, and the name of its fitted pieces.
 inline std::string dressingFile(const std::string &model)
@@ -176,10 +196,23 @@ struct ConvexPiece
     std::vector<uint16_t> faces; // triangles over the points, for the debug view
 };
 
+// Elevations in row-major order, centred on the origin. Both simulations
+// and the map renderer use the same diagonal on every terrain patch.
+struct Terrain
+{
+    int columns = 0, rows = 0;
+    float step = 0;
+    std::vector<float> heights;
+
+    explicit operator bool() const { return !heights.empty(); }
+    float height(float x, float z) const;
+};
+
 struct MapData
 {
     std::string name;
     Arena arena = Arena::Landing;
+    Terrain terrain;
     std::vector<Prop> props;
     std::vector<Spawn> spawns;
     std::optional<Spawn> reserveSpawn;
@@ -197,11 +230,13 @@ struct MapData
     // The pieces of every solid dressing model, in the model's own space.
     std::map<std::string, std::vector<ConvexPiece>> shapes;
     std::vector<Machine> vaults, stations;
+    Blueprint building; // what the structural simulation can bring down
     Aabb bounds;
 
-    // How far a loose prop has fallen with these pieces standing.
-    float drop(int loose, const std::vector<uint8_t> &integrity) const;
-    Machine placed(const Machine &m, const std::vector<uint8_t> &integrity) const;
+    // How far a loose prop has fallen with these pieces standing. Where the
+    // buildings are simulated, `sunk` says it.
+    float drop(int loose, const std::vector<uint8_t> &integrity, const std::vector<float> &sunk) const;
+    Machine placed(const Machine &m, const std::vector<uint8_t> &integrity, const std::vector<float> &sunk) const;
 
     bool hostsHeist() const
     {
@@ -214,6 +249,8 @@ struct MapData
     static MapData loadArena(const std::filesystem::path &assets, Arena arena);
     static MapData parse(const std::string &json, std::string name = "landing");
 };
+
+MapData provingGround();
 
 // Looks for the asset folder next to the executable and in parent folders, so
 // the game runs from the build tree, an installed folder or the repository.

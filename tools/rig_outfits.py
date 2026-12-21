@@ -30,6 +30,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
 from gltf_read import Glb, node_matrix, quat_matrix
+import rifle_clips
 
 ROOT = Path(__file__).resolve().parent.parent
 UAL = ROOT / 'third_party' / 'quaternius-ual' / 'UAL1_Standard.glb'
@@ -54,7 +55,7 @@ NECK = (0., 1.64, .045)
 # Which bones each of the old parts may take weights from.
 PARTS = {
     0: ('pelvis', 'spine_01', 'thigh_l', 'thigh_r'),
-    1: ('spine_01', 'spine_02', 'spine_03', 'clavicle_l', 'clavicle_r', 'neck_01', 'upperarm_l', 'upperarm_r'),
+    1: ('spine_01', 'spine_02', 'spine_03', 'clavicle_l', 'clavicle_r', 'neck_01'),
     2: ('neck_01', 'Head'),
     3: ('upperarm_l', 'clavicle_l', 'lowerarm_l'), 4: ('upperarm_r', 'clavicle_r', 'lowerarm_r'),
     5: ('lowerarm_l', 'upperarm_l', 'hand_l'), 6: ('lowerarm_r', 'upperarm_r', 'hand_r'),
@@ -66,6 +67,8 @@ PARTS = {
 PRIMARY = {0: 'pelvis', 1: 'spine_03', 2: 'Head', 3: 'upperarm_l', 4: 'upperarm_r', 5: 'lowerarm_l',
            6: 'lowerarm_r', 7: 'hand_l', 8: 'hand_r', 9: 'thigh_l', 10: 'thigh_r', 11: 'calf_l', 12: 'calf_r',
            13: 'foot_l', 14: 'foot_r'}
+# Hard gear: the light's sling bag rides the upper back.
+RIGID = {'MultipocketSling': 'spine_03'}
 FLIP = np.diag([-1., 1., -1.])  # half a turn about Y: the library faces +Z
 
 
@@ -232,6 +235,20 @@ def pristine(build):
     return glb
 
 
+def drape(points, weights, sk, fitted):
+    """The light's hood hangs down the back: below the skull and behind it
+    the cloth follows the neck and the upper back, not the head, so it lies
+    on the shoulders whatever the head does."""
+    head, neck, chest = sk.index['Head'], sk.index['neck_01'], sk.index['spine_03']
+    skull = fitted[head][:3, 3]
+    below = np.clip((skull[1] + .04 - points[:, 1]) / .1, 0, 1)
+    behind = np.clip((points[:, 2] - (skull[2] - .02)) / .06, 0, 1)
+    move = weights[:, head] * below * behind
+    weights[:, head] -= move
+    weights[:, neck] += move * .55
+    weights[:, chest] += move * .45
+
+
 def rig(build, sk, fitted, library, scale, source, source_weights):
     glb = pristine(build)
     js = glb.json
@@ -248,8 +265,14 @@ def rig(build, sk, fitted, library, scale, source, source_weights):
         if 'Gloves' in name:
             weights = np.zeros((len(points), len(sk.names) + 2))
             weights[:, GLOVE_L if parts[:, 7].sum() > parts[:, 8].sum() else GLOVE_R] = 1
+        elif name in RIGID:
+            # Hard gear rides one bone whole instead of bending with the cloth.
+            weights = np.zeros((len(points), len(sk.names) + 2))
+            weights[:, sk.index[RIGID[name]]] = 1
         else:
             weights = transfer(points, parts, source, source_weights, sk)
+            if build == 'Light':
+                drape(points, weights, sk, fitted)
         joints, shares = encode(weights)
         glb.write(at['TEXCOORD_1'], joints)
         glb.write(at['COLOR_0'], shares)
@@ -319,12 +342,19 @@ def bake(sk, glb, moving):
     ANIM.mkdir(parents=True, exist_ok=True)
     blob, meta = [], []
     offset = 0
+    sampled = {}
     for clip in CLIPS:
         rotations, pelvis, _, length = sample(glb, sk, clip)
         stride = 0.
         if clip in ('Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Crouch_Fwd_Loop'):
             _, _, root, _ = sample(moving, Skeleton(moving), clip)
             stride = float(np.linalg.norm(root[-1] - root[0]))
+        sampled[clip] = (rotations, pelvis, length, stride)
+    # The same clips with arms that hold a rifle (tools/rifle_clips.py).
+    armed, grip, grips = rifle_clips.bake(sk, lambda base: sampled[base][:2])
+    every = [(clip, *sampled[clip]) for clip in CLIPS]
+    every += [(name, rotations, pelvis, *sampled[base][2:]) for name, base, rotations, pelvis in armed]
+    for clip, rotations, pelvis, length, stride in every:
         data = np.hstack((rotations.reshape(len(rotations), -1), pelvis)).astype('<f4')
         meta.append({'name': clip, 'frames': len(rotations), 'fps': FPS, 'length': round(length, 4),
                      'stride': round(stride, 4), 'offset': offset})
@@ -332,6 +362,9 @@ def bake(sk, glb, moving):
         blob.append(data.ravel())
     (ANIM / 'ual.bin').write_bytes(np.concatenate(blob).tobytes())
     (ANIM / 'ual.json').write_text(json.dumps({'bones': sk.names, 'clips': meta,
+                                               'grip': [round(float(v), 6) for v in rifle_clips.matrix_quat(grip)],
+                                               'grips': {b: [round(float(v), 6) for v in rifle_clips.matrix_quat(g)]
+                                                         for b, g in grips.items()},
                                                'source': 'Universal Animation Library, Quaternius, CC0 1.0'},
                                               indent=1))
     print('clips', ', '.join(f"{m['name']} ({m['frames']}, stride {m['stride']})" for m in meta), flush=True)
@@ -343,8 +376,10 @@ def main():
     fitted, library, scale = fit(sk)
     points, weights = mannequin(glb, sk)
     source = pose_mannequin(points, weights, sk, fitted, library)
-    for build in sys.argv[1:] or BUILDS:
-        rig(build, sk, fitted, library, scale, source, weights)
+    # --clips bakes the animation alone, the clothes as they are.
+    if sys.argv[1:] != ['--clips']:
+        for build in sys.argv[1:] or BUILDS:
+            rig(build, sk, fitted, library, scale, source, weights)
     bake(sk, glb, Glb(UAL_RM))
 
 

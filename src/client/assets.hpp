@@ -73,7 +73,9 @@ struct StaticModel
         Suit,
         Helmet,
         Equipment,
-        Outfit
+        Outfit,
+        Alameda,
+        Building
     };
     Surface surface = Surface::Actor;
 };

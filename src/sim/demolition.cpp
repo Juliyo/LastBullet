@@ -1,4 +1,4 @@
-// Everything that breaks in Distrito: walls and floors come apart piece by
+// Destruction in the city maps. Walls and floors come apart piece by
 // piece, what loses its support falls, and the canisters help with it.
 #include "sim/world.hpp"
 #include <algorithm>
@@ -43,7 +43,14 @@ void World::hitPanel(int index, int amount)
     {
         return;
     }
-    if (map_->cells[size_t(index)].style == Cell::Floor)
+    const auto style = map_->cells[size_t(index)].style;
+    if (style == Cell::Fixture)
+    {
+        // Light cover gives way to a couple of rifle rounds. Keep the same
+        // integrity scale as walls so snapshots and resets work identically.
+        amount *= map_->cells[size_t(index)].damageScale;
+    }
+    else if (style == Cell::Floor)
     {
         // Floors only matter in Atraco; elsewhere there are things on them.
         if (rules_.mode != GameMode::Heist)
@@ -61,8 +68,74 @@ void World::hitPanel(int index, int amount)
     breakPanels({index});
 }
 
+// The building of the map, when it is one that carries its own weight.
+void World::updateBuilding()
+{
+    auto *building = physics_->structure();
+    if (!building)
+    {
+        return;
+    }
+    building->step(kTickDt);
+    // The machines of the show go down with the floor they stand on, upright.
+    // The rays start inside its own box, which they do not see from there.
+    constexpr float kLift = .3f;
+    bool moved = false;
+    sinking_.resize(map_->loose.size());
+    for (size_t k = 0; k < map_->loose.size(); k++)
+    {
+        const auto &p = map_->props[size_t(map_->loose[k].prop)];
+        float &gone = state_.sunk[k], &speed = sinking_[k];
+        const Vec3 foot = p.colliderCenter - Vec3{0, p.colliderHalf.y + gone, 0};
+        speed = std::min(speed + 32 * kTickDt, 40.f);
+        const float step = speed * kTickDt;
+        int held = 0;
+        float left = step;
+        for (int i = 0; i < 5; i++)
+        {
+            const Vec3 at = foot + p.basis * Vec3{i == 4 ? 0 : (i & 1 ? .8f : -.8f) * p.colliderHalf.x, kLift,
+                                                  i == 4 ? 0 : (i & 2 ? .8f : -.8f) * p.colliderHalf.z};
+            if (const auto hit = physics_->raycast(at, at - Vec3{0, kLift + step + .06f, 0}); hit.hit)
+            {
+                held += i == 4 ? 2 : 1;
+                left = std::min(left, std::max(0.f, hit.distance - kLift));
+            }
+        }
+        if (held >= 2 || foot.y < -1)
+        {
+            speed = 0;
+            if (left < .03f)
+            {
+                continue;
+            }
+        }
+        gone += held >= 2 ? left : step;
+        moved = true;
+    }
+    if (moved)
+    {
+        physics_->setPanels(state_.panels, state_.sunk);
+    }
+    for (auto &f : state_.fighters)
+    {
+        if (!f.alive())
+        {
+            continue;
+        }
+        if (f.motor.grounded)
+        {
+            f.motor.position += building->carried(f.motor.position); // a floor on its way down
+        }
+        building->clear(f.motor.position, f.motor.velocity);
+    }
+}
+
 void World::breakAround(Vec3 at, float radius, bool floors)
 {
+    if (auto *building = physics_->structure())
+    {
+        building->blast(at, radius * (floors ? 1.45f : 1.1f) * (state_.match.heist.show == Show::Paper ? 1.4f : 1.f));
+    }
     if (map_->cells.empty())
     {
         return;
@@ -180,7 +253,7 @@ void World::breakPanels(const std::vector<int> &pieces)
     }
     if (count)
     {
-        physics_->setPanels(left);
+        physics_->setPanels(left, state_.sunk);
         const auto &first = map_->props[size_t(map_->panels[size_t(pieces.front())])];
         emit({EventType::Panel, -1, -1, uint8_t(std::min(count, 255)), int16_t(pieces.front()), first.colliderCenter,
               first.basis.column(2)});
@@ -270,7 +343,7 @@ void World::updateBarrels()
             if ((b.timer -= kTickDt) <= 0)
             {
                 b = {};
-                b.position = map_->barrels[i].position + Vec3{0, canister::height / 2, 0};
+                b.position = physics_->settled(map_->barrels[i].position) + Vec3{0, canister::height / 2, 0};
             }
             break;
         case CanisterStatus::Lit:

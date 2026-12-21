@@ -111,9 +111,9 @@ bool Application::playDemo()
         std::filesystem::create_directories(options.shots);
     }
 
-    const bool city = map->arena == Arena::Distrito;
+    const bool city = heistArena(map->arena);
     auto game = std::make_unique<HostSession>(map,
-                                              GameSettings{.bots = city ? 8 : 6,
+                                              GameSettings{.bots = city ? capacity(GameMode::Heist, map->arena) - 1 : 6,
                                                            .difficulty = ai::Difficulty::Medium,
                                                            .fragLimit = 30,
                                                            .mode = city ? GameMode::Heist : GameMode::Classic},

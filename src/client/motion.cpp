@@ -171,6 +171,7 @@ Gait PilotMotion::gait(bool armed) const
     g.crouch = work * (1 - flight);
     g.pitch = pitch;
     g.aim = aim;
+    g.lowered = lowered;
     g.travel = travel;
     g.speed = speed;
     g.armed = armed;
@@ -252,6 +253,10 @@ Mount PilotMotion::animate(const PilotTracks &tracks, const Fighter &pilot, bool
     }
     smooth(aim, pilot.aiming ? 1.f : 0.f, 12.f);
     smooth(ready, pilot.arsenal.switching > 0 ? 1.f : 0.f, 15.f);
+    // Walking or running the weapon rides low against the chest; it comes
+    // up at once to aim or shoot and settles back a moment after.
+    const bool shooting = pilot.aiming || pilot.arsenal.cooldown > 0 || pilot.arsenal.reloading > 0;
+    smooth(lowered, shooting ? 0.f : ease((speed - .4f) / 2.6f), shooting ? 16.f : 5.f);
     smooth(bank, std::clamp(-v.x * .0085f - accel.x * .00125f - turn * .4f, -.26f, .26f), 10);
     smooth(lean, std::clamp(v.z * .003f + accel.z * .0015f, -.21f, .15f), 9);
     smooth(sprint, m.sprinting && onGround ? 1.f : 0.f, 8);

@@ -14,10 +14,21 @@ in vec2 vertexTexCoord2;
 in vec4 vertexColor;
 uniform mat4 mvp;
 uniform int surface;
+in mat4 instanceTransform;
+uniform int instanced;
 // The 65 bones of the clothes' skeleton, then the two gloves; two joint
 // indices are packed in each texture coordinate (tools/rig_outfits.py).
 uniform mat4 joints[67];
+// A collapsing building: the place of each chunk, four texels apiece.
+uniform sampler2D chunkMap;
 mat4 skin() {
+    if (instanced != 0) return instanceTransform;
+    if (surface == 8) {
+        int at = int(vertexTexCoord2.x + .5);
+        ivec2 cell = ivec2(at % 256 * 4, at / 256);
+        return transpose(mat4(texelFetch(chunkMap, cell, 0), texelFetch(chunkMap, cell + ivec2(1, 0), 0),
+                              texelFetch(chunkMap, cell + ivec2(2, 0), 0), vec4(0., 0., 0., 1.)));
+    }
     if (surface != 6) return mat4(1.);
     ivec2 pair = ivec2(vertexTexCoord2 + .5);
     return joints[pair.x / 128] * vertexColor.r + joints[pair.x % 128] * vertexColor.g
@@ -39,18 +50,43 @@ out vec2 fragTexCoord;
 out vec3 fragNormal;
 out vec4 fragTangent;
 out vec4 fragShadow;
+flat out vec4 chunkState; // damage, load, material of a lump (-1: falling), rubble on it
+flat out int chunkTone;   // whose colours a chunk wears; 0, nobody's
 void main() {
+    chunkState = vec4(0.);
+    if (surface == 8) {
+        int at = int(vertexTexCoord2.x + .5);
+        chunkState = texelFetch(chunkMap, ivec2(at % 256 * 4 + 3, at / 256), 0);
+    }
     mat4 bones = skin();
     vec4 p = bones * vec4(vertexPosition, 1.0);
-    vec4 world = matModel * p;
+    vec4 world = instanced != 0 ? p : matModel * p;
     fragPosition = world.xyz;
     fragPaint = vertexColor;
     localPosition = vertexPosition;
+    chunkTone = 0;
+    if (surface == 8) {
+        // Patterns run along the walls of the building, whichever way it faces.
+        chunkTone = int(floor(vertexTexCoord2.y / 8. + .0001));
+        float yaw = vertexTexCoord2.y - 8.*float(chunkTone), c = cos(yaw), s = sin(yaw);
+        localPosition = vec3(c*vertexPosition.x - s*vertexPosition.z, vertexPosition.y,
+                             s*vertexPosition.x + c*vertexPosition.z);
+    }
     fragTexCoord = vertexTexCoord;
+    vec3 normal = vertexNormal;
+    vec3 tangent = mat3(bones) * vertexTangent.xyz;
+    if (instanced != 0) {
+        // The columns are orthogonal with independent scale along each axis.
+        vec3 scale2 = vec3(dot(bones[0].xyz, bones[0].xyz), dot(bones[1].xyz, bones[1].xyz),
+                           dot(bones[2].xyz, bones[2].xyz));
+        normal = mat3(bones) * (normal / max(scale2, vec3(1e-8)));
+    } else {
+        normal = mat3(matNormal) * (mat3(bones) * normal);
+        tangent = mat3(matModel) * tangent;
+    }
     // Some soldier vertices have no normal: never normalize a zero vector.
-    vec3 normal = (matNormal * vec4(mat3(bones) * vertexNormal, 0.0)).xyz;
     fragNormal = dot(normal, normal) > 1e-8 ? normalize(normal) : vec3(0.0, 1.0, 0.0);
-    fragTangent = vec4((matModel * vec4(mat3(bones) * vertexTangent.xyz, 0.0)).xyz, vertexTangent.w);
+    fragTangent = vec4(tangent, vertexTangent.w);
     fragShadow = lightVP * world;
     gl_Position = mvp * p;
     gl_Position.z -= depthBias * gl_Position.w;
@@ -103,7 +139,7 @@ uniform float shadowTexel;
 uniform mat4 lightVP;
 uniform int lightCount;
 uniform int bodyCount;
-uniform vec4 feet[9];
+uniform vec4 feet[12];
 uniform vec4 lightPos[MAX_LIGHTS];   // xyz, range
 uniform vec4 lightColor[MAX_LIGHTS]; // rgb * intensity
 uniform vec4 lightDir[MAX_LIGHTS];   // xyz, cos(outer cone) or -2 for point lights
@@ -168,10 +204,285 @@ vec3 shade(vec3 albedo, vec3 n, vec3 v, vec3 l, vec3 radiance, float rough, vec3
     return (kd * albedo / PI + spec) * radiance * nl;
 }
 
+// Cracks follow the borders between neighbouring cells and become visible
+// at the same damage level that is replicated to remote players.
+vec3 fractures(vec3 paint, vec2 p, float micro, float harm) {
+    vec2 cell = floor(p);
+    float first = 9., second = 9., loose = 0.;
+    for (int i = 0; i < 9; i++) {
+        vec2 at = cell+vec2(i%3-1,i/3-1);
+        vec2 seed = fract(sin(vec2(dot(at,vec2(127.1,311.7)),dot(at,vec2(269.5,183.3))))*43758.55);
+        float far = length(at+seed-p);
+        if (far < first) { second = first; first = far; loose = seed.x; }
+        else second = min(second,far);
+    }
+    float wide = .012+.055*harm;
+    float soft = fwidth(p.x)+fwidth(p.y)+.006;
+    float crack = (1.-smoothstep(wide,wide+soft,second-first))*smoothstep(.02,.3,harm);
+    float hole = step(1.-.42*harm,loose)*step(.2,harm);
+    paint *= 1.-.13*harm-.10*loose*harm;
+    paint = mix(paint,vec3(.31,.27,.24)*(.7+.5*micro),hole*.8);
+    paint = mix(paint,vec3(.11,.09,.08),crack*.9);
+    return paint;
+}
+
+flat in vec4 chunkState;
+flat in int chunkTone;
+uniform float strainView;
+float noise3(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f*f*(3.-2.*f);
+    vec4 h = fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i+vec2(1,0),vec2(127.1,311.7)),
+                            dot(i+vec2(0,1),vec2(127.1,311.7)),dot(i+vec2(1,1),vec2(127.1,311.7))))*43758.55);
+    return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+}
+// Paint, plaster and what is behind them, in the place each chunk was built:
+// the pattern stays on a piece wherever it falls. Height feeds the relief.
+vec3 fissures(vec3 paint, vec2 p, float harm) {
+    // Fine cracks between random cells, in two sizes; past half, the paint
+    // comes off along them.
+    float web = 0., bare = 0.;
+    for (int size = 0; size < 2; size++) {
+        vec2 q = p*(size == 0 ? .55 : 1.7), cell = floor(q);
+        float first = 9., second = 9., pick = 0.;
+        for (int i = 0; i < 9; i++) {
+            vec2 at = cell+vec2(i%3-1,i/3-1);
+            vec2 seed = fract(sin(vec2(dot(at,vec2(127.1,311.7)),dot(at,vec2(269.5,183.3))))*43758.55);
+            float far = length(at+seed-q);
+            if (far < first) { second = first; first = far; pick = seed.y; }
+            else second = min(second,far);
+        }
+        float reach = size == 0 ? smoothstep(.03,.4,harm) : smoothstep(.45,.95,harm)*step(.45,pick);
+        float wide = (.006+.022*harm)*(size == 0 ? .7 : 1.);
+        float soft = fwidth(q.x)+fwidth(q.y);
+        web = max(web,(1.-smoothstep(wide,wide+soft+.008,second-first))*reach);
+        if (size == 0) bare = smoothstep(.16*harm,.0,second-first)*smoothstep(.5,.9,harm);
+    }
+    bare *= step(.4,noise3(p*4.1));
+    paint = mix(paint*(1.-.12*harm),vec3(.47,.44,.40)*(.8+.3*noise3(p*8.)),bare*.85);
+    return mix(paint,vec3(.10,.09,.08),web*.8);
+}
+// Broken masonry: stones of two sizes in their own dust. Height for the relief.
+vec3 rubble(vec2 p, out float height) {
+    vec3 paint = vec3(.60,.57,.52)*(.72+.3*noise3(p*7.)+.12*noise3(p*.6));
+    height = .25*noise3(p*9.);
+    for (int size = 1; size >= 0; size--) {
+        vec2 q = p*(size == 0 ? 1.05 : 2.9)+float(size)*7.3, cell = floor(q);
+        float first = 9., second = 9.;
+        vec2 pick = vec2(0.);
+        for (int i = 0; i < 9; i++) {
+            vec2 at = cell+vec2(i%3-1,i/3-1);
+            vec2 seed = fract(sin(vec2(dot(at,vec2(127.1,311.7)),dot(at,vec2(269.5,183.3))))*43758.55);
+            float far = length(at+seed-q);
+            if (far < first) { second = first; first = far; pick = seed; }
+            else second = min(second,far);
+        }
+        if (pick.x > (size == 0 ? .45 : .75)) continue;
+        float edge = second-first, soft = fwidth(q.x)+fwidth(q.y);
+        float stone = smoothstep(.10,.16+soft,edge);
+        float tone = fract(pick.y*17.3);
+        vec3 c = pick.y < .22 ? vec3(.58,.33,.25) : mix(vec3(.48,.46,.43),vec3(.76,.73,.68),tone);
+        c *= .78+.34*noise3(q*3.+pick*9.);
+        paint = mix(paint*mix(1.,smoothstep(.0,.13+soft,edge)*.55+.45,.8),c,stone);
+        height = mix(height,(size == 0 ? 2.4 : 1.2)*(.6+.4*tone)+dot(fract(q)-.5,pick-.5)*2.,stone);
+    }
+    return paint;
+}
+// The colours of Distrito: three squads, and what belongs to nobody.
+vec3 squadPlaster() { return chunkTone == 1 ? vec3(.61,.71,.73) : chunkTone == 2 ? vec3(.76,.60,.48) :
+                             chunkTone == 3 ? vec3(.66,.60,.74) : vec3(.68,.66,.61); }
+vec3 squadPaint() { return chunkTone == 1 ? vec3(.11,.56,.64) : chunkTone == 2 ? vec3(.85,.41,.17) :
+                           chunkTone == 3 ? vec3(.49,.31,.72) : vec3(.79,.63,.23); }
+vec3 squadDeep() { return chunkTone == 1 ? vec3(.08,.27,.32) : chunkTone == 2 ? vec3(.36,.18,.11) :
+                          chunkTone == 3 ? vec3(.22,.15,.33) : vec3(.23,.26,.30); }
+vec3 squadNeon() { return chunkTone == 1 ? vec3(.02,.74,1.) : chunkTone == 2 ? vec3(1.,.20,.012) :
+                          chunkTone == 3 ? vec3(.46,.11,1.) : vec3(1.,.54,.045); }
+vec3 masonry(int kind, vec3 at, vec3 axis, out float rough, out float height, out vec3 glow) {
+    bool level = axis.y > max(axis.x,axis.z);
+    vec2 uv = level ? at.xz : axis.x > axis.z ? at.zy : at.xy;
+    float fine = noise3(uv*9.), mid = noise3(uv*2.3+17.), broad = noise3(uv*.31+5.);
+    float near = 1.-smoothstep(.02,.12,max(fwidth(uv.x),fwidth(uv.y)));
+    glow = vec3(0.);
+    rough = .88;
+    height = mix(.5,fine,near)*.4+mid*.6;
+    if (kind == 32) { // concrete, with its aggregate
+        float pebble = smoothstep(.62,.8,noise3(uv*5.5+3.))*near;
+        vec3 c = mix(vec3(.50,.48,.45),vec3(.62,.60,.56),mid);
+        c = mix(c,mix(vec3(.38,.34,.31),vec3(.70,.66,.60),fract(broad*7.)),pebble*.55);
+        height += pebble*.8;
+        return c*(.82+.3*fine);
+    }
+    if (kind == 33) { // brick
+        vec2 b = uv/vec2(1.05,.42);
+        b.x += .5*mod(floor(b.y),2.);
+        vec2 cell = floor(b), in_ = fract(b);
+        vec2 edge = min(in_,1.-in_)*vec2(1.05,.42);
+        float mortar = 1.-smoothstep(.02,.05,min(edge.x,edge.y));
+        float tone = fract(sin(dot(cell,vec2(12.99,78.23)))*43758.5);
+        vec3 c = mix(vec3(.50,.23,.16),vec3(.66,.35,.24),tone)*(.8+.35*fine);
+        height += (1.-mortar)*.7;
+        return mix(c,vec3(.62,.58,.52)*(.85+.25*fine),mortar*mix(.5,1.,near));
+    }
+    if (kind == 34) return mix(vec3(.70,.68,.64),vec3(.82,.80,.76),fine)*(.9+.1*mid);
+    if (kind == 35) { rough = .15; return vec3(.55,.70,.72); }
+    if (kind == 8) { rough = .1; return vec3(.10,.15,.17); }
+    if (kind == 36 || kind == 9) {
+        rough = .42;
+        return mix(vec3(.33,.37,.41),vec3(.40,.28,.20),smoothstep(.55,.8,broad*.6+fine*.4)*.7);
+    }
+    if (kind == 40) { rough = .6; return vec3(.36,.20,.13)*(.7+.6*fine); }
+    if (kind == 41) { rough = .5; return mix(vec3(.13,.14,.13),vec3(.75,.55,.08),step(.6,fract((uv.x+uv.y)*3.))); }
+    if (kind == 49) { glow = vec3(6.,.35,.15)*(.35+.65*step(.5,fract(time*2.))); return vec3(.4,.02,.02); }
+    if (kind == 42) { // the yard: slabs with a painted grid
+        vec2 g = abs(fract(uv/6.+.5)-.5)*6.;
+        float joint = 1.-smoothstep(.03,.03+max(.03,fwidth(uv.x)),min(g.x,g.y));
+        float line = 1.-smoothstep(.12,.12+max(.04,fwidth(uv.x)),abs(max(abs(uv.x)-27.,abs(uv.y)-21.)));
+        vec3 c = vec3(.42,.43,.44)*(.78+.2*broad+.16*mid+.1*fine);
+        c = mix(c,vec3(.24,.25,.26),joint*.7);
+        height -= joint*.6;
+        return mix(c,vec3(.92,.66,.12),line*.85*step(.25,mid));
+    }
+    if (kind == 43) return vec3(.55,.56,.57)*(.86+.06*broad+.14*fine);
+    if (kind == 10 && chunkTone > 0) { // containers in the colour of the street
+        rough = .55;
+        if (level) return vec3(.20,.22,.25)*(.8+.3*fine);
+        float rib = smoothstep(.10,.16,abs(fract(uv.x/.42)-.5)*.42);
+        float frame = step(.93,abs(fract(uv.y/8.)*8./2.5*2.-1.));
+        height += rib*.7;
+        return mix(mix(squadPaint(),squadDeep(),rib*.75),vec3(.20,.23,.27),frame)*(.85+.15*mid+.08*fine);
+    }
+    if (kind == 10) { // crates
+        float plank = fract(uv.y/.45), gap = 1.-smoothstep(.02,.07,min(plank,1.-plank));
+        rough = .75;
+        return mix(vec3(.62,.45,.27),vec3(.50,.34,.19),noise3(uv*vec2(1.2,14.)))*(1.-.6*gap);
+    }
+    float alight = chunkState.z < -.5 ? 0. : 1.;
+    if (chunkTone > 0 && (kind == 1 || kind == 2 || kind == 3)) {
+        // The buildings of Distrito, with storeys of 8.
+        float up = mod(at.y,8.), soft = max(.02,fwidth(at.y));
+        if (level) return mix(vec3(.36,.37,.39),vec3(.46,.46,.47),mid)*(.85+.2*fine);
+        // A stripe between two heights, from 0 to 1.
+        #define STRIPE(a,b) (smoothstep((a)-soft,(a)+soft,up)*(1.-smoothstep((b)-soft,(b)+soft,up)))
+        if (kind == 3) {
+            vec3 c = mix(mix(squadDeep(),vec3(.45,.46,.47),.35),mix(squadPlaster(),vec3(.80,.78,.74),.6),STRIPE(2.1,9.));
+            c = mix(c,squadPaint(),STRIPE(2.0,2.22));
+            c = mix(c,vec3(.17,.18,.20),1.-smoothstep(.30,.30+soft,up));
+            return c*(.90+.09*broad+.07*fine);
+        }
+        float joint = 1.-smoothstep(.02,.02+max(.03,fwidth(uv.x)),abs(fract(uv.x/3.05)-.5)*3.05);
+        joint = max(joint,STRIPE(2.62,2.68)*.8);
+        float band = STRIPE(6.52,6.92), rim = STRIPE(7.2,8.1);
+        vec3 c;
+        if (kind == 1) {
+            c = squadPlaster()*(.86+.12*broad+.09*mid+.05*fine);
+            c *= 1.-.20*smoothstep(.52,.9,noise3(vec2(uv.x*1.9,uv.y*.14)))*smoothstep(1.,5.5,up);
+            // Dark panels between the windows of some bays.
+            c = mix(c,squadDeep()*(.9+.2*fine),STRIPE(.78,1.42)*step(.45,fract(floor(uv.x/3.05+.5)*.381)));
+            c *= 1.-.45*joint;
+        } else {
+            c = mix(squadDeep(),vec3(.42,.43,.44),.26)*(.84+.18*mid+.10*fine);
+            c *= 1.-.55*joint;
+            rough = .72;
+        }
+        height -= joint*.6;
+        c = mix(c,vec3(.33,.33,.35)*(.85+.25*fine),1.-smoothstep(.7,.7+soft,up));
+        c = mix(c,squadPaint()*(.88+.14*mid),band);
+        c = mix(c,vec3(.19,.22,.25)*(.9+.15*fine),rim);
+        c = mix(c,squadPaint()*(.88+.14*mid),STRIPE(7.42,7.72));
+        float neon = STRIPE(6.28,6.36);
+        glow = squadNeon()*neon*alight*(kind == 1 ? 1.5 : 1.9);
+        #undef STRIPE
+        return mix(c,squadPaint(),neon);
+    }
+    if (chunkTone > 0 && kind == 6) { // ceilings, with their lamps
+        vec2 bay = vec2(fract(uv.x/8.7)-.5,fract(uv.y/10.6)-.5)*vec2(8.7,10.6);
+        vec2 g = abs(fract(uv/2.6)-.5)*2.6;
+        float grid = 1.-smoothstep(.02,.05,1.3-max(g.x,g.y));
+        vec2 lamp = abs(bay)-vec2(.20,2.3), box = abs(bay)-vec2(.36,2.5);
+        vec3 c = vec3(.50,.51,.53)*(.88+.08*broad+.06*fine)*(1.-.35*grid);
+        c = mix(c,vec3(.09,.10,.11),step(max(box.x,box.y),0.));
+        glow = vec3(1.,.86,.66)*step(max(lamp.x,lamp.y),0.)*alight*1.5;
+        return c;
+    }
+    // From here on, painted faces. The storeys are 7.5 tall.
+    float storey = mod(at.y,7.5);
+    if (kind == 1) { // facade: render, with a joint and a stain under each sill
+        float joint = 1.-smoothstep(.04,.08,abs(storey-.12));
+        vec3 c = vec3(.83,.74,.60)*(.88+.10*broad+.08*mid+.05*fine);
+        c *= 1.-.16*smoothstep(.55,.9,noise3(vec2(uv.x*2.1,uv.y*.16)));
+        height -= joint*.6;
+        return mix(c,vec3(.35,.31,.27),joint*.6);
+    }
+    if (kind == 2) {
+        float seam = level ? 0. : 1.-smoothstep(.02,.05,abs(fract(uv.x/3.17)-.5)*3.17);
+        rough = .7;
+        return mix(vec3(.09,.34,.38),vec3(.13,.42,.45),mid)*(.88+.15*fine)*(1.-.4*seam);
+    }
+    if (kind == 3) {
+        float band = smoothstep(1.86,1.9,storey);
+        vec3 c = mix(vec3(.42,.52,.50),vec3(.86,.84,.79),band);
+        c = mix(vec3(.30,.27,.24),c,smoothstep(.0,.03,abs(storey-1.88)-.05));
+        c = mix(vec3(.32,.28,.24),c,smoothstep(.30,.34,storey));
+        return c*(.93+.06*broad+.05*fine);
+    }
+    if (kind == 4 && chunkTone > 0) { // paving, with a studded strip here and there
+        vec2 q = uv/vec2(2.2,1.1);
+        q.x += .5*mod(floor(q.y),2.);
+        vec2 e = min(fract(q),1.-fract(q))*vec2(2.2,1.1);
+        float joint = 1.-smoothstep(.02,.02+max(.02,fwidth(uv.x)),min(e.x,e.y));
+        float tone = fract(sin(dot(floor(q),vec2(12.99,78.23)))*43758.5);
+        rough = .52;
+        height -= joint*.5;
+        return mix(vec3(.43,.45,.48)*(.84+.18*tone+.10*broad+.08*fine),vec3(.20,.21,.23),joint*.75);
+    }
+    if (kind == 4) {
+        vec2 g = abs(fract(uv/1.3)-.5)*1.3;
+        float joint = 1.-smoothstep(.02,.02+max(.02,fwidth(uv.x)),.65-max(g.x,g.y));
+        float odd = mod(floor(uv.x/1.3)+floor(uv.y/1.3),2.);
+        rough = .38;
+        height -= joint*.5;
+        return mix(mix(vec3(.72,.70,.66),vec3(.36,.40,.42),odd)*(.92+.1*fine),vec3(.30,.29,.28),joint*.8);
+    }
+    if (kind == 5) {
+        float row = floor(uv.y/.62), along = uv.x/4.4+fract(sin(row*91.7)*437.5);
+        float tone = fract(sin(dot(vec2(row,floor(along)),vec2(12.9,78.2)))*4375.8);
+        vec2 e = vec2(abs(fract(along)-.5)*4.4,abs(fract(uv.y/.62)-.5)*.62);
+        float gap = 1.-smoothstep(.0,.03,min(2.2-e.x,.31-e.y));
+        rough = .5;
+        return mix(vec3(.50,.32,.18),vec3(.64,.44,.26),tone)*(.8+.3*noise3(uv*vec2(1.5,16.)))*(1.-.55*gap*near);
+    }
+    if (kind == 6) {
+        vec2 g = abs(fract(uv/2.6)-.5)*2.6;
+        float joint = 1.-smoothstep(.02,.05,1.3-max(g.x,g.y));
+        return vec3(.88,.87,.84)*(.93+.05*broad+.04*fine)*(1.-.3*joint);
+    }
+    rough = .95;
+    return vec3(.33,.32,.31)*(.7+.4*fine+.2*broad); // gravel on the roof
+}
+
 void main() {
-    vec4 base = texture(texture0, fragTexCoord) * colDiffuse;
     bool equipment = surface == 5 || surface == 6;
-    if (surface != 2 && !equipment && base.a < 0.4) discard;
+    bool district = surface == 7;
+    int finish = district ? int(floor(fragPaint.a*255.+.5)) : 0;
+    if (finish == 96 || finish == 80) {
+        // Original 8 x 8 spectator sequence. Offset neighbouring sections
+        // and inset the sample area so mipmaps never bleed into another frame.
+        vec2 uv = finish == 96 ? vec2(atan(fragPosition.x,fragPosition.z)*(48./PI),
+                                      -fragPosition.y/19.) : fragTexCoord;
+        float start = dot(floor(uv),vec2(13.,29.));
+        float frame = mod(floor(time*18.)+start,64.);
+        vec2 cell = vec2(mod(frame,8.), floor(frame/8.));
+        vec2 at = (cell + .014 + fract(uv)*.972)/8.;
+        float mip = clamp(log2(max(.01, length(viewPos-fragPosition)*.025)), .1, 2.45);
+        vec3 fans = pow(textureLod(texture0,at,mip).rgb,vec3(2.2));
+        vec3 crowd = vec3(.008,.015,.031) + fans*vec3(.97,.92,1.24);
+        float haze = smoothstep(25.,480.,length(viewPos-fragPosition));
+        finalColor = vec4(mix(crowd, fogColor, haze*.28),1.);
+        return;
+    }
+    vec4 base = texture(texture0, fragTexCoord) * colDiffuse;
+    if (surface != 2 && !equipment && base.a < (district ? .16 : .4)) discard;
+    if (district) base.rgb *= fragPaint.rgb;
     if (ghost > 0. && fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))) < ghost) discard;
     // 0 original items, 1 architecture, 2 GLB kit, 3 pressure suit, 4 helmet.
     // Keep the artists' colour blocking, independently of props in the same clip.
@@ -215,7 +526,7 @@ void main() {
         base.rgb *= .78+.43*fleck;
     }
     vec3 albedo = pow(base.rgb, vec3(2.2));
-    albedo = mix(albedo, albedo * tint.rgb * 1.6, tint.a);
+    if (!district) albedo = mix(albedo, albedo * tint.rgb * 1.6, tint.a);
     float specMask = texture(texture1, fragTexCoord).r;
     float rough = mix(0.88, 0.32, specMask);
     vec3 f0 = vec3(mix(0.03, 0.22, specMask));
@@ -226,8 +537,13 @@ void main() {
 
     vec3 n = dot(fragNormal, fragNormal) > 1e-8 ? normalize(fragNormal) : vec3(0.0, 1.0, 0.0);
     if (!gl_FrontFacing) n = -n;
-    vec4 normalMap = (surface <= 1 || equipment) ? texture(texture2, fragTexCoord) : vec4(.5,.5,1.,0.);
-    if ((debugMask & 4) == 0 && (surface <= 1 || equipment) && dot(fragTangent.xyz, fragTangent.xyz) > 0.01) {
+    vec4 normalMap = (surface <= 1 || equipment || district) ? texture(texture2, fragTexCoord) : vec4(.5,.5,1.,0.);
+    if (finish == 64) {
+        vec2 flow = vec2(.021, -.009)*time;
+        vec2 wave = texture(texture2,fragTexCoord*.31+flow).xy + texture(texture2,fragTexCoord-flow).xy - 1.;
+        normalMap = vec4(wave*.27+.5,1.,.04);
+    }
+    if ((debugMask & 4) == 0 && (surface <= 1 || equipment || district) && dot(fragTangent.xyz, fragTangent.xyz) > 0.01) {
         vec3 t = normalize(fragTangent.xyz - n * dot(n, fragTangent.xyz));
         vec3 b = cross(n, t) * (fragTangent.w < 0.0 ? -1.0 : 1.0);
         vec3 tn = normalMap.xyz * 2.0 - 1.0;
@@ -238,6 +554,58 @@ void main() {
     // projection local so fine wear on moving armour or props travels with it.
     vec3 selfLight = vec3(0);
     float gloss = 0.;
+    // Alameda carries opaque PBR materials, cutouts, glazing and lighting
+    // in the supplied texture set. Vertex alpha selects the finish per part.
+    if (district) {
+        float metal = normalMap.a;
+        rough = clamp(base.a, .19, .87);
+        f0 = mix(vec3(.039), max(albedo, vec3(.08)), metal);
+        if (finish == 224 || finish == 64) {
+            rough = .17;
+            f0 = vec3(.12,.16,.19);
+        }
+        if (finish == 32) {
+            // Nonmetallic pavements pack the supplied puddle mask in the
+            // unused alpha of the normal map. Read it in world coordinates
+            // so that film and wear continue across tile and kerb seams.
+            vec2 street = fragPosition.xz;
+            float pools = texture(texture2,street*.021).a;
+            float film = texture(texture2,street*.0081+.174).a;
+            float flatness = smoothstep(.925,.998,fragNormal.y);
+            float wet = flatness*smoothstep(.35,.52,pools+.26*film);
+            metal = 0.;
+            albedo *= 1.-.28*wet-.13*film;
+            rough = mix(clamp(rough,.47,.86),.17,wet);
+            f0 = vec3(.039 + .029*wet);
+            n = normalize(mix(n,fragNormal,.84*wet));
+            gloss = (.05+.63*wet)*flatness;
+        }
+        if (finish == 192 || base.a >= .95) selfLight = albedo * 3.4;
+        if (finish == 160) selfLight = albedo * .74;
+        if (finish == 48) {
+            float pulse = fract(fragTexCoord.x*.064-time*.09);
+            selfLight = albedo * (.82 + .6*smoothstep(.72,.76,pulse));
+        }
+        if (finish == 128) {
+            // Thin, two-sided foliage: broad highlights and transmitted light.
+            rough = .96;
+            f0 = vec3(.012);
+            selfLight = albedo * (.074+.26*abs(dot(n,sunDir)));
+        }
+        albedo *= 1. - .62 * metal;
+        if (tint.a > .01) {
+            // Use a world projection: one fracture can cross glass, paint and
+            // wood on the same panel without restarting at their UV seams.
+            vec3 axis = abs(fragNormal);
+            vec2 wall = axis.y > max(axis.x,axis.z) ? fragPosition.xz :
+                        axis.x > axis.z ? fragPosition.zy : fragPosition.xy;
+            vec2 warp = .082*sin(wall.yx*6.4)+.034*sin(wall*17.3);
+            albedo = fractures(albedo,wall*.92+warp,base.r,tint.a);
+            rough = .84;
+            f0 = vec3(.034);
+            selfLight *= .18;
+        }
+    }
     if (equipment) {
         // Packed by import_equipment.py. Alpha is material data on this
         // opaque surface, never coverage. Keep the same lighting in both views.
@@ -259,6 +627,53 @@ void main() {
         f0 = mix(vec3(.042), max(albedo, vec3(.12)), metal);
         selfLight = albedo * smoothstep(.91, .99, base.a) * 2.3;
         albedo *= 1. - .51 * metal;
+    }
+    if (surface == 8) {
+        vec3 axis = abs(normalize(cross(dFdx(localPosition),dFdy(localPosition))));
+        int kind = int(fragPaint.a*255.+.5);
+        float height, harm = chunkState.x;
+        if (chunkState.z > .5) kind = 31 + int(chunkState.z + .5);
+        vec3 paint = masonry(kind,localPosition,axis,rough,height,selfLight);
+        paint *= fragPaint.r*1.275;
+        if (kind == 44) {
+            // Thins out into dust towards its edge.
+            float ragged = noise3(fragPosition.xz*1.3)*.6+noise3(fragPosition.xz*5.)*.4;
+            if (fragPaint.g < ragged*.8+.02) discard;
+            paint = mix(vec3(.62,.60,.56)*(.8+.25*ragged),rubble(fragPosition.xz,height),
+                        smoothstep(.1,.45,fragPaint.g-ragged*.5));
+            rough = .95;
+        }
+        if (harm > .02 && kind < 32 && kind != 8) {
+            bool level = axis.y > max(axis.x,axis.z);
+            vec2 uv = level ? localPosition.xz : axis.x > axis.z ? localPosition.zy : localPosition.xy;
+            vec2 warp = .12*vec2(noise3(uv*3.),noise3(uv*3.+31.));
+            paint = fissures(paint,uv+warp*2.,harm);
+            rough = mix(rough,.9,harm);
+        }
+        if (chunkState.w > .02 && kind != 8 && kind < 40 && n.y > .35) {
+            // What fell on it stays on it.
+            vec2 uv = axis.y > max(axis.x,axis.z) ? localPosition.xz : axis.x > axis.z ? localPosition.zy : localPosition.xy;
+            float ragged = noise3(uv*.8)*.6+noise3(uv*3.7)*.4, up;
+            vec3 debris = rubble(uv,up);
+            float cover = smoothstep(ragged-.08,ragged+.10,chunkState.w*1.15);
+            paint = mix(mix(paint,vec3(.64,.62,.58)*(.8+.3*ragged),smoothstep(0.,.5,chunkState.w)*.7),debris,cover);
+            height = mix(height,up,cover);
+            rough = mix(rough,.95,cover);
+        }
+        albedo = pow(max(paint,vec3(0.)),vec3(2.2));
+        f0 = vec3(kind == 8 ? .09 : kind == 9 || kind == 36 ? .22 : .035);
+        vec3 px = dFdx(fragPosition), py = dFdy(fragPosition);
+        vec3 rx = cross(py,n), ry = cross(n,px);
+        float det = dot(px,rx);
+        vec3 bump = (dFdx(height)*rx+dFdy(height)*ry)*sign(det)/max(abs(det),1e-8)*.02;
+        n = normalize(n-bump/(1.+length(bump)*2.));
+        if (strainView > .5) {
+            float load = clamp(chunkState.y,0.,1.4);
+            vec3 heat = load < .5 ? mix(vec3(.02,.10,.55),vec3(.02,.60,.25),load*2.)
+                                  : mix(vec3(.85,.75,.03),vec3(1.,.05,.02),clamp((load-.5)*2.,0.,1.));
+            albedo = mix(albedo*.25,heat,.8);
+            selfLight += heat*(kind < 40 ? .35+.5*step(1.,load) : 0.);
+        }
     }
     if (surface == 1 || surface == 2) {
         vec3 geom = normalize(cross(dFdx(fragPosition),dFdy(fragPosition)));
@@ -439,22 +854,7 @@ void main() {
                 // Damage (tint.a) opens a web of cracks in walls and floors.
                 // The cracks follow the borders between random cells.
                 vec2 p = uv*.62+.22*texture(detailMap,uv*.31).rg;
-                vec2 cell = floor(p);
-                float first = 9., second = 9., loose = 0.;
-                for (int i = 0; i < 9; i++) {
-                    vec2 at = cell+vec2(i%3-1,i/3-1);
-                    vec2 seed = fract(sin(vec2(dot(at,vec2(127.1,311.7)),dot(at,vec2(269.5,183.3))))*43758.55);
-                    float far = length(at+seed-p);
-                    if (far < first) { second = first; first = far; loose = seed.x; }
-                    else second = min(second,far);
-                }
-                float wide = .012+.055*tint.a;
-                float soft = fwidth(p.x)+fwidth(p.y)+.006;
-                float crack = (1.-smoothstep(wide,wide+soft,second-first))*smoothstep(.02,.3,tint.a);
-                float hole = step(1.-.42*tint.a,loose)*step(.2,tint.a);
-                paint *= 1.-.13*tint.a-.10*loose*tint.a;
-                paint = mix(paint,vec3(.31,.27,.24)*(.7+.5*micro),hole*.8);
-                paint = mix(paint,vec3(.11,.09,.08),crack*.9);
+                paint = fractures(paint,p,micro,tint.a);
                 rough = .9;
             }
             paint *= clamp(.75+.27*stone+.14*micro,.71,1.11);
@@ -494,7 +894,16 @@ void main() {
     float nv = max(dot(n, v), 0.0);
     vec3 fresnel = f0 + (1.0 - f0) * pow(1.0 - nv, 5.0);
     vec3 env = mix(groundAmbient, skyAmbient * 1.8, smoothstep(-0.25, 0.6, r.y));
+    if (finish == 224 || finish == 64 || (finish == 32 && gloss > .16)) {
+        // Reflection and sky share the original camera heading and exposure.
+        float u = (atan(r.x,r.z) - atan(sunDir.x,sunDir.z))/(2.*PI);
+        float h = clamp(1.-asin(clamp(r.y,0.,1.))*2./PI, .006, .994);
+        vec4 hdr = textureLod(detailMap, vec2(u,h), 2.25);
+        vec3 reflection = hdr.rgb * (hdr.a * 26.) + vec3(.034,.073,.12);
+        env = mix(groundAmbient*.68, reflection, smoothstep(-.23,.38,r.y));
+    }
     color += env * fresnel * (1.0 - rough) * 1.6;
+    if (finish == 128) color += albedo * skyAmbient * .32;
 
     color += shade(albedo, n, v, sunDir, sunColor * ((debugMask & 1) != 0 ? 1. : shadowFactor(n)), rough, f0);
 
@@ -513,7 +922,7 @@ void main() {
         color += shade(albedo, n, v, l, lightColor[i].rgb * falloff, rough, f0);
     }
 
-    if ((surface == 1 || gloss > 0.) && n.y > .45) {
+    if ((surface == 1 || district || gloss > 0.) && n.y > .45) {
         float contact = 0.;
         for(int i=0; i<bodyCount; i++) {
             vec3 delta = fragPosition-feet[i].xyz;
@@ -540,11 +949,12 @@ void main() {
     float fog = 1.0 - exp(-pow(dist * fogDensity * (0.75 + 0.6 * height), 1.6));
     float scatter = pow(max(dot(-v, sunDir), 0.0), 6.0);
     // Only the station is immersed in the low mist. Keep orbital silhouettes clear.
-    fog *= 1.-.84*smoothstep(28.,67.,fragPosition.y);
+    if (!district) fog *= 1.-.84*smoothstep(28.,67.,fragPosition.y);
+    if (finish == 48 || finish == 192) fog *= .54;
     vec3 fogTint = fogColor + sunColor * scatter * 0.06;
     color = mix(color, fogTint, clamp(fog, 0.0, 0.85));
     if (any(isnan(color)) || any(isinf(color))) color = vec3(0.0); // never let a NaN reach the bloom
-    finalColor = vec4(color, gloss > 0. ? -gloss : 1.);
+    finalColor = vec4(color, gloss > 0. ? -gloss : surface == 8 && int(fragPaint.a*255.+.5) == 8 ? .34+.5*fresnel.x : 1.);
 }
 )GLSL";
 
@@ -558,6 +968,7 @@ uniform sampler2D texture0;
 uniform int surface;
 out vec4 finalColor;
 void main() {
+    if (surface == 7 && texture(texture0, fragTexCoord).a < .16) discard;
     if (surface != 2 && surface < 5 && texture(texture0, fragTexCoord).a < 0.4) discard;
     finalColor = vec4(1.0);
 }
@@ -783,6 +1194,27 @@ vec3 kronos(vec3 d, vec3 c) {
 void main() {
     vec2 uv=2.*fragTexCoord-1.;
     vec3 d=normalize(forwardDir+uv.x*side-uv.y*vertical);
+    if (arena == 3) {
+        // The imported panorama covers the upper hemisphere only.
+        float u = (atan(d.x,d.z) - atan(sunDir.x,sunDir.z))/(2.*PI);
+        float h = clamp(1.-asin(clamp(d.y,0.,1.))*2./PI,.001,.999);
+        vec4 hdr = textureLod(texture0, vec2(u,h), .35);
+        vec3 sky = hdr.rgb * (hdr.a * 26.) + vec3(.012,.017,.041);
+        float daylight = max(dot(d,sunDir),0.);
+        sky += vec3(1.,.45,.17)*(.22*pow(daylight,11.)+1.6*pow(daylight,1700.));
+        finalColor = vec4(mix(vec3(.3,.15,.23), sky, smoothstep(.015,.40,d.y)),1.);
+        return;
+    }
+    if (arena == 4) { // a clear day, for the demolition test
+        float up = max(d.y,0.), near = max(dot(d,sunDir),0.);
+        vec3 day = mix(vec3(.62,.72,.84),vec3(.10,.25,.60),1.-exp(-up*3.4));
+        vec2 sheet = d.xz/(up+.14);
+        float cover = smoothstep(.46,.86,wisps(sheet*.8+time*.004)*.7+wisps(sheet*2.7+4.)*.38);
+        day = mix(day,vec3(1.05,1.02,.98)*(.75+.35*wisps(sheet*1.9+9.)),cover*smoothstep(.02,.22,d.y)*.8);
+        day += vec3(1.,.82,.55)*(.25*pow(near,9.)+14.*smoothstep(.9992,.9996,near)*(1.-cover));
+        finalColor = vec4(day,1.);
+        return;
+    }
     vec3 c=backdrop(d);
     c=globe(d,c,normalize(vec3(-.51,.49,-.91)),.123,false);
     if(arena==1) {

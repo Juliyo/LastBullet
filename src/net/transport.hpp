@@ -34,6 +34,7 @@ class ServerTransport
         std::function<void(int slot)> leave;
         std::function<void(int slot, const std::vector<Command> &)> commands;
         std::function<Welcome(int slot)> welcome;
+        std::function<std::vector<std::vector<uint8_t>>(int slot)> greet; // what else a newcomer must know
     };
     ServerTransport(int port, Handlers handlers);
     ~ServerTransport();
@@ -60,7 +61,7 @@ class ClientTransport
     };
     ClientTransport(const Endpoint &server, std::string name);
     ~ClientTransport();
-    // Delivers Snapshot and Events payloads (message byte included).
+    // Delivers Snapshot, Events, Ruins and Motion payloads (message byte included).
     void poll(const std::function<void(Message, Reader &)> &onMessage);
     void send(const std::vector<uint8_t> &bytes, Channel channel);
     Status status() const;

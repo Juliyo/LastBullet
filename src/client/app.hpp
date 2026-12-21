@@ -24,7 +24,14 @@ struct Options
     bool demo = false, recordDemo = false;
     std::string connect, name;
     std::optional<Arena> arena;
+    bool range = false;            // the training range instead of the menu
+    bool proving = false;             // the demolition test instead of the menu
+    std::filesystem::path provingShots; // with it: capture its script here and exit
+    std::filesystem::path rangeShots; // with range: capture its animations here and exit
 };
+
+// A pilot of that build with one of its two weapons, ready to go.
+void equipPilot(Fighter &f, Build build, bool secondary);
 
 class Application
 {
@@ -39,7 +46,7 @@ class Application
     std::filesystem::path assets;
     net::NetworkSystem network;
     std::shared_ptr<const MapData> map;
-    std::array<std::shared_ptr<const MapData>, kArenaCount> maps;
+    std::array<std::shared_ptr<const MapData>, kArenaCount + 1> maps; // and the proving ground
     std::unique_ptr<PhysicsWorld> menuPhysics;
     std::unique_ptr<gfx::Renderer> renderer;
     std::unique_ptr<gfx::Effects> effects;
@@ -125,5 +132,56 @@ class Application
     using Capture = std::function<void(const char *name, const Camera3D &camera, bool hud)>;
     void shootHeist(HostSession &host, const Capture &capture);
     bool playDemo();
+
+    // The training range (range.cpp): every weapon on targets that stand up
+    // again, and the three builds showing each of their animations.
+    struct Range
+    {
+        bool on = false, help = true, tuning = false, alternate = false;
+        int show = 0;   // animation of the showcase
+        int clock = 0;  // ticks since it began
+        uint32_t sequence = 0;
+        std::array<int, 5> dummies{};
+        std::array<int, kBuildCount> actors{};
+        std::array<Vec3, 5> posts{};
+        std::array<Vec3, kBuildCount> stands{};
+        std::array<float, kMaxPlayers> down{}; // seconds a target has been down
+        Vec3 origin, ahead, side;
+        std::string saved;
+        float savedTime = -10, shotTime = 0;
+        int shot = 0;
+    } range;
+    void startRange();
+    void rangeInput();
+    void rangeDrive();
+    void rangeKeep();
+    void drawRange();
+    void placeActors();
+
+    // The demolition test (proving.cpp).
+    struct Proving
+    {
+        struct Charge
+        {
+            int chunk;   // it sticks to, or -1
+            Vec3 offset; // on the chunk, or in the world
+        };
+        bool on = false, help = true, slow = false, firing = false;
+        int clock = 0;
+        float quiet = 0, creak = 0, size = 0;
+        uint64_t seen = 0;
+        const Structure *heard = nullptr; // and the building it counts from
+        std::vector<Charge> charges;
+        const Command *script = nullptr; // plays instead of the keyboard
+    } proving;
+    void startProving();
+    Vec3 provingStart() const;
+    void provingInput();
+    void provingKeep();
+    void hearRuins();
+    void drawProving();
+    void renderProving();
+    void detonate(Vec3 at);
+    Vec3 chargeAt(const Proving::Charge &c) const;
 };
 } // namespace lb::client

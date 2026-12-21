@@ -140,6 +140,10 @@ struct Mat3
         float c = std::cos(a), s = std::sin(a);
         return {{{1, 0, 0}, {0, c, -s}, {0, s, c}}};
     }
+    Mat3 transposed() const
+    {
+        return {{{m[0][0], m[1][0], m[2][0]}, {m[0][1], m[1][1], m[2][1]}, {m[0][2], m[1][2], m[2][2]}}};
+    }
     static Mat3 rotationY(float a)
     {
         float c = std::cos(a), s = std::sin(a);

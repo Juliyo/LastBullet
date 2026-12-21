@@ -40,22 +40,22 @@ struct WeaponSpec
 };
 
 inline constexpr std::array<WeaponSpec, kWeaponCount> kWeapons{{
-    {"PISTOLA", 20, 12, 6, .18f, .5f, .012f, .004f, 120, .018f, .8f, 32},
+    {"PISTOLA", 20, 12, 6, .18f, .5f, .012f, .004f, 120, .018f, .74f, 32},
     // The original assault rifle dealt 30 per bullet every 80 ms, which killed
     // in a third of a second once hitscan became reliable. Damage is lowered.
-    {"ASALTO", 17, 30, 4, .08f, 1.45f, .03f, .012f, 120, .012f, .75f, 20},
+    {"ASALTO", 17, 30, 4, .08f, 1.45f, .03f, .012f, 120, .012f, .66f, 20},
     // A bolt action: the bolt is worked between shots (the view model shows it).
     {"SNIPER", 100, 5, 2, 1.3f, 1.f, .014f, 0, 400, .05f, .34f, 145},
-    {"LANZACOHETES", 0, 5, 2, .35f, 1.5f, 0, 0, 0, .05f, .85f, 0},
-    {"ESCOPETA", 18, 6, 4, .92f, 1.5f, .055f, .036f, 48, .07f, .85f, 26, 10},
-    {"AMETRALLADORA", 15, 70, 3, .092f, 2.6f, .042f, .02f, 130, .011f, .8f, 20},
+    {"LANZACOHETES", 0, 5, 2, .35f, 1.5f, 0, 0, 0, .05f, .76f, 0},
+    {"ESCOPETA", 18, 6, 4, .92f, 1.5f, .055f, .036f, 48, .07f, .78f, 26, 10},
+    {"AMETRALLADORA", 15, 70, 3, .092f, 2.6f, .042f, .02f, 130, .011f, .7f, 20},
     // Quick and forgiving up close, it fades past mid range. 19 each in
     // Atraco: 14 body shots (1 s) bring down a medium (250).
-    {"SUBFUSIL", 16, 32, 4, .08f, 1.25f, .03f, .014f, 80, .01f, .78f, 19},
+    {"SUBFUSIL", 16, 32, 4, .08f, 1.25f, .03f, .014f, 80, .01f, .7f, 19},
     // Three rounds for every pull, close together; the interval is between
     // bursts (burstGap apart inside one).
     // 25 rounds; 18 each in Atraco, so 20 body shots bring down a heavy (350).
-    {"RÁFAGA", 17, 25, 4, .3f, 1.45f, .018f, .006f, 120, .014f, .75f, 18},
+    {"RÁFAGA", 17, 25, 4, .3f, 1.45f, .018f, .006f, 120, .014f, .66f, 18},
 }};
 // What a weapon looks and sounds like: the burst rifle is the assault rifle's.
 inline constexpr Weapon looks(Weapon w)

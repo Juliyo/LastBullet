@@ -54,7 +54,7 @@ gfx::Cue reloadCue(Weapon w)
 
 Application::Application(Options o) : options(std::move(o))
 {
-    const bool automated = options.smoke || !options.shots.empty();
+    const bool automated = options.smoke || !options.shots.empty() || !options.provingShots.empty();
     if (!automated)
     {
         settings.load();
@@ -93,7 +93,7 @@ Application::Application(Options o) : options(std::move(o))
     assets = "assets";
     SetTraceLogLevel(options.recordDemo ? LOG_NONE : std::getenv("LASTBULLET_LOG") ? LOG_INFO : LOG_WARNING);
     SetConfigFlags((automated ? FLAG_WINDOW_HIDDEN : FLAG_VSYNC_HINT) | FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_ALWAYS_RUN);
-    InitWindow(options.width, options.height, "LastBullet");
+    InitWindow(options.width, options.height, options.range ? "LastBullet - Campo de pruebas" : "LastBullet");
     if (!IsWindowReady())
     {
         throw std::runtime_error("No se pudo crear la ventana OpenGL 3.3");
@@ -110,11 +110,20 @@ Application::Application(Options o) : options(std::move(o))
 #endif
     ui = std::make_unique<Interface>(assets);
     settings.arena = options.arena.value_or(settings.arena);
+    if (settings.arena == Arena::Alameda)
+    {
+        settings.game.mode = GameMode::Heist;
+        if (options.arena) settings.game.bots = capacity(settings.game.mode, settings.arena) - 1;
+    }
+    else if (!heistArena(settings.arena) && settings.game.mode == GameMode::Heist)
+    {
+        settings.game.mode = GameMode::Classic;
+    }
     ui->loading(std::string("CARGANDO ") + arenaTitle(settings.arena));
     selectArena(settings.arena);
     renderer = std::make_unique<gfx::Renderer>(assets);
     effects = std::make_unique<gfx::Effects>();
-    audio = std::make_unique<gfx::Audio>(assets, options.mute || options.smoke || !options.shots.empty());
+    audio = std::make_unique<gfx::Audio>(assets, options.mute || options.smoke || !options.shots.empty() || !options.provingShots.empty());
     applySettings();
 }
 
@@ -172,6 +181,7 @@ void Application::applySettings()
 
 void Application::leave()
 {
+    range.on = proving.on = false;
     session.reset();
     renderer->resetMatch();
     kills.clear();
@@ -427,7 +437,23 @@ Command Application::sampleInput(bool active)
 void Application::step(bool active, ai::Bot *pilot)
 {
     auto *world = pilot ? &static_cast<HostSession &>(*session).simulation() : nullptr;
-    session->tick(pilot ? pilot->think(*world) : sampleInput(active));
+    if (range.on)
+    {
+        rangeDrive();
+    }
+    session->tick(proving.script ? *proving.script : pilot ? pilot->think(*world) : sampleInput(active));
+    if (range.on)
+    {
+        rangeKeep();
+    }
+    if (proving.on)
+    {
+        provingKeep();
+    }
+    if (session->ready())
+    {
+        hearRuins();
+    }
     renderer->tickRagdolls();
     // Emit along the fixed-tick trajectory, regardless of render frame rate.
     for (const auto &p : session->state().projectiles)
@@ -538,7 +564,10 @@ void Application::step(bool active, ai::Bot *pilot)
         {
             if (heistMatch)
             {
-                audio->announce(gfx::Line(int(gfx::Line::Win0) + std::clamp(int(now.winner), 0, 2)));
+                const int team = session->state().fighters[size_t(now.winner)].squad;
+                // The three recorded names belong to the Distrito teams.
+                if (team < 3)
+                    audio->announce(gfx::Line(int(gfx::Line::Win0) + team));
             }
             cheer(1.f);
         }
@@ -558,6 +587,13 @@ void Application::step(bool active, ai::Bot *pilot)
             out = std::max(out, std::abs(at.x * std::sin(a) + at.z * std::cos(a)));
         }
         nearness = std::clamp((out - 55) / 50, 0.f, 1.f);
+    }
+    else if (session->map().arena == Arena::Alameda)
+    {
+        const auto &land = session->map().terrain;
+        const float side = .5f * float(land.columns - 1) * land.step - std::abs(heard.x);
+        const float end = .5f * float(land.rows - 1) * land.step - std::abs(heard.z);
+        nearness = std::clamp(1.f - std::min(side, end) / 68.f, 0.f, 1.f);
     }
     audio->crowd(live, excitement, nearness);
     beforeSeen = blended ? afterSeen : session->viewTick();
@@ -948,13 +984,13 @@ void Application::presentHeist(const GameEvent &e)
             list[2]=std::move(list[1]);
             list[1]=std::move(list[0]);
             list[0]={prefix+text,time,event==HeistEvent::Vault ? Color{255,196,70,255} :
-                      gfx::skinColor(heist::skins[std::clamp(int(e.value),0,heist::squads-1)])};
+                      gfx::skinColor(heist::skins[std::clamp(int(e.value),0,s.match.heist.squads - 1)])};
         }
     };
     auto name = [&](int slot) {
         return slot == me ? std::string("TÚ") : slot >= 0 ? s.fighters[size_t(slot)].name : std::string();
     };
-    const int group = std::clamp(int(e.value), 0, heist::squads - 1);
+    const int group = std::clamp(int(e.value), 0, s.match.heist.squads - 1);
     const std::string team = std::string(heist::names[group]);
     const Color gold{255, 196, 70, 255}, tone = gfx::skinColor(heist::skins[group]);
     const bool ours = group == squad, mine = e.actor == me && me >= 0;
@@ -1045,7 +1081,8 @@ void Application::presentHeist(const GameEvent &e)
         break;
     case HeistEvent::Wiped:
         audio->play2D(gfx::Cue::Death, .55f, ours ? .7f : 1.3f);
-        audio->announce(gfx::Line(int(gfx::Line::Wiped0) + group));
+        if (group < 3)
+            audio->announce(gfx::Line(int(gfx::Line::Wiped0) + group));
         cheer(.9f);
         say(ours ? "TU ESCUADRA HA CAÍDO" : team + "  ¡ELIMINADOS!");
         break;
@@ -1498,16 +1535,29 @@ int Application::run()
         renderShots();
         return 0;
     }
+    if (!options.provingShots.empty())
+    {
+        renderProving();
+        return 0;
+    }
     if (!options.connect.empty())
     {
         startJoin();
     }
+    else if (options.range)
+    {
+        startRange();
+    }
+    else if (options.proving)
+    {
+        startProving();
+    }
     else if (options.smoke)
     {
-        if (settings.arena == Arena::Distrito)
+        if (heistArena(settings.arena))
         {
             settings.game.mode = GameMode::Heist;
-            settings.game.bots = kMaxPlayers - 1;
+            settings.game.bots = capacity(GameMode::Heist, settings.arena) - 1;
         }
         startSolo();
     }
@@ -1571,7 +1621,7 @@ int Application::run()
                     ui->show(Screen::Match);
                 }
                 bool playing = ui->page == Screen::Match;
-                const bool captureMouse = playing && IsWindowFocused() && !options.smoke;
+                const bool captureMouse = playing && IsWindowFocused() && !options.smoke && options.rangeShots.empty();
                 if (captureMouse && !IsCursorHidden())
                 {
                     DisableCursor();
@@ -1582,10 +1632,18 @@ int Application::run()
                 }
                 bool active = captureMouse;
                 latchInput(active);
+                if (range.on && active)
+                {
+                    rangeInput();
+                }
+                if (proving.on && active)
+                {
+                    provingInput();
+                }
                 bool paused = ui->page == Screen::Pause && !session->online();
                 if (!paused)
                 {
-                    accumulator += dt;
+                    accumulator += proving.on && proving.slow ? dt * .25f : dt;
                     int steps = 0;
                     if (options.watch > 0 && !watchPilot && session->localSlot() >= 0)
                     {
@@ -1649,10 +1707,40 @@ int Application::run()
         if (frame.map->arena == Arena::Distrito)
         {
             frame.screen = ui->billboard(inMatch ? &info : nullptr, time);
-            if (inMatch) frame.terminal = ui->deviceScreen(info);
+        }
+        if (inMatch && heistArena(frame.map->arena))
+        {
+            frame.terminal = ui->deviceScreen(info);
         }
         renderer->render(frame, *effects);
         Action action = ui->draw(settings, inMatch ? &info : nullptr);
+        if (proving.on && inMatch && ui->page == Screen::Match)
+        {
+            drawProving();
+        }
+        if (range.on && inMatch && ui->page == Screen::Match)
+        {
+            drawRange();
+            if (!options.rangeShots.empty() && (range.shotTime += dt) > 2.2f)
+            {
+                // One picture of each animation, a moment into it, then the next.
+                range.shotTime = 0;
+                std::filesystem::create_directories(options.rangeShots);
+                rlDrawRenderBatchActive();
+                Image image = LoadImageFromScreen();
+                char name[32];
+                std::snprintf(name, sizeof name, "range-%02d.png", range.shot);
+                ExportImage(image, (options.rangeShots / name).string().c_str());
+                UnloadImage(image);
+                if (++range.shot > 12)
+                {
+                    EndDrawing();
+                    return 0;
+                }
+                range.show = range.shot % 12;
+                placeActors();
+            }
+        }
         if (debug)
         {
             DrawFPS(10, GetScreenHeight() - 24);
@@ -1680,6 +1768,10 @@ int Application::run()
             }
             break;
         case Action::Leave:
+            if (options.range || options.proving)
+            {
+                return 0;
+            }
             leave();
             break;
         case Action::Quit:
@@ -1765,7 +1857,7 @@ int Application::run()
     return 0;
 }
 
-// Distrito from outside and from every floor, and each step of Atraco.
+// Locations, equipment and the different stages of Atraco.
 void Application::shootHeist(HostSession &host, const Capture &capture)
 {
     auto &w = host.simulation().state();
@@ -1810,6 +1902,65 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
         pitch = self.pitch = pitchTowards(aim - eyeCurrent);
         capture(name, matchCamera(1), true);
     };
+    if (map->arena == Arena::Alameda)
+    {
+        overlook("alameda.png", {155, 136, 208}, {-14, 12, -23}, 65);
+        overlook("port.png", {15, 3.35f, 119}, {-4, 3.65f, 112}, 71);
+        overlook("clock.png", {-116, 32.5f, -96}, {-109, 45, -123}, 73);
+        overlook("terrace.png", {66, 3.4f, 91}, {79, 2.67f, 83}, 62);
+        overlook("market.png", {66, 3.4f, 106}, {75, 2.3f, 108}, 69);
+        overlook("boulevard.png", {-32, 19, 2}, {-76, 24, -7}, 67);
+        overlook("stage.png", {118, 4, 25}, {139, 33, 12}, 70);
+        overlook("casino.png", {-119, 27.35f, -58}, {-109, 27.2f, -45}, 65);
+        overlook("penthouse.png", {-65, 27.28f, -18}, {-54, 26.4f, -30}, 71);
+        overlook("taxi.png", {-16, 15.4f, 3}, {-32, 13.5f, 10}, 69);
+        // Keep a fixed view through all three damage levels. The middle of
+        // the display can break without either adjacent showcase vanishing.
+        auto damage = [&](Vec3 at, float radius, uint8_t left) {
+            for (size_t i = 0; i < map->cells.size(); ++i)
+            {
+                if (distance(map->props[size_t(map->panels[i])].colliderCenter, at) < radius)
+                {
+                    w.panels[i] = left;
+                }
+            }
+        };
+        auto display = [&](const char *name) {
+            overlook(name, {-114, 27.25f, -54}, {-110.6f, 27, -46.1f}, 63);
+        };
+        display("wall.png");
+        const Vec3 bay{-110.6f, 26.4f, -46.1f};
+        damage(bay, 2.2f, panel::integrity / 2);
+        display("wall-worn.png");
+        damage(bay, 2.2f, 0);
+        display("wall-break.png");
+        display("wall-open.png");
+        auto cafe = [&](const char *name) {
+            overlook(name, {69, 3.2f, 91}, {73.65f, 1.65f, 86.17f}, 58);
+        };
+        cafe("cafe.png");
+        damage({72.35f, .9f, 86.1f}, .55f, 0);
+        cafe("chair.png");
+        effects->clear();
+        w.panels.assign(w.panels.size(), panel::integrity);
+        first("shop.png", {104, 0, 116}, {111, 2.8f, 108});
+        first("view.png", {143, 0, 112}, {86, 8, 68});
+        for (size_t i = 0; !options.quickShots && i < map->spawns.size(); ++i)
+        {
+            const auto &s = map->spawns[i];
+            first(("spawn" + std::to_string(i) + ".png").c_str(), s.position,
+                  s.position + forwardFrom(s.yaw) * 24 + Vec3{0, 3.45f, 0});
+        }
+        w.match.phase = Phase::Intermission;
+        w.match.winner = me;
+        w.match.timer = 7;
+        heist.cash[self.squad] = w.match.goal();
+        capture("victory.png", matchCamera(1), true);
+        w.match.phase = Phase::Lobby;
+        ui->page = Screen::Lobby;
+        capture("lobby.png", matchCamera(1), true);
+        return;
+    }
     auto settle = [&](int ticks) {
         for (int i = 0; i < ticks; i++)
         {
@@ -1820,7 +1971,7 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
     overlook("street.png", {-46, 5, 62}, {0, 18, 70}, 70);
     overlook("block.png", {22, 13, 66}, {-2, 8, 34}, 62);
     overlook("towers.png", {38, 34, 44}, {-4, 22, 90}, 66);
-    overlook("plaza.png", {64, 13, 34}, {8, 8, 0}, 64);
+    overlook("plaza.png", {38, 6, 40}, {8, 9, 0}, 68);
     overlook("market.png", {46, 30, 66}, {78, 14, 40}, 70);
     overlook("ring.png", {30, 19, 60}, {70, 15, 58}, 70);
     overlook("top.png", {0, 262, 6}, {0, 0, 0}, 54);
@@ -1959,6 +2110,13 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
             arsenal.cooldown = 0;
             if (self.arsenal.current == Weapon::Shotgun)
             {
+                // The pump stroke: the spent shell thrown out and falling.
+                for (int k = 0; k < 4; k++)
+                {
+                    arsenal.cooldown = spec(Weapon::Shotgun).fireInterval * (.45f - .03f * float(k));
+                    first(("fp-eject" + std::to_string(k) + ".png").c_str(), street, street + ahead * 20.f + Vec3{0, 3, 0});
+                }
+                arsenal.cooldown = 0;
                 // The blast itself, a moment after the trigger.
                 renderer->kick(.8f);
                 first("fp-blast.png", street, street + ahead * 20.f + Vec3{0, 3, 0});
@@ -1998,6 +2156,25 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
         renderer->resetMatch();
         overlook("crew.png",rv(centre-view*7.6f + Vec3{0,-.26f,0}),rv(centre),35);
         overlook("crew-back.png",rv(centre+view*6.9f),rv(centre),39);
+        // The same three reloading, then firing: the armed clips with the
+        // support hand off to the magazine, and shouldered under fire.
+        for (int i = 0; i < 3; i++)
+        {
+            auto &o = w.fighters[size_t(6 + i == me ? 5 : 6 + i)];
+            o.arsenal.reloading = spec(o.arsenal.current).reloadTime * .5f;
+        }
+        overlook("crew-reload.png",rv(centre-view*7.6f + Vec3{0,-.26f,0}),rv(centre),35);
+        for (int i = 0; i < 3; i++)
+        {
+            auto &o = w.fighters[size_t(6 + i == me ? 5 : 6 + i)];
+            o.arsenal.reloading = 0;
+            o.arsenal.cooldown = .05f;
+        }
+        overlook("crew-fire.png",rv(centre-view*7.6f + Vec3{0,-.26f,0}),rv(centre),35);
+        for (int i = 0; i < 3; i++)
+        {
+            w.fighters[size_t(6 + i == me ? 5 : 6 + i)].arsenal.cooldown = 0;
+        }
         debug = true;
         overlook("colliders-crew.png",rv(centre-view*7.6f + Vec3{0,-.26f,0}),rv(centre),35);
         debug = false;
@@ -2008,13 +2185,57 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
             overlook(("outfit"+std::to_string(i)+".png").c_str(),rv(at-view*3.35f-right*1.72f),
                      rv(at),37);
         }
-        // Running: two heavies, ahead and to the side, and a medium; a few
+        // At work: opening the vault, reviving and robbing a station.
+        {
+            const Task tasks[] = {Task::Vault, Task::Revive, Task::Station};
+            for(int i=0;i<3;i++)
+            {
+                auto &o = w.fighters[size_t(6 + i == me ? 5 : 6 + i)];
+                become(o, Build(i));
+                o.skin = heist::skins[i];
+                o.motor = {};
+                o.motor.grounded = true;
+                o.motor.position = centre - Vec3{0,2,0} + right * (float(i-1)*2.6f);
+                o.yaw = yawTowards(-view);
+                o.task = tasks[i];
+                o.taskTicks = 100;
+            }
+            renderer->resetMatch();
+            for(int k=0;k<20;k++) overlook(k==19 ? "work-front.png" : "work-settle.png",rv(centre-view*6.f+Vec3{0,-.6f,0}),rv(centre-Vec3{0,.8f,0}),40);
+            overlook("work-side.png",rv(centre+right*6.5f-view*1.f+Vec3{0,-.6f,0}),rv(centre-Vec3{0,.8f,0}),48);
+            for(int i=0;i<3;i++) w.fighters[size_t(6 + i == me ? 5 : 6 + i)].task = Task::None;
+        }
+        // Falling in Atraco: no body, a burst of coins, then the figures.
+        {
+            for(int i=0;i<3;i++)
+            {
+                auto &o = w.fighters[size_t(6 + i == me ? 5 : 6 + i)];
+                become(o, Build(i));
+                o.skin = heist::skins[i];
+                o.motor = {};
+                o.motor.grounded = true;
+                o.motor.position = centre - Vec3{0,2,0} + right * (float(i-1)*2.6f);
+                o.yaw = yawTowards(-view);
+                o.gear = Gear::Weapon;
+            }
+            renderer->resetMatch();
+            // The one on the right was running to the right.
+            w.fighters[size_t(6 + 2 == me ? 5 : 8)].motor.velocity = right * tuning::runSpeed;
+            const Vec3 eye = centre-view*7.f+Vec3{0,-.3f,0}, at = centre-Vec3{0,1.f,0};
+            overlook("coins-before.png",rv(eye),rv(at),42);
+            for(int i=0;i<3;i++) w.fighters[size_t(6 + i == me ? 5 : 6 + i)].health = 0;
+            for(int k=0;k<60;k++)
+                overlook(k==5 ? "coins-burst.png" : k==12 ? "coins-fall.png" : k==59 ? "coins-rest.png" : "coins-settle.png",
+                         rv(eye),rv(at),42);
+            for(int i=0;i<3;i++) w.fighters[size_t(6 + i == me ? 5 : 6 + i)].health = 100;
+        }
+        // Running: a light ahead, a heavy and a light to the side; a few
         // moments of the stride.
-        const Vec3 run[] = {right * -1.f, view * -1.f, right * -1.f};
+        const Vec3 run[] = {right * -1.f, view * -1.f, view * -1.f};
         for(int i=0;i<3;i++)
         {
             auto &o = w.fighters[size_t(6 + i == me ? 5 : 6 + i)];
-            become(o, i == 2 ? Build::Medium : Build::Heavy);
+            become(o, i == 1 ? Build::Heavy : Build::Light);
             o.skin = heist::skins[i];
             o.gear = Gear::Weapon;
             o.motor.position = centre - Vec3{0,2,0} + right * (float(i-1)*3.2f);
@@ -2032,6 +2253,119 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
             }
             overlook(("run"+std::to_string(k)+".png").c_str(),rv(centre-view*9.f+run[0]*.6f*float(k)+Vec3{0,-.5f,0}),
                      rv(centre+run[0]*.6f*float(k)),40);
+        }
+        // From the front and from behind: the three coming at the camera and
+        // going away from it, running and walking, a few moments of each.
+        // Each build's primary, then its secondary, then the medium's beam.
+        for (int arm = 0; arm < 3; arm++)
+        for (int pace = 0; pace < 2; pace++)
+        {
+            for (int towards = 0; towards < 3; towards++)
+            {
+                const float speed = tuning::runSpeed * (pace ? .2f : 1.f);
+                // Away, towards the camera, then across it side on.
+                const Vec3 travel = towards == 2 ? right * -1.f : towards ? view * -1.f : view;
+                for(int i=0;i<3;i++)
+                {
+                    auto &o = w.fighters[size_t(6 + i == me ? 5 : 6 + i)];
+                    become(o, Build(i), arm == 1);
+                    o.skin = heist::skins[i];
+                    o.gear = arm == 2 && Build(i) == Build::Medium ? Gear::Beam : Gear::Weapon;
+                    o.task = Task::None;
+                    o.motor = {};
+                    o.motor.grounded = true;
+                    o.motor.position = centre - Vec3{0,2,0} + right * (float(i-1)*2.4f);
+                    o.motor.velocity = travel * speed;
+                    o.yaw = yawTowards(travel);
+                }
+                renderer->resetMatch();
+                const std::string name = std::string(arm == 1 ? "alt-" : arm == 2 ? "beam-" : "") +
+                                         (pace ? "walk" : "run") +
+                                         (towards == 2 ? "-side" : towards ? "-front" : "-back");
+                for(int k=0;k<16;k++)
+                {
+                    const Vec3 moved = travel * (speed * .05f * float(k + 1));
+                    for(int i=0;i<3;i++)
+                        w.fighters[size_t(6 + i == me ? 5 : 6 + i)].motor.position =
+                            centre - Vec3{0,2,0} + right * (float(i-1)*2.4f) + moved;
+                    const Vec3 at = centre + moved + Vec3{0,-.9f,0};
+                    overlook(k % 4 == 3 ? (name + std::to_string(k/4) + ".png").c_str() : (name + "-step.png").c_str(),
+                             rv(at - view * 9.f + Vec3{0,.4f,0}), rv(at), 40);
+                }
+            }
+        }
+        // A video: the three running, then walking, seen from the front,
+        // behind, the side and three quarters, every 20th of a second
+        // (video-<pace>-<angle>-NNN.png).
+        for (int pace = 0; pace < 2; pace++)
+        {
+            for (int angle = 0; angle < 4; angle++)
+            {
+                const float speed = tuning::runSpeed * (pace ? .2f : 1.f);
+                // Down the open lot of the training range, some sixty metres
+                // clear along the outer wall, side by side; seen from the side
+                // they keep a step apart so none hides another.
+                const Vec3 travel{1, 0, 0};
+                const Vec3 across = travel.cross({0, 1, 0});
+                const Vec3 feet = Vec3{-114, .2f, 1} + across * 2.f;
+                // The lot opens to the -across side: the side views look from there.
+                const Vec3 from = angle == 0 ? travel : angle == 1 ? travel * -1.f : angle == 2 ? across * -1.f
+                                                                                                : (travel - across).normalized();
+                const int frames = 48;
+                auto spot = [&](int i) {
+                    return feet + across * (float(i - 1) * 2.4f) + travel * (angle >= 2 ? float(i - 1) * 2.2f : 0.f);
+                };
+                for (int i = 0; i < 3; i++)
+                {
+                    auto &o = w.fighters[size_t(6 + i == me ? 5 : 6 + i)];
+                    become(o, Build(i));
+                    o.skin = heist::skins[i];
+                    o.gear = Gear::Weapon;
+                    o.task = Task::None;
+                    o.motor = {};
+                    o.motor.grounded = true;
+                    o.motor.position = spot(i);
+                    o.motor.velocity = travel * speed;
+                    o.yaw = yawTowards(travel);
+                }
+                renderer->resetMatch();
+                static const char *angles[4] = {"front", "back", "side", "quarter"};
+                const std::string name = std::string("video-") + (pace ? "walk-" : "run-") + angles[angle] + "-";
+                for (int k = 0; k < frames; k++)
+                {
+                    const Vec3 moved = travel * (speed * .05f * float(k + 1));
+                    for (int i = 0; i < 3; i++)
+                    {
+                        // Only walking: nothing fired, reloaded or aimed lifts the weapon.
+                        auto &o = w.fighters[size_t(6 + i == me ? 5 : 6 + i)];
+                        o.motor.position = spot(i) + moved;
+                        o.aiming = false;
+                        o.arsenal.cooldown = 0;
+                        o.arsenal.reloading = 0;
+                    }
+                    const Vec3 at = feet + moved + Vec3{0, 1.6f, 0};
+                    char frame[8];
+                    std::snprintf(frame, sizeof frame, "%03d", k);
+                    overlook((name + frame + ".png").c_str(), rv(at + from * (angle == 2 ? 7.5f : 10.f) + Vec3{0, 1.f, 0}), rv(at), 40);
+                }
+            }
+        }
+        // Walking: the same three at a fifth of the speed, side on.
+        for(int i=0;i<3;i++)
+        {
+            auto &o = w.fighters[size_t(6 + i == me ? 5 : 6 + i)];
+            o.motor.position = centre - Vec3{0,2,0} + right * (float(i-1)*3.2f) - view * float(i) * 1.5f;
+            o.motor.velocity = right * -1.f * tuning::runSpeed * .2f;
+            o.yaw = yawTowards(right * -1.f);
+        }
+        renderer->resetMatch();
+        for(int k=0;k<24;k++)
+        {
+            for(int i=0;i<3;i++)
+                w.fighters[size_t(6 + i == me ? 5 : 6 + i)].motor.position += right * -1.f * tuning::runSpeed * .2f * .05f;
+            const Vec3 follow = right * -1.f * tuning::runSpeed * .2f * .05f * float(k);
+            overlook(k % 4 == 3 ? ("walk"+std::to_string(k/4)+".png").c_str() : "walk-step.png",
+                     rv(centre-view*10.f+follow+Vec3{0,-.5f,0}),rv(centre+follow-view*1.5f),40);
         }
         w.fighters = fighters;
         renderer->resetMatch();
@@ -2133,7 +2467,28 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
         first("fp-cloak.png", street, street + ahead * 20.f + Vec3{0, 3, 0});
         self.cloak = 0;
     }
+    if (std::getenv("LASTBULLET_MAP_ONLY"))
+    {
+        return; // just the views of the arena
+    }
     // A wall whole, cracked and with a hole, and the gadgets in front of it.
+    Vec3 middle, face; // of the wall, and out of it
+    Structure *building = session->physics().structure();
+    if (building)
+    {
+        float nearest = 1e9f;
+        for (const auto &chunk : building->chunks())
+        {
+            const auto &slab = map->building.slabs[size_t(chunk.slab)];
+            const float far = (chunk.centre - street).length();
+            if (slab.v.y > .9f && slab.width > 3 && slab.height > 6 && chunk.centre.y > 2.5f && far < nearest)
+            {
+                nearest = far;
+                middle = chunk.centre;
+                face = slab.u.cross(slab.v);
+            }
+        }
+    }
     size_t nearest = 0;
     for (size_t i = 0; i < map->cells.size(); i++)
     {
@@ -2144,34 +2499,54 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
         };
         nearest = middle(i) < middle(nearest) ? i : nearest;
     }
-    const auto &wall = map->props[size_t(map->panels[nearest])];
-    Vec3 face = wall.basis.column(2).flat().normalized();
-    face = face.dot(street - wall.colliderCenter) < 0 ? face * -1.f : face;
-    Vec3 stand = (wall.colliderCenter + face * 10.f).flat();
+    if (!building)
+    {
+        const auto &wall = map->props[size_t(map->panels[nearest])];
+        middle = wall.colliderCenter;
+        face = wall.basis.column(2).flat().normalized();
+    }
+    face = face.dot(street - middle) < 0 ? face * -1.f : face;
+    Vec3 stand = (middle + face * 10.f).flat();
     stand.y = session->physics().floorBelow(stand + Vec3{0, 2, 0}, 6);
-    first("wall.png", stand, wall.colliderCenter);
+    first("wall.png", stand, middle);
     auto damage = [&](float reach, uint8_t left) {
         for (size_t i = 0; i < map->cells.size(); i++)
         {
-            if (distance(map->props[size_t(map->panels[i])].colliderCenter, wall.colliderCenter) < reach)
+            if (distance(map->props[size_t(map->panels[i])].colliderCenter, middle) < reach)
             {
                 w.panels[i] = std::min(w.panels[i], left);
             }
         }
     };
     damage(5.4f, 80);
-    first("wall-worn.png", stand, wall.colliderCenter);
+    if (building)
+    {
+        building->blast(middle + face * 2.2f, 4.f, .5f);
+    }
+    first("wall-worn.png", stand, middle);
     damage(3.3f, 0);
+    if (building)
+    {
+        building->blast(middle, 4.8f);
+    }
     capture("wall-break.png", matchCamera(1), true);
     for (int i = 0; i < 12; i++)
     {
         capture("wall-fall.png", matchCamera(1), true);
+        for (int k = 0; building && k < 2; k++)
+        {
+            building->step(kTickDt);
+        }
         settle(3);
     }
     settle(200);
     for (int i = 0; i < 90; i++)
     {
         capture("wall-open.png", matchCamera(1), true);
+        for (int k = 0; building && k < 3; k++)
+        {
+            building->step(kTickDt);
+        }
         if (options.quickShots && i > 30)
         {
             break;
@@ -2189,9 +2564,9 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
         d.position = at;
         w.devices.push_back(d);
     };
-    Vec3 ground{0, stand.y - wall.colliderCenter.y, 0};
-    place(DeviceKind::Fire, wall.colliderCenter + ground + face * 3.f + side * 6.f);
-    place(DeviceKind::Gas, wall.colliderCenter + ground + face * 3.f - side * 6.f);
+    Vec3 ground{0, stand.y - middle.y, 0};
+    place(DeviceKind::Fire, middle + ground + face * 3.f + side * 6.f);
+    place(DeviceKind::Gas, middle + ground + face * 3.f - side * 6.f);
     for (int i = 0; i < 25; i++)
     {
         capture("zones.png", matchCamera(1), true);
@@ -2243,7 +2618,7 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
         heist.loot[1].status = LootStatus::Transfer;
         heist.loot[1].timer = uint16_t(4 * kTickRate + 20);
         heist.loot[1].position = spot;
-        for (int owner : {int(self.squad), (self.squad + 1) % heist::squads})
+        for (int owner : {int(self.squad), (self.squad + 1) % heist.squads})
         {
             heist.loot[1].owner = int8_t(owner);
             heist.cash[size_t(owner)] = w.match.goal() - heist.prize();
@@ -2296,20 +2671,36 @@ void Application::renderShots()
             return;
         spectator = !hud;
         hurt = 0;
-        for (int i = 0; i < 3; i++)
+        // The script edits the panels between frames. Give the debris its
+        // real floor without stepping the match and moving the actors.
+        const bool cityShot = session && map->arena == Arena::Alameda;
+        const int frames = cityShot && std::string_view(name) == "wall-open.png" ? 85 : 3;
+        for (int i = 0; i < frames; i++)
         { // let effects and buffers settle
             BeginDrawing();
             ClearBackground(BLACK);
             gfx::Frame frame = frameFor(camera, 1.f / 60);
             frame.instantExposure = true;
-            if (frame.map->arena == Arena::Distrito)
+            if (cityShot && frame.state)
+            {
+                if (i == 0)
+                {
+                    menuPhysics->setPanels(frame.state->panels, frame.state->sunk);
+                }
+                frame.physics = menuPhysics.get();
+                effects->update(kTickDt);
+            }
+            if (heistArena(frame.map->arena))
             {
                 HudInfo info;
                 if (session)
                 {
                     info = hudFor(camera);
                 }
-                frame.screen = ui->billboard(session ? &info : nullptr, time);
+                if (frame.map->arena == Arena::Distrito)
+                {
+                    frame.screen = ui->billboard(session ? &info : nullptr, time);
+                }
                 if (session) frame.terminal = ui->deviceScreen(info);
             }
             renderer->render(frame, *effects);
@@ -2322,7 +2713,7 @@ void Application::renderShots()
             {
                 ui->draw(settings, nullptr);
             }
-            if (i == 2)
+            if (i + 1 == frames)
             {
                 rlDrawRenderBatchActive();
                 Image image = LoadImageFromScreen();
@@ -2375,10 +2766,10 @@ void Application::renderShots()
     capture("arsenal-menu.png", menuCamera(), true);
     settings.game.mode = GameMode::Core;
     capture("core-menu.png", menuCamera(), true);
-    if (map->arena == Arena::Distrito)
+    if (heistArena(map->arena))
     {
         settings.game.mode = GameMode::Heist;
-        settings.game.bots = kMaxPlayers - 1;
+        settings.game.bots = capacity(GameMode::Heist, settings.arena) - 1;
         capture("heist-menu.png", menuCamera(), true);
     }
     settings.game.mode = GameMode::Classic;
@@ -2386,10 +2777,10 @@ void Application::renderShots()
 
     GameSettings game = settings.game;
     game.bots = 5;
-    if (map->arena == Arena::Distrito)
+    if (heistArena(map->arena))
     {
         game.mode = GameMode::Heist;
-        game.bots = kMaxPlayers - 1;
+        game.bots = capacity(game.mode, map->arena) - 1;
     }
     game.difficulty = ai::Difficulty::Medium;
     game.lobby = false;
@@ -2488,7 +2879,7 @@ void Application::renderShots()
     }
     self.health = 100;
     self.respawn = 0;
-    if (map->arena == Arena::Distrito)
+    if (heistArena(map->arena))
     {
         shootHeist(*h, capture);
         return;

@@ -65,6 +65,16 @@ struct Host
         h->maximumPacketSize = 4096;
         h->maximumWaitingData = 1 << 18;
     }
+    // ENet checks this bound on both sides, before fragmenting and before
+    // accepting fragments. A fully damaged Alameda with 12 pilots can use 6 KiB,
+    // and so can a building of Distrito that falls in one piece.
+    void configureArena(const Welcome &welcome)
+    {
+        if (welcome.map == arenaId(Arena::Alameda) || welcome.map == arenaId(Arena::Distrito))
+        {
+            h->maximumPacketSize = 8192;
+        }
+    }
     ~Host()
     {
         enet_host_destroy(h);
@@ -243,7 +253,16 @@ void ServerTransport::poll()
                 else
                 {
                     peer.slot = slot;
-                    transmit(ev.peer, encodeWelcome(impl->handlers.welcome(slot)), Channel::Reliable);
+                    auto welcome = impl->handlers.welcome(slot);
+                    impl->configureArena(welcome);
+                    transmit(ev.peer, encodeWelcome(welcome), Channel::Reliable);
+                    if (impl->handlers.greet)
+                    {
+                        for (const auto &packet : impl->handlers.greet(slot))
+                        {
+                            transmit(ev.peer, packet, Channel::Reliable);
+                        }
+                    }
                 }
             }
             else if (type == Message::Commands && peer.slot >= 0)
@@ -368,6 +387,7 @@ void ClientTransport::poll(const std::function<void(Message, Reader &)> &onMessa
             {
                 if (auto w = decodeWelcome(r))
                 {
+                    impl->configureArena(*w);
                     impl->welcome = *w;
                     impl->status = Status::Joined;
                 }

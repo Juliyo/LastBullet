@@ -1,11 +1,12 @@
-// Distrito and Atraco: the arena itself, every rule of the mode, whole
-// matches between bots and a nine-player game over the network.
+// Atraco arenas, rules, navigation, full bot matches and network play.
 #include "game/session.hpp"
 #include "sim/ragdoll.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -25,25 +26,33 @@ void arena(const MapData &map)
 {
     PhysicsWorld physics(map);
     ai::NavGraph graph(map);
-    check(map.hostsHeist() && map.vaults.size() == 18 && map.stations.size() == 12 && map.panels.size() > 800 && map.cells.size() == map.panels.size() && map.barrels.size() == 84 &&
-              map.spawns.size() == 30,
+    const bool alameda = map.arena == Arena::Alameda;
+    const int teams = squadCount(map.arena);
+    check(map.hostsHeist() && map.vaults.size() == 18 && map.stations.size() == 12 && (alameda ? map.panels.size() > 800 : map.building.slabs.size() > 1500) &&
+              map.cells.size() == map.panels.size() && (alameda ? map.barrels.size() >= 45 : map.barrels.size() == 84) &&
+              map.spawns.size() == (alameda ? 48 : 30),
           "incomplete map");
-    int bases[3]{};
+    std::array<int, heist::maxSquads> bases{};
     for (auto &s : map.spawns)
     {
+        check(s.base >= 0 && s.base < teams, "invalid base");
         bases[s.base]++;
         MotorState motor{s.position, {}};
         for (int i = 0; i < 12; i++)
         {
             physics.move(motor, {}, kTickDt);
         }
-        check(motor.grounded && distance(motor.position, s.position) < .05f, "invalid spawn");
+        check(motor.grounded && distance(motor.position, s.position) < .05f,
+              "invalid spawn " + std::to_string(s.position.x) + ", " + std::to_string(s.position.z));
         for (float cost : graph.costsFrom(graph.closestNode(physics, motor.position)))
         {
             check(cost < 1e6f, "unreachable node");
         }
     }
-    check(bases[0] == 10 && bases[1] == 10 && bases[2] == 10, "uneven bases");
+    for (int i = 0; i < teams; ++i)
+    {
+        check(bases[i] == (alameda ? 12 : 10), "uneven bases");
+    }
     for (const auto &spot : map.pickups)
     {
         auto hit = physics.raycast(spot.position + Vec3{0, 3, 0}, spot.position - Vec3{0, .5f, 0});
@@ -61,13 +70,28 @@ void arena(const MapData &map)
     int errors = 0;
     for (const auto &t : map.transits)
     {
+        if (alameda && t.kind == TransitKind::Zip && !t.rope)
+        {
+            // The older landing test teleports a rider along the line. An
+            // obstacle halfway across could therefore pass it undetected.
+            const Vec3 clearance{0, .45f, 0};
+            const Vec3 wire{0, 4.5f, 0};
+            if (!physics.capsuleClear(t.entrance + clearance, t.exit + clearance) ||
+                physics.raycast(t.entrance + wire, t.exit + wire).hit)
+            {
+                std::fprintf(stderr, "Obstructed zip (%g,%g,%g) -> (%g,%g,%g)\n", t.entrance.x, t.entrance.y,
+                             t.entrance.z, t.exit.x, t.exit.y, t.exit.z);
+                ++errors;
+            }
+        }
         for (int i = 0; i < 9; i++)
         {
             Vec3 dir = forwardFrom(float(i) * kPi / 4);
             MotorState motor{t.entrance + Vec3{0, .02f, 0} + dir * (i == 8 ? 0.f : t.radius - .05f), {}};
             // Ziplines are taken by hand, looking along the cable.
             const bool zip = t.kind == TransitKind::Zip;
-            check(physics.move(motor, {{}, false, zip, t.exit - t.entrance}, kTickDt).transit >= 0, "missed entrance");
+            check(physics.move(motor, {{}, false, zip, t.exit - t.entrance}, kTickDt).transit >= 0,
+                  "missed entrance " + std::to_string(t.entrance.x) + ", " + std::to_string(t.entrance.z));
             for (int tick = 0; tick < 420 && !motor.grounded; tick++)
             {
                 physics.move(motor, {i == 8 ? Vec3{} : dir, false}, kTickDt);
@@ -87,7 +111,7 @@ void arena(const MapData &map)
     // A cable taken halfway, looking back, carries the pilot to its entrance.
     for (const auto &t : map.transits)
     {
-        if (t.kind != TransitKind::Zip)
+        if (t.kind != TransitKind::Zip || t.rope)
         {
             continue;
         }
@@ -138,7 +162,7 @@ void arena(const MapData &map)
             }
         }
     }
-    std::printf("distrito: %d edges walked, %d stuck\n", edges, stuck);
+    std::printf("%s: %d edges walked, %d stuck\n", map.name.c_str(), edges, stuck);
     check(!stuck, "blocked edges");
 }
 
@@ -244,14 +268,335 @@ struct Rig
     }
 };
 
+// Walk through each doorway in the generated survey using the same motor as
+// a human player. Include doors with no bot link, and try both directions.
+void neighbourhood(std::shared_ptr<const MapData> map, const std::filesystem::path &file)
+{
+    std::ifstream source(file);
+    const auto sites = nlohmann::json::parse(source).at("buildings");
+    check(sites.size() == 30, "missing a building in the access survey");
+    auto point = [](const nlohmann::json &v) -> Vec3 { return {v.at(0), v.at(1), v.at(2)}; };
+    Rig r(map, 1);
+    auto &physics = r.world.physics();
+    int doors = 0, errors = 0, breaches = 0;
+    auto crossing = [&](Vec3 feet, Vec3 dir, float reach) {
+        const Vec3 entry = feet - dir * reach;
+        auto hit = physics.raycast(entry + Vec3{0, 1.2f, 0}, entry - Vec3{0, 1.55f, 0});
+        if (!hit.hit || std::abs(hit.point.y - feet.y) > 1.02f)
+        {
+            return false;
+        }
+        MotorState motor{hit.point + Vec3{0, .037f, 0}, {}};
+        for (int tick = 0; tick < 26; tick++)
+        {
+            physics.move(motor, {dir, false}, kTickDt);
+            if ((motor.position - feet).dot(dir) >= reach - .26f && std::abs(motor.position.y - feet.y) < 1.13f)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (const auto &site : sites)
+    {
+        const std::string name = site.at("name");
+        check(site.at("doors").size() >= 2, name + " has no exit");
+        for (const auto &door : site.at("doors"))
+        {
+            const Vec3 p = point(door.at(0)), n = point(door.at(1));
+            doors++;
+            if (!crossing(p, n, 1.68f) || !crossing(p, n * -1.f, 1.68f))
+            {
+                std::fprintf(stderr, "%s: blocked threshold %.2f %.2f %.2f\n", name.c_str(), p.x, p.y, p.z);
+                errors++;
+            }
+        }
+    }
+
+    auto shoot = [&](size_t i, Vec3 stand) {
+        r.pilot(0).arsenal.loadout(Weapon::Assault);
+        r.put(0, stand + Vec3{0, .03f, 0});
+        r.events.clear();
+        for (int t = 0; t < 360 && r.state().panels[i]; ++t)
+        {
+            r.shoot(0, map->props[size_t(map->panels[i])].colliderCenter);
+            r.run(1);
+        }
+        r.held[0] = {};
+        return std::count_if(r.events.begin(), r.events.end(), [](const auto &e) { return e.type == EventType::Shot; });
+    };
+    // A real rifle burst must open a full-height passage in every building.
+    // Wide bays are single panels. Smaller blocks need two courses removed.
+    for (const auto &site : sites)
+    {
+        const std::string name = site.at("name");
+        const float base = site.at("floor");
+        bool opened = false;
+        for (size_t i = site.at("first"); i < site.at("last").get<size_t>() && !opened; i++)
+        {
+            auto &cell = map->cells[i];
+            if (cell.row != 0 || (cell.style != Cell::Plain && cell.style != Cell::Window))
+            {
+                continue;
+            }
+            const auto &wall = map->props[size_t(map->panels[i])];
+            const Vec3 c = wall.colliderCenter, n = wall.basis.column(2), foot{c.x, base, c.z};
+            if (std::abs(c.y - wall.colliderHalf.y - base) > .05f ||
+                physics.raycast(c + n, c - n).panel != int(i) || crossing(foot, n, 1.42f))
+            {
+                continue;
+            }
+            const Vec3 at = foot + n * 2.82f;
+            auto hit = physics.raycast(at + Vec3{0, 2.f, 0}, at - Vec3{0, 1.8f, 0});
+            if (!hit.hit || std::abs(hit.point.y - base) > .84f ||
+                physics.raycast(hit.point + Vec3{0, 3.2f, 0}, c).panel != int(i))
+            {
+                continue;
+            }
+            shoot(i, hit.point);
+            if (r.state().panels[i])
+            {
+                continue;
+            }
+            for (int next : cell.neighbours)
+            {
+                if (map->cells[size_t(next)].row == 1 && r.state().panels[size_t(next)])
+                {
+                    shoot(size_t(next), hit.point);
+                }
+            }
+            opened = crossing(foot, n * -1.f, 1.42f);
+        }
+        if (!opened)
+        {
+            std::fprintf(stderr, "%s: failed to breach a wall\n", name.c_str());
+            errors++;
+        }
+        breaches += opened;
+    }
+    // Each one has its own hit volume and its own model. Check the transition
+    // the local and remote simulations use on destruction and round reset.
+    std::vector<int> models(map->cells.size());
+    for (const auto &d : map->dressing)
+    {
+        if (d.panel >= 0)
+        {
+            ++models.at(size_t(d.panel));
+        }
+    }
+    PhysicsWorld probe(*map);
+    std::vector<uint8_t> panels(map->cells.size(), panel::integrity);
+    int fixtures = 0, chairs = 0, maxShots = 0;
+    for (size_t i = 0; i < map->cells.size(); i++)
+    {
+        if (map->cells[i].style != Cell::Fixture)
+        {
+            continue;
+        }
+        check(models[i] == 1, "invisible or shared fixture");
+        ++fixtures;
+        const auto &p = map->props[size_t(map->panels[i])];
+        const Vec3 from = p.colliderCenter + Vec3{0, p.colliderHalf.y + .05f, 0};
+        auto solid = [&] { return probe.raycast(from, p.colliderCenter).panel == int(i); };
+        check(solid(), "missing fixture collision " + std::to_string(i));
+        panels[i] = 0;
+        probe.setPanels(panels);
+        check(!solid(), "destroyed furniture still blocks");
+        panels[i] = panel::integrity;
+        probe.setPanels(panels);
+        check(solid(), "fixture did not reset");
+    }
+    for (const auto &model : map->dressing)
+    {
+        if (model.model != "alameda/Chair" || !r.state().panels.at(size_t(model.panel)))
+        {
+            continue;
+        }
+        size_t id = size_t(model.panel);
+        const auto &p = map->props[size_t(map->panels[id])];
+        const Vec3 at = model.position - p.basis.column(2) * 2.85f;
+        const auto floor = physics.raycast(at + Vec3{0, 1, 0}, at - Vec3{0, 1, 0});
+        if (!floor.hit || physics.raycast(floor.point + Vec3{0, 3.2f, 0}, p.colliderCenter).panel != int(id))
+        {
+            continue;
+        }
+        int shots = int(shoot(id, floor.point));
+        check(shots && shots <= 3 && !r.state().panels[id], "a chair survived a rifle burst");
+        check(physics.raycast(floor.point + Vec3{0, 3.2f, 0}, p.colliderCenter).panel != int(id), "chair still blocks");
+        maxShots = std::max(maxShots, shots);
+        ++chairs;
+    }
+    // Undermine a furnished floor from below. A shelf cannot hang in
+    // mid-air or leave a stale hit box when the supporting panel disappears.
+    int tests = 0;
+    for (size_t i = 0; i < map->cells.size() && tests < 5; i++)
+    {
+        const auto &cell = map->cells[i];
+        if (cell.style != Cell::Fixture || cell.support < 0 || !r.state().panels[i])
+        {
+            continue;
+        }
+        const size_t support = size_t(cell.support);
+        const auto &panel = map->props[size_t(map->panels[support])];
+        const Vec3 c = panel.colliderCenter;
+        auto hit = physics.raycast(c + Vec3{1.3f, -2, 0}, c + Vec3{1.3f, -8, 0});
+        if (!hit.hit || c.y - hit.point.y < 6.4f ||
+            physics.raycast(hit.point + Vec3{0, 3.2f, 0}, c).panel != cell.support)
+        {
+            continue;
+        }
+        shoot(support, hit.point);
+        check(!r.state().panels[support] && !r.state().panels[i], "floating fixture after collapse");
+        const auto &p = map->props[size_t(map->panels[i])];
+        check(physics.raycast(p.colliderCenter + Vec3{0, p.colliderHalf.y + .2f, 0}, p.colliderCenter).panel != int(i),
+              "floating fixture still collides");
+        ++tests;
+    }
+    check(tests == 5, "no furnished floor could be breached");
+
+    // Test the actual standing surface, then shoot a section of each tiled
+    // roof and let a full-height capsule fall into the apartment below it.
+    int slopes = 0, entries = 0;
+    for (const auto &site : sites)
+    {
+        bool pitched = false, entered = false;
+        for (size_t i = site.at("first"); i < site.at("last").get<size_t>(); ++i)
+        {
+            const auto &p = map->props[size_t(map->panels[i])];
+            if (map->cells[i].style != Cell::Floor || p.rotation.x == 0)
+            {
+                continue;
+            }
+            pitched = true;
+            const auto up = p.basis.column(1);
+            const Vec3 at = p.colliderCenter + up * p.colliderHalf.y;
+            const auto hit = probe.raycast(at + up * 1.5f, at - up * .45f);
+            check(hit.panel == int(i) && distance(hit.point, at) < .02f,
+                  "mismatched roof slope " + std::to_string(i) + " hit " + std::to_string(hit.panel) +
+                      " offset " + std::to_string(distance(hit.point, at)));
+            ++slopes;
+            if (entered || !r.state().panels[i])
+            {
+                continue;
+            }
+            const auto neighbour = at + p.basis.column(0) * (p.colliderHalf.x + 1.21f);
+            const auto ground = physics.raycast(neighbour + Vec3{0, .45f, 0}, neighbour - Vec3{0, .7f, 0});
+            if (ground.panel < 0 || physics.raycast(ground.point + Vec3{0, 3.2f, 0}, p.colliderCenter).panel != int(i))
+            {
+                continue;
+            }
+            shoot(i, ground.point);
+            if (!r.state().panels[i])
+            {
+                MotorState motor{at + Vec3{0, .27f, 0}, {}};
+                for (int tick = 0; tick < kTickRate * 2 && !motor.grounded; ++tick)
+                {
+                    physics.move(motor, {}, kTickDt);
+                }
+                entered = motor.grounded && motor.position.y < at.y - 4;
+            }
+        }
+        check(!pitched || entered, "no entry from roof of " + site.at("name").get<std::string>());
+        entries += entered;
+    }
+    check(entries >= 4, "pitched roofs missing");
+    std::printf("alameda: %d sloped sections, %d roof entries\n", slopes, entries);
+
+    // Each floor through which a vault or a cashout can fall is a new
+    // place to play the objective. Run the same route checks after a breach.
+    ai::NavGraph graph(*map);
+    const ai::PathPlanner routes(graph, probe);
+    int drops = 0;
+    for (const auto *group : {&map->vaults, &map->stations})
+    {
+        for (const auto &machine : *group)
+        {
+            if (machine.loose < 0)
+            {
+                continue;
+            }
+            std::fill(panels.begin(), panels.end(), panel::integrity);
+            const auto &levels = map->loose[size_t(machine.loose)].levels;
+            for (size_t j = 0; j + 1 < levels.size() && levels[j].cell >= 0; ++j)
+            {
+                panels[size_t(levels[j].cell)] = 0;
+                probe.setPanels(panels);
+                graph.sync(panels);
+                const auto moved = map->placed(machine, panels, {});
+                const Vec3 at = moved.stand;
+                const Vec3 rise{0, .1f, 0};
+                const auto route = routes.toPosition(map->spawns.front().position, at);
+                if (std::abs(at.y - levels[j + 1].y) > .05f || !probe.supported(at) ||
+                    !probe.capsuleClear(at + rise, at + rise * 2.f) || !route || distance(route->back(), at) > .6f)
+                {
+                    std::fprintf(stderr, "no service access after a fall at %.1f %.1f %.1f\n", at.x, at.y, at.z);
+                    ++errors;
+                }
+                ++drops;
+            }
+        }
+    }
+    std::printf("alameda: %d possible objective landings tested\n", drops);
+    check(drops >= 20, "missing destructible supports");
+    std::fill(panels.begin(), panels.end(), panel::integrity);
+
+    // A zip may still land on the edge beam when the entire roof has
+    // collapsed. Every surviving cable landing must lead back to the street.
+    for (size_t i = 0; i < map->cells.size(); ++i)
+    {
+        if (map->cells[i].style == Cell::Floor || map->cells[i].support >= 0)
+        {
+            panels[i] = 0;
+        }
+    }
+    probe.setPanels(panels);
+    graph.sync(panels);
+    int landings = 0;
+    for (const auto &t : map->transits)
+    {
+        if (t.kind == TransitKind::Zip && !t.rope && probe.supported(t.exit))
+        {
+            ++landings;
+            if (!routes.toPosition(t.exit, map->vaults.front().stand))
+            {
+                std::fprintf(stderr, "stranded at cable exit %.1f %.1f %.1f\n", t.exit.x, t.exit.y, t.exit.z);
+                ++errors;
+            }
+        }
+    }
+    std::printf("alameda: %d cable landings tested after a total collapse\n", landings);
+    check(landings >= 6, "missing outer walkways");
+
+    // Actual late-round stops outside the ticket hall and at the casino.
+    for (Vec3 start : {Vec3{146.61f, 16, -63}, Vec3{146.58f, 16, -57.37f}, Vec3{-116.76f, 40, -30.26f}})
+    {
+        MotorState motor{start, {}};
+        ai::PathFollower walker;
+        auto path = routes.toPosition(start, map->vaults.front().stand);
+        check(path.has_value(), "no route off the service ledge");
+        walker.set(std::move(*path));
+        for (int tick = 0; tick < 5 * kTickRate && motor.position.y > start.y - 5; ++tick)
+        {
+            const auto goal = walker.steer(probe, motor);
+            const Vec3 wish = goal ? (*goal - motor.position).flat().normalized() : Vec3{};
+            probe.move(motor, {wish, walker.wantsJump()}, kTickDt);
+        }
+        check(motor.position.y <= start.y - 5, "stranded on a service ledge");
+    }
+    std::printf("alameda: %d doors, %d breaches, %d furnishings, %d chairs shot individually (max %d shots)\n",
+                doors, breaches, fixtures, chairs, maxShots);
+    check(!errors && doors >= 100 && fixtures >= 160 && chairs >= 8, "access or destruction regression");
+}
+
 void every(std::shared_ptr<const MapData> map)
 {
     // Every vault opens for whoever stands in front of it, and a bot gets there.
     for (size_t v = 0; v < map->vaults.size(); v++)
     {
-        Rig r(map);
+        const int slots = capacity(GameMode::Heist, map->arena);
+        Rig r(map, slots);
         r.run(70);
-        for (int i = 0; i < 9; i++)
+        for (int i = 0; i < slots; i++)
         {
             r.put(i, map->spawns[size_t(i * 3)].position);
         }
@@ -271,7 +616,10 @@ void rules(std::shared_ptr<const MapData> map)
     int squads[3]{};
     for (auto &f : r.state().fighters)
     {
-        squads[f.squad]++;
+        if (f.active)
+        {
+            squads[f.squad]++;
+        }
     }
     check(squads[0] == 3 && squads[1] == 3 && squads[2] == 3, "uneven squads");
     check(r.pilot(0).squad == r.pilot(1).squad && r.pilot(1).squad == r.pilot(2).squad, "friends were split");
@@ -473,49 +821,58 @@ void rules(std::shared_ptr<const MapData> map)
     {
         r.run(1);
     }
-    check(r.round().cash == std::array<int32_t, 3>{}, "cash survived the round");
+    check(r.round().cash == std::array<int32_t, heist::maxSquads>{}, "cash survived the round");
 }
 
-int marked(const MapData &map, int row)
+// A wall of a building with room to stand in front of it.
+struct Facade
 {
-    for (size_t i = 0; i < map.cells.size(); i++)
+    int chunk;
+    Vec3 centre, out;
+};
+Facade facade(const PhysicsWorld &physics, float low, float high, float room)
+{
+    const auto &building = *physics.structure();
+    for (size_t i = 0; i < building.chunks().size(); i++)
     {
-        if (map.cells[i].style == Cell::Marked && map.cells[i].row == row)
+        const auto &chunk = building.chunks()[i];
+        const auto &slab = building.blueprint().slabs[size_t(chunk.slab)];
+        if (slab.v.y < .9f || slab.width < 3 || slab.height < 6 || slab.depth < .5f || slab.loose || chunk.volume < 2 ||
+            chunk.centre.y < low || chunk.centre.y > high)
         {
-            return int(i);
+            continue;
+        }
+        for (float side : {1.f, -1.f})
+        {
+            const Vec3 n = slab.u.cross(slab.v) * side, c = chunk.centre, stand = c + n * room;
+            const auto floor = physics.raycast(stand, stand - Vec3{0, 9, 0});
+            if (floor.hit && physics.lineOfSight(floor.point + Vec3{0, 1, 0}, c + n) && physics.lineOfSight(stand, c + n) &&
+                physics.lineOfSight(c - n, c - n * room))
+            {
+                return {int(i), c, n};
+            }
         }
     }
-    throw std::runtime_error("no marked wall");
+    throw std::runtime_error("no wall to break");
 }
 
 void walls(std::shared_ptr<const MapData> map)
 {
-    RagdollWorld ragdolls(*map);
-    const int piece = marked(*map, 1);
     for (bool rocket : {false, true})
     {
         Rig r(map, 1);
-        const auto &wall = map->props[size_t(map->panels[size_t(piece)])];
-        Vec3 c = wall.colliderCenter, n = wall.basis.column(2);
         auto &physics = r.world.physics();
-        check(physics.raycast(c + n * 2, c - n * 2).panel == piece, "panel not identified");
-        Vec3 stand = c + n * 7;
-        auto floor = physics.raycast(stand, stand - Vec3{0, 9, 0});
-        if (!floor.hit)
-        {
-            n = n * -1.f;
-            stand = c + n * 7;
-            floor = physics.raycast(stand, stand - Vec3{0, 9, 0});
-        }
-        check(floor.hit, "no floor in front of the panel");
-        r.put(0, floor.point + Vec3{0, .05f, 0});
+        const auto &building = *physics.structure();
+        const auto [piece, c, n] = facade(physics, 2, 4.5f, 7);
+        check(physics.raycast(c + n * 2, c - n * 2).chunk == piece, "chunk not identified");
+        r.put(0, physics.raycast(c + n * 7, c + n * 7 - Vec3{0, 9, 0}).point + Vec3{0, .05f, 0});
         if (rocket)
         {
             r.pilot(0).arsenal.give(Weapon::Rocket);
             r.pilot(0).arsenal.current = Weapon::Rocket;
         }
         int shots = 0, ticks = 0;
-        for (; ticks < 60 * 25 && r.state().panels[size_t(piece)]; ticks++)
+        for (; ticks < 60 * 25 && building.state(piece) == Structure::Standing; ticks++)
         {
             r.pilot(0).health = 250;
             r.shoot(0, c);
@@ -525,15 +882,11 @@ void walls(std::shared_ptr<const MapData> map)
         {
             shots += e.type == EventType::Shot;
         }
-        check(!r.state().panels[size_t(piece)], "the panel never broke");
-        check(std::any_of(r.events.begin(), r.events.end(),
-                          [](const GameEvent &e) { return e.type == EventType::Panel && e.detail > 0; }),
-              "no event");
-        check(physics.raycast(c + n * 2, c - n * 2).panel < 0, "the panel still blocks");
-        ragdolls.setPanels(r.state().panels);
-        int gone = int(std::count(r.state().panels.begin(), r.state().panels.end(), 0));
-        check(gone >= (rocket ? 3 : 1), "too small a hole");
-        std::printf("wall with %s: %d shots, %d ticks, %d pieces\n", rocket ? "rocket" : "rifle", shots, ticks, gone);
+        check(building.state(piece) != Structure::Standing, "the wall never broke");
+        const auto s = building.stats();
+        const int gone = int(building.chunks().size()) - s.standing;
+        check(gone > 33 && s.standing > int(building.chunks().size()) - 200, "a hole of the wrong size");
+        std::printf("wall with %s: %d shots, %d ticks, %d chunks\n", rocket ? "rocket" : "rifle", shots, ticks, gone - 33);
     }
 }
 
@@ -649,25 +1002,15 @@ void builds(std::shared_ptr<const MapData> map)
 
     // Charge through a wall.
     equip(0, Build::Heavy);
-    const int piece = marked(*map, 0);
-    const auto &wall = map->props[size_t(map->panels[size_t(piece)])];
-    Vec3 c = wall.colliderCenter, n = wall.basis.column(2);
-    for (float side : {1.f, -1.f})
-    {
-        Vec3 stand = c + n * (side * 5);
-        auto floor = r.world.physics().raycast(stand, stand - Vec3{0, 9, 0});
-        if (floor.hit && r.world.physics().lineOfSight(stand, c + n * side))
-        {
-            r.put(0, floor.point + Vec3{0, .05f, 0});
-            r.held[0].yaw = yawTowards(c - stand);
-            break;
-        }
-    }
+    const auto [piece, c, n] = facade(r.world.physics(), 1.5f, 4, 5);
+    const Vec3 stand = c + n * 5;
+    r.put(0, r.world.physics().raycast(stand, stand - Vec3{0, 9, 0}).point + Vec3{0, .05f, 0});
+    r.held[0].yaw = yawTowards(c - stand);
     r.run(3);
     r.held[0].ability = true;
     r.run(60);
     r.held[0].ability = false;
-    check(!r.state().panels[size_t(piece)] && kitEvent(r, KitEvent::Charge), "the charge does not break walls");
+    check(r.world.physics().structure()->state(piece) != Structure::Standing && kitEvent(r, KitEvent::Charge), "the charge does not break walls");
     check((r.pilot(0).motor.position - c).length() > 6, "the charge stops at the wall");
 
     // Dome: a rifle cannot reach who is inside until it goes down.
@@ -797,67 +1140,137 @@ void builds(std::shared_ptr<const MapData> map)
     check(r.pilot(0).holding < 0 && distance(r.pilot(1).motor.position, outside) > 5, "the figure does not fly");
 }
 
-// Floors give way, and what was on them ends up below.
+// Floors give way, and what was on them ends up below, upright.
 void floors(std::shared_ptr<const MapData> map)
 {
     Rig r(map, 1);
-    int heavy = -1;
-    for (size_t i = 0; i < map->vaults.size(); i++)
+    r.run(120);
+    check(map->loose.size() >= 9, "nothing stands on a floor that breaks");
+    for (float s : r.state().sunk)
     {
-        heavy = map->vaults[i].loose >= 0 && heavy < 0 ? int(i) : heavy;
+        check(s < .1f, "a machine sinks on its own: " + std::to_string(s));
     }
-    check(heavy >= 0 && map->loose.size() >= 9, "nothing stands on a floor that breaks");
-    const auto &vault = map->vaults[size_t(heavy)];
-    const int cell = map->loose[size_t(vault.loose)].levels[0].cell;
-    r.state().devices.clear();
-    r.pilot(0).arsenal.give(Weapon::Rocket);
-    r.pilot(0).arsenal.current = Weapon::Rocket;
-    // From the street, looking up at the underside of the roof.
-    const auto &slab = map->props[size_t(map->panels[size_t(cell)])];
-    Vec3 under = slab.colliderCenter - Vec3{0, 8, 0};
-    r.put(0, {under.x + 2, under.y + .6f, under.z + 2});
-    for (int t = 0; t < 300 && r.state().panels[size_t(cell)]; t++)
+    int fell = 0;
+    for (const auto &vault : map->vaults)
     {
-        r.pilot(0).health = 250;
-        r.shoot(0, slab.colliderCenter);
-        r.run(1);
-    }
-    check(!r.state().panels[size_t(cell)], "the floor holds");
-    const float fallen = vault.position.y - map->placed(vault, r.state().panels).position.y;
-    check(fallen > 7, "the vault floats");
-    Vec3 low = map->placed(vault, r.state().panels).position + Vec3{0, 1, 0};
-    check(!r.world.physics().lineOfSight(low + Vec3{4, 0, 0}, low), "its collider stayed up");
-
-    // Breaking a whole row brings down what it was holding.
-    Rig b(map, 1);
-    ai::NavGraph graph(*map);
-    const int group = map->cells[size_t(marked(*map, 0))].group;
-    for (int i : map->groups[size_t(group)])
-    {
-        if (map->cells[size_t(i)].row == 0)
+        if (vault.loose < 0 || vault.position.y < 7)
         {
-            b.state().panels[size_t(i)] = 1;
+            continue;
         }
+        r.world.physics().structure()->blast(vault.position - Vec3{0, .4f, 0}, 5.5f);
+        r.run(150);
+        const Vec3 low = map->placed(vault, r.state().panels, r.state().sunk).position;
+        const auto under = r.world.physics().raycast(low + Vec3{0, .3f, 0}, low - Vec3{0, 1, 0});
+        fell += vault.position.y - low.y > 3;
+        check(under.hit, "the vault floats");
+        check(!r.world.physics().lineOfSight(low + Vec3{4, 1, 0}, low + Vec3{0, 1, 0}), "its collider stayed up");
+        break;
     }
-    int standing = 0;
-    for (int i : map->groups[size_t(group)])
+    check(fell == 1, "the floor holds");
+    // A cable lets go when the roof it hangs from is gone.
+    const auto &physics = r.world.physics();
+    int cut = 0;
+    for (size_t i = 0; i < map->transits.size() && !cut; i++)
     {
-        standing += b.state().panels[size_t(i)] > 0;
+        const auto &cable = map->transits[i];
+        if (cable.kind != TransitKind::Zip || cable.exit.y < 7)
+        {
+            continue;
+        }
+        check(!physics.severed(int(i)), "a cable missing from the start");
+        physics.structure()->blast(cable.exit, 5.5f);
+        r.run(5);
+        check(physics.severed(int(i)), "a cable tied to nothing");
+        cut++;
     }
-    check(standing > 20, "small wall");
-    graph.sync(b.state().panels);
+    check(cut == 1, "no cable to cut");
 }
 
 // Seven bots, the host and a guest. The guest's own physics must know about
 // the walls that came down before it arrived.
+// Send the largest Alameda snapshot over the real fragmented channel. A late
+// join can see damage in every block before receiving a single game event.
+void busyStreet(std::shared_ptr<const MapData> map)
+{
+    Rig r(map, kMaxPlayers);
+    auto &s = r.state();
+    std::fill(s.panels.begin(), s.panels.end(), uint8_t(0));
+    for (auto &f : s.fighters)
+    {
+        f.name.append(16 - f.name.size(), 'x');
+    }
+    for (auto &c : s.canisters)
+    {
+        c.status = CanisterStatus::Gone;
+    }
+    s.devices.resize(32);
+    s.projectiles.resize(64);
+    for (size_t i = 0; i < s.projectiles.size(); ++i)
+    {
+        s.projectiles[i].id = uint16_t(i + 1);
+        s.projectiles[i].owner = int8_t(i % kMaxPlayers);
+    }
+    auto bytes = net::encodeSnapshot(s);
+    std::printf("Alameda full damage, 12 pilots, 32 devices, 64 projectiles: %zu bytes\n", bytes.size());
+
+    net::ServerTransport server(0, {[](const std::string &) { return 11; }, [](int) {}, {},
+                                    [&](int slot) { return net::Welcome{slot, s.fighters[11].name, map->name}; }, {}});
+    net::ClientTransport guest({"127.0.0.1", server.port()}, s.fighters[11].name);
+    WorldState copy;
+    bool received = false;
+    for (int i = 0; i < 500 && !received; ++i)
+    {
+        server.poll();
+        if (guest.status() == net::ClientTransport::Status::Joined && i % 4 == 0)
+        {
+            server.broadcast(bytes, net::Channel::Unreliable);
+        }
+        server.flush();
+        guest.poll([&](net::Message type, net::Reader &reader) {
+            received = type == net::Message::Snapshot && net::decodeSnapshot(reader, *map, copy);
+        });
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    check(received && guest.welcome().slot == 11 && copy.fighters[11].active && copy.fighters[11].squad == 3 &&
+              copy.panels == s.panels && copy.devices.size() == 32 && copy.projectiles.size() == 64 &&
+              copy.canisters.back().status == CanisterStatus::Gone,
+          "lost a fully damaged city on the network");
+}
+
 void network(std::shared_ptr<const MapData> map)
 {
     net::NetworkSystem system;
-    GameSettings settings{.bots = 7, .port = 39617, .lobby = true, .mode = GameMode::Heist};
+    if (map->arena == Arena::Alameda)
+    {
+        busyStreet(map);
+    }
+    const auto teams = squadCount(map->arena);
+    GameSettings settings{.bots = capacity(GameMode::Heist, map->arena) - 2,
+                          .port = 0, .lobby = true, .mode = GameMode::Heist};
     HostSession host(map, settings, "Host", true);
-    const size_t hole = size_t(marked(*map, 0));
+    const bool built = !map->building.slabs.empty();
+    size_t hole = 0;
+    Vec3 middle, n;
+    if (built)
+    {
+        const auto f = facade(host.simulation().physics(), 2, 4.5f, 7);
+        middle = f.centre;
+        n = f.out;
+        host.simulation().physics().structure()->blast(middle, 4.8f);
+    }
+    else
+    {
+    const auto wall = std::find_if(map->cells.begin(), map->cells.end(), [](const auto &cell) {
+        return cell.style == Cell::Plain && cell.row == 0;
+    });
+    check(wall != map->cells.end(), "missing wall for late-join test");
+    hole = size_t(wall - map->cells.begin());
     host.simulation().state().panels[hole] = 0;
-    RemoteSession guest({"127.0.0.1", 39617}, "Guest");
+    const auto &prop = map->props[size_t(map->panels[hole])];
+    middle = prop.colliderCenter;
+    n = prop.basis.column(2);
+    }
+    RemoteSession guest({"127.0.0.1", host.port()}, "Guest");
     Command input;
     auto tick = [&] {
         host.tick({});
@@ -870,12 +1283,12 @@ void network(std::shared_ptr<const MapData> map)
         tick();
     }
     check(guest.ready() && host.players() == 2, "guest did not enter");
-    const auto &prop = map->props[size_t(map->panels[hole])];
-    Vec3 n = prop.basis.column(2);
-    check(guest.physics().raycast(prop.colliderCenter + n, prop.colliderCenter - n).panel < 0, "stale wall");
+    const auto through = guest.physics().raycast(middle + n, middle - n);
+    check(through.panel < 0 && (!built || !through.hit || through.chunk < 0 ||
+                                guest.physics().structure()->state(through.chunk) >= 0), "stale wall");
     size_t slot = size_t(guest.localSlot());
     check(guest.state().fighters[slot].squad == host.state().fighters[0].squad, "friends were split");
-    input.squad = int8_t((guest.state().fighters[slot].squad + 1) % 3);
+    input.squad = int8_t(teams - 1);
     const int wanted = input.squad;
     for (int i = 0; i < 120; i++)
     {
@@ -883,7 +1296,7 @@ void network(std::shared_ptr<const MapData> map)
         input.squad = -1;
     }
     check(guest.state().fighters[slot].squad == wanted, "squad change ignored");
-    for (int s = 0; s < 3; s++)
+    for (int s = 0; s < teams; s++)
     {
         check(host.state().members(s) == 3, "unbalanced after the change");
     }
@@ -906,23 +1319,57 @@ void network(std::shared_ptr<const MapData> map)
             events += e.type == EventType::Heist;
         }
     }
-    check(events > 2 && guest.state().match.heist.cash.size() == 3, "no events on the guest");
+    if (built)
+    {
+        // A tower comes down with everybody watching.
+        auto &here = *host.simulation().physics().structure(), &there = *guest.physics().structure();
+        for (int k = 0; k < 10; k++)
+        {
+            here.blast({k % 2 ? 11.f : 3.f, 3, 72.4f + float(k) * 2.4f}, 5.4f);
+            tick();
+        }
+        for (int i = 0; i < 60 * 12; i++)
+        {
+            tick();
+        }
+        int differ = 0;
+        for (size_t i = 0; i < here.chunks().size(); i++)
+        {
+            const int a = here.state(int(i)), b = there.state(int(i));
+            differ += (a < 0 || b < 0) && a != b;
+        }
+        std::printf("network: %d down on the host, %d chunks differ on the guest\n", here.stats().falling, differ);
+        check(differ < 12, "the ruins differ"); // what is still on its way
+    }
+    check(events > 2 && guest.state().match.heist.squads == teams, "no events on the guest");
     check(distance(guest.state().match.heist.loot[0].position, host.state().match.heist.loot[0].position) < 8, "loot out of place");
     std::printf("network: %d objective events\n", events);
 }
 
+int only = -1; // difficulty
 void matches(std::shared_ptr<const MapData> map)
 {
     for (int difficulty : {0, 1, 2, 3})
     {
-        GameSettings settings;
-        settings.bots = 8;
-        settings.difficulty = ai::Difficulty(difficulty);
-        settings.mode = GameMode::Heist;
-        settings.fragLimit = 30;
-        HostSession session(map, settings, "", false);
-        session.simulation().join("Bot 9", true);
-        const auto &m = session.state().match;
+        if (only >= 0 && difficulty != only)
+        {
+            continue;
+        }
+        // Give every slot a controller. A headless host normally reserves
+        // one place for a human joining over the network.
+        World world(map, {.fragLimit = 30, .mode = GameMode::Heist});
+        ai::BotDirector bots(*map, ai::Difficulty(difficulty));
+        for (int i = 0; i < capacity(GameMode::Heist, map->arena); ++i)
+        {
+            check(world.join("Bot " + std::to_string(i + 1), true) == i, "failed to fill the lobby");
+            bots.add(i);
+        }
+        check(world.join("Extra", false) == -1, "over capacity");
+        const auto &m = world.state().match;
+        for (int i = 0; i < m.heist.squads; ++i)
+        {
+            check(world.state().members(i) == 3, "missing squad member");
+        }
         int count[16]{}, kit[16]{}, kills = 0, falls = 0, panels = 0, t = 0;
         std::array<int, 5> spent{};
         // Pilots that stand still for long while nothing holds them there.
@@ -932,43 +1379,76 @@ void matches(std::shared_ptr<const MapData> map)
         int stalls = 0, perched = 0;
         for (; t < kTickRate * 60 * 15 && m.winner < 0; t++)
         {
-            session.tick({});
+            bots.drive(world);
+            world.step();
+            auto events = world.takeEvents();
+            bots.observe(world, events);
             for (int i = 0; i < kMaxPlayers; i++)
             {
-                const auto &f = session.state().fighters[size_t(i)];
+                const auto &f = world.state().fighters[size_t(i)];
                 if (!f.active || !f.alive() || f.task != Task::None || distance(f.motor.position, anchor[size_t(i)]) > 3)
                 {
+                    if (still[size_t(i)] >= 15 * kTickRate && std::getenv("LB_STALLS"))
+                    {
+                        std::printf("   %s %s after %.1f s at t=%d\n", f.name.c_str(),
+                                    f.task != Task::None ? "interacting" : f.alive() ? "moved on" : "died",
+                                    float(still[size_t(i)]) / kTickRate, t / kTickRate);
+                    }
                     anchor[size_t(i)] = f.motor.position;
                     still[size_t(i)] = 0;
                 }
                 else if (++still[size_t(i)] == kTickRate * 30 && stuck[size_t(i)])
                 {
                     // Holding a window for a while is fine; this long, it cannot get down.
+                    if (std::getenv("LB_STALLS"))
+                    {
+                        const Vec3 at = f.motor.position;
+                        std::printf("   prolonged stop at %.2f %.2f %.2f, grounded %d, elevation %.1f, %s %s\n",
+                                    at.x, at.y, at.z, f.motor.grounded, at.y - map->terrain.height(at.x, at.z),
+                                    std::string(bots.bot(i)->stateName()).c_str(), bots.bot(i)->waypointText().c_str());
+                    }
                     perched++;
                 }
                 else if (still[size_t(i)] == kTickRate * 15)
                 {
                     stalls++;
-                    // Up high and nowhere near a station or a vault to defend.
+                    // A visit to an inactive terminal is not an excuse for a
+                    // long stop. Include floors that dropped during this round.
                     auto guarding = [&] {
-                        const auto &map = session.simulation().map();
-                        for (const auto &mach : map.stations)
-                            if (distance(mach.position, f.motor.position) < 14) return true;
-                        for (const auto &mach : map.vaults)
-                            if (distance(mach.position, f.motor.position) < 14) return true;
+                        for (int box = 0; box < heist::loots; ++box)
+                        {
+                            const auto &loot = m.heist.loot[size_t(box)];
+                            Vec3 target = loot.position;
+                            if (loot.status == LootStatus::Locked || loot.status == LootStatus::Waiting)
+                            {
+                                target = world.state().vault(*map, box).position;
+                            }
+                            else if (loot.status == LootStatus::Transfer)
+                            {
+                                target = world.state().station(*map, box, loot.used).position;
+                            }
+                            if (distance(target, f.motor.position) < 14)
+                            {
+                                return true;
+                            }
+                        }
                         return false;
                     };
-                    stuck[size_t(i)] = i != session.localSlot() && f.motor.position.y > 12 && !guarding();
+                    const auto p = f.motor.position;
+                    const float height = p.y - map->terrain.height(p.x, p.z);
+                    stuck[size_t(i)] = (map->arena == Arena::Alameda || height > 12) && !guarding();
                     if (std::getenv("LB_STALLS"))
                     {
-                        std::printf("   stall %s at (%.1f, %.1f, %.1f) hauling %d holding %d\n", f.name.c_str(),
+                        std::printf("   stall %s at (%.1f, %.1f, %.1f) hauling %d holding %d, at t=%d guard=%d, %s %s\n",
+                                    f.name.c_str(),
                                     f.motor.position.x, f.motor.position.y, f.motor.position.z, m.hauling(i),
-                                    f.holding);
+                                    f.holding, t / kTickRate, guarding(), std::string(bots.bot(i)->stateName()).c_str(),
+                                    bots.bot(i)->waypointText().c_str());
                     }
                 }
             }
             spent[size_t(m.heist.loot[0].status)]++;
-            for (const auto &e : session.takeEvents())
+            for (const auto &e : events)
             {
                 kills += e.type == EventType::Kill;
                 falls += e.type == EventType::Kill && e.a.y < -15;
@@ -984,10 +1464,10 @@ void matches(std::shared_ptr<const MapData> map)
             }
         }
         std::printf("atraco difficulty %d: %d s, opened %d, taken %d, dropped %d, deposited %d, stolen %d, paid %d, "
-                    "wiped %d, revived %d, kills %d, falls %d, panels %d, cash %d/%d/%d, wait/vault/loose/carried/"
+                    "wiped %d, revived %d, kills %d, falls %d, panels %d, cash %d/%d/%d/%d, wait/vault/loose/carried/"
                     "transfer %d/%d/%d/%d/%d s\n",
                     difficulty, t / kTickRate, count[1], count[2], count[3], count[5], count[6], count[7], count[8],
-                    count[9], kills, falls, panels, m.heist.cash[0], m.heist.cash[1], m.heist.cash[2], spent[0] / 60,
+                    count[9], kills, falls, panels, m.heist.cash[0], m.heist.cash[1], m.heist.cash[2], m.heist.cash[3], spent[0] / 60,
                     spent[1] / 60, spent[2] / 60, spent[3] / 60, spent[4] / 60);
         std::printf("   dash %d, charge %d, cloak %d, dome %d, grenades %d, ram %d, shows %d, clock %d s, stalls %d\n",
                     kit[0], kit[1], kit[2], kit[4], kit[6], kit[11], count[10], m.heist.clock / 60, stalls);
@@ -997,13 +1477,64 @@ void matches(std::shared_ptr<const MapData> map)
 }
 } // namespace
 
-int main()
+int main(int argc, char **argv)
 {
     try
     {
-        auto map = std::make_shared<const MapData>(MapData::loadArena(findAssets(), Arena::Distrito));
+        bool urban = argc > 1 && std::string(argv[1]) == "alameda";
+        auto map = std::make_shared<const MapData>(
+            urban && argc > 2 ? MapData::load(argv[2]) :
+            MapData::loadArena(findAssets(), urban ? Arena::Alameda : Arena::Distrito));
+        // "rest" leaves out the survey of the streets and the long matches.
+        const bool rest = argc > 3 && std::string(argv[3]) == "rest";
+        if (urban && !rest)
+        {
+            neighbourhood(map, argc > 2 ? std::filesystem::path(argv[2])
+                                        : findAssets().parent_path() / "art/alameda/alameda.json");
+            if (argc > 3 && std::string(argv[3]) == "survey")
+            {
+                return 0;
+            }
+        }
+        if (urban && argc > 3 && std::string(argv[3]) == "network")
+        {
+            network(map);
+            return 0;
+        }
+        // "part N" runs one share of it, to spread them out.
+        const int part = argc > 2 && std::string(argv[1]) == "part" ? std::atoi(argv[2]) : -1;
+        if (part >= 0)
+        {
+            void (*const parts[])(std::shared_ptr<const MapData>) = {rules, walls, builds, floors, network, matches, every};
+            if (part == 0)
+            {
+                arena(*map);
+            }
+            only = argc > 3 ? std::atoi(argv[3]) : -1;
+            parts[std::min(part, 6)](map);
+            std::puts("part ok");
+            return 0;
+        }
+        if (rest)
+        {
+            network(map);
+            every(map);
+        }
         arena(*map);
+        if (rest)
+        {
+            return 0;
+        }
         every(map);
+        if (urban)
+        {
+            if (argc <= 3)
+            {
+                network(map);
+                matches(map);
+            }
+            return 0;
+        }
         rules(map);
         walls(map);
         builds(map);

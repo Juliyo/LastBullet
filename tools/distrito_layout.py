@@ -14,23 +14,24 @@ OUT.mkdir(exist_ok=True)
 RADIUS = 128.                     # of the hexagonal street level
 EDGE = RADIUS * math.sqrt(3) / 2  # distance from the centre to each side
 DOOR = 5.2
-STOREY = 7.                       # from a floor to the ceiling above it
-TILE = 2.15                       # a wall breaks in pieces about this wide
-WIDE = 2.95                       # or this, in the big buildings
-ROWS = 3                          # and as many high
-SLAB = 4.4                        # the same for the floors
-BEAM = 1.5                        # steel frame around every floor, it never breaks
-# How a piece looks: plain wall, window, wall marked to be blown up, lintel, floor.
-PLAIN, WINDOW, MARKED, LINTEL, FLOOR = range(5)
+THICK = .8                        # of the floors that carry their own weight
+STOREY = 8-THICK                  # from a floor to the ceiling above it
+SILL, HEAD = 1.5, 5.2             # of a window
+# The simulation cuts every slab in chunks about this wide (src/sim/structure.hpp).
+FLOOR_GRAIN, WALL_GRAIN, POST_GRAIN = 3.1, 2.9, 2.6
+CONCRETE, BRICK, PLASTER, GLASS, STEEL, WOOD = range(6)
+RAW, FACADE, ACCENT, INTERIOR, TILES, BOARDS, CEILING, ROOF, PANE, METAL, CRATE = range(11)
+NEUTRAL = 3                       # plazas, markets and bridges belong to nobody
 boxes, nodes, spawns, items, transits, lights = [], [], [], [], [], []
 vaults, stations, cores = [], [], []
 decks, ramps, solids = [], [], []
 barriers = []      # whole walls, for the waypoints
-cells = []         # [group, column, row, anchored, style] of each breakable box
+slabs = []         # [site, tone, corner, u, v, [w, h, d], stuff, front, back, rim, grain, loose, *clips]
+sites = []         # the way each building faces, radians
+site = None        # the building that is being written: (index, tone, centre)
 canisters = []
 dressing = []      # [prop, centre, yaw, [sx, sy, sz]]: CC0 street props from art/props
 intents = []       # the solids they gather around, resolved in dress_streets()
-groups = 0
 links = []
 by_point = {}
 frame = 0.  # rotation of the sector being written, degrees
@@ -46,42 +47,55 @@ def collider(kind, centre, size, angles=(0, 0, 0)):
     boxes.append([kind, centre, size, angles])
 
 
-def new_group():
-    global groups
-    groups += 1
-    return groups-1
+def begin(tone, x, z):
+    """A building of its own, held by nothing but the ground: (x, z) is its middle."""
+    global site
+    site = len(sites), tone, (x, z)
+    sites.append(math.radians(frame))
 
 
-def piece(kind, group, column, row, anchored, style, centre, size, angle):
-    cells.append([group, column, row, int(anchored), style])
-    collider(kind, tuple(round(v, 4) for v in centre), tuple(round(v, 4) for v in size), (0, angle, 0))
+def slab(corner, u, v, size, stuff, front, back=None, rim=None, grain=3., loose=False, clips=()):
+    """A box of the simulation: corner + u [0, w] + v [0, h] + (u x v) [0, d], in the
+    frame of the sector. clips: (a, b, c) keeps a*x + b*y <= c, from the corner."""
+    back = front if back is None else back
+    slabs.append([site[0], site[1], place(corner), place(u), place(v), list(size), stuff, front, back,
+                  back if rim is None else rim, grain, int(loose), *[list(c) for c in clips]])
 
 
-def deck(x, y, z, w, d, h=1., turn=0., style='block', fragile=False, size=SLAB):
+def floor(x, y, z, w, d, above=TILES, below=CEILING, stuff=CONCRETE, thick=THICK, clips=()):
+    """Its top at y. The clips are lines of the plan: a*x + b*z <= c."""
+    x0, z1 = x-w/2, z+d/2
+    slab((x0, y-thick, z1), (1, 0, 0), (0, 0, -1), (w, d, thick), stuff, above, below, ACCENT, FLOOR_GRAIN,
+         clips=[(a, -b, c-a*x0-b*z1) for a, b, c in clips])
+
+
+def post(x, y, z, h, w=.9, finish=INTERIOR):
+    """A column. It ends under the floor above."""
+    slab((x-w/2, y, z-w/2), (1, 0, 0), (0, 1, 0), (w, h, w), CONCRETE, finish, grain=POST_GRAIN)
+    barriers.append(('column', place((x, y, z)), w, h, w, frame % 360))
+
+
+def deck(x, y, z, w, d, h=1., turn=0., style='block', above=TILES, clips=()):
+    """A floor to stand on. Inside a building it is a slab of the simulation."""
     a = (frame+turn) % 360
     c = place((x, y, z))
-    decks.append((c, w, d, h, a, style, fragile))
-    if not fragile:
+    decks.append((c, w, d, h, a, style))
+    if site:
+        assert not turn
+        floor(x, y, z, w, d, above, clips=clips)
+    else:
         collider('deck', (c[0], y-h/2, c[2]), (w, h, d), (0, a, 0))
-        return
-    ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
-
-    def at(u, v):
-        return c[0]+u*ca+v*sa, y-h/2, c[2]-u*sa+v*ca
-    for s in (-1, 1):
-        collider('deck', at(0, s*(d-BEAM)/2), (w, h, BEAM), (0, a, 0))
-        collider('deck', at(s*(w-BEAM)/2, 0), (BEAM, h, d-2*BEAM), (0, a, 0))
-    iw, id_ = w-2*BEAM, d-2*BEAM
-    columns, rows = max(1, round(iw/size)), max(1, round(id_/size))
-    group = new_group()
-    for i in range(columns):
-        for j in range(rows):
-            edge = i in (0, columns-1) or j in (0, rows-1)
-            piece('slab', group, i, j, edge, FLOOR, at(((i+.5)/columns-.5)*iw, ((j+.5)/rows-.5)*id_),
-                  (iw/columns, h, id_/rows), a)
 
 
 def solid(kind, x, y, z, w, h, d, turn=0.):
+    if kind in ('column', 'pillar'):
+        post(x, y, z, h+1-THICK, w, ACCENT if kind == 'pillar' else INTERIOR)
+        return
+    if kind == 'crate' and y > 1:
+        # On a floor that can fall: it falls with it.
+        slab((x-w/2, y+.02, z+d/2), (1, 0, 0), (0, 0, -1), (w, d, h), WOOD, CRATE, grain=9., loose=True)
+        barriers.append((kind, place((x, y, z)), w, h, d, frame % 360))
+        return
     a = (frame+turn) % 360
     c = place((x, y, z))
     solids.append((kind, c, w, h, d, a))
@@ -96,44 +110,77 @@ def solid(kind, x, y, z, w, h, d, turn=0.):
         intents.append((kind, x, z, w, h, d, turn, frame))
 
 
-def wall(a, b, y, spans, height=STOREY, depth=.6, tile=TILE):
-    """Breakable wall between two points. spans: (length, 'wall' | 'door' | 'panel').
-
-    The bottom row stands on the floor and both ends hold on to a column.
-    Whatever loses every connection to them comes down.
-    """
+def wall(a, b, y, spans, height=STOREY, depth=.6):
+    """A wall between two points. spans: (length, 'wall' | 'door' | 'panel'), a panel
+    being a window. It looks out away from the middle of its building, and one
+    that crosses it is a partition."""
     dx, dz = b[0]-a[0], b[1]-a[1]
     length = math.hypot(dx, dz)
     assert abs(sum(s for s, _ in spans)-length) < .001, (a, b, sum(s for s, _ in spans), length)
-    turn = math.degrees(math.atan2(-dz, dx))
-    angle = (frame+turn) % 360
-    group = new_group()
-    widths = [(size, kind, max(1, round(size/tile))) for size, kind in spans]
-    last = sum(n for *_, n in widths)-1
-    at, column = 0, 0
-    for size, kind, count in widths:
+    angle = (frame+math.degrees(math.atan2(-dz, dx))) % 360
+    # n = u x up looks outwards.
+    out = -dz/length, dx/length
+    middle = (a[0]+b[0])/2-site[2][0], (a[1]+b[1])/2-site[2][1]
+    far = out[0]*middle[0]+out[1]*middle[1]
+    pieces, at = [], 0
+    for size, kind in spans:
         k = (at+size/2)/length
         low = DOOR if kind == 'door' else 0
         barriers.append((kind, place((a[0]+dx*k, y+low, a[1]+dz*k)), size, height-low, depth, angle))
         if kind == 'door':
             node(place((a[0]+dx*k, y, a[1]+dz*k)))
-        for i in range(count):
-            k = (at+size*(i+.5)/count)/length
-            p = place((a[0]+dx*k, y, a[1]+dz*k))
-            held = column+i in (0, last)
-            if kind == 'door':
-                piece('chunk', group, column+i, ROWS-1, held, LINTEL, (p[0], y+(DOOR+height)/2, p[2]),
-                      (size/count, height-DOOR, depth), angle)
-                continue
-            style = MARKED if kind == 'panel' else WINDOW if size > 3.4 and i % 2 == 0 else PLAIN
-            for row in range(ROWS):
-                piece('chunk', group, column+i, row, held or row == 0, style,
-                      (p[0], y+height*(row+.5)/ROWS, p[2]), (size/count, height/ROWS, depth), angle)
+        if kind == 'panel':
+            pieces += [(at, .8, 'wall'), (at+.8, size-1.6, 'panel'), (at+size-.8, .8, 'wall')]
+        elif kind == 'wall' and size >= 5.9 and y > 0 and abs(far) > 3:
+            n = 2 if size > 9 else 1
+            pane = 2.8
+            gap = (size-n*pane)/(n+1)
+            for i in range(n):
+                pieces += [(at+i*(gap+pane), gap, 'wall'), (at+i*(gap+pane)+gap, pane, 'panel')]
+            pieces.append((at+size-gap, gap, 'wall'))
+        else:
+            pieces.append((at, size, kind))
         at += size
-        column += count
+    merged = []
+    for start, size, kind in pieces:
+        if kind == 'wall' and merged and merged[-1][2] == 'wall':
+            merged[-1][1] += size
+        else:
+            merged.append([start, size, kind])
+    if far < 0:   # written from the other end
+        a, b, dx, dz = b, a, -dx, -dz
+        merged = [[length-start-size, size, kind] for start, size, kind in merged]
+        out = -out[0], -out[1]
+    if abs(far) < 3:
+        stuff, front, thick = PLASTER, INTERIOR, .35
+    else:
+        stuff, front, thick = (CONCRETE, ACCENT, depth) if y < 1 else (BRICK, FACADE, depth)
+    u = dx/length, 0, dz/length
+
+    def piece(start, size, low, high, stuff, front, back, thick, grain):
+        if size > .05 and high-low > .05:
+            corner = [a[i]+u[2*i]*start-out[i]*thick/2 for i in (0, 1)]
+            slab((corner[0], y+low, corner[1]), u, (0, 1, 0), (size, high-low, thick), stuff, front, back, RAW, grain)
+    for start, size, kind in merged:
+        if kind == 'wall':
+            piece(start, size, 0, height, stuff, front, INTERIOR, thick, WALL_GRAIN)
+            continue
+        piece(start, size, DOOR if kind == 'door' else HEAD, height, stuff, front, INTERIOR, thick, WALL_GRAIN)
+        if kind == 'panel':
+            piece(start, size, 0, SILL, stuff, front, INTERIOR, thick, WALL_GRAIN)
+            piece(start, size, SILL, HEAD, GLASS, PANE, PANE, .1, 2.)
 
 
-def ramp(a, b, width):
+def ramp(a, b, width, thick=.7):
+    # A slab on the slope: v goes up it, u = v x n across.
+    v = [t-s for s, t in zip(a, b)]
+    rise = math.hypot(*v)
+    v = [c/rise for c in v]
+    flat = math.hypot(v[0], v[2])
+    n = -v[0]*v[1]/flat, flat, -v[2]*v[1]/flat
+    u = v[1]*n[2]-v[2]*n[1], v[2]*n[0]-v[0]*n[2], v[0]*n[1]-v[1]*n[0]
+    slab([a[i]-u[i]*width/2-n[i]*thick for i in range(3)], u, v, (width, rise-.05, thick), CONCRETE, TILES, CEILING,
+         ACCENT, FLOOR_GRAIN)
     a, b = place(a), place(b)
     dx, dy, dz = (t-s for s, t in zip(a, b))
     yaw = math.atan2(dx, dz)
@@ -142,7 +189,6 @@ def ramp(a, b, width):
     up = math.sin(yaw)*math.sin(pitch), math.cos(pitch), math.cos(yaw)*math.sin(pitch)
     centre = tuple((s+t-u)*.5 for s, t, u in zip(a, b, up))
     ramps.append((a, b, width, centre, length, yaw, pitch))
-    collider('ramp', centre, (width, 1., length), (math.degrees(pitch), math.degrees(yaw), 0))
     path = [tuple(s+(t-s)*i/4 for s, t in zip(a, b)) for i in range(5)]
     for p, q in zip(path, path[1:]):
         link(p, q)
@@ -189,30 +235,37 @@ def light(p, colour, direction=(0, -1, 0)):
     lights.append((place(p), direction, colour))
 
 
-def bridge(a, b, width, y):
-    """Straight walkway between two points in world space, a hair below y."""
-    dx, dz = b[0]-a[0], b[2]-a[2]
-    turn = math.degrees(math.atan2(dx, dz))
-    c = (a[0]+b[0])/2, (a[2]+b[2])/2
-    a2 = math.radians(-frame)    # deck() works in the frame of the sector
-    local = c[0]*math.cos(a2)+c[1]*math.sin(a2), c[1]*math.cos(a2)-c[0]*math.sin(a2)
-    length = math.hypot(dx, dz)
-    deck(local[0], y, local[1], width, length, 1., turn-frame, 'bridge')
-    for k in range(1, int(length//9)):
-        t = k/int(length//9)
-        node((a[0]+dx*t, y, a[2]+dz*t))
+def bridge(a, b, width, y, ends):
+    """Straight walkway between two points in world space, a hair below y, on its own
+    piers. ends: how far from each point it starts, for it touches no building."""
+    global frame, site
+    before = frame
+    frame = math.degrees(math.atan2(b[0]-a[0], b[2]-a[2]))
+    a, b = place(a, -frame), place(b, -frame)     # both on the same x now
+    begin(NEUTRAL, a[0], (a[2]+b[2])/2)
+    length = b[2]-a[2]
+    clips = []
+    for (line, turn) in ends:
+        # a*x + b*z <= c in the frame of a sector, brought to this one.
+        p = place((line[0], 0, line[1]), turn-frame)
+        clips.append((p[0], p[2], line[2]))
+    deck(a[0], y, (a[2]+b[2])/2, width, length, 1., 0, 'bridge', clips=clips)
+    count = 4
+    for k in range(count):
+        z = a[2]+3+(length-6)*k/(count-1)
+        post(a[0], 0, z, y-THICK, 1.1, ACCENT)
+        if k:
+            node(place((a[0], y, z-(length-6)/(count-1)/2)))
+    frame, site = before, None
 
 
 def storey(w, z0, z1, y, front, back, left, right):
     """The four walls of one floor of a big building and its steel corners."""
     x = w/2-.3
-    wall((-w/2, z0+.3), (w/2, z0+.3), y, front, tile=WIDE)
-    wall((-w/2, z1-.3), (w/2, z1-.3), y, back, tile=WIDE)
-    wall((-x, z1-.6), (-x, z0+.6), y, left[::-1], tile=WIDE)
-    wall((x, z0+.6), (x, z1-.6), y, right, tile=WIDE)
-    for u in (-1, 1):
-        for z in (z0+.38, z1-.38):
-            solid('column', u*(w/2-.38), y, z, .9, 7, .9)
+    wall((-w/2, z0+.3), (w/2, z0+.3), y, front)
+    wall((-w/2, z1-.3), (w/2, z1-.3), y, back)
+    wall((-x, z1-.6), (-x, z0+.6), y, left[::-1])
+    wall((x, z0+.6), (x, z1-.6), y, right)
 
 
 def objective(group, kind, p, size, stand):
@@ -294,7 +347,9 @@ for a in range(0, 360, 60):
 
 def skyscraper():
     """Five floors with the stairs outside, left and right in turns."""
+    global site
     half, z0, z1 = 13., 72., 104.
+    begin(round(frame/120) % 3, 0, 88)
     plain = [(6.4, 'wall'), (6, 'panel'), (6, 'wall'), (6, 'panel'), (6.4, 'wall')]
     near = [(1.2, 'wall'), (5.4, 'door'), (6.2, 'wall'), (6, 'panel'), (12, 'wall')]   # door at the front
     far = near[::-1]                                                                   # or at the back
@@ -306,7 +361,10 @@ def skyscraper():
     for y, (left, right) in sides.items():
         storey(2*half, z0, z1, y, over if y == 16 else centre if y == 0 else closed, centre if y == 0 else closed,
                left, right)
-        deck(0, y+8, (z0+z1)/2, 2*half, z1-z0, fragile=True, size=5.2)
+        deck(0, y+8, (z0+z1)/2, 2*half, z1-z0, above=ROOF if y == 32 else BOARDS if y % 16 else TILES)
+        for x in (-4.4, 4.4):
+            for z in (80.4, 88.7, 95.6):     # the middle one just clear of the partitions
+                post(x, y, z, STOREY)
         grid = [(x, z) for x in (-8.5, 0, 8.5) for z in (76.5, 84, 92, 99.5)]
         for x, z in grid:
             free.append((x, y, z))
@@ -316,8 +374,7 @@ def skyscraper():
                  (8.5, 94), (0, 92.5), (4.5, 82), (-9, 88), (0, 79)):
         free.append((x, 40, z))
     for y in (8, 24):
-        wall((-12.4, 88), (12.4, 88), y, [(4, 'wall'), (5.7, 'panel'), (5.4, 'door'), (5.7, 'panel'), (4, 'wall')],
-             tile=WIDE)
+        wall((-12.4, 88), (12.4, 88), y, [(9.7, 'wall'), (5.4, 'door'), (9.7, 'wall')])
     # Landings and flights. The right side goes up from the front to the back.
     for y in (8, 24, 40):
         deck(half+3.5, y, 100.75, 7, 7.5)
@@ -330,15 +387,18 @@ def skyscraper():
         ramp((-half-3.8, y-8, 97), (-half-3.8, y, 79), 6)
         for p in ((-half-3.6, y, 75.5), (half+3.6, y, 75.5), (-half-3.6, y-8, 100.5)):
             free.append(p)
-    # Walkway from the roof of the low block.
-    deck(8.75, 16, 61.1, 5.4, 21.8, 1., 0, 'bridge')
+    # What the landings rest on, all the way down.
+    for x, z, floors in ((19.6, 78.3, (0, 16, 32)), (-19.6, 78.3, (0, 16, 32)), (19.6, 97.8, (0, 8, 24, 40)),
+                         (-19.6, 97.8, (0, 8, 24))):
+        for low, high in zip(floors, floors[1:]):
+            post(x, low, z, high-low-THICK, .8, ACCENT)
     for z in (48.6, 54, 61, 68):
         node(place((8.75, 16, z)))
     objective(vaults, 'vault', (0, 8, 96), (2.6, 2.7, 2.6), (0, 8, 93))
     objective(vaults, 'vault', (0, 40, 88), (2.6, 2.7, 2.6), (0, 40, 85))
-    objective(stations, 'station', (-4.5, 24, 81), (2.2, 2.9, 1.4), (-4.5, 24, 83.6))
-    for x, y, z, w, d in ((-8, 0, 88, 2.4, 5), (8, 0, 88, 2.4, 5), (4.4, 16, 90, 5, 2.4), (-5, 16, 82, 2.4, 4),
-                          (5, 32, 94, 2.4, 5), (-4.5, 32, 86, 5, 2.4), (7.5, 40, 82, 2.4, 4.6),
+    objective(stations, 'station', (0, 24, 81), (2.2, 2.9, 1.4), (0, 24, 83.6))
+    for x, y, z, w, d in ((-8, 0, 88, 2.4, 5), (8, 0, 88, 2.4, 5), (4.4, 16, 91.4, 5, 2.4), (-8.5, 16, 82, 2.4, 4),
+                          (8.6, 32, 93, 2.4, 5), (-4.5, 32, 86, 5, 2.4), (7.5, 40, 82, 2.4, 4.6),
                           (-7.5, 40, 84, 4.6, 2.4)):
         solid('crate', x, y, z, w, 2.5, d)
     for kind, x, y, z in ((0, 10, 0, 100), (2, -10, 8, 78), (1, 10, 16, 99), (0, -10, 24, 99), (1, 10, 32, 77),
@@ -348,11 +408,21 @@ def skyscraper():
     # The roof is five flights up: a rope on the front, just past the walkway, goes
     # straight there.
     rope(place((12.4, 0, 70.4)), place((12.4, 40, 74.6)))
+    # Walkway from the roof of the low block, on its own piers.
+    begin(NEUTRAL, 8.75, 61)
+    deck(8.75, 16, 61.1, 5.4, 21.7, 1., 0, 'bridge')
+    for z in (51.6, 60, 68.4):
+        post(8.75, 0, z, 16-THICK, 1.1, ACCENT)
+    for z in (48.6, 54, 61, 68):
+        node(place((8.75, 16, z)))
+    site = None
 
 
 def market():
     """Two floors of shops around an atrium and a building site on the roof."""
+    global site
     half, z0, z1 = 20., 71., 103.
+    begin(NEUTRAL, 0, 87)
     near = [(1.2, 'wall'), (5.4, 'door'), (6.2, 'wall'), (6, 'panel'), (12, 'wall')]
     far = near[::-1]
     front = [(4, 'wall'), (6, 'panel'), (7.3, 'wall'), (5.4, 'door'), (7.3, 'wall'), (6, 'panel'), (4, 'wall')]
@@ -360,16 +430,21 @@ def market():
     for y, left, right in ((0, near, near), (8, far, far)):
         storey(2*half, z0, z1, y, front if y == 0 else closed, front if y == 0 else closed, left, right)
         for x in (-13, 13):
-            deck(x, y+8, 87, 14, 32, fragile=True, size=5.2)
+            deck(x, y+8, 87, 14, 32, above=BOARDS if y == 0 else ROOF)
+            for z in (79.4, 95.2):
+                post(x, y, z, STOREY)
             light((x, y+6.6, 80), (.82, .62, .44))
             light((x, y+6.6, 95), (.36, .62, .9))
         deck(0, y+8, 75, 12, 8)
         deck(0, y+8, 99, 12, 8)
     deck(0, 8, 87, 12, 4.4, 1., 0, 'bridge')
-    for x in (-6.8, 6.8):
-        for z in (80, 94):
-            solid('pillar', x, 0, z, 1.2, 7, 1.2)
-            solid('pillar', x, 8, z, 1.2, 7, 1.2)
+    # Under the columns of the building site, all the way down.
+    rows = 83.8, 92, 100.2
+    for y in (0, 8):
+        for z in rows:
+            for x in (-6.8, 6.8):
+                solid('pillar', x, y, z, 1.2, 7, 1.2)
+            solid('column', -17.2, y, z, .9, 7, .9)
     for y in (0, 8, 16):
         for x in (-16, -10, 10, 16):
             for z in (76.5, 84, 91, 99):
@@ -377,8 +452,13 @@ def market():
         for x, z in ((0, 75), (0, 99), (0, 87)):
             if y < 16 or z != 87:
                 free.append((x, y, z))
-    for x, z in ((-3, 74), (5, 75)):
+    for x, z in ((-3, 74), (5, 75), (-14, 74), (-8, 73.6), (-13, 78.6), (-14.5, 80), (-13.5, 88)):
         free.append((x, 16, z))
+    for x in (-9, 9):       # past the columns, straight on from the bridge and the back
+        for z in (87.8, 96.2):
+            free.append((x, 8, z))
+    for x, z in ((3.5, 87.8), (-3, 88), (-2, 95.8), (-12, 95.8), (3.5, 95.8)):
+        free.append((x, 24, z))
     for x, z in ((0, 80.5), (0, 93.5), (-4, 87), (4, 87)):
         free.append((x, 0, z))
     deck(half+3.5, 8, 99.75, 7, 7.5)
@@ -390,17 +470,22 @@ def market():
         free.append((s*(half+3.6), 8, 99.5))
         free.append((s*(half+3.6), 16, 74.5))
     # The building site: two bare floors that can be blown up.
-    deck(-6, 24, 92, 24, 18, fragile=True, size=5.2)
-    for x in (-17.2, -6, 5.2):
-        for z in (84, 100.2):
+    deck(-5, 24, 92, 26, 18, above=RAW)
+    for x in (-17.2, -6.8, 6.8):
+        for z in rows:
             solid('column', x, 16, z, .9, 7, .9)
     ramp((14.5, 16, 80), (14.5, 24, 98), 5.6)
-    deck(12, 24, 100.4, 12, 4.8)
+    deck(13, 24, 100.4, 10, 4.8)
     deck(-21.25, 24, 100.5, 6.5, 5)
     ramp((-21.5, 24, 98), (-21.5, 32, 80), 5.6)
     deck(-21.25, 32, 77.5, 6.5, 5)
-    deck(-8, 32, 83, 20, 16, fragile=True, size=5.2)
-    for x in (-17.2, 1.2):
+    deck(-8, 32, 83, 20, 16, above=RAW)
+    # What the landings and the stairs outside rest on.
+    for x, z, floors in ((23.2, 102.9, (0, 8)), (-23.2, 102.9, (0, 8, 24)), (23.2, 71.2, (0, 16)),
+                         (-23.9, 71.2, (0, 16)), (-23.9, 75.6, (16, 32)), (17.2, 102.2, (16, 24))):
+        for low, high in zip(floors, floors[1:]):
+            post(x, low, z, high-low-THICK, .8, ACCENT)
+    for x in (-17.2, -6.8, 1.2):
         solid('column', x, 24, 90.2, .9, 7, .9)
         solid('column', x, 16, 75.9, .9, 15, .9)
     for x, z in ((14.4, 100.4), (8.5, 100.4), (1.5, 100), (-6, 99), (-14, 100), (-21.4, 100.5), (2, 92), (-6, 91.5),
@@ -412,7 +497,7 @@ def market():
     objective(vaults, 'vault', (0, 0, 87), (2.6, 2.7, 2.6), (0, 0, 84))
     objective(vaults, 'vault', (-10, 32, 82.6), (2.6, 2.7, 2.6), (-7, 32, 82.6))
     objective(stations, 'station', (14, 8, 87.4), (2.2, 2.9, 1.4), (14, 8, 84.8))
-    for x, y, z, w, d in ((-13, 0, 88, 5, 2.4), (13, 0, 80, 2.4, 5), (-13, 8, 87.5, 2.4, 5), (-13, 16, 80, 5, 2.4)):
+    for x, y, z, w, d in ((-13, 0, 87, 5, 2.4), (17.6, 0, 85, 2.4, 5), (-13, 8, 87.5, 2.4, 5), (-10, 16, 82, 5, 2.4)):
         solid('crate', x, y, z, w, 2.5, d)
     for kind, x, y, z in ((0, -17.6, 0, 79), (1, 17.6, 0, 95), (2, 17, 8, 78), (0, -17, 8, 95), (1, 8.5, 16, 85),
                           (0, 3.8, 24, 96), (0, 1, 32, 81)):
@@ -420,6 +505,7 @@ def market():
     launch((22, 0, 59), (half+3.6, 16, 74.5), 1.75)
     # And one on the front straight up to the top of the building site.
     rope(place((-8, 0, 69.4)), place((-8, 32, 77.4)))
+    site = None
 
 
 TREES = 4    # variants in art/trees, one on every planter
@@ -478,8 +564,10 @@ def outskirts(sector):
     light((0, 7.4, 64), (.82, .62, .44))
     # A ring of walkways sixteen metres up, and ziplines above them.
     after = sector*120.+120
-    bridge(right, place((-25.4, 16, 74.5)), 5, 15.98)
-    bridge(place((25.4, 16, 74.5)), place((-18.4, 16, 75.2), after), 5, 15.98)
+    here = sector*120.
+    bridge(right, place((-25.4, 16, 74.5)), 5, 15.98, ((((-1, 0, -20.1)), here), (((1, 0, -27.1)), here+60)))
+    bridge(place((25.4, 16, 74.5)), place((-18.4, 16, 75.2), after), 5, 15.98,
+           (((-1, 0, -27.1), here+60), ((1, 0, -20.1), after)))
     release()
     zipline(roof, place((-14, 32, 87)), 24.)
     zipline(place((-2, 32, 87)), place((-16.6, 32, 75.5), after), 24.)
@@ -490,9 +578,12 @@ def outskirts(sector):
 for sector in range(3):
     frame = sector*120.
     # ---------------------------------------------------------- the block --
-    deck(0, 8, 34, 32, 24, fragile=True)
-    deck(-2, 16, 39, 20, 14, fragile=True)
-    deck(0, 7.98, 16.4, 5, 12.4, 1., 0, 'bridge')   # to the tower
+    begin(sector, 0, 36.85)
+    deck(0, 8, 34, 32, 24)
+    deck(-2, 16, 39, 20, 14, above=ROOF)
+    for x, z in ((-5.6, 36.4), (3, 37.6)):
+        post(x, 0, z, STOREY, 1.)
+    post(-4.4, 8, 36, STOREY)
     wall((-16, 28), (16, 28), 0, [(3, 'wall'), (6, 'panel'), (4.3, 'wall'), (5.4, 'door'), (4.3, 'wall'),
                                   (6, 'panel'), (3, 'wall')])
     wall((-16, 45.7), (16, 45.7), 0, [(16, 'wall'), (6, 'panel'), (2, 'wall'), (5.4, 'door'), (2.6, 'wall')])
@@ -500,13 +591,7 @@ for sector in range(3):
     wall((15.7, 28.3), (15.7, 45.4), 0, [(1.5, 'wall'), (6, 'panel'), (2.2, 'wall'), (5.4, 'door'), (2, 'wall')])
     for x in (-14.4, -6, 6, 14.4):
         solid('pillar', x, 0, 23.2, 1.3, 7, 1.3)
-    # The steel skeleton stays up when the walls are gone.
-    for x in (-15.62, 15.62):
-        for z in (28.08, 45.62):
-            solid('column', x, 0, z, .9, 7, .9)
-    for x in (-11.62, 7.62):
-        for z in (32.38, 45.62):
-            solid('column', x, 8, z, .9, 7, .9)
+    site = site[0], site[1], (-2, 39)     # the walls of the floor above look out from its own middle
     wall((-12, 32.3), (8, 32.3), 8, [(2, 'wall'), (6, 'panel'), (2.5, 'wall'), (5.4, 'door'), (4.1, 'wall')])
     wall((-12, 45.7), (8, 45.7), 8, [(3, 'wall'), (6, 'panel'), (4.3, 'wall'), (5.4, 'door'), (1.3, 'wall')])
     wall((-11.7, 45.4), (-11.7, 32.6), 8, [(3.4, 'wall'), (6, 'panel'), (3.4, 'wall')])
@@ -515,14 +600,22 @@ for sector in range(3):
     ramp((-18, 0, 49.5), (0, 8, 49.5), 6)
     deck(4.5, 8, 49.25, 9, 6.5)
     ramp((12.5, 8, 28), (12.5, 16, 46), 6)
-    deck(8.75, 16, 48.1, 13.5, 4.2)
+    deck(8.75, 16, 48.1, 13.5, 4.2, above=ROOF)
+    for x, y, z, h in ((4.5, 0, 51.9, 8), (8.4, 0, 51.9, 8), (8.4, 8, 49.6, 8), (15, 0, 49.6, 16)):
+        post(x, y, z, h-THICK, .8, ACCENT)
     solid('crate', -9.5, 0, 41, 3.4, 2.5, 2.4)
     solid('crate', 9.5, 0, 31.5, 2.4, 2.5, 3.4)
     solid('crate', -13, 8, 25, 2.2, 2.4, 3.6)
     solid('crate', -9, 16, 35, 3.6, 2.4, 1.6)
     solid('crate', -4.5, 16, 40.4, 1.6, 2.4, 3.6)
     objective(vaults, 'vault', (3.6, 16, 40.4), (2.6, 2.7, 2.6), (3.6, 16, 37.4))
-    objective(stations, 'station', (-3, 8, 40), (2.2, 2.9, 1.4), (-3, 8, 37.4))
+    objective(stations, 'station', (-1, 8, 40), (2.2, 2.9, 1.4), (-1, 8, 37.4))
+    begin(NEUTRAL, 0, 16.4)
+    deck(0, 7.98, 16.175, 5, 11.55, 1., 0, 'bridge')   # to the tower
+    for z in (12.4, 20.4):
+        for x in (-1.9, 1.9):
+            post(x, 0, z, 7.98-THICK, .9, ACCENT)
+    site = None
     launch((5.2, 16, 34.6), (0, 16, 6.9), 1.55)
     link(place((0, 16, 8.3)), place((0, 8, 14)), False)
     link(place((0, 24, 4)), place((0, 8, 14)), False)
@@ -557,16 +650,23 @@ for sector in range(3):
 
     # -------------------------------------------- the plaza between blocks --
     frame = sector*120. + 60
-    deck(0, 7.99, 26.4, 33.4, 5, 1., 0, 'bridge')
+    # It fits between the terraces of the two blocks, cut along their edges.
+    begin(NEUTRAL, 0, 26.4)
+    s, c = math.sin(math.radians(60)), math.cos(math.radians(60))
+    deck(0, 7.99, 26.4, 38, 5, 1., 0, 'bridge', clips=((-c, -s, -16.1), (c, -s, -16.1)))
     ramp((0, 0, 48), (0, 8, 28.9), 7)
+    for x in (-10.6, -4.4, 4.4, 10.6):
+        post(x, 0, 26.4, 7.99-THICK, 1., ACCENT)
     # A hut with the second station. Open towards the ramp.
-    deck(17, 8, 44, 8, 8, 1., 0, 'hut')
+    begin(NEUTRAL, 17, 44)
+    deck(17, 8, 44, 8, 8, 1., 0, 'hut', above=ROOF)
     for x in (13.5, 20.5):
         for z in (40.5, 47.5):
             solid('pillar', x, 0, z, 1, 7, 1)
     wall((14, 47.5), (20, 47.5), 0, [(6, 'panel')], depth=.5)
     wall((14, 40.5), (20, 40.5), 0, [(6, 'panel')], depth=.5)
     wall((20.5, 47), (20.5, 41), 0, [(6, 'panel')], depth=.5)
+    site = None
     # Round trip over the roofs: block, hut, next block.
     over, hut = place((14.2, 16, 48.7), sector*120.), place((15.6, 8, 42.4))
     zipline(over, hut)
@@ -805,10 +905,10 @@ def bake():
 
     sections = dict(boxes=boxes, nodes=nodes, spawns=spawns, items=items, transits=transits, lights=lights,
                     vaults=vaults, stations=stations, cores=cores,
-                    cells=cells, canisters=canisters, dressing=dressing)
-    print('Distrito', ', '.join(f'{len(v)} {k}' for k, v in sections.items()), f'{groups} groups,',
+                    canisters=canisters, dressing=dressing, slabs=slabs, sites=sites)
+    print('Distrito', ', '.join(f'{len(v)} {k}' for k, v in sections.items()),
           sum(len(e) for _, e in nodes), 'links')
-    parts = ['"format": "distrito-2"']
+    parts = ['"format": "distrito-3"']
     for name, entries in sections.items():
         lines = ',\n    '.join(json.dumps(clean(v)) for v in entries)
         parts.append(f'"{name}": [\n    {lines}\n  ]')

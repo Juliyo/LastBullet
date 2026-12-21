@@ -170,7 +170,417 @@
    "length": 2.0,
    "stride": 0.0,
    "offset": 159904
+  },
+  {
+   "name": "Rifle_Idle_Loop",
+   "frames": 76,
+   "fps": 30,
+   "length": 2.5,
+   "stride": 0.0,
+   "offset": 175947
+  },
+  {
+   "name": "Aim_Idle_Loop",
+   "frames": 76,
+   "fps": 30,
+   "length": 2.5,
+   "stride": 0.0,
+   "offset": 195935
+  },
+  {
+   "name": "Rifle_Walk_Loop",
+   "frames": 41,
+   "fps": 30,
+   "length": 1.3333,
+   "stride": 1.3,
+   "offset": 215923
+  },
+  {
+   "name": "Aim_Walk_Loop",
+   "frames": 41,
+   "fps": 30,
+   "length": 1.3333,
+   "stride": 1.3,
+   "offset": 226706
+  },
+  {
+   "name": "Rifle_Jog_Fwd_Loop",
+   "frames": 29,
+   "fps": 30,
+   "length": 0.9333,
+   "stride": 5.0,
+   "offset": 237489
+  },
+  {
+   "name": "Aim_Jog_Fwd_Loop",
+   "frames": 29,
+   "fps": 30,
+   "length": 0.9333,
+   "stride": 5.0,
+   "offset": 245116
+  },
+  {
+   "name": "Rifle_Sprint_Loop",
+   "frames": 21,
+   "fps": 30,
+   "length": 0.6667,
+   "stride": 5.5,
+   "offset": 252743
+  },
+  {
+   "name": "Aim_Sprint_Loop",
+   "frames": 21,
+   "fps": 30,
+   "length": 0.6667,
+   "stride": 5.5,
+   "offset": 258266
+  },
+  {
+   "name": "Rifle_Crouch_Idle_Loop",
+   "frames": 89,
+   "fps": 30,
+   "length": 2.9333,
+   "stride": 0.0,
+   "offset": 263789
+  },
+  {
+   "name": "Aim_Crouch_Idle_Loop",
+   "frames": 89,
+   "fps": 30,
+   "length": 2.9333,
+   "stride": 0.0,
+   "offset": 287196
+  },
+  {
+   "name": "Rifle_Jump_Loop",
+   "frames": 76,
+   "fps": 30,
+   "length": 2.5,
+   "stride": 0.0,
+   "offset": 310603
+  },
+  {
+   "name": "Aim_Jump_Loop",
+   "frames": 76,
+   "fps": 30,
+   "length": 2.5,
+   "stride": 0.0,
+   "offset": 330591
+  },
+  {
+   "name": "Light:Rifle_Idle_Loop",
+   "frames": 76,
+   "fps": 30,
+   "length": 2.5,
+   "stride": 0.0,
+   "offset": 350579
+  },
+  {
+   "name": "Light:Aim_Idle_Loop",
+   "frames": 76,
+   "fps": 30,
+   "length": 2.5,
+   "stride": 0.0,
+   "offset": 370567
+  },
+  {
+   "name": "Light:Rifle_Walk_Loop",
+   "frames": 41,
+   "fps": 30,
+   "length": 1.3333,
+   "stride": 1.3,
+   "offset": 390555
+  },
+  {
+   "name": "Light:Aim_Walk_Loop",
+   "frames": 41,
+   "fps": 30,
+   "length": 1.3333,
+   "stride": 1.3,
+   "offset": 401338
+  },
+  {
+   "name": "Light:Rifle_Jog_Fwd_Loop",
+   "frames": 29,
+   "fps": 30,
+   "length": 0.9333,
+   "stride": 5.0,
+   "offset": 412121
+  },
+  {
+   "name": "Light:Aim_Jog_Fwd_Loop",
+   "frames": 29,
+   "fps": 30,
+   "length": 0.9333,
+   "stride": 5.0,
+   "offset": 419748
+  },
+  {
+   "name": "Light:Rifle_Sprint_Loop",
+   "frames": 21,
+   "fps": 30,
+   "length": 0.6667,
+   "stride": 5.5,
+   "offset": 427375
+  },
+  {
+   "name": "Light:Aim_Sprint_Loop",
+   "frames": 21,
+   "fps": 30,
+   "length": 0.6667,
+   "stride": 5.5,
+   "offset": 432898
+  },
+  {
+   "name": "Light:Rifle_Crouch_Idle_Loop",
+   "frames": 89,
+   "fps": 30,
+   "length": 2.9333,
+   "stride": 0.0,
+   "offset": 438421
+  },
+  {
+   "name": "Light:Aim_Crouch_Idle_Loop",
+   "frames": 89,
+   "fps": 30,
+   "length": 2.9333,
+   "stride": 0.0,
+   "offset": 461828
+  },
+  {
+   "name": "Light:Rifle_Jump_Loop",
+   "frames": 76,
+   "fps": 30,
+   "length": 2.5,
+   "stride": 0.0,
+   "offset": 485235
+  },
+  {
+   "name": "Light:Aim_Jump_Loop",
+   "frames": 76,
+   "fps": 30,
+   "length": 2.5,
+   "stride": 0.0,
+   "offset": 505223
+  },
+  {
+   "name": "Medium:Rifle_Idle_Loop",
+   "frames": 76,
+   "fps": 30,
+   "length": 2.5,
+   "stride": 0.0,
+   "offset": 525211
+  },
+  {
+   "name": "Medium:Aim_Idle_Loop",
+   "frames": 76,
+   "fps": 30,
+   "length": 2.5,
+   "stride": 0.0,
+   "offset": 545199
+  },
+  {
+   "name": "Medium:Rifle_Walk_Loop",
+   "frames": 41,
+   "fps": 30,
+   "length": 1.3333,
+   "stride": 1.3,
+   "offset": 565187
+  },
+  {
+   "name": "Medium:Aim_Walk_Loop",
+   "frames": 41,
+   "fps": 30,
+   "length": 1.3333,
+   "stride": 1.3,
+   "offset": 575970
+  },
+  {
+   "name": "Medium:Rifle_Jog_Fwd_Loop",
+   "frames": 29,
+   "fps": 30,
+   "length": 0.9333,
+   "stride": 5.0,
+   "offset": 586753
+  },
+  {
+   "name": "Medium:Aim_Jog_Fwd_Loop",
+   "frames": 29,
+   "fps": 30,
+   "length": 0.9333,
+   "stride": 5.0,
+   "offset": 594380
+  },
+  {
+   "name": "Medium:Rifle_Sprint_Loop",
+   "frames": 21,
+   "fps": 30,
+   "length": 0.6667,
+   "stride": 5.5,
+   "offset": 602007
+  },
+  {
+   "name": "Medium:Aim_Sprint_Loop",
+   "frames": 21,
+   "fps": 30,
+   "length": 0.6667,
+   "stride": 5.5,
+   "offset": 607530
+  },
+  {
+   "name": "Medium:Rifle_Crouch_Idle_Loop",
+   "frames": 89,
+   "fps": 30,
+   "length": 2.9333,
+   "stride": 0.0,
+   "offset": 613053
+  },
+  {
+   "name": "Medium:Aim_Crouch_Idle_Loop",
+   "frames": 89,
+   "fps": 30,
+   "length": 2.9333,
+   "stride": 0.0,
+   "offset": 636460
+  },
+  {
+   "name": "Medium:Rifle_Jump_Loop",
+   "frames": 76,
+   "fps": 30,
+   "length": 2.5,
+   "stride": 0.0,
+   "offset": 659867
+  },
+  {
+   "name": "Medium:Aim_Jump_Loop",
+   "frames": 76,
+   "fps": 30,
+   "length": 2.5,
+   "stride": 0.0,
+   "offset": 679855
+  },
+  {
+   "name": "Heavy:Rifle_Idle_Loop",
+   "frames": 76,
+   "fps": 30,
+   "length": 2.5,
+   "stride": 0.0,
+   "offset": 699843
+  },
+  {
+   "name": "Heavy:Aim_Idle_Loop",
+   "frames": 76,
+   "fps": 30,
+   "length": 2.5,
+   "stride": 0.0,
+   "offset": 719831
+  },
+  {
+   "name": "Heavy:Rifle_Walk_Loop",
+   "frames": 41,
+   "fps": 30,
+   "length": 1.3333,
+   "stride": 1.3,
+   "offset": 739819
+  },
+  {
+   "name": "Heavy:Aim_Walk_Loop",
+   "frames": 41,
+   "fps": 30,
+   "length": 1.3333,
+   "stride": 1.3,
+   "offset": 750602
+  },
+  {
+   "name": "Heavy:Rifle_Jog_Fwd_Loop",
+   "frames": 29,
+   "fps": 30,
+   "length": 0.9333,
+   "stride": 5.0,
+   "offset": 761385
+  },
+  {
+   "name": "Heavy:Aim_Jog_Fwd_Loop",
+   "frames": 29,
+   "fps": 30,
+   "length": 0.9333,
+   "stride": 5.0,
+   "offset": 769012
+  },
+  {
+   "name": "Heavy:Rifle_Sprint_Loop",
+   "frames": 21,
+   "fps": 30,
+   "length": 0.6667,
+   "stride": 5.5,
+   "offset": 776639
+  },
+  {
+   "name": "Heavy:Aim_Sprint_Loop",
+   "frames": 21,
+   "fps": 30,
+   "length": 0.6667,
+   "stride": 5.5,
+   "offset": 782162
+  },
+  {
+   "name": "Heavy:Rifle_Crouch_Idle_Loop",
+   "frames": 89,
+   "fps": 30,
+   "length": 2.9333,
+   "stride": 0.0,
+   "offset": 787685
+  },
+  {
+   "name": "Heavy:Aim_Crouch_Idle_Loop",
+   "frames": 89,
+   "fps": 30,
+   "length": 2.9333,
+   "stride": 0.0,
+   "offset": 811092
+  },
+  {
+   "name": "Heavy:Rifle_Jump_Loop",
+   "frames": 76,
+   "fps": 30,
+   "length": 2.5,
+   "stride": 0.0,
+   "offset": 834499
+  },
+  {
+   "name": "Heavy:Aim_Jump_Loop",
+   "frames": 76,
+   "fps": 30,
+   "length": 2.5,
+   "stride": 0.0,
+   "offset": 854487
   }
  ],
+ "grip": [
+  0.152426,
+  0.645029,
+  0.535401,
+  0.523498
+ ],
+ "grips": {
+  "Light": [
+   0.206291,
+   0.796297,
+   0.49971,
+   0.271377
+  ],
+  "Medium": [
+   0.276472,
+   0.808679,
+   0.481992,
+   0.193093
+  ],
+  "Heavy": [
+   0.271922,
+   0.814329,
+   0.467319,
+   0.211044
+  ]
+ },
  "source": "Universal Animation Library, Quaternius, CC0 1.0"
 }

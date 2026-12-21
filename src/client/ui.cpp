@@ -30,7 +30,7 @@ Color squadColor(int squad)
 // Floors of 8 m with a plan each; zero for a single one.
 int floorsOf(const MapData &map)
 {
-    return map.arena == Arena::Vertice ? 5 : map.arena == Arena::Distrito ? 6 : 0;
+    return map.arena == Arena::Alameda ? 6 : map.arena == Arena::Vertice ? 5 : map.arena == Arena::Distrito ? 6 : 0;
 }
 constexpr const char *kDifficulties[] = {"Fácil", "Media", "Difícil", "Pesadilla"};
 // Weapon icons inside LastBulletHUD2.png (pistol, assault, sniper, rocket launcher).
@@ -508,24 +508,24 @@ void heistMarkers(Canvas &c, const HudInfo &h)
 
 void showPanel(Canvas &c, const HudInfo &h);
 
-// The money of the three squads against the goal, and what is going on.
+// The money of the squads against the goal, and what is going on.
 void heistPanel(Canvas &c, const HudInfo &h)
 {
     const auto &s = *h.state;
     const auto &l = s.match.heist;
     const int squad = s.fighters[size_t(h.local)].squad;
     // The squads, richest first, in the top left corner; the player's own stands out.
-    std::array<int, heist::squads> order{};
-    for (int i = 0; i < heist::squads; i++)
+    std::array<int, heist::maxSquads> order{};
+    for (int i = 0; i < l.squads; i++)
     {
         order[size_t(i)] = i;
     }
-    std::stable_sort(order.begin(), order.end(),
+    std::stable_sort(order.begin(), order.begin() + l.squads,
                      [&](int a, int b) { return l.cash[size_t(a)] > l.cash[size_t(b)]; });
     rlPushMatrix();
     rlTranslatef(-c.dx, 0, 0);
     float y = 20;
-    for (int place = 0; place < heist::squads; place++)
+    for (int place = 0; place < l.squads; place++)
     {
         const int i = order[size_t(place)];
         const Color tone = squadColor(i);
@@ -900,9 +900,10 @@ void heistPrompt(Canvas &c, const HudInfo &h)
     // A cable within reach: E takes hold of it.
     if (me.motor.zip < 0 && task == Task::None)
     {
-        for (const auto &cable : h.map->transits)
+        for (size_t i = 0; i < h.map->transits.size(); i++)
         {
-            if (cable.kind != TransitKind::Zip)
+            const auto &cable = h.map->transits[i];
+            if (cable.kind != TransitKind::Zip || (h.physics && h.physics->severed(int(i))))
             {
                 continue;
             }
@@ -1065,6 +1066,8 @@ void scoreboard(Canvas &c, const HudInfo &h)
     c.text("BAJAS", 702, 202, 18, muted, 1);
     c.text("MUERTES", 855, 202, 18, muted, 1);
     c.text(squads ? "ESCUADRA" : coreMode ? "PUNTOS" : "SCORE", 1009, 202, 18, muted, 1);
+    const bool four = squads && s.match.heist.squads == 4;
+    const float row = four ? 27.f : 36.f;
     float y = squads ? 236.f : 242.f;
     int shown = -1;
     for (int n : ranking(s))
@@ -1073,12 +1076,12 @@ void scoreboard(Canvas &c, const HudInfo &h)
         Color color = n == h.local ? cyan : WHITE;
         if (squads && shown >= 0 && shown != p.squad)
         {
-            y += 8;
+            y += four ? 4 : 8;
         }
         const bool leads = shown != p.squad;
         shown = p.squad;
-        c.rect(262, y - 18, 754, 36, n == h.local ? Color{36, 71, 93, 255} : Fade(dark, .55f));
-        c.rect(262, y - 18, 5, 36, pilotColor(s, n));
+        c.rect(262, y - row / 2, 754, row, n == h.local ? Color{36, 71, 93, 255} : Fade(dark, .55f));
+        c.rect(262, y - row / 2, 5, row, pilotColor(s, n));
         c.text(p.name, 295, y, 22, color);
         if (p.bot)
         {
@@ -1103,7 +1106,7 @@ void scoreboard(Canvas &c, const HudInfo &h)
             c.text(std::to_string(coreMode ? p.points : std::max(0, p.kills * 100 - p.deaths * 25)), 1009, y, 23, color,
                    1);
         }
-        y += squads ? 37.f : 42.f;
+        y += squads ? row + 1 : 42.f;
     }
     c.text(s.match.phase == Phase::Intermission
                ? "Otra ronda en " + std::to_string(int(std::ceil(s.match.timer))) + " s"
@@ -1124,6 +1127,21 @@ Texture floorPlan(const MapData &map, int deck)
     float span = std::max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
     const float unit = span / n;
     std::vector<float> level(n * n, -100);
+    if (map.terrain)
+    {
+        const auto &h = map.terrain;
+        for (int z = 0; z < n; ++z)
+        {
+            for (int x = 0; x < n; ++x)
+            {
+                const float u = bounds.min.x + (x + .5f) * unit, v = bounds.min.z + (z + .5f) * unit;
+                if (std::abs(u) <= (h.columns - 1)*h.step*.5f && std::abs(v) <= (h.rows - 1)*h.step*.5f)
+                {
+                    level[z*n+x] = h.height(u, v);
+                }
+            }
+        }
+    }
     for (const auto &p : map.props)
     {
         const auto &h = p.colliderHalf;
@@ -1171,7 +1189,7 @@ Texture floorPlan(const MapData &map, int deck)
                 }
                 if (hi >= lo && lo < cut)
                 {
-                    if (vertical && p.zone != "deck" && p.zone != "ramp")
+                    if (vertical && p.zone != "deck" && p.zone != "ramp" && !(map.terrain && p.zone == "slab"))
                     {
                         hi = upper + 1;
                     }
@@ -1270,9 +1288,10 @@ void minimap(Canvas &c, const HudInfo &h, Texture plan, int deck)
             c.rect(x0 + size - 1 - float(floors - i) * 10, y0 + size + 20, 7, 6,
                    i == deck - 1 ? cyan : Fade(muted, .43f));
         }
-        for (const auto &t : map.transits)
+        for (size_t k = 0; k < map.transits.size(); k++)
         {
-            if (std::abs(t.entrance.y - (deck - 1) * 8.f) > 4.f)
+            const auto &t = map.transits[k];
+            if (std::abs(t.entrance.y - (deck - 1) * 8.f) > 4.f || (h.physics && h.physics->severed(int(k))))
             {
                 continue;
             }
@@ -1489,7 +1508,8 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
         c.text(label, at.x, at.y, 17, q.protection > 0 ? cyan : mate ? pilotColor(s, i) : WHITE, .5f);
     }
     const bool squads = s.match.mode == GameMode::Heist;
-    if (squads)
+    const bool alone = h.map->arena == Arena::Proving; // nothing to rob, nobody to beat
+    if (squads && !alone)
     {
         heistMarkers(c, h);
     }
@@ -1586,7 +1606,10 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
     rlTranslatef(0, -c.dy, 0);
     if (squads)
     {
-        heistPanel(c, h);
+        if (!alone)
+        {
+            heistPanel(c, h);
+        }
     }
     else
     {
@@ -1776,7 +1799,7 @@ void inGame(Canvas &c, const HudInfo &h, Texture hud, Texture scope)
         kitBar(c, h);
     }
     rlPopMatrix();
-    if (squads)
+    if (squads && !alone)
     {
         heistPrompt(c, h);
     }
@@ -2064,7 +2087,7 @@ Texture Interface::billboard(const HudInfo *h, float time)
         const auto &s = *h->state;
         const auto &l = s.match.heist;
         const int leader = l.leader();
-        for (int i = 0; i < heist::squads; i++)
+        for (int i = 0; i < l.squads; i++)
         {
             const float x = 16 + float(i) * 414;
             const Color tone = squadColor(i);
@@ -2152,9 +2175,10 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
             total += p.active;
         }
         const bool squads = s.match.mode == GameMode::Heist;
-        c.text("PILOTOS    " + std::to_string(total) + " / " + std::to_string(capacity(s.match.mode)), 211, 227, 19,
+        c.text("PILOTOS    " + std::to_string(total) + " / " + std::to_string(capacity(s.match.mode, h->map->arena)), 211, 227, 19,
                muted, 0, true);
-        float y = squads ? 263.f : 271.f;
+        const bool four = squads && s.match.heist.squads == 4;
+        float y = four ? 259.f : squads ? 263.f : 271.f;
         int shown = -1;
         for (int n : ranking(s))
         {
@@ -2162,14 +2186,14 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
             if (squads && shown != p.squad)
             {
                 shown = p.squad;
-                c.rect(211, y - 12, 369, 22, Fade(squadColor(shown), .17f));
+                c.rect(211, y - (four ? 10 : 12), 369, four ? 18 : 22, Fade(squadColor(shown), .17f));
                 c.text(string(heist::names[shown]), 223, y - 1, 15, squadColor(shown), 0, true, 1.2f);
-                y += 26;
+                y += four ? 21 : 26;
             }
-            c.rect(211, y - 11, 4, 22, pilotColor(s, n));
-            c.text(p.name, 231, y, 21, n == h->local ? cyan : WHITE);
+            c.rect(211, y - (four ? 8 : 11), 4, four ? 16 : 22, pilotColor(s, n));
+            c.text(p.name, 231, y, four ? 17 : 21, n == h->local ? cyan : WHITE);
             c.text(p.bot ? "IA" : n == h->local ? "TÚ" : "EN RED", 580, y, 17, muted, 1);
-            y += squads ? 25.f : 36.f;
+            y += four ? 18.f : squads ? 25.f : 36.f;
         }
         if (squads)
         {
@@ -2181,7 +2205,7 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
         }
         if (squads && c.button("ESCUADRA", 211, 574, 126, 38, false, true))
         {
-            squadRequest = (s.fighters[size_t(h->local)].squad + 1) % heist::squads;
+            squadRequest = (s.fighters[size_t(h->local)].squad + 1) % s.match.heist.squads;
         }
         for (int i = 0; squads && i < kBuildCount; i++)
         {
@@ -2253,7 +2277,7 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
                 auto &player = h->state->fighters[size_t(h->local)];
                 deck = 1 + std::clamp(int(std::round(player.motor.position.y / 8)), 0, floors - 1);
             }
-            const size_t first = h->map->arena == Arena::Distrito ? 5 : 0;
+            const size_t first = h->map->arena == Arena::Alameda ? 11 : h->map->arena == Arena::Distrito ? 5 : 0;
             auto &plan = plans[first + size_t(deck)];
             if (!plan.id)
             {
@@ -2458,10 +2482,10 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
     if (page == Screen::Solo || page == Screen::Host)
     {
         bool solo = page == Screen::Solo;
-        // Atraco only makes sense with the three squads complete. The bots
+        // Default to full squads in Atraco. The bots
         // give their places up to whoever joins.
         auto room = [&] {
-            return game.mode == GameMode::Heist ? kMaxPlayers - 1 : capacity(game.mode) - (solo ? 1 : 2);
+            return capacity(game.mode, settings.arena) - (solo || game.mode == GameMode::Heist ? 1 : 2);
         };
         game.bots = std::clamp(game.bots, solo ? 1 : 0, room());
         int difficulty = int(game.difficulty);
@@ -2471,18 +2495,34 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
         c.text("Mapa", 80, 317, 22, muted);
         for (int i = 0; i < kArenaCount; i++)
         {
-            if (c.button(arenaName(Arena(i)), 213 + 107 * float(i), 298, 101, 38, settings.arena == Arena(i), true))
+            if (c.button(arenaName(Arena(i)), 195 + 91 * float(i), 298, 87, 38, settings.arena == Arena(i), true))
             {
                 settings.arena = Arena(i);
-                // The vaults are only in Distrito.
-                mode = mode == int(GameMode::Heist) && Arena(i) != Arena::Distrito ? 0 : mode;
+                if (settings.arena == Arena::Alameda)
+                {
+                    mode = int(GameMode::Heist);
+                    game.bots = capacity(GameMode::Heist, settings.arena) - 1;
+                }
+                else if (mode == int(GameMode::Heist) && !heistArena(settings.arena))
+                {
+                    mode = int(GameMode::Classic);
+                }
             }
         }
-        c.stepper("Modo", modeTitle(GameMode(mode)), mode, 0, 3, 360);
-        if (GameMode(mode) == GameMode::Heist && game.mode != GameMode::Heist)
+        if (settings.arena == Arena::Alameda)
         {
-            settings.arena = Arena::Distrito;
-            game.bots = kMaxPlayers - 1;
+            mode = int(GameMode::Heist);
+            c.text("Modo", 80, 360, 22, muted);
+            c.text(modeTitle(GameMode::Heist), 413, 360, 22, WHITE, .5f);
+        }
+        else
+        {
+            c.stepper("Modo", modeTitle(GameMode(mode)), mode, 0, 3, 360);
+            if (GameMode(mode) == GameMode::Heist && game.mode != GameMode::Heist)
+            {
+                settings.arena = Arena::Distrito;
+                game.bots = capacity(GameMode::Heist, settings.arena) - 1;
+            }
         }
         game.mode = GameMode(mode);
         game.bots = std::min(game.bots, room());
@@ -2495,7 +2535,8 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
                   : coreMode ? std::to_string(game.fragLimit * core::goalScale) + " puntos"
                              : std::to_string(game.fragLimit) + " bajas",
                   game.fragLimit, 5, 50, 489, 5);
-        c.text(squads                             ? "Tres escuadras de tres. Roba el botín y defiéndelo."
+        c.text(settings.arena == Arena::Alameda    ? "Cuatro escuadras de tres. Roba el botín y defiéndelo."
+               : squads                           ? "Tres escuadras de tres. Roba el botín y defiéndelo."
                : coreMode                         ? "Llévalo para puntuar. Cada baja evita que explote."
                : mode                             ? "Cada baja cambia tu arma. Conservas el progreso."
                : settings.arena == Arena::Vertice ? "Saltos en turquesa    /    Portales en violeta"
@@ -2602,5 +2643,20 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
         return Action::ApplySettings;
     }
     return Action::None;
+}
+void Interface::notes(const std::vector<std::string> &lines, float x, float y)
+{
+    const float size = 21, gap = 27;
+    float wide = 0;
+    for (const auto &l : lines)
+    {
+        wide = std::max(wide, MeasureTextEx(body, l.c_str(), size, 1).x);
+    }
+    DrawRectangleRec({x - 16, y - 12, wide + 32, gap * float(lines.size()) + 18}, Fade(BLACK, .62f));
+    for (size_t i = 0; i < lines.size(); i++)
+    {
+        DrawTextEx(i ? body : title, lines[i].c_str(), {x, y + gap * float(i)}, size, 1,
+                   i ? Color{235, 240, 245, 255} : Color{110, 225, 255, 255});
+    }
 }
 } // namespace lb::client
