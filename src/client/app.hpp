@@ -184,6 +184,7 @@ class Application
     void walkPlan(int size, Vec3 at);
     void visit(int place);
     void tourPlan();
+    void views(const char *list);
     Vec3 provingStart() const;
     void provingInput();
     void provingKeep();

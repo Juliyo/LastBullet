@@ -2,6 +2,7 @@
 // weapon, charges to plant, and a few keys to look at the simulation.
 #include "client/app.hpp"
 #include "sim/scout.hpp"
+#include <fstream>
 #include <cmath>
 #include <algorithm>
 #include <cstdio>
@@ -79,10 +80,56 @@ void Application::visit(int place)
     proving.place = place;
 }
 
+// Developer check: the views of a file, one to a line: name, eye, target and
+// field of view. Saves a clean picture of each and prints what it costs.
+void Application::views(const char *list)
+{
+    std::ifstream in(list);
+    std::string name;
+    Vector3 from{}, to{};
+    float fov = 0;
+    spectator = true;
+    while (in >> name >> from.x >> from.y >> from.z >> to.x >> to.y >> to.z >> fov)
+    {
+        const Camera3D camera{from, to, {0, 1, 0}, fov, CAMERA_PERSPECTIVE};
+        heard = {from.x, from.y, from.z};
+        std::vector<double> took;
+        for (int i = 0; i < 60; i++)
+        {
+            time += kTickDt;
+            const double began = GetTime();
+            BeginDrawing();
+            ClearBackground(BLACK);
+            gfx::Frame f = frameFor(camera, kTickDt);
+            f.instantExposure = true;
+            f.viewModel = false;
+            renderer->render(f, *effects);
+            rlDrawRenderBatchActive();
+            MemFree(rlReadScreenPixels(1, 1)); // waits for the card
+            took.push_back((GetTime() - began) * 1000);
+            if (i == 59)
+            {
+                Image image = LoadImageFromScreen();
+                ExportImage(image, (options.provingShots / (name + ".png")).string().c_str());
+                UnloadImage(image);
+            }
+            EndDrawing();
+        }
+        std::sort(took.begin() + 10, took.end());
+        std::printf("%-14s %.2f ms\n", name.c_str(), took[35]);
+        std::fflush(stdout);
+    }
+}
+
 // Developer check: a picture of each place in the three sizes, and every
 // flight of stairs climbed and every cable taken.
 void Application::tourPlan()
 {
+    if (const char *list = std::getenv("LB_VIEWS"))
+    {
+        views(list);
+        return;
+    }
     uint32_t sequence = 0;
     auto pilot = [&]() -> Fighter & {
         return static_cast<HostSession &>(*session).simulation().state().fighters[size_t(session->localSlot())];
