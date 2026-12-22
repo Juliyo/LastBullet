@@ -16,6 +16,11 @@ int main(int argc, char **argv)
 #ifdef LB_RANGE
     options.range = true;
 #endif
+#ifdef LB_MAQUETTE
+    options.proving = options.maquette = true;
+    options.arena = lb::Arena::Haneul;
+    lb::haneulFolder = "maqueta/m";
+#endif
 #ifdef LB_PROVING
     options.proving = true;
 #endif
@@ -108,6 +113,12 @@ int main(int argc, char **argv)
             // Developer check: a script brings the building down, frame by frame.
             options.proving = true;
             options.provingShots = argv[++i];
+        }
+        else if (!std::strcmp(argv[i], "--maquette"))
+        {
+            options.proving = options.maquette = true;
+            options.arena = lb::Arena::Haneul;
+            lb::haneulFolder = "maqueta/m";
         }
         else if (!std::strcmp(argv[i], "--quick-shots"))
         {

@@ -28,14 +28,15 @@ struct Properties
     float health;  // bullets' damage a chunk of ordinary size takes
     float brittle; // impact speed that starts to break it
     float bars;    // chance that a torn bond keeps its reinforcement
+    float stiff;   // over that of concrete: what is soft carries little beside it
 };
 constexpr Properties kStuff[kStuffCount] = {
-    {1.00f, 460, 330, 3000, 300, 7.5f, .8f},  // concrete
-    {.80f, 110, 150, 1300, 170, 5.5f, 0},     // brick
-    {.30f, 70, 70, 500, 60, 4.5f, 0},         // plaster
-    {.60f, 90, 90, 600, 1, 1.5f, 0},          // glass
-    {1.60f, 2600, 1800, 5200, 700, 26, .9f},  // steel
-    {.35f, 300, 200, 900, 90, 11, 0},         // wood
+    {1.00f, 460, 330, 3000, 300, 7.5f, .8f, 1},  // concrete
+    {.80f, 110, 150, 400, 170, 5.5f, 0, .4f},     // brick
+    {.30f, 70, 70, 45, 60, 4.5f, 0, .08f},         // plaster
+    {.60f, 90, 90, 60, 1, 1.5f, 0, .1f},          // glass
+    {1.60f, 2600, 1800, 5200, 700, 26, .9f, 3},  // steel
+    {.35f, 300, 200, 260, 90, 11, 0, .3f},         // wood
 };
 const Properties &of(Stuff s)
 {
@@ -44,6 +45,9 @@ const Properties &of(Stuff s)
 constexpr float kGravity = 27.f;  // of the falling parts
 constexpr float kInset = .03f, kMargin = .02f;
 constexpr int kSubsteps = 2;
+constexpr float kAdrift = 200, kLoose = 4; // a displacement nothing whole comes near; the load of what parts there
+constexpr float kExact = .02f; // error in the balance of each chunk, over its weight
+constexpr int kCrowd = 450; // contacts between parts from which one step has to do
 constexpr int kMaxBodies = 420, kMaxLinks = 260;
 constexpr float kLinkForce = 900.f; // per unit of crack, over the weight of a unit cube
 constexpr int kDebris = btBroadphaseProxy::DebrisFilter, kLight = btBroadphaseProxy::DefaultFilter;
@@ -160,6 +164,7 @@ struct Structure::Impl
         std::vector<int> members, seams; // its chunks and its bonds
         std::vector<int> standing;
         solver::System system;
+        float far = 0; // the most any of it gives
         bool restart = true, solved = false, dirty = false;
         int waited = 0; // iterations since the question changed
         float calm = 0; // seconds since the last answer
@@ -183,6 +188,14 @@ struct Structure::Impl
         float way = 1;        // and how far along it is
         btVector3 velocity{0, 0, 0}, spin{0, 0, 0}; // before the last step
         float mass = 0, age = 0, still = 0, cooldown = 0, nextFlex = 0, energy = 0;
+        // How far it has gone since that place, and how long ago: something small
+        // that trembles where it is wedged would keep the whole pile awake.
+        btVector3 mark{0, 0, 0};
+        float path = 0, since = 0;
+        // At rest on its own, whatever the rest of the pile does: it counts as
+        // ground until something moves it.
+        bool frozen = false;
+        float rest = 0; // for how long it has been all but motionless
         float fuse = 0; // small parts turn to rubble when it runs out
         int links = 0, site = 0;
         uint32_t serial = 0;
@@ -253,6 +266,8 @@ struct Structure::Impl
             body->setUserIndex(-1);
             body->setUserIndex2(int(i));
             body->setFriction(.8f);
+            // Never moves: its box need not be worked out again on every step.
+            body->forceActivationState(ISLAND_SLEEPING);
             statics.push_back(std::move(body));
         }
         if (!recipe)
@@ -492,7 +507,7 @@ struct Structure::Impl
         d.ra = centre - ca;
         d.rb = b < 0 ? Vec3{} : centre - cb;
         const float gap = std::max(.5f, distance(ca, cb));
-        constexpr float young = 1000;
+        const float young = 1000 * std::min(pa.stiff, pb.stiff);
         d.kn = young * d.area() / gap;
         d.kt = d.kn * .4f;
         d.bendAlong = young * length * depth * depth * depth / 12 / gap;
@@ -816,7 +831,7 @@ struct Structure::Impl
             m.row.push_back(int(m.col.size()));
             for (int d = 0; d < 6; d++)
             {
-                own[d * kWide + d] += 1e-3f;
+                own[d * kWide + d] += 1e-5f; // only so that it can be solved: any more would hold light roofs up
             }
             // Gauss-Jordan, for the preconditioner; the block is positive definite.
             double a[6][6], out[6][6] = {};
@@ -896,12 +911,15 @@ struct Structure::Impl
                 const size_t i = size_t(s.standing[k]);
                 std::copy_n(&x[i * 6], 6, &m.x[k * solver::kWide]);
                 m.r[k * solver::kWide + 1] = -(chunks[i].mass + extra[i]);
+                // Against its own weight: beside so much concrete, a roof of
+                // glass could be left hanging from nothing and never be noticed.
+                m.weight[k] = 1 / std::max(.02f, chunks[i].mass);
             }
             solver::start(m, false);
         }
         if (!s.solved && !s.standing.empty())
         {
-            s.solved = solver::advance(m, iterations, 4e-3f);
+            s.solved = solver::advance(m, iterations, kExact);
             scatter(s.standing, m);
         }
         return s.solved || s.standing.empty();
@@ -920,6 +938,31 @@ struct Structure::Impl
             }
             b.load = burden(b, x);
             site.load = std::max(site.load, b.load);
+        }
+        // What the springs would let go this far hangs from a hinge or from
+        // nothing: no arithmetic holds it up. It parts where it starts to give.
+        auto gone = [&](int c) {
+            const float *u = &x[size_t(c) * 6];
+            return c < 0 ? 0.f : std::hypot(u[0], u[1], u[2]);
+        };
+        float far = 0;
+        for (int c : site.standing)
+        {
+            far = std::max(far, gone(c));
+        }
+        site.far = far;
+        if (far < kAdrift * 2)
+        {
+            return;
+        }
+        for (int e : site.seams)
+        {
+            Bond &b = bonds[size_t(e)];
+            if (b.strength > 0 && state[size_t(b.a)] == Standing && (gone(b.a) > kAdrift) != (gone(b.b) > kAdrift))
+            {
+                b.load = kLoose;
+                site.load = std::max(site.load, kLoose);
+            }
         }
     }
     float burden(const Bond &b, const std::vector<float> &v) const
@@ -1121,7 +1164,10 @@ struct Structure::Impl
             // A crack opens where the load peaks and runs on from its ends,
             // instead of everything around coming apart: large parts remain.
             Bond &b = bonds[size_t(i)];
-            b.strength -= peak(i) ? .14f + .5f * (over - 1) : .006f;
+            // Bars of steel give it nowhere to run: each joint is on its own, and
+            // one that goes takes the next with it.
+            const bool alone = over >= kLoose || (b.b >= 0 && stuff(b.a) == Stuff::Steel && stuff(b.b) == Stuff::Steel);
+            b.strength -= alone || peak(i) ? .14f + (alone ? 1.f : .5f) * (over - 1) : .006f;
             if (b.strength <= .12f)
             {
                 tear(i, 1);
@@ -1436,6 +1482,32 @@ struct Structure::Impl
         return s < 0 ? built : vector(transform(s) * vector(built - bodies[size_t(s)]->com));
     }
 
+    void freeze(Body &b)
+    {
+        b.frozen = true;
+        b.rigid->setLinearVelocity({0, 0, 0});
+        b.rigid->setAngularVelocity({0, 0, 0});
+        b.rigid->setMassProps(0, {0, 0, 0});
+        b.rigid->forceActivationState(ISLAND_SLEEPING);
+        b.blows.clear();
+    }
+    void wake(Body &b)
+    {
+        if (b.frozen)
+        {
+            btVector3 inertia;
+            b.shape->calculateLocalInertia(b.mass, inertia);
+            b.rigid->setMassProps(b.mass, inertia);
+            b.rigid->updateInertiaTensor();
+            b.rigid->setGravity({0, -kGravity, 0});
+            b.rigid->forceActivationState(ACTIVE_TAG);
+            b.frozen = false;
+            b.still = 0;
+            b.rest = 0;
+        }
+        b.rigid->activate(true);
+    }
+
     void drop(Link &l)
     {
         if (l.joint)
@@ -1470,7 +1542,7 @@ struct Structure::Impl
         {
             if (s >= 0)
             {
-                bodies[size_t(s)]->rigid->activate();
+                wake(*bodies[size_t(s)]);
             }
         }
     }
@@ -1598,19 +1670,44 @@ struct Structure::Impl
                 loose.push_back({k, s});
             }
         }
-        // Bullet does not wake what loses its support.
+        // Bullet does not wake what loses its support: whatever touches a
+        // chunk that is gone or on its way. Not the whole pile, or it would
+        // never come to rest while anything in it crumbles.
+        std::vector<std::pair<Vec3, float>> stirred;
+        auto stir = [&](int c, int s) {
+            const Body *b = s < 0 ? nullptr : bodies[size_t(s)] ? bodies[size_t(s)].get() : replaced[size_t(s)] >= 0 ? old[size_t(replaced[size_t(s)])].get() : nullptr;
+            const Chunk &chunk = chunks[size_t(c)];
+            const Vec3 at = b ? vector(b->rigid->getWorldTransform() * vector(chunk.centre - b->com)) : chunk.centre;
+            stirred.push_back({at, chunk.reach + .4f});
+        };
+        for (auto [c, s] : gone)
+        {
+            if (size_t(std::max(s, 0)) < bodies.size())
+            {
+                stir(c, s);
+            }
+        }
+        for (auto [k, s] : loose)
+        {
+            for (int c : parts[k])
+            {
+                stir(c, s);
+            }
+        }
         for (auto &b : bodies)
         {
-            if (b && !(loose.empty() && gone.empty()) &&
-                std::any_of(touched.begin(), touched.end(), [&](int t) {
-                    const Site &at = sites[size_t(t)];
-                    const btVector3 c = b->rigid->getWorldTransform().getOrigin();
-                    constexpr float near = 14;
-                    return c.x() > at.low.x - near && c.x() < at.high.x + near && c.z() > at.low.z - near &&
-                           c.z() < at.high.z + near;
+            if (!b || stirred.empty())
+            {
+                continue;
+            }
+            btVector3 low, high;
+            b->rigid->getAabb(low, high);
+            if (std::any_of(stirred.begin(), stirred.end(), [&](const auto &p) {
+                    const auto &[at, r] = p;
+                    return at.x > low.x() - r && at.x < high.x() + r && at.y > low.y() - r && at.y < high.y() + r && at.z > low.z() - r && at.z < high.z() + r;
                 }))
             {
-                b->rigid->activate();
+                wake(*b);
             }
         }
         for (auto [k, s] : loose)
@@ -1733,8 +1830,16 @@ struct Structure::Impl
         }
         // Lumps nobody would trip over do not stop a pilot.
         const Slab &slab = plan.slabs[size_t(chunks[size_t(part.front())].slab)];
-        const bool small = part.size() <= 2 && !slab.loose && slab.stuff != Stuff::Steel;
+        const bool small = part.size() <= (slab.stuff == Stuff::Brick || slab.stuff == Stuff::Plaster ? 3 : 2) && !slab.loose && slab.stuff != Stuff::Steel;
         body->fuse = small ? random.range(.9f, 2.6f) : 0;
+        // What it was made of leaves first, or it would meet every piece of itself.
+        for (int c : part)
+        {
+            if (state[size_t(c)] == Standing)
+            {
+                world.removeCollisionObject(statics[size_t(c)].get());
+            }
+        }
         world.addRigidBody(body->rigid.get(), small || (part.size() == 1 && reach < .9f) ? kLight : kDebris,
                            btBroadphaseProxy::AllFilter ^ kMound);
         size_t slot = 0;
@@ -1753,10 +1858,6 @@ struct Structure::Impl
         Vec3 push;
         for (int c : part)
         {
-            if (state[size_t(c)] == Standing)
-            {
-                world.removeCollisionObject(statics[size_t(c)].get());
-            }
             state[size_t(c)] = int(slot);
             changed++;
             siteOf(c).stamp++;
@@ -1856,7 +1957,7 @@ struct Structure::Impl
     {
         for (auto &b : bodies)
         {
-            if (!b)
+            if (!b || b->frozen)
             {
                 continue;
             }
@@ -1885,7 +1986,7 @@ struct Structure::Impl
         {
             if (b)
             {
-                b->energy = b->mass > kHeavy ? motion(*b->rigid) + height(*b->rigid) : 0;
+                b->energy = b->mass > kHeavy && !b->frozen ? motion(*b->rigid) + height(*b->rigid) : 0;
                 b->velocity = b->rigid->getLinearVelocity();
                 b->spin = b->rigid->getAngularVelocity();
             }
@@ -1911,6 +2012,7 @@ struct Structure::Impl
                 std::erase_if(b->blows, [](const auto &j) { return j.second.lengthSq() < .01f; });
             }
         }
+        std::vector<Body *> stirred;
         auto &dispatcher = *world.getDispatcher();
         for (int m = 0; m < dispatcher.getNumManifolds(); m++)
         {
@@ -1925,6 +2027,33 @@ struct Structure::Impl
             if (!body[0] && !body[1])
             {
                 continue;
+            }
+            for (int i = 0; i < 2 && contact.getNumContacts() > 0; i++)
+            {
+                // Things come to rest from the ground up: nothing does on top of
+                // what still moves, and what gives way wakes what it carried.
+                const Body *other = body[1 - i];
+                if (!body[i] || !other || other->frozen)
+                {
+                    continue;
+                }
+                bool under = false;
+                for (int c = 0; c < contact.getNumContacts(); c++)
+                {
+                    under |= contact.getContactPoint(c).m_normalWorldOnB.y() * (i ? -1.f : 1.f) > .3f;
+                }
+                if (under && other->velocity.length2() + other->spin.length2() > .12f)
+                {
+                    body[i]->rest = 0;
+                    if (body[i]->frozen)
+                    {
+                        stirred.push_back(body[i]);
+                    }
+                }
+                else if (body[i]->frozen && other->mass > body[i]->mass * .2f && other->velocity.length2() + other->spin.length2() > .8f)
+                {
+                    stirred.push_back(body[i]);
+                }
             }
             for (int c = 0; c < contact.getNumContacts(); c++)
             {
@@ -1951,7 +2080,7 @@ struct Structure::Impl
                     {
                         continue;
                     }
-                    if (body[i] && body[i]->chunks.size() > 5)
+                    if (body[i] && !body[i]->frozen && body[i]->chunks.size() > 5)
                     {
                         const Vec3 j = vector(pt.m_normalWorldOnB * (pt.getAppliedImpulse() * (i ? -1.f : 1.f)));
                         auto &list = body[i]->blows;
@@ -1966,7 +2095,10 @@ struct Structure::Impl
                             old->second += j;
                         }
                     }
-                    if (body[i] && body[i]->chunks.size() <= 4)
+                    // A partition does not hold up the floor that lands on it, whether
+                    // it still stands or not.
+                    const bool frail = stuff(chunk[i]) != Stuff::Concrete && stuff(chunk[i]) != Stuff::Steel;
+                    if (body[i] ? !body[i]->frozen && (frail || body[i]->chunks.size() <= 4) : frail)
                     {
                         squeeze[chunk[i]] += float(pt.getAppliedImpulse()) / dt / kGravity;
                     }
@@ -1985,14 +2117,22 @@ struct Structure::Impl
                 }
             }
         }
+        for (Body *b : stirred)
+        {
+            wake(*b);
+        }
         // Rubble under a great weight is ground down, and the pile gives.
         std::vector<int> crushed;
         for (const auto &[c, weight] : squeeze)
         {
             // What has held for a while keeps holding: piles come to rest.
             const int s = state[size_t(c)];
-            const float age = s >= 0 ? bodies[size_t(s)]->age : 0;
+            const float age = s >= 0 && (stuff(c) == Stuff::Concrete || stuff(c) == Stuff::Steel) ? bodies[size_t(s)]->age : 0;
             const float most = chunks[size_t(c)].mass * (stuff(c) == Stuff::Steel ? 160.f : level(c) ? 140.f : 60.f) * (1 + age * age * .06f);
+            if (s >= 0 && weight > most * .9f)
+            {
+                bodies[size_t(s)]->rest = 0; // it may still give
+            }
             if (weight > most)
             {
                 float &w = wear[size_t(c)];
@@ -2005,7 +2145,7 @@ struct Structure::Impl
             }
         }
         std::sort(crushed.begin(), crushed.end());
-        for (size_t k = 0; k < std::min<size_t>(crushed.size(), 4); k++)
+        for (size_t k = 0; k < std::min<size_t>(crushed.size(), 8); k++)
         {
             crumble(crushed[k], {0, 1, 0});
         }
@@ -2076,12 +2216,12 @@ struct Structure::Impl
         if (stage == 0)
         {
             stats.physicsMs = 0;
-            stage = begin() ? 1 : kSubsteps + 1;
+            stage = begin() ? 1 : parts + 1;
         }
-        if (stage <= kSubsteps)
+        if (stage <= parts)
         {
-            tumble(dt / kSubsteps);
-            if (stage++ == kSubsteps)
+            tumble(dt / float(parts));
+            if (stage++ == parts)
             {
                 finish(dt);
             }
@@ -2103,9 +2243,11 @@ struct Structure::Impl
         }
         return false;
     }
+    int parts = kSubsteps; // of this tick
     bool begin() // whether anything moves
     {
         bool awake = false;
+        float fastest = 0;
         for (auto &b : bodies)
         {
             if (b)
@@ -2113,8 +2255,12 @@ struct Structure::Impl
                 b->before = b->rigid->getWorldTransform();
                 awake |= b->rigid->isActive();
                 siteOf(b->chunks[0]).stamp += b->rigid->isActive();
+                fastest = std::max(fastest, b->mass > kHeavy ? float(b->rigid->getLinearVelocity().length2()) : 0.f);
             }
         }
+        // A great heap goes in one step as long as nothing heavy in it falls fast:
+        // finding who touches whom is what costs.
+        parts = world.getDispatcher()->getNumManifolds() > kCrowd && fastest < 81 ? 1 : kSubsteps;
         if (awake)
         {
             std::fill(pressed.begin(), pressed.end(), 0.f);
@@ -2165,6 +2311,19 @@ struct Structure::Impl
             {
                 b->age += dt;
                 b->cooldown = std::max(0.f, b->cooldown - dt);
+                if (b->frozen)
+                {
+                    continue;
+                }
+                // The heavier, the longer it has to be still, and the stiller.
+                const bool heavy = b->mass > kHeavy;
+                const bool quiet = b->rigid->getLinearVelocity().length2() < (heavy ? .02f : .06f) && b->rigid->getAngularVelocity().length2() < (heavy ? .003f : .09f);
+                b->rest = quiet && b->rigid->isActive() ? b->rest + dt : 0.f;
+                if (b->rest > (heavy ? 2 : 1.2f) && b->age > 2 && b->fuse <= 0)
+                {
+                    freeze(*b);
+                    continue;
+                }
                 limit(*b->rigid);
                 // A pile that has come to rest stops trembling.
                 const bool calm = b->rigid->getLinearVelocity().length2() < 2 && b->still > 1.5f;
@@ -2182,6 +2341,25 @@ struct Structure::Impl
                     btVector3 v = b->rigid->getLinearVelocity();
                     const float keep = 1 - 1.6f * dt;
                     b->rigid->setLinearVelocity({v.x() * keep, v.y(), v.z() * keep});
+                }
+                if (b->chunks.size() <= 3 && b->rigid->isActive())
+                {
+                    const btVector3 &here = b->rigid->getWorldTransform().getOrigin();
+                    b->path += b->rigid->getLinearVelocity().length() * dt;
+                    if ((b->since += dt) > 2)
+                    {
+                        const bool wedged = b->age > 4 && b->path > 1.2f && here.distance(b->mark) < b->path * .3f;
+                        b->mark = here;
+                        b->path = b->since = 0;
+                        if (wedged)
+                        {
+                            for (int c : std::vector<int>(b->chunks))
+                            {
+                                crumble(c, {});
+                            }
+                            continue;
+                        }
+                    }
                 }
                 b->nextFlex -= dt;
                 if (b->chunks.size() > kPanel && !b->blows.empty() && b->nextFlex <= 0 && flexed < 3)
@@ -2224,7 +2402,7 @@ struct Structure::Impl
             const int still = sa == Standing ? l.a : sb == Standing ? l.b : -1;
             if (const int s = std::max(sa, sb); still >= 0 && s >= 0)
             {
-                pressed[size_t(still)] += float(kSubsteps) * bodies[size_t(s)]->mass / float(std::max(2, bodies[size_t(s)]->links));
+                pressed[size_t(still)] += float(parts) * bodies[size_t(s)]->mass / float(std::max(2, bodies[size_t(s)]->links));
             }
         }
         for (size_t c = 0; c < chunks.size(); c++)
@@ -2233,7 +2411,7 @@ struct Structure::Impl
             {
                 continue;
             }
-            const float now = pressed[c] / kSubsteps;
+            const float now = pressed[c] / float(parts);
             float &average = rested[c];
             average += (now - average) * .08f;
             // Taken into account between one solution and the next: changing
@@ -2431,7 +2609,7 @@ struct Structure::Impl
             if (state[size_t(i)] >= 0)
             {
                 Body &b = *bodies[size_t(state[size_t(i)])];
-                b.rigid->activate(true);
+                wake(b);
                 b.rigid->applyImpulse(vector(shove), vector(centre) - b.rigid->getCenterOfMassPosition());
                 limit(*b.rigid);
             }
@@ -2462,7 +2640,7 @@ struct Structure::Impl
         if (state[size_t(i)] >= 0)
         {
             auto &b = *bodies[size_t(state[size_t(i)])];
-            b.rigid->activate(true);
+            wake(b);
             b.rigid->applyImpulse(vector(direction * (amount * .06f)),
                                   vector(at) - b.rigid->getCenterOfMassPosition());
         }
@@ -2620,7 +2798,8 @@ void Structure::clear(Vec3 feet, Vec3 velocity)
     impl->world.contactTest(&probe, near);
     for (btRigidBody *b : near.touched)
     {
-        const float mass = 1 / b->getInvMass();
+        auto *body = static_cast<Impl::Body *>(b->getUserPointer());
+        const float mass = body ? body->mass : 1 / std::max(1e-6f, float(b->getInvMass()));
         if (mass > 9)
         {
             continue;
@@ -2631,7 +2810,7 @@ void Structure::clear(Vec3 feet, Vec3 velocity)
         const float have = vector(b->getLinearVelocity()).dot(out);
         if (along * .8f > have)
         {
-            b->activate(true);
+            body ? impl->wake(*body) : b->activate(true);
             b->applyCentralImpulse(vector((out * (along * .8f - have) + Vec3{0, .5f, 0}) * mass * (1 - mass / 14)));
         }
     }

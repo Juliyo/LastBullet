@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 using namespace lb;
@@ -80,7 +81,7 @@ int main(int argc, char **argv)
     };
     Structure::Told told;
     std::printf("%zu chunks, left alone\n", n);
-    run(5, true, told);
+    run(std::getenv("LB_WAIT") ? float(std::atof(std::getenv("LB_WAIT"))) : 5, true, told);
     std::vector<int> fallen(map.building.yaw.size());
     std::vector<float> load(map.building.yaw.size());
     int lost = 0;
@@ -122,7 +123,12 @@ int main(int argc, char **argv)
         }
     }
     check(lost == 0, "every building stands on its own");
+    if (std::getenv("LB_WAIT"))
+    {
+        return failures; // only that
+    }
 
+    std::vector<Vec3> was; // what still falls is seen where it was one packet ago
     auto same = [&](const Structure &x) {
         int off = 0;
         float far = 0;
@@ -130,7 +136,7 @@ int main(int argc, char **argv)
         {
             const int p = b.state(int(i)), q = x.state(int(i));
             off += (p < 0 || q < 0) ? p != q : false;
-            if (p >= 0 && q >= 0)
+            if (p >= 0 && q >= 0 && (was.empty() || distance(was[i], b.pose(int(i)).position) < .01f))
             {
                 far = std::max(far, distance(b.pose(int(i)).position, x.pose(int(i)).position));
             }
@@ -154,10 +160,19 @@ int main(int argc, char **argv)
         b.blast(targets[i], 4.8f);
         run(.3f, true, told);
     }
-    // What still falls is seen where it was one packet ago: compare at rest.
     run(22, true, told);
+    for (int more = 0; more < 20 && b.stats().awake > 0; more++)
+    {
+        run(2, true, told); // a large one may take longer to come to rest
+    }
+    for (size_t i = 0; i < n; i++)
+    {
+        was.push_back(b.state(int(i)) >= 0 ? b.pose(int(i)).position : Vec3{});
+    }
+    run(.04f, true, told);
     check(b.stats().standing < int(n) - 300, "a building without its foot comes down");
     check(same(m), "the client sees the same ruins");
+    was.clear();
     PhysicsWorld third(map);
     third.structure()->mirror();
     Structure::Told fresh;

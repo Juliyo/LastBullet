@@ -177,7 +177,7 @@ void readBuildings(MapData &map, const json &slabs, const json &sites)
     {
         map.building.yaw.push_back(yaw.get<float>());
     }
-    if (slabs.empty() || slabs.size() > 6000 || sites.empty() || sites.size() > 64)
+    if (slabs.empty() || slabs.size() > 12000 || sites.empty() || sites.size() > 64)
     {
         throw std::runtime_error("arena: invalid buildings");
     }
@@ -471,10 +471,14 @@ void readArena(MapData &map, const json &root, Arena arena)
     if (root.contains("slabs"))
     {
         readBuildings(map, root.at("slabs"), root.at("sites"));
+        for (const auto &g : root.value("grounds", json::array()))
+        {
+            map.building.grounds.push_back({g.at(0).get<float>(), g.at(1).get<float>(), g.at(2).get<float>(), g.at(3).get<float>()});
+        }
         for (const auto &p : map.props)
         {
             // Haneul stands on roofs, with nothing between them.
-            if (arena == Arena::Haneul && p.zone == "deck")
+            if (arena == Arena::Haneul && p.zone == "deck" && !root.contains("grounds"))
             {
                 const Vec3 a = p.colliderCenter - p.colliderHalf, b = p.colliderCenter + p.colliderHalf;
                 map.building.grounds.push_back({a.x, b.x, a.z, b.z});
@@ -746,7 +750,7 @@ MapData MapData::loadArena(const std::filesystem::path &assets, Arena arena)
     }
     const std::string id = arenaId(arena);
     return load(arena == Arena::Landing ? assets / "maps/landing.json"
-                                        : assets.parent_path() / "art" / id / (id + ".json"));
+                                        : assets.parent_path() / "art" / (arena == Arena::Haneul ? haneulFolder : id) / (id + ".json"));
 }
 
 std::filesystem::path findAssets()

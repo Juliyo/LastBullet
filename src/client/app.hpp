@@ -26,6 +26,7 @@ struct Options
     std::optional<Arena> arena;
     bool range = false;            // the training range instead of the menu
     bool proving = false;             // the demolition test instead of the menu
+    bool maquette = false;            // with it: walk through the plan of Haneul
     std::filesystem::path provingShots; // with it: capture its script here and exit
     std::filesystem::path rangeShots; // with range: capture its animations here and exit
 };
@@ -173,8 +174,16 @@ class Application
         const Structure *heard = nullptr; // and the building it counts from
         std::vector<Charge> charges;
         const Command *script = nullptr; // plays instead of the keyboard
+        // The walk through the plan.
+        bool flying = false;
+        Vec3 at;
+        int place = 0, scale = 1;
+        std::array<std::shared_ptr<const MapData>, 3> plans;
     } proving;
     void startProving();
+    void walkPlan(int size, Vec3 at);
+    void visit(int place);
+    void tourPlan();
     Vec3 provingStart() const;
     void provingInput();
     void provingKeep();

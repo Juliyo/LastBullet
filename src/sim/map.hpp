@@ -1,6 +1,7 @@
 #pragma once
 // Gameplay geometry, navigation and spawn points, shared by server and client.
 #include "sim/structure.hpp"
+#include <cstdlib>
 #include <array>
 #include <filesystem>
 #include <map>
@@ -211,6 +212,9 @@ struct Terrain
     explicit operator bool() const { return !heights.empty(); }
     float height(float x, float z) const;
 };
+
+// Where Haneul is read from: the walk through its plan has several sizes.
+inline std::string haneulFolder = std::getenv("LB_HANEUL") ? std::getenv("LB_HANEUL") : "haneul";
 
 struct MapData
 {

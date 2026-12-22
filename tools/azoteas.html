@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estudio de volúmenes</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e4ebf3;background:#101721;font:14px system-ui;overflow:hidden}
+canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab;background:radial-gradient(ellipse at center,#26344650,transparent 70%),linear-gradient(#829dd50b 1px,transparent 1px),linear-gradient(90deg,#829dd50b 1px,transparent 1px);background-size:auto,38px 38px,38px 38px}
+canvas:active{cursor:grabbing}header,section,footer{position:fixed;left:25px}header{top:26px;pointer-events:none}
+small{font: bold 11px monospace;letter-spacing:2px;color:#ffdc50}h1{font:italic 950 46px/1 system-ui;margin:6px 0;letter-spacing:-2px}
+section{top:144px;width:222px;background:#141e2bf5;border:1px solid #324050;padding:15px;border-radius:12px}
+nav{display:flex;gap:6px}button{background:#263444;color:inherit;font:600 13px system-ui;border:none;border-radius:6px;cursor:pointer;padding:9px;flex:auto}button:hover{background:#405269}button.on{color:#141c25;background:#ffdc50}
+label{display:block;margin:15px 0 6px}input{accent-color:#ffdc50;vertical-align:middle;margin:0 6px 0 0}input[type=range]{width:100%}output{float:right;color:#ffdc50}
+p,footer{font-size:12px;line-height:1.6;color:#acbbcc}p{border-top:1px solid #344250;padding-top:12px;margin:15px 0 0}footer{bottom:18px;pointer-events:none}
+aside{position:fixed;right:22px;bottom:20px;display:flex;gap:5px}aside button{font-size:19px;width:41px}
+@media(max-width:780px),(max-height:520px){header{top:12px;left:16px}h1{font-size:28px}header div,p,footer,aside{display:none}section{display:grid;grid-template-columns:1fr 1fr;gap:7px 16px;left:10px;bottom:10px;top:auto;width:calc(100% - 20px);padding:10px}label{margin:0}nav{grid-row:span 2}button{padding:5px}}
+</style>
+<canvas id="map"></canvas>
+<header><small>LASTBULLET / ESTUDIO 01</small><h1>AZOTEAS</h1><div>Volúmenes aproximados</div></header>
+<section><nav><button id="iso" class="on">3D</button><button id="topView">Planta</button><button id="reset">Centrar</button></nav>
+<label for="heightScale">Relieve <output id="pct">100 %</output></label><input id="heightScale" type="range" min="0" max="200" value="100">
+<label for="tower">Obra central <output id="rise">100 %</output></label><input id="tower" type="range" min="50" max="170" value="100">
+<label><input type="checkbox" id="links" checked>Resaltar puentes</label><label><input type="checkbox" id="base" checked>Ver bases</label>
+<p>Contornos según el plano aportado. Desniveles estimados por plantas. Sin escala métrica ni interiores.</p></section>
+<footer>Arrastra para girar &nbsp; · &nbsp; Botón derecho para desplazar &nbsp; · &nbsp; Rueda para acercar</footer>
+<aside><button id="minus" aria-label="Alejar">−</button><button id="plus" aria-label="Acercar">+</button></aside>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),canvas=$('map'),ctx=canvas.getContext('2d');
+const solids=[];
+function shape(h,points,kind=1,bottom=0){
+ const poly=[]; for(let i=0;i<points.length;i+=2)poly.push([points[i]-780,points[i+1]-1080]);
+ solids.push({h,poly,kind,bottom});
+}
+function box(x,y,X,Y,h,k,b){shape(h,[x,y,X,y,X,Y,x,Y],k,b)}
+function deck(...p){shape(0,p,0,-185)}
+function bridge(x,y,X,Y,h=0){box(x,y,X,Y,h,2,h-15)}
+// Coordenadas en píxeles de la referencia. Las alturas solo expresan relaciones visuales.
+deck(415,236,1021,236,1020,678,415,677);
+// Galerías comerciales y cubierta del atrio. Una planta equivale a 38 unidades gráficas estimadas.
+shape(114,[458,542,459,374,513,374,513,271,678,271,678,647,564,646]);
+box(571,350,678,616,123);box(622,296,678,355,123);
+// Alas opacas y galerías bajo el lucernario.
+box(678,271,993,330,136);
+box(678,582,995,647,136);
+box(678,330,712,582,136);
+for(const z of [38,76,114]){
+ shape(z,[712,330,940,330,940,361,744,361,744,551,940,551,940,582,712,582],1,z-5);
+}
+box(712,330,944,582,5);
+// Paños de vidrio en cubierta y fachada, con faldón inclinado.
+const glazing=[];
+function pane(a,b,c,d,shade){glazing.push([[a,b,c,d],shade])}
+const profile=[[712,136],[754,136],[796,136],[838,136],[880,136],
+ [912,125],[944,114],[944,76],[944,38],[944,5]];
+for(let j=0;j<9;j++){
+ const y=330+28*j;
+ for(let i=1;i<profile.length;i++){
+  const [x,z]=profile[i-1],[u,v]=profile[i];
+  pane([x,y,z],[u,y,v],[u,y+28,v],[x,y+28,z],i<=4?0x99def5:i<=6?0x68c5e8:0x449dc4);
+ }
+}
+deck(70,727,329,727,329,666,453,666,453,677,638,677,644,1037,507,1037,507,1057,466,1057,465,1096,377,1096,338,1057,68,1056);
+// Jardín a nivel del acceso. Galería abierta en tres lados, con la esquina ensanchada.
+shape(38,[70,727,342,727,342,760,155,760,155,810,101,810,100,1022,
+ 288,1024,288,1057,68,1056],1,32);
+box(288,1024,339,1057,38);
+box(71,728,155,810,32);
+for(const x of [180,249,324])box(x,728,x+13,759,32);
+for(const y of [843,906,971,1023])box(70,y,100,y+13,32);
+for(const x of [131,198,264])box(x,1025,x+13,1055,32);
+// Patio abierto residencial y pasarelas entre las dos alas.
+box(342,729,557,767,114);
+box(342,767,428,893,114);
+box(525,767,557,909,114);
+box(394,893,428,909,114);
+box(394,909,557,944,114);
+for(const z of [38,76,114])box(428,825,525,847,z,1,z-4);
+box(394,944,557,999,76);box(339,999,506,1057,38);
+deck(1117,373,1475,373,1475,627,1486,627,1484,921,1473,921,1473,985,1466,1011,1445,1033,1413,1044,1177,1043,1150,1034,1128,1011,1119,976,1120,638,1146,638,1144,487,1117,487);
+box(1118,374,1152,487,35);box(1152,374,1259,431,26);box(1159,381,1187,425,42);box(1376,374,1417,428,32);box(1417,374,1475,627,19);
+shape(38,[1152,638,1192,638,1192,627,1234,627,1234,641,1250,641,1250,627,1485,627,1484,921,1422,921,1422,1013,1351,1013,1351,892,1324,892,1324,798,1152,798]);
+shape(76,[1192,641,1469,643,1467,906,1417,906,1417,958,1377,958,1376,981,1363,981,1363,882,1336,882,1336,746,1323,746,1323,753,1192,759]);
+box(1204,716,1219,745,107);box(1219,693,1258,745,114);box(1344,688,1463,871,114);
+box(1356,702,1449,780,120);box(1356,794,1449,860,120);
+
+deck(585,1122,1278,1122,1278,1216,1143,1351,1019,1351,1019,1391,957,1391,957,1404,691,1404,691,1390,678,1390,585,1296,585,1288,577,1288,533,1240,585,1186);
+shape(114,[617,1178,803,1176,803,1367,724,1367,617,1260]);box(748,1228,803,1285,139);
+shape(114,[803,1123,941,1123,941,1256,1023,1258,1019,1390,803,1392]);
+box(803,1337,846,1392,138);box(980,1338,1019,1390,138);box(1023,1259,1133,1350,76);box(1076,1220,1129,1277,100);
+deck(592,1652,1018,1652,1018,1895,991,1922,744,1923,744,1939,575,1939,575,1768,592,1768);
+box(592,1652,800,1762,114);
+// Esquina de la clínica, una planta por encima de la cubierta principal.
+box(575,1768,744,1939,114+38);
+shape(114,[800,1652,960,1652,960,1767,1018,1767,1018,1799,965,1799,965,1922,744,1922,744,1762,800,1762]);
+box(960,1652,1018,1709,38);box(960,1709,1018,1767,76);box(779,1867,814,1922,138);
+// Terraza exterior y galería cubierta a la altura de la primera planta.
+bridge(690,1404,812,1652);
+bridge(912,1391,958,1652);
+box(912,1391,958,1652,38,2,33);
+for(const y of [1391,1455,1519,1583,1647]){
+ box(912,y,916,y+5,33);box(954,y,958,y+5,33);
+}
+bridge(603,1037,625,1122);bridge(1232,1043,1254,1122);bridge(1020,643,1121,667);
+for(let y of [376,455,533])bridge(1064,y,1114,y+66,26);
+// Obra central. Un solo fuste escalonado, con el retranqueo oeste y el ala sur.
+const towerStart=solids.length;
+// El vacío en L atraviesa tanto la base como los forjados. La franja oeste
+// cierra el perímetro sin cruzar la abertura.
+const footprint=[646,686,1010,686,1010,881,1094,881,1094,1096,879,1096,
+ 879,1011,646,1011,646,891,748,891,748,809,842,809,842,747,646,747];
+shape(275,footprint,0,-185);
+shape(284,footprint,1,275);
+box(646,747,696,891,275,0,-185);
+box(646,747,696,891,284,1,275);
+// La planta intermedia rodea el espacio abierto. El ala oeste tiene tres niveles.
+function slab(z,...p){shape(z,p,1,z-7)}
+slab(322,646,686,1010,686,1010,765,960,765,960,746,842,746,842,747,
+ 696,747,696,891,646,891);
+slab(322,878,746,923,746,923,765,1010,765,1010,881,1094,881,1094,1096,
+ 879,1096,879,1011,646,1011,646,891,708,891,708,918,758,918,758,891,
+ 845,891,845,871,878,871);
+slab(360,646,891,708,891,708,918,758,918,758,891,879,891,879,1011,646,1011);
+slab(360,878,746,923,746,923,765,1010,765,1010,881,902,881,902,803,878,803);
+// Pilares de borde y apoyos de las losas. El espacio central queda descubierto.
+for(const [x,y,top] of [
+ [651,690,332],[713,690,332],[779,690,332],[843,690,332],[915,690,332],[996,690,332],
+ [682,759,332],[682,822,332],[754,814,332],[848,793,332],
+ [651,895,373],[651,998,373],[712,998,373],[787,998,373],[866,998,373],
+ [761,895,373],[866,895,373],[884,751,373],[995,769,373],[995,865,373],
+ [910,866,373],[1081,886,336],[1081,949,336],[1081,1015,336],[1081,1083,336],
+ [1014,1083,336],[949,1083,336],[885,1083,336],[980,962,336],[921,939,336]
+])box(x,y,x+8,y+8,top,1,284);
+// Tramos en los huecos de los forjados.
+function stairs(x,y,z,axis,run,width){
+ for(let i=0;i<12;i++){
+  const a=run*i/12,b=run*(i+1)/12;
+  if(axis==='x')box(x+a,y,x+b,y+width,z+38*(i+1)/12,1,z);
+  else box(x,y+a,x+width,y+b,z+38*(i+1)/12,1,z);
+ }
+}
+stairs(818,834,284,'y',57,27);
+stairs(878,803,322,'y',67,24);
+stairs(708,891,284,'x',50,13);
+box(758,891,779,918,322,1,315);
+for(let i=0;i<12;i++)box(758-50*(i+1)/12,905,758-50*i/12,918,322+38*(i+1)/12,1,322);
+box(818,911,846,973,375,1,360);
+const towerParts=new Set(solids.slice(towerStart));
+// Proyección ortográfica y rasterización por líneas con búfer de profundidad.
+let angle,pitch,zoom,dx,dy,pending=false;
+function home(plan=false){
+ angle=plan?0:-.55;pitch=plan?Math.PI/2:.74;zoom=1;dx=dy=0;refresh()
+}
+function refresh(){if(!pending){pending=true;requestAnimationFrame(draw)}}
+function draw(){
+ pending=false;
+ const w=innerWidth,h=innerHeight,mobile=w<=780||h<=520;
+ const d=Math.min(devicePixelRatio*1.5,2,Math.sqrt(4000000/(w*h)));
+ const W=canvas.width=Math.round(w*d),H=canvas.height=Math.round(h*d);
+ const img=ctx.createImageData(W,H),pix=new Uint32Array(img.data.buffer),depth=new Float32Array(W*H).fill(-Infinity);
+ const c=Math.cos(angle),s=Math.sin(angle),a=Math.sin(pitch),b=Math.cos(pitch),relief=+$('heightScale').value/100;
+ $('pct').textContent=Math.round(relief*100)+' %';
+ $('topView').classList.toggle('on',b<.001);$('iso').classList.toggle('on',b>=.001);
+ const faces=[],bounds=[Infinity,Infinity,-Infinity,-Infinity];
+ function project([x,y],z){
+ const v=x*s+y*c,u=x*c-y*s,t=v*a-z*b;
+ bounds[0]=Math.min(bounds[0],u);bounds[1]=Math.min(bounds[1],t);
+ bounds[2]=Math.max(bounds[2],u);bounds[3]=Math.max(bounds[3],t);
+ return [u,t,v*b+z*a]
+ }
+ const color=(rgb,f)=>{const channel=i=>Math.min(255,Math.round((rgb>>i&255)*f));return (255<<24)|(channel(16))|(channel(8)<<8)|(channel(0)<<16)};
+ const ratio=+$('tower').value/100;
+ $('rise').textContent=Math.round(ratio*100)+' %';
+ for(const part of solids){
+ const {h:z,poly,kind,bottom}=part;
+ const level=v=>relief*(v+(towerParts.has(part)?Math.min(275,Math.max(0,v))*(ratio-1):0));
+ const hi=poly.map(p=>project(p,level(z))),lo=poly.map(p=>project(p,level(kind===0&&!$('base').checked?-10:bottom)));
+ const rgb=kind===2&&$('links').checked?0xffd64b:kind===0?0x8ca5ba:0xc9d9e5;
+ for(let i=0;i<hi.length;i++){
+ const j=(i+1)%hi.length,vx=poly[j][0]-poly[i][0],vy=poly[j][1]-poly[i][1];
+ const light=(vx*.54-vy*.84)/Math.hypot(vx,vy);
+ faces.push([[hi[i],hi[j],lo[j],lo[i]],color(rgb,(kind===0?.45:.64)+.19*light)])
+ }
+ const brightness=towerParts.has(part)?(z<322?.74:z<360?.91:1.07):(kind===1?.93+.001*Math.min(z,150):1);
+ faces.push([hi,color(rgb,brightness)])
+ }
+ // El vidrio se compone sobre los sólidos después de comprobar la profundidad.
+ for(const [corners,tint] of glazing){
+  faces.push([corners.map(([x,y,z])=>project([x-780,y-1080],z*relief)),color(tint,1),true])
+ }
+ const [l,t,r,f]=bounds,pad=mobile?0:245;
+ const k=.90*d*zoom*Math.min((w-pad)/(r-l),(h-(mobile?154:50))/(f-t));
+ const ox=((w+pad)/2+dx)*d-(l+r)*k/2,oy=(h/2+dy-(mobile?22:0))*d-(t+f)*k/2;
+ for(const [face,fill,glass] of faces){
+ const p=face.map(([x,y,z])=>[x*k+ox,y*k+oy,z*k]);
+ const ys=p.map(v=>v[1]),start=Math.ceil(Math.min(...ys)),end=Math.ceil(Math.max(...ys));
+ for(let y=Math.max(0,start);y<Math.min(H,end);y++){
+ const hits=[];
+ for(let i=0;i<p.length;i++){
+ const A=p[i],B=p[(i+1)%p.length];if((A[1]>y)===(B[1]>y))continue;
+ const q=(y-A[1])/(B[1]-A[1]);hits.push([A[0]+q*(B[0]-A[0]),A[2]+q*(B[2]-A[2])])
+ }
+ hits.sort((a,b)=>a[0]-b[0]);
+ for(let j=1;j<hits.length;j+=2){
+ const [x0,z0]=hits[j-1],[x1,z1]=hits[j],slope=(z1-z0)/(x1-x0);
+ for(let x=Math.max(0,Math.ceil(x0));x<Math.min(W,x1);x++){
+ const i=y*W+x,z=z0+(x-x0)*slope;if(z<depth[i]-.0001)continue;
+ depth[i]=z;
+ const edge=x-x0<.56*d||x1-x<.56*d||y-start<.5*d||end-y<=.5*d;
+ if(glass){
+  const back=pix[i]||0xff34271e;
+  pix[i]=edge?0xff956b45:(0xff000000|(((fill&0xfefefe)>>>1)+((fill&0xfcfcfc)>>>2)+((back&0xfcfcfc)>>>2)));
+ }else pix[i]=edge?0xff514031:fill
+ }
+ }
+ }
+ }
+ ctx.putImageData(img,0,0)
+}
+const pts=new Map();
+canvas.oncontextmenu=e=>e.preventDefault();
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pts.set(e.pointerId,e)};
+canvas.onlostpointercapture=e=>pts.delete(e.pointerId);
+function scale(q,x=innerWidth/2,y=innerHeight/2){
+ const newZoom=Math.min(9,Math.max(.35,zoom*q)),factor=newZoom/zoom;
+ const mobile=innerWidth<=780||innerHeight<=520;
+ dx+=(x-innerWidth/2-(mobile?0:122.5)-dx)*(1-factor);
+ dy+=(y-innerHeight/2+(mobile?22:0)-dy)*(1-factor);
+ zoom=newZoom;refresh()
+}
+canvas.onpointermove=e=>{
+ const prev=pts.get(e.pointerId);if(!prev)return;
+ const x=e.clientX-prev.clientX,y=e.clientY-prev.clientY;
+ pts.set(e.pointerId,e);
+ if(pts.size===2){
+ const o=[...pts.values()].find(p=>p!==e),dist=p=>Math.hypot(p.clientX-o.clientX,p.clientY-o.clientY);
+ scale(dist(e)/Math.max(1,dist(prev)),(e.clientX+o.clientX)/2,(e.clientY+o.clientY)/2);dx+=x/2;dy+=y/2
+ }else if(e.buttons===2||e.shiftKey||e.buttons===4){dx+=x;dy+=y}
+ else{angle+=x*.007;pitch=Math.max(.08,Math.min(Math.PI/2,pitch+y*.006))}
+ refresh()
+};
+canvas.onwheel=e=>{e.preventDefault();scale(Math.exp(-e.deltaY*.0012),e.clientX,e.clientY)};
+$('iso').onclick=()=>home();$('topView').onclick=()=>home(true);
+$('reset').onclick=()=>{dx=dy=0;zoom=1;refresh()};
+$('plus').onclick=()=>scale(1.25);$('minus').onclick=()=>scale(.8);
+onresize=oninput=refresh;home();
+</script></html>
+
+
+
+

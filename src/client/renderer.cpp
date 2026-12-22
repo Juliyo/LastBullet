@@ -62,7 +62,7 @@ std::string cityPart(const Frame &f, const std::string &name)
         {
             if (name.starts_with(own) && name != "Station")
             {
-                return "art/haneul/" + name + ".glb";
+                return "art/" + haneulFolder + "/" + name + ".glb";
             }
         }
     }
@@ -2816,7 +2816,7 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
         std::copy_n(std::array{.36f, .47f, .66f}.data(), 3, skyAmbient);
         std::copy_n(std::array{.36f, .34f, .32f}.data(), 3, groundAmbient);
         std::copy_n(std::array{.62f, .76f, .93f}.data(), 3, fogColor);
-        fogDensity = .0019f;
+        fogDensity = haneulFolder == "haneul" ? .0019f : .0005f; // the plan is seen whole
         cloudTop = -44;
     }
     if (f.map->arena == Arena::Proving)

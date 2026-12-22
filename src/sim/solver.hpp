@@ -19,6 +19,7 @@ struct System
     std::vector<const float *> block; // and how their movement pushes it
     std::vector<float> diagonal, inverse;
     std::vector<float> x, r, z, p, q;
+    std::vector<float> weight; // what an error in each chunk counts
     float rz = 0, scale = 1, residual = 1;
 
     void resize(int n)
@@ -29,6 +30,7 @@ struct System
         block.clear();
         diagonal.assign(size_t(n) * kBlock, 0.f);
         inverse.resize(diagonal.size());
+        weight.assign(size_t(n), 1.f);
         for (auto *v : {&x, &r, &z, &p, &q})
         {
             v->assign(size_t(n) * kWide, 0.f);
@@ -79,7 +81,8 @@ struct System
     Lane whole{};
     for (int i = 0; i < s.size; i++)
     {
-        whole += lane(s.r, i) * lane(s.r, i);
+        const Lane f = lane(s.r, i) * s.weight[size_t(i)];
+        whole += f * f;
     }
     s.scale = std::max(1e-9f, sum(whole));
     if (!blank)
@@ -116,7 +119,8 @@ struct System
             lane(s.x, i) += lane(s.p, i) * alpha;
             const Lane r = lane(s.r, i) - lane(s.q, i) * alpha;
             lane(s.r, i) = r;
-            left += r * r;
+            const Lane e = r * s.weight[size_t(i)];
+            left += e * e;
         }
         s.residual = __builtin_sqrtf(sum(left) / s.scale);
         if (s.residual < goal)

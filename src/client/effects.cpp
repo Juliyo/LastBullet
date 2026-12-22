@@ -1208,7 +1208,7 @@ void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> p
         }
         flush();
     }
-    if (screen.id && map.arena == Arena::Haneul)
+    if (screen.id && map.arena == Arena::Haneul && haneulFolder == "haneul")
     {
         batch(screen, 1.5f);
         for (int i = 0; i < squadCount(map.arena); i++)
