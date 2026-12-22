@@ -76,7 +76,7 @@ void Settings::load()
     {
         game.mode = GameMode::Heist;
     }
-    else if (game.mode == GameMode::Heist)
+    else if (game.mode == GameMode::Heist && !heistArena(arena))
     {
         arena = Arena::Distrito;
     }

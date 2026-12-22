@@ -64,6 +64,11 @@ struct Blueprint
     std::vector<Slab> slabs;
     std::vector<float> yaw; // of each site, radians: the way its walls run
     float ground = 0; // what touches this height stands on the foundations
+    // Where there is ground at all, {x0, x1, z0, z1}; with none, everywhere.
+    // What falls beside it is lost.
+    std::vector<std::array<float, 4>> grounds = {};
+    // Solid tops, {x0, x1, z0, z1, height}, that also hold what is built on them.
+    std::vector<std::array<float, 5>> raised = {};
 };
 
 class Structure
@@ -131,6 +136,10 @@ class Structure
 
     void rebuild(); // as new
     void step(float dt);
+    // The same in pieces: each call does one, and says whether there are more.
+    bool stepSome(float dt);
+    // From now on pose() shows the last step, on its way from the one before.
+    void present();
     // An explosion: the chunks nearest to it are ground to dust, those around
     // are thrown, and the bonds further out are weakened.
     void blast(Vec3 at, float radius, float power = 1);
@@ -149,13 +158,14 @@ class Structure
     const btCollisionShape *shape(int chunk) const;
     // How many times anything has changed state: compare it to know.
     uint64_t changes() const;
+    uint32_t era() const; // how many times it has been built
     // The same for all that can be seen of one site: it moves on every step in
-    // which something of it may have changed.
+    // which something of it may have changed. With -1, of all of them.
     uint32_t stamp(int site) const;
     float damage(int chunk) const; // 0 whole, 1 about to come apart
     float coat(int chunk) const;   // how much rubble has fallen on it
     float load(int chunk) const;   // of its worst bond, 1: about to break
-    Pose pose(int chunk, float alpha = 1) const;
+    Pose pose(int chunk, float alpha = 1) const; // below 1: between the two last steps presented
     std::vector<Bar> bars() const;
     Stats stats() const;
     // The rubble on the ground: small parts do not stay, they add to it. A grid
@@ -172,6 +182,7 @@ class Structure
         std::vector<uint32_t> tiles;
     };
     const Mound &mound() const;
+    float peak() const; // the top of the highest rubble on the ground
     // Over the network. The server's structure is the only one simulated; the
     // clients' mirror it. `Told` is what the listeners know so far.
     struct Told

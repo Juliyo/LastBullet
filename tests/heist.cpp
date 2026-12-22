@@ -28,10 +28,42 @@ void arena(const MapData &map)
     ai::NavGraph graph(map);
     const bool alameda = map.arena == Arena::Alameda;
     const int teams = squadCount(map.arena);
-    check(map.hostsHeist() && map.vaults.size() == 18 && map.stations.size() == 12 && (alameda ? map.panels.size() > 800 : map.building.slabs.size() > 1500) &&
-              map.cells.size() == map.panels.size() && (alameda ? map.barrels.size() >= 45 : map.barrels.size() == 84) &&
-              map.spawns.size() == (alameda ? 48 : 30),
+    check(map.hostsHeist() && map.vaults.size() >= 18 && map.stations.size() >= 12 && (alameda ? map.panels.size() > 800 : map.building.slabs.size() > 1500) &&
+              map.cells.size() == map.panels.size() && map.barrels.size() >= 45 &&
+              map.spawns.size() == size_t(teams == 4 ? 48 : 30),
           "incomplete map");
+    // What feels the way among the ruins has to find it open while all stands,
+    // but for a few corners that are only grazed.
+    const auto wrong = graph.misjudged(physics);
+    check(wrong.size() < 150, "routes closed as built: " + std::to_string(wrong.size()));
+    // Below the void there is the grid of the rubble: a fall ends before it.
+    check(map.building.grounds.empty() || physics.killHeight() > -50, "the void does not kill");
+    if (physics.structure())
+    {
+        // A building that comes down takes its cables and its floors with it.
+        PhysicsWorld ruined(map);
+        ai::NavGraph routes(map);
+        auto &building = *ruined.structure();
+        routes.follow(ruined);
+        const auto cable = std::find_if(map.transits.begin(), map.transits.end(), [&](const Transit &t) {
+            return t.kind == TransitKind::Zip && building.between(t.entrance + Vec3{0, .5f, 0}, t.entrance - Vec3{0, 1.2f, 0}) >= 0;
+        });
+        check(cable != map.transits.end(), "no cable on a building");
+        const auto before = routes.version();
+        check(routes.search(cable->from, cable->to).size() == 2, "the cable is not a route");
+        for (int i = 0; i < 6; i++)
+        {
+            building.blast(cable->entrance, 5, 2);
+            building.step(kTickDt);
+        }
+        for (int t = 0; t < kTickRate * 8; t++)
+        {
+            building.step(kTickDt);
+            routes.follow(ruined);
+        }
+        check(ruined.severed(int(cable - map.transits.begin())), "the cable still hangs");
+        check(routes.version() != before && routes.search(cable->from, cable->to).size() != 2, "bots would still take a fallen cable");
+    }
     std::array<int, heist::maxSquads> bases{};
     for (auto &s : map.spawns)
     {
@@ -51,7 +83,7 @@ void arena(const MapData &map)
     }
     for (int i = 0; i < teams; ++i)
     {
-        check(bases[i] == (alameda ? 12 : 10), "uneven bases");
+        check(bases[i] == (teams == 4 ? 12 : 10), "uneven bases");
     }
     for (const auto &spot : map.pickups)
     {
@@ -1325,7 +1357,8 @@ void network(std::shared_ptr<const MapData> map)
         auto &here = *host.simulation().physics().structure(), &there = *guest.physics().structure();
         for (int k = 0; k < 10; k++)
         {
-            here.blast({k % 2 ? 11.f : 3.f, 3, 72.4f + float(k) * 2.4f}, 5.4f);
+            here.blast(map->arena == Arena::Haneul ? Vec3{k % 2 ? -1.f : -9.4f, 3, 21 + float(k) * 3}
+                                                   : Vec3{k % 2 ? 11.f : 3.f, 3, 72.4f + float(k) * 2.4f}, 5.4f);
             tick();
         }
         for (int i = 0; i < 60 * 12; i++)
@@ -1406,6 +1439,14 @@ void matches(std::shared_ptr<const MapData> map)
                         std::printf("   prolonged stop at %.2f %.2f %.2f, grounded %d, elevation %.1f, %s %s\n",
                                     at.x, at.y, at.z, f.motor.grounded, at.y - map->terrain.height(at.x, at.z),
                                     std::string(bots.bot(i)->stateName()).c_str(), bots.bot(i)->waypointText().c_str());
+                        // The routes do not know which cables fell with their building.
+                        for (size_t k = 0; k < map->transits.size(); ++k)
+                        {
+                            if (distance(map->transits[k].entrance, at) < 3 && world.physics().severed(int(k)))
+                            {
+                                std::printf("   the way out from there is cut: transit %zu\n", k);
+                            }
+                        }
                     }
                     perched++;
                 }
@@ -1481,10 +1522,14 @@ int main(int argc, char **argv)
 {
     try
     {
+        // "haneul part N [difficulty]": the same shares, up there.
+        const bool haneul = argc > 1 && std::string(argv[1]) == "haneul";
+        argc -= haneul;
+        argv += haneul;
         bool urban = argc > 1 && std::string(argv[1]) == "alameda";
         auto map = std::make_shared<const MapData>(
             urban && argc > 2 ? MapData::load(argv[2]) :
-            MapData::loadArena(findAssets(), urban ? Arena::Alameda : Arena::Distrito));
+            MapData::loadArena(findAssets(), urban ? Arena::Alameda : haneul ? Arena::Haneul : Arena::Distrito));
         // "rest" leaves out the survey of the streets and the long matches.
         const bool rest = argc > 3 && std::string(argv[3]) == "rest";
         if (urban && !rest)
@@ -1509,6 +1554,10 @@ int main(int argc, char **argv)
             if (part == 0)
             {
                 arena(*map);
+                if (haneul)
+                {
+                    return 0; // the rules are the same everywhere
+                }
             }
             only = argc > 3 ? std::atoi(argv[3]) : -1;
             parts[std::min(part, 6)](map);

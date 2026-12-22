@@ -40,6 +40,7 @@ class SensoryMemory
         float lastSensed = -1e9f, becameVisible = -1e9f, lastVisible = -1e9f;
         Vec3 lastPosition;
         bool withinFov = false, shootable = false;
+        bool open = false; // nothing in between, at the last look
     };
     explicit SensoryMemory(float span) : span(span)
     {
@@ -83,7 +84,7 @@ class BotState
 class Bot
 {
   public:
-    Bot(int slot, Difficulty difficulty, const NavGraph &graph, uint32_t seed);
+    Bot(int slot, Difficulty difficulty, NavGraph &graph, uint32_t seed);
     Command think(const World &world);
     void onEvent(const World &world, const GameEvent &e);
 
@@ -148,7 +149,9 @@ class Bot
   private:
     int slot;
     BotProfile profile;
-    const NavGraph &graph;
+    NavGraph &graph;
+    float planAgain = 0;       // after finding no way at all, not to insist on every tick
+    uint32_t routeVersion = 0; // of the graph when the way was last checked
     Random rng;
     FuzzyModule fm;
     SensoryMemory memory{8.f};
@@ -217,11 +220,14 @@ class BotDirector
     }
     void observe(const World &world, const std::vector<GameEvent> &events);
     void drive(World &world);
+    // The same in pieces: each call does a little, until it returns false.
+    bool driveSome(World &world);
     const Bot *bot(int slot) const;
 
   private:
     NavGraph graph;
     Difficulty difficulty;
     std::map<int, std::unique_ptr<Bot>> bots;
+    int next = -2; // the slot to go on from; -2: the graph first
 };
 } // namespace lb::ai

@@ -1,3 +1,4 @@
+#include "core/profile.hpp"
 #include "sim/world.hpp"
 #include <stdexcept>
 
@@ -1433,7 +1434,11 @@ void World::step()
     if (m.phase == Phase::Playing)
     {
         updateProjectiles();
-        updateBuilding();
+        unsettled_ = true;
+        if (!later_)
+        {
+            settle();
+        }
     }
     if (m.phase == Phase::Playing && m.mode == GameMode::Core)
     {

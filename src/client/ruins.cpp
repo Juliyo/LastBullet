@@ -437,6 +437,11 @@ void Ruins::pile(const Structure &structure)
                     auto corner = [&](int di, int dj) {
                         return Vec3{from.x + float(i0 + i + di) * step, 0, from.z + float(j0 + j + dj) * step};
                     };
+                    if (std::min({smooth(i0 + i, j0 + j), smooth(i0 + i + 1, j0 + j), smooth(i0 + i, j0 + j + 1),
+                                  smooth(i0 + i + 1, j0 + j + 1)}) < -1)
+                    {
+                        continue; // past the edge of the ground
+                    }
                     flat.quad(corner(0, 0), corner(0, 1), corner(1, 1), corner(1, 0), still, kHeapKind);
                 }
             }
@@ -471,34 +476,44 @@ void Ruins::track(size_t index, const Structure &structure, float dt, float alph
 {
     Part &part = parts[index];
     const bool furniture = index + 1 == parts.size();
-    if (!furniture)
-    {
-        const uint32_t stamp = structure.stamp(int(index));
-        // One more look after the last change: what moved has come to rest.
-        part.look = stamp != part.stamp ? 3 : part.look - 1;
-        part.stamp = stamp;
-        part.look = part.look < -1 ? -1 : part.look;
-    }
+    // What can change does so once a tick; in between, only what is in the air
+    // has to be moved along.
+    const uint32_t stamp = furniture ? structure.stamp(-1) : structure.stamp(int(index));
+    const bool news = stamp != part.stamp || part.look < 0;
+    part.stamp = stamp;
+    part.look = news ? 0 : part.look + 1;
     bool moved = false;
-    if (furniture || part.look >= 0)
+    if (news)
     {
-        bool broken = false;
+        part.broken = false;
+        part.movers.clear();
         for (int i : part.chunks)
         {
             const Vec3 centre = structure.chunks()[size_t(i)].centre;
             const int state = structure.state(i);
-            broken |= state != Structure::Standing;
+            part.broken |= state != Structure::Standing;
             if (state == Structure::Gone)
             {
                 moved |= write(i, Mat3{}, {0, 0, 0}, {0, -500, 0}, centre, {});
                 continue;
+            }
+            if (state >= 0)
+            {
+                part.movers.push_back(i);
             }
             const auto p = structure.pose(i, alpha);
             // Its lights go out as it falls.
             moved |= write(i, p.basis, {1, 1, 1}, p.position, centre,
                            {structure.damage(i), structure.load(i), state >= 0 && !furniture ? -1.f : 0.f, structure.coat(i)});
         }
-        part.broken = broken;
+    }
+    else if (part.look < 40)
+    {
+        for (int i : part.movers)
+        {
+            const auto p = structure.pose(i, alpha);
+            moved |= write(i, p.basis, {1, 1, 1}, p.position, structure.chunks()[size_t(i)].centre, texels[size_t(i * 4 + 3)]);
+        }
     }
     const bool rested = part.rest > .7f;
     part.rest = moved ? 0 : part.rest + dt;

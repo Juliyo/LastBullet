@@ -30,7 +30,7 @@ Color squadColor(int squad)
 // Floors of 8 m with a plan each; zero for a single one.
 int floorsOf(const MapData &map)
 {
-    return map.arena == Arena::Alameda ? 6 : map.arena == Arena::Vertice ? 5 : map.arena == Arena::Distrito ? 6 : 0;
+    return map.arena == Arena::Alameda ? 6 : map.arena == Arena::Vertice ? 5 : map.arena == Arena::Distrito ? 6 : map.arena == Arena::Haneul ? 8 : 0;
 }
 constexpr const char *kDifficulties[] = {"Fácil", "Media", "Difícil", "Pesadilla"};
 // Weapon icons inside LastBulletHUD2.png (pistol, assault, sniper, rocket launcher).
@@ -1142,7 +1142,30 @@ Texture floorPlan(const MapData &map, int deck)
             }
         }
     }
-    for (const auto &p : map.props)
+    // The buildings that can fall are not among the props.
+    auto blocks = map.props;
+    for (const auto &s : map.building.slabs)
+    {
+        if (s.loose)
+        {
+            continue;
+        }
+        const Vec3 n = s.u.cross(s.v);
+        Prop p;
+        p.zone = n.y > .5f ? "deck" : "wall";
+        p.basis = Mat3{};
+        for (int k = 0; k < 3; k++)
+        {
+            const Vec3 axis = k == 0 ? s.u : k == 1 ? s.v : n;
+            p.basis.m[0][k] = axis.x;
+            p.basis.m[1][k] = axis.y;
+            p.basis.m[2][k] = axis.z;
+        }
+        p.colliderHalf = Vec3{s.width, s.height, s.depth} * .5f;
+        p.colliderCenter = s.corner + s.u * p.colliderHalf.x + s.v * p.colliderHalf.y + n * p.colliderHalf.z;
+        blocks.push_back(std::move(p));
+    }
+    for (const auto &p : blocks)
     {
         const auto &h = p.colliderHalf;
         if (std::min({h.x, h.y, h.z}) < .005f)
@@ -1189,7 +1212,7 @@ Texture floorPlan(const MapData &map, int deck)
                 }
                 if (hi >= lo && lo < cut)
                 {
-                    if (vertical && p.zone != "deck" && p.zone != "ramp" && !(map.terrain && p.zone == "slab"))
+                    if (vertical && p.zone != "deck" && p.zone != "shaft" && p.zone != "ramp" && !(map.terrain && p.zone == "slab"))
                     {
                         hi = upper + 1;
                     }
@@ -2089,14 +2112,16 @@ Texture Interface::billboard(const HudInfo *h, float time)
         const int leader = l.leader();
         for (int i = 0; i < l.squads; i++)
         {
-            const float x = 16 + float(i) * 414;
+            // Three wide ones, or four with less room.
+            const float each = l.squads > 3 ? 310.f : 414.f, wide = each - 10;
+            const float x = 16 + float(i) * each;
             const Color tone = squadColor(i);
-            DrawRectangleRec({x, 18, 404, 206}, {14, 22, 50, 255});
-            DrawRectangleRec({x, 18, 404, 12}, tone);
-            DrawRectangleRec({x, 214, 404 * std::clamp(float(l.cash[size_t(i)]) / float(std::max(1, s.match.goal())),
+            DrawRectangleRec({x, 18, wide, 206}, {14, 22, 50, 255});
+            DrawRectangleRec({x, 18, wide, 12}, tone);
+            DrawRectangleRec({x, 214, wide * std::clamp(float(l.cash[size_t(i)]) / float(std::max(1, s.match.goal())),
                                                        0.f, 1.f), 10}, tone);
-            text(heist::names[i], x + 202, 76, 30, WHITE, .5f, 3);
-            text(money(l.cash[size_t(i)]), x + 202, 146, 64, tone, .5f, 1);
+            text(heist::names[i], x + wide / 2, 76, l.squads > 3 ? 25.f : 30.f, WHITE, .5f, l.squads > 3 ? 1.5f : 3.f);
+            text(money(l.cash[size_t(i)]), x + wide / 2, 146, l.squads > 3 ? 54.f : 64.f, tone, .5f, 1);
             if (leader == i)
             {
                 DrawTriangle({x + 20, 52}, {x + 32, 76}, {x + 44, 52}, {255, 206, 90, 255});
@@ -2127,7 +2152,7 @@ Texture Interface::billboard(const HudInfo *h, float time)
     else
     {
         text("LASTBULLET", w * .5f, 158, 168, WHITE, .5f, 12);
-        text("ATRACO EN DISTRITO", w * .5f, 296, 62, cyan, .5f, 9);
+        text(h && h->map->arena == Arena::Distrito ? "ATRACO EN DISTRITO" : "ATRACO", w * .5f, 296, 62, cyan, .5f, 9);
     }
     EndTextureMode();
     return board.texture;
@@ -2277,7 +2302,7 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
                 auto &player = h->state->fighters[size_t(h->local)];
                 deck = 1 + std::clamp(int(std::round(player.motor.position.y / 8)), 0, floors - 1);
             }
-            const size_t first = h->map->arena == Arena::Alameda ? 11 : h->map->arena == Arena::Distrito ? 5 : 0;
+            const size_t first = h->map->arena == Arena::Haneul ? 18 : h->map->arena == Arena::Alameda ? 11 : h->map->arena == Arena::Distrito ? 5 : 0;
             auto &plan = plans[first + size_t(deck)];
             if (!plan.id)
             {
@@ -2495,7 +2520,7 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
         c.text("Mapa", 80, 317, 22, muted);
         for (int i = 0; i < kArenaCount; i++)
         {
-            if (c.button(arenaName(Arena(i)), 195 + 91 * float(i), 298, 87, 38, settings.arena == Arena(i), true))
+            if (c.button(arenaName(Arena(i)), 195 + 84 * float(i), 298, 81, 38, settings.arena == Arena(i), true))
             {
                 settings.arena = Arena(i);
                 if (settings.arena == Arena::Alameda)
@@ -2520,7 +2545,7 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
             c.stepper("Modo", modeTitle(GameMode(mode)), mode, 0, 3, 360);
             if (GameMode(mode) == GameMode::Heist && game.mode != GameMode::Heist)
             {
-                settings.arena = Arena::Distrito;
+                settings.arena = heistArena(settings.arena) ? settings.arena : Arena::Distrito;
                 game.bots = capacity(GameMode::Heist, settings.arena) - 1;
             }
         }
@@ -2535,7 +2560,7 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
                   : coreMode ? std::to_string(game.fragLimit * core::goalScale) + " puntos"
                              : std::to_string(game.fragLimit) + " bajas",
                   game.fragLimit, 5, 50, 489, 5);
-        c.text(settings.arena == Arena::Alameda    ? "Cuatro escuadras de tres. Roba el botín y defiéndelo."
+        c.text(squads && squadCount(settings.arena) == 4 ? "Cuatro escuadras de tres. Roba el botín y defiéndelo."
                : squads                           ? "Tres escuadras de tres. Roba el botín y defiéndelo."
                : coreMode                         ? "Llévalo para puntuar. Cada baja evita que explote."
                : mode                             ? "Cada baja cambia tu arma. Conservas el progreso."

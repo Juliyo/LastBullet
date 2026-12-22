@@ -223,11 +223,17 @@ void SensoryMemory::updateVision(const World &world, int self, float now, float 
         const auto &o = s.fighters[size_t(i)];
         if (i == self || !o.alive() || s.allied(self, i))
         {
-            r.withinFov = r.shootable = false;
+            r.withinFov = r.shootable = r.open = false;
             continue;
         }
         Vec3 to = o.chest() - eye;
-        bool visible = world.physics().lineOfSight(eye, o.chest()) || world.physics().lineOfSight(eye, o.eye());
+        // Each of them every third tick, in turns, 50 ms late at the most,
+        // where the thousands of pieces of the buildings make it dear.
+        if (!world.physics().structure() || (s.tick + uint32_t(self + i)) % 3 == 0)
+        {
+            r.open = world.physics().lineOfSight(eye, o.chest()) || world.physics().lineOfSight(eye, o.eye());
+        }
+        bool visible = r.open;
         r.shootable = visible;
         bool inCone = to.flat().normalized().dot(facing) >= fovCos;
         visible &= o.cloak <= 0 || to.length() < 9;
@@ -261,7 +267,7 @@ float SensoryMemory::timeVisible(int who, float now) const
 }
 
 // -------------------------------------------------------------------- bot --
-Bot::Bot(int slot, Difficulty difficulty, const NavGraph &graph, uint32_t seed)
+Bot::Bot(int slot, Difficulty difficulty, NavGraph &graph, uint32_t seed)
     : slot(slot), profile(BotProfile::of(difficulty)), graph(graph), rng(seed)
 {
     createFuzzyRules();
@@ -459,13 +465,14 @@ void Bot::walkTo(Vec3 goal, float tolerance)
 {
     objectiveTimer -= kTickDt;
     bool moved = distance(goal, objective) > 4.f;
-    if (me().motor.grounded && (pathFinished() || (moved && objectiveTimer <= 0)))
+    if (now >= planAgain && me().motor.grounded && (pathFinished() || (moved && objectiveTimer <= 0)))
     {
         objective = goal;
         objectiveTimer = .9f;
-        if (distance(goal, me().motor.position) > tolerance && !followPathTo(goal))
+        if (distance(goal, me().motor.position) > tolerance && !followPathTo(goal) && !followRandomPath() &&
+            world->physics().structure())
         {
-            followRandomPath();
+            planAgain = now + rng.range(.3f, .6f);
         }
     }
 }
@@ -511,12 +518,16 @@ void Bot::followHeist()
         {
             walkTo(where, 1.5f);
         }
-        else if (pathFinished() && f.motor.grounded)
+        else if (pathFinished() && f.motor.grounded && now >= planAgain)
         {
             objective = where;
             if (auto p = planner().around(at, where, radius, rng))
             {
                 follower.set(std::move(*p));
+            }
+            else if (world->physics().structure())
+            {
+                planAgain = now + rng.range(.3f, .6f);
             }
         }
     };
@@ -1049,6 +1060,16 @@ Command Bot::think(const World &w)
     Vec3 move;
     Vec3 myPos = f.motor.position;
     float desiredYaw = viewYaw, desiredPitch = 0;
+    // Something has fallen or opened since: is this still the way to go?
+    if (routeVersion != graph.version() && (w.state().tick + uint32_t(slot) * 5) % 60 == 0)
+    {
+        routeVersion = graph.version();
+        if (f.motor.grounded && f.motor.launchTime <= 0)
+        {
+            follower.clear();
+        }
+    }
+    const Vec3 towards = follower.active() ? follower.current() : myPos;
     if (auto steer = follower.steer(w.physics(), f.motor))
     {
         move = (*steer - myPos).flat().normalized();
@@ -1064,6 +1085,10 @@ Command Bot::think(const World &w)
             changeState(patrol);
         }
     }
+    else if (follower.gaveUp())
+    {
+        graph.beware(towards);
+    }
     // Watchdog: wanting to go somewhere and getting nowhere, whatever the
     // reason (a prop the routes ignore, a corner, another pilot). Each new
     // attempt at the same spot goes further: a longer escape, then the
@@ -1078,6 +1103,7 @@ Command Bot::think(const World &w)
     {
         stuckClock = 0;
         unstickTries = now - lastUnstick < 12 ? unstickTries + 1 : 1;
+        graph.beware(towards);
         lastUnstick = now;
         beginEscape(myPos, std::min(2.4f, .9f + .5f * float(unstickTries)));
         c.ability = unstickTries >= 2 && f.build == Build::Light && f.energy > .34f;
@@ -1350,11 +1376,28 @@ void BotDirector::observe(const World &world, const std::vector<GameEvent> &even
 }
 void BotDirector::drive(World &world)
 {
-    graph.sync(world.state().panels);
-    for (auto &[slot, bot] : bots)
+    while (driveSome(world))
     {
-        world.submit(slot, bot->think(world));
     }
+}
+bool BotDirector::driveSome(World &world)
+{
+    if (next == -2)
+    {
+        graph.sync(world.state().panels);
+        graph.follow(world.physics());
+        next = -1;
+        return true;
+    }
+    const auto it = bots.upper_bound(next);
+    if (it == bots.end())
+    {
+        next = -2;
+        return false;
+    }
+    next = it->first;
+    world.submit(next, it->second->think(world));
+    return true;
 }
 const Bot *BotDirector::bot(int slot) const
 {

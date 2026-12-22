@@ -11,7 +11,7 @@
 
 namespace lb::net
 {
-inline constexpr uint32_t kProtocol = 0x4C420355; // "LB" 3.5.5, the buildings of Distrito come down
+inline constexpr uint32_t kProtocol = 0x4C420356; // "LB" 3.5.6, Haneul
 inline constexpr int kDefaultPort = 25610;
 inline constexpr int kCommandCopies = 4;
 

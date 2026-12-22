@@ -21,7 +21,7 @@ try {
     $game = Join-Path $work 'LastBullet'
     foreach ($file in 'LastBullet.exe','LastBulletRange.exe','LastBulletServer.exe','portable.txt','LEEME.txt',
                       'assets\maps\landing.json','art\vertice\vertice.json',
-                      'art\distrito\distrito.json','art\distrito\Cashbox.glb','assets\models.json',
+                      'art\distrito\distrito.json','art\haneul\haneul.json','art\haneul\Ground0.glb','art\distrito\Cashbox.glb','assets\models.json',
                       'art\arsenal\Rifle.glb','art\arsenal\Burst.glb','art\arsenal\Shotgun.glb',
                       'art\props\Sedan.glb','art\colliders\Sedan.json', 'art\anim\ual.bin', 'art\outfits\Medium.rig.json','art\sounds\announcer\start.wav','art\sounds\crowd\murmur.wav') {
         if (!(Test-Path -LiteralPath (Join-Path $game $file) -PathType Leaf)) {
@@ -50,7 +50,7 @@ try {
             $Port++
         }
     }
-    foreach ($mode in @{ Heist = $true }, @{ Distrito = $true }) {
+    foreach ($mode in @{ Heist = $true }, @{ Heist = $true; Haneul = $true }, @{ Distrito = $true }) {
         & "$PSScriptRoot\test-network.ps1" @options @mode -Port $Port
         $Port++
     }

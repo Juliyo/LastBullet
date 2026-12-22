@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
     echo "Usage: $0 [--build DIR] [--server PATH] [--client PATH] [--working-directory DIR]"
-    echo "       [--port PORT] [--wait-for-players] [--graphics] [--vertice|--distrito] [--arsenal|--core|--heist]"
+    echo "       [--port PORT] [--wait-for-players] [--graphics] [--vertice|--distrito|--haneul] [--arsenal|--core|--heist]"
 }
 
 fail() {
@@ -32,6 +32,7 @@ while (($#)); do
         --graphics|-Graphics) graphics=true ;;
         --vertice|-Vertice) map=vertice ;;
         --distrito|-Distrito) map=distrito ;;
+        --haneul|-Haneul) map=haneul ;;
         --arsenal|-Arsenal) mode=Arsenal ;;
         --core|-Core) mode=Core ;;
         --heist|-Heist) mode=Heist ;;
@@ -56,7 +57,16 @@ mode_flag=
 case "$mode" in
     Arsenal) mode_flag=--arsenal ;;
     Core) mode_flag=--core ;;
-    Heist) mode_flag=--heist; map=distrito; bots=7; timeout=210 ;;
+    Heist)
+        mode_flag=--heist
+        timeout=210
+        if [[ $map == haneul ]]; then
+            bots=10
+        else
+            map=distrito
+            bots=7
+        fi
+        ;;
 esac
 args=(--port "$port" --bots "$bots" --difficulty 3 --goal 3 --map "$map")
 if $wait_for_players; then args+=(--wait-for 2); fi

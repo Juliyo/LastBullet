@@ -56,7 +56,7 @@ std::vector<Vec3> recoveryStarts(const MapData &map)
     return starts;
 }
 
-bool recovers(World &world, const ai::NavGraph &graph, int slot, Vec3 start, int seed)
+bool recovers(World &world, ai::NavGraph &graph, int slot, Vec3 start, int seed)
 {
     auto &pilot = world.state().fighters[size_t(slot)];
     pilot.motor = {start, {}, true};
@@ -91,7 +91,7 @@ bool recovers(World &world, const ai::NavGraph &graph, int slot, Vec3 start, int
     return false;
 }
 
-bool checkRecovery(const std::shared_ptr<const MapData> &map, const ai::NavGraph &graph, bool exhaustive)
+bool checkRecovery(const std::shared_ptr<const MapData> &map, ai::NavGraph &graph, bool exhaustive)
 {
     auto starts = recoveryStarts(*map);
     int attempts = 0, failed = 0;

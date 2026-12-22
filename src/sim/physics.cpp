@@ -113,6 +113,18 @@ struct PhysicsWorld::Impl
         }
         probe.setCollisionShape(&capsule);
         floorLevel = map.bounds.min.y;
+        if (!map.building.grounds.empty())
+        {
+            // Over the void: well before the bottom of the rubble's grid, that
+            // would stop the fall.
+            floorLevel = std::max(floorLevel, map.building.ground - 12);
+        }
+    }
+    // The rubble on the ground is one shape as wide as the arena, and the
+    // dearest to ask: leave it out of the rays that pass above.
+    int sees(Vec3 from, Vec3 to) const
+    {
+        return structure && std::min(from.y, to.y) > structure->peak() + .1f ? solid & ~64 : solid;
     }
     btTransform at(Vec3 feet) const
     {
@@ -246,7 +258,7 @@ RayHit PhysicsWorld::raycast(Vec3 from, Vec3 to) const
             return ClosestRayResultCallback::addSingleResult(r, world);
         }
     } cb(bt(from), bt(to));
-    cb.m_collisionFilterMask = solid;
+    cb.m_collisionFilterMask = impl->sees(from, to);
     impl->world.rayTest(bt(from), bt(to), cb);
     RayHit hit;
     if (cb.hasHit())
@@ -259,6 +271,22 @@ RayHit PhysicsWorld::raycast(Vec3 from, Vec3 to) const
         hit.chunk = impl->structure ? Structure::chunkOf(cb.m_collisionObject, cb.child) : -1;
     }
     return hit;
+}
+
+bool PhysicsWorld::lineOfSight(Vec3 from, Vec3 to) const
+{
+    // Whatever is in the way will do: no need to find the first.
+    struct Any : btCollisionWorld::RayResultCallback
+    {
+        btScalar addSingleResult(btCollisionWorld::LocalRayResult &r, bool) override
+        {
+            m_collisionObject = r.m_collisionObject;
+            return m_closestHitFraction = 0;
+        }
+    } cb;
+    cb.m_collisionFilterMask = impl->sees(from, to);
+    impl->world.rayTest(bt(from), bt(to), cb);
+    return !cb.hasHit();
 }
 
 RayHit PhysicsWorld::sweepSphere(Vec3 from, Vec3 to, float radius) const
