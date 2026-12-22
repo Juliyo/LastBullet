@@ -70,6 +70,17 @@ if(WIN32)
 endif()
 
 # --------------------------------------------------------------- modules --
+# Runtime: foundational utilities independent of gameplay.
+add_library(lb_runtime STATIC
+    src/runtime/ecs/entity.hpp
+    src/runtime/ecs/entity_pool.hpp
+    src/runtime/ecs/entity_pool.cpp
+    src/runtime/ecs/component_pool.hpp
+    src/runtime/ecs/registry.hpp
+)
+target_include_directories(lb_runtime PUBLIC src)
+lb_warnings(lb_runtime)
+
 # sim: map, physics, weapons, match rules. Headless and deterministic.
 add_library(lb_sim STATIC src/sim/map.cpp src/sim/physics.cpp src/sim/world.cpp src/sim/heist.cpp src/sim/kit.cpp src/sim/demolition.cpp
     src/sim/structure.cpp src/sim/proving.cpp)
@@ -210,6 +221,11 @@ if(CMAKE_HOST_APPLE OR CMAKE_HOST_WIN32)
 endif()
 
 if(BUILD_TESTING)
+    add_executable(LastBulletECSTests tests/ecs.cpp)
+    target_link_libraries(LastBulletECSTests PRIVATE lb_runtime)
+    lb_warnings(LastBulletECSTests)
+    add_test(NAME ecs COMMAND LastBulletECSTests)
+
     add_executable(LastBulletTests tests/tests.cpp)
     target_link_libraries(LastBulletTests PRIVATE lb_game lb_ragdoll)
     lb_warnings(LastBulletTests)
