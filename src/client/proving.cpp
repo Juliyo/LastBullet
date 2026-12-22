@@ -358,7 +358,11 @@ void Application::renderProving()
     // LASTBULLET_PIPE: a video encoder that takes raw RGBA frames, far
     // quicker than thousands of PNG files.
     const char *encoder = std::getenv("LASTBULLET_PIPE");
+#ifdef _WIN32
     FILE *pipe = encoder ? _popen(encoder, "wb") : nullptr;
+#else
+    FILE *pipe = encoder ? popen(encoder, "w") : nullptr;
+#endif
     int frame = 0;
     float worst = 0, sum = 0;
     for (const auto &scene : scenes)
@@ -571,7 +575,11 @@ void Application::renderProving()
     }
     if (pipe)
     {
+#ifdef _WIN32
         _pclose(pipe);
+#else
+        pclose(pipe);
+#endif
     }
 }
 } // namespace lb::client

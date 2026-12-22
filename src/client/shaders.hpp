@@ -229,7 +229,7 @@ vec3 fractures(vec3 paint, vec2 p, float micro, float harm) {
 flat in vec4 chunkState;
 flat in int chunkTone;
 uniform float strainView;
-float noise3(vec2 p) {
+float surfaceNoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     f = f*f*(3.-2.*f);
     vec4 h = fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i+vec2(1,0),vec2(127.1,311.7)),
@@ -258,14 +258,14 @@ vec3 fissures(vec3 paint, vec2 p, float harm) {
         web = max(web,(1.-smoothstep(wide,wide+soft+.008,second-first))*reach);
         if (size == 0) bare = smoothstep(.16*harm,.0,second-first)*smoothstep(.5,.9,harm);
     }
-    bare *= step(.4,noise3(p*4.1));
-    paint = mix(paint*(1.-.12*harm),vec3(.47,.44,.40)*(.8+.3*noise3(p*8.)),bare*.85);
+    bare *= step(.4,surfaceNoise(p*4.1));
+    paint = mix(paint*(1.-.12*harm),vec3(.47,.44,.40)*(.8+.3*surfaceNoise(p*8.)),bare*.85);
     return mix(paint,vec3(.10,.09,.08),web*.8);
 }
 // Broken masonry: stones of two sizes in their own dust. Height for the relief.
 vec3 rubble(vec2 p, out float height) {
-    vec3 paint = vec3(.60,.57,.52)*(.72+.3*noise3(p*7.)+.12*noise3(p*.6));
-    height = .25*noise3(p*9.);
+    vec3 paint = vec3(.60,.57,.52)*(.72+.3*surfaceNoise(p*7.)+.12*surfaceNoise(p*.6));
+    height = .25*surfaceNoise(p*9.);
     for (int size = 1; size >= 0; size--) {
         vec2 q = p*(size == 0 ? 1.05 : 2.9)+float(size)*7.3, cell = floor(q);
         float first = 9., second = 9.;
@@ -282,7 +282,7 @@ vec3 rubble(vec2 p, out float height) {
         float stone = smoothstep(.10,.16+soft,edge);
         float tone = fract(pick.y*17.3);
         vec3 c = pick.y < .22 ? vec3(.58,.33,.25) : mix(vec3(.48,.46,.43),vec3(.76,.73,.68),tone);
-        c *= .78+.34*noise3(q*3.+pick*9.);
+        c *= .78+.34*surfaceNoise(q*3.+pick*9.);
         paint = mix(paint*mix(1.,smoothstep(.0,.13+soft,edge)*.55+.45,.8),c,stone);
         height = mix(height,(size == 0 ? 2.4 : 1.2)*(.6+.4*tone)+dot(fract(q)-.5,pick-.5)*2.,stone);
     }
@@ -300,13 +300,13 @@ vec3 squadNeon() { return chunkTone == 1 ? vec3(.02,.74,1.) : chunkTone == 2 ? v
 vec3 masonry(int kind, vec3 at, vec3 axis, out float rough, out float height, out vec3 glow) {
     bool level = axis.y > max(axis.x,axis.z);
     vec2 uv = level ? at.xz : axis.x > axis.z ? at.zy : at.xy;
-    float fine = noise3(uv*9.), mid = noise3(uv*2.3+17.), broad = noise3(uv*.31+5.);
+    float fine = surfaceNoise(uv*9.), mid = surfaceNoise(uv*2.3+17.), broad = surfaceNoise(uv*.31+5.);
     float near = 1.-smoothstep(.02,.12,max(fwidth(uv.x),fwidth(uv.y)));
     glow = vec3(0.);
     rough = .88;
     height = mix(.5,fine,near)*.4+mid*.6;
     if (kind == 32) { // concrete, with its aggregate
-        float pebble = smoothstep(.62,.8,noise3(uv*5.5+3.))*near;
+        float pebble = smoothstep(.62,.8,surfaceNoise(uv*5.5+3.))*near;
         vec3 c = mix(vec3(.50,.48,.45),vec3(.62,.60,.56),mid);
         c = mix(c,mix(vec3(.38,.34,.31),vec3(.70,.66,.60),fract(broad*7.)),pebble*.55);
         height += pebble*.8;
@@ -354,7 +354,7 @@ vec3 masonry(int kind, vec3 at, vec3 axis, out float rough, out float height, ou
     if (kind == 10) { // crates
         float plank = fract(uv.y/.45), gap = 1.-smoothstep(.02,.07,min(plank,1.-plank));
         rough = .75;
-        return mix(vec3(.62,.45,.27),vec3(.50,.34,.19),noise3(uv*vec2(1.2,14.)))*(1.-.6*gap);
+        return mix(vec3(.62,.45,.27),vec3(.50,.34,.19),surfaceNoise(uv*vec2(1.2,14.)))*(1.-.6*gap);
     }
     float alight = chunkState.z < -.5 ? 0. : 1.;
     if (chunkTone > 0 && (kind == 1 || kind == 2 || kind == 3)) {
@@ -375,7 +375,7 @@ vec3 masonry(int kind, vec3 at, vec3 axis, out float rough, out float height, ou
         vec3 c;
         if (kind == 1) {
             c = squadPlaster()*(.86+.12*broad+.09*mid+.05*fine);
-            c *= 1.-.20*smoothstep(.52,.9,noise3(vec2(uv.x*1.9,uv.y*.14)))*smoothstep(1.,5.5,up);
+            c *= 1.-.20*smoothstep(.52,.9,surfaceNoise(vec2(uv.x*1.9,uv.y*.14)))*smoothstep(1.,5.5,up);
             // Dark panels between the windows of some bays.
             c = mix(c,squadDeep()*(.9+.2*fine),STRIPE(.78,1.42)*step(.45,fract(floor(uv.x/3.05+.5)*.381)));
             c *= 1.-.45*joint;
@@ -409,7 +409,7 @@ vec3 masonry(int kind, vec3 at, vec3 axis, out float rough, out float height, ou
     if (kind == 1) { // facade: render, with a joint and a stain under each sill
         float joint = 1.-smoothstep(.04,.08,abs(storey-.12));
         vec3 c = vec3(.83,.74,.60)*(.88+.10*broad+.08*mid+.05*fine);
-        c *= 1.-.16*smoothstep(.55,.9,noise3(vec2(uv.x*2.1,uv.y*.16)));
+        c *= 1.-.16*smoothstep(.55,.9,surfaceNoise(vec2(uv.x*2.1,uv.y*.16)));
         height -= joint*.6;
         return mix(c,vec3(.35,.31,.27),joint*.6);
     }
@@ -449,7 +449,7 @@ vec3 masonry(int kind, vec3 at, vec3 axis, out float rough, out float height, ou
         vec2 e = vec2(abs(fract(along)-.5)*4.4,abs(fract(uv.y/.62)-.5)*.62);
         float gap = 1.-smoothstep(.0,.03,min(2.2-e.x,.31-e.y));
         rough = .5;
-        return mix(vec3(.50,.32,.18),vec3(.64,.44,.26),tone)*(.8+.3*noise3(uv*vec2(1.5,16.)))*(1.-.55*gap*near);
+        return mix(vec3(.50,.32,.18),vec3(.64,.44,.26),tone)*(.8+.3*surfaceNoise(uv*vec2(1.5,16.)))*(1.-.55*gap*near);
     }
     if (kind == 6) {
         vec2 g = abs(fract(uv/2.6)-.5)*2.6;
@@ -637,7 +637,7 @@ void main() {
         paint *= fragPaint.r*1.275;
         if (kind == 44) {
             // Thins out into dust towards its edge.
-            float ragged = noise3(fragPosition.xz*1.3)*.6+noise3(fragPosition.xz*5.)*.4;
+            float ragged = surfaceNoise(fragPosition.xz*1.3)*.6+surfaceNoise(fragPosition.xz*5.)*.4;
             if (fragPaint.g < ragged*.8+.02) discard;
             paint = mix(vec3(.62,.60,.56)*(.8+.25*ragged),rubble(fragPosition.xz,height),
                         smoothstep(.1,.45,fragPaint.g-ragged*.5));
@@ -646,14 +646,14 @@ void main() {
         if (harm > .02 && kind < 32 && kind != 8) {
             bool level = axis.y > max(axis.x,axis.z);
             vec2 uv = level ? localPosition.xz : axis.x > axis.z ? localPosition.zy : localPosition.xy;
-            vec2 warp = .12*vec2(noise3(uv*3.),noise3(uv*3.+31.));
+            vec2 warp = .12*vec2(surfaceNoise(uv*3.),surfaceNoise(uv*3.+31.));
             paint = fissures(paint,uv+warp*2.,harm);
             rough = mix(rough,.9,harm);
         }
         if (chunkState.w > .02 && kind != 8 && kind < 40 && n.y > .35) {
             // What fell on it stays on it.
             vec2 uv = axis.y > max(axis.x,axis.z) ? localPosition.xz : axis.x > axis.z ? localPosition.zy : localPosition.xy;
-            float ragged = noise3(uv*.8)*.6+noise3(uv*3.7)*.4, up;
+            float ragged = surfaceNoise(uv*.8)*.6+surfaceNoise(uv*3.7)*.4, up;
             vec3 debris = rubble(uv,up);
             float cover = smoothstep(ragged-.08,ragged+.10,chunkState.w*1.15);
             paint = mix(mix(paint,vec3(.64,.62,.58)*(.8+.3*ragged),smoothstep(0.,.5,chunkState.w)*.7),debris,cover);

@@ -11,6 +11,11 @@ set(BUILD_SHARED_LIBS OFF)
 set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 option(LB_CLIENT "Build the graphical game" ON)
 
+# Keep simulation rounding consistent with x86-64, including Bullet on Apple Silicon.
+if(APPLE)
+    add_compile_options("$<$<COMPILE_LANG_AND_ID:CXX,AppleClang,Clang>:-ffp-contract=off>")
+endif()
+
 # ----------------------------------------------------------- dependencies --
 FetchContent_Declare(enet
     URL https://codeload.github.com/lsalzman/enet/tar.gz/refs/tags/v1.3.18
