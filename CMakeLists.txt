@@ -72,7 +72,7 @@ endif()
 # --------------------------------------------------------------- modules --
 # sim: map, physics, weapons, match rules. Headless and deterministic.
 add_library(lb_sim STATIC src/sim/map.cpp src/sim/physics.cpp src/sim/world.cpp src/sim/heist.cpp src/sim/kit.cpp src/sim/demolition.cpp
-    src/sim/structure.cpp src/sim/proving.cpp)
+    src/sim/structure.cpp src/sim/solver.cpp src/sim/proving.cpp)
 target_include_directories(lb_sim PUBLIC src)
 target_include_directories(lb_sim SYSTEM PRIVATE ${bullet_SOURCE_DIR}/src)
 target_link_libraries(lb_sim PRIVATE BulletDynamics BulletCollision LinearMath nlohmann_json::nlohmann_json)
@@ -85,7 +85,7 @@ target_include_directories(lb_ragdoll SYSTEM PRIVATE ${bullet_SOURCE_DIR}/src)
 lb_warnings(lb_ragdoll)
 
 # ai: fuzzy logic, navigation and the bots' state machine.
-add_library(lb_ai STATIC src/ai/fuzzy.cpp src/ai/navigation.cpp src/ai/bot.cpp)
+add_library(lb_ai STATIC src/ai/fuzzy.cpp src/ai/navigation.cpp src/ai/ruins.cpp src/ai/bot.cpp)
 target_link_libraries(lb_ai PUBLIC lb_sim)
 lb_warnings(lb_ai)
 
@@ -108,6 +108,7 @@ endif()
 install(TARGETS LastBulletServer DESTINATION .)
 install(FILES art/vertice/vertice.json DESTINATION art/vertice)
 install(FILES art/distrito/distrito.json DESTINATION art/distrito)
+install(FILES art/haneul/haneul.json DESTINATION art/haneul)
 
 if(LB_CLIENT)
     FetchContent_Declare(raylib
@@ -153,7 +154,7 @@ if(LB_CLIENT)
         install(FILES art/icons/LastBullet.png DESTINATION art/icons)
     endif()
     # The maps, the weapons and the imported props; the hosts and the stands.
-    install(DIRECTORY art/landing art/vertice art/distrito art/arsenal art/equipment art/outfits art/anim art/props art/trees DESTINATION art
+    install(DIRECTORY art/landing art/vertice art/distrito art/haneul art/arsenal art/equipment art/outfits art/anim art/props art/trees DESTINATION art
             FILES_MATCHING PATTERN "*.glb")
     # The clothes' skeletons and the clips that move them (tools/rig_outfits.py).
     install(DIRECTORY art/outfits art/anim DESTINATION art FILES_MATCHING PATTERN "*.json" PATTERN "*.bin")
@@ -222,6 +223,7 @@ if(BUILD_TESTING)
     target_link_libraries(LastBulletDistrictTests PRIVATE lb_sim)
     lb_warnings(LastBulletDistrictTests)
     add_test(NAME district COMMAND LastBulletDistrictTests WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    add_test(NAME haneul COMMAND LastBulletDistrictTests haneul WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     add_executable(LastBulletLobbyTests tests/lobby.cpp)
     target_link_libraries(LastBulletLobbyTests PRIVATE lb_game)
     lb_warnings(LastBulletLobbyTests)
@@ -247,6 +249,9 @@ if(BUILD_TESTING)
             add_test(NAME heist-${part} COMMAND LastBulletHeistTests part ${part} WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
         endif()
     endforeach()
+    foreach(part 0 4 6)
+        add_test(NAME haneul-${part} COMMAND LastBulletHeistTests haneul part ${part} WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    endforeach()
     foreach(difficulty RANGE 0 3)
         add_test(NAME heist-match-${difficulty} COMMAND LastBulletHeistTests part 5 ${difficulty}
                  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
@@ -261,7 +266,8 @@ if(BUILD_TESTING)
         add_test(NAME graphics COMMAND LastBullet --smoke WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
         add_test(NAME graphics-vertice COMMAND LastBullet --smoke --map vertice WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
         add_test(NAME graphics-distrito COMMAND LastBullet --smoke --map distrito WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-        set_tests_properties(graphics graphics-vertice graphics-distrito PROPERTIES TIMEOUT 60)
+        add_test(NAME graphics-haneul COMMAND LastBullet --smoke --map haneul WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+        set_tests_properties(graphics graphics-vertice graphics-distrito graphics-haneul PROPERTIES TIMEOUT 60)
     endif()
 endif()
 

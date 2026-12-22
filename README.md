@@ -28,8 +28,14 @@ y bots, o nueve en Atraco. [LEEME.txt](LEEME.txt) incluye los controles y los pr
   un mercado de dos pisos con una obra en la azotea, puentes, tirolinas,
   impulsores, una torre central y calles con coches y jardineras. Los
   tabiques marcados en rojo se rompen a tiros o de un cohete.
-- En **Atraco** juegan tres escuadras de tres en Distrito y hay dos botines
-  a la vez, **A** y **B**, en 18 cajas fuertes repartidas a todas las alturas.
+- **Haneul** es un grupo de azoteas asimétricas sobre un mar de nubes, a plena
+  luz del día, para cuatro escuadras: mercado, jardines, parque con hotel, patio
+  de carga e imprenta. En medio sobresale un rascacielos en obras del que solo se
+  juegan las dos plantas más altas, a las que se sube en tirolina. Otros
+  rascacielos cortan la vista entre las zonas. Todo se derrumba salvo las
+  azoteas y los puentes del suelo; lo que cae por los huecos se pierde.
+- En **Atraco** juegan escuadras de tres: tres en Distrito y cuatro en Haneul. Hay dos botines
+  a la vez, **A** y **B**, en 18 cajas fuertes (20 en Haneul) repartidas a todas las alturas.
   Abre la caja con **E**, lleva el botín a una de sus dos estaciones y
   defiende la transferencia durante 35 segundos. Las rivales pueden robarla
   con E y cobrarla en tu lugar. Cada transferencia vale 10.000 $ y cada
@@ -90,8 +96,8 @@ Para jugar en el mismo ordenador que el servidor, abre otra consola y ejecuta
 
 | Opción del servidor | Función |
 | --- | --- |
-| `--map landing`, `--map vertice` o `--map distrito` | Selecciona la arena. Por defecto se usa Landing. |
-| `--arsenal`, `--core` o `--heist` | Activa Arsenal, Núcleo o Atraco, que siempre se juega en Distrito. Por defecto se usa Clásico. |
+| `--map landing`, `--map vertice`, `--map distrito` o `--map haneul` | Selecciona la arena. Por defecto se usa Landing. |
+| `--arsenal`, `--core` o `--heist` | Activa Arsenal, Núcleo o Atraco, que se juega en Distrito o en Haneul. Por defecto se usa Clásico. |
 | `--bots 0` a `--bots 8` | Plazas iniciales de IA. Fuera de Atraco el máximo es siete. |
 | `--difficulty 0` a `--difficulty 3` | Fácil, Media, Difícil o Pesadilla. |
 | `--goal 1` a `--goal 99` | Bajas para ganar. En Núcleo se multiplica por cinco y cuenta puntos. En Atraco cada punto vale 2.000 $. |
@@ -175,6 +181,7 @@ regenerarlos con Blender 4.5 desde la raíz del proyecto
 blender -b --factory-startup --python-exit-code 1 --python tools/build_props.py
 blender -b --factory-startup --python-exit-code 1 --python tools/build_vertice.py
 blender -b --factory-startup --python-exit-code 1 --python tools/build_distrito.py
+blender -b --factory-startup --python-exit-code 1 --python tools/build_haneul.py
 ```
 
 Las escenas editables se guardan en `build/Landing.blend`,
@@ -218,6 +225,7 @@ ctest --test-dir build --output-on-failure
 ./scripts/test-network.sh --wait-for-players --vertice --arsenal --graphics
 ./scripts/test-network.sh --wait-for-players --vertice --core
 ./scripts/test-network.sh --wait-for-players --heist
+./scripts/test-network.sh --wait-for-players --heist --haneul
 ./scripts/test-portable.sh  # después de --package; añade --quick para probar solo Atraco
 ```
 

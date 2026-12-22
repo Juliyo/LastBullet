@@ -4,6 +4,7 @@
 namespace lb::gl
 {
 inline constexpr int kMaxLights = 48;
+inline constexpr int kLightSide = 32, kLightTall = 8; // cells of the grid of lights
 
 // Raylib maps the second UV pair to attribute 5. The weights occupy
 // normalised vertex colour and the live palette is shared by all passes.
@@ -134,10 +135,14 @@ uniform vec3 skyAmbient;
 uniform vec3 groundAmbient;
 uniform vec3 fogColor;
 uniform float fogDensity;
+uniform float cloudTop;         // the sea of clouds under Haneul; 0: none
 uniform float emissiveGain;
 uniform float shadowTexel;
 uniform mat4 lightVP;
-uniform int lightCount;
+// Which lights can reach each part of the arena, 64 bits in two texels.
+uniform sampler2D lightGrid;
+uniform vec3 gridFrom;
+uniform vec3 gridScale;
 uniform int bodyCount;
 uniform vec4 feet[12];
 uniform vec4 lightPos[MAX_LIGHTS];   // xyz, range
@@ -297,6 +302,106 @@ vec3 squadDeep() { return chunkTone == 1 ? vec3(.08,.27,.32) : chunkTone == 2 ? 
                           chunkTone == 3 ? vec3(.22,.15,.33) : vec3(.23,.26,.30); }
 vec3 squadNeon() { return chunkTone == 1 ? vec3(.02,.74,1.) : chunkTone == 2 ? vec3(1.,.20,.012) :
                           chunkTone == 3 ? vec3(.46,.11,1.) : vec3(1.,.54,.045); }
+// Haneul, by day: the tower, the plant rooms, the tea house, the works, the
+// depot and the cafe. A pale wall, a dark one and a mark for each.
+vec3 roofWall() { return chunkTone == 5 ? vec3(.87,.86,.83) : chunkTone == 6 ? vec3(.74,.75,.74) :
+                         chunkTone == 7 ? vec3(.91,.88,.81) : chunkTone == 8 ? vec3(.66,.64,.60) :
+                         chunkTone == 9 ? vec3(.80,.82,.82) : vec3(.85,.88,.85); }
+vec3 roofDeep() { return chunkTone == 5 ? vec3(.23,.24,.26) : chunkTone == 6 ? vec3(.31,.34,.37) :
+                         chunkTone == 7 ? vec3(.33,.20,.14) : chunkTone == 8 ? vec3(.42,.41,.40) :
+                         chunkTone == 9 ? vec3(.30,.34,.38) : vec3(.17,.35,.37); }
+vec3 roofMark() { return chunkTone == 5 ? vec3(.68,.54,.36) : chunkTone == 7 ? vec3(.42,.26,.17) :
+                         chunkTone == 8 ? vec3(.93,.42,.10) : chunkTone == 10 ? vec3(.24,.58,.57) : vec3(.96,.71,.11); }
+vec3 rooftop(int kind, vec2 uv, bool level, float fine, float mid, float broad, float near, inout float rough,
+             inout float height, inout vec3 glow) {
+    float px = max(.02,fwidth(uv.y)), across = max(.02,fwidth(uv.x));
+    if (kind == 10) { // crates and containers: boards
+        float plank = fract(uv.y/.45), gap = 1.-smoothstep(.02,.07,min(plank,1.-plank));
+        rough = .75;
+        return mix(vec3(.72,.55,.35),vec3(.60,.43,.26),surfaceNoise(uv*vec2(1.2,14.)))*(1.-.55*gap);
+    }
+    if (kind == 4) { // large pale tiles
+        vec2 e = abs(fract(uv/2.4)-.5)*2.4;
+        float joint = 1.-smoothstep(.02,.02+max(.02,across),1.2-max(e.x,e.y));
+        float tone = fract(sin(dot(floor(uv/2.4),vec2(12.99,78.23)))*43758.5);
+        rough = .42;
+        height -= joint*.4;
+        vec3 c = vec3(.76,.75,.71)*(.92+.10*tone+.05*broad);
+        c = mix(c,mix(vec3(.45,.43,.40),vec3(.92,.90,.86),fract(broad*9.)),smoothstep(.66,.8,surfaceNoise(uv*13.))*near*.45);
+        return mix(c,vec3(.42,.42,.41),joint*.7);
+    }
+    if (kind == 6) { // ceilings with long lamps
+        vec2 bay = (fract(uv/vec2(8.7,10.6))-.5)*vec2(8.7,10.6);
+        vec2 g = abs(fract(uv/2.6)-.5)*2.6;
+        float grid = 1.-smoothstep(.02,.05,1.3-max(g.x,g.y));
+        vec2 lamp = abs(bay)-vec2(.17,2.3);
+        glow = vec3(1.,.95,.86)*step(max(lamp.x,lamp.y),0.)*(chunkState.z < -.5 ? 0. : 2.6);
+        return vec3(.88,.87,.84)*(.93+.05*broad+.04*fine)*(1.-.22*grid);
+    }
+    if (kind == 7 && chunkTone == 7) { // fired tiles, in rows down the slope
+        float row = abs(fract(uv.x/.8)-.5)*2., course = fract(uv.y/.95);
+        rough = .55;
+        height += (1.-row*row)*1.4+course*.3;
+        return mix(vec3(.17,.19,.22),vec3(.36,.39,.42),smoothstep(.25,1.,1.-row))*(.85+.25*fine)*(.86+.14*smoothstep(.0,.12,course));
+    }
+    if (kind == 7) { // a membrane welded in strips
+        float seam = 1.-smoothstep(.03,.03+max(.03,across),abs(fract(uv.x/3.4)-.5)*3.4);
+        float stain = smoothstep(.45,.9,broad*.7+mid*.3);
+        rough = .8;
+        height += seam*.4;
+        return mix(vec3(.70,.71,.69),vec3(.55,.56,.55),stain)*(.92+.12*fine)*(1.-.22*seam);
+    }
+    if (level) return vec3(.60,.60,.58)*(.88+.16*fine);
+    float up = mod(uv.y,8.);
+    #define STRIPE(a,b) (smoothstep((a)-px,(a)+px,up)*(1.-smoothstep((b)-px,(b)+px,up)))
+    float alight = chunkState.z < -.5 ? 0. : 1.;
+    if (kind == 3) {
+        vec3 c = mix(roofWall(),vec3(.90,.88,.84),.6);
+        float slat = smoothstep(.10,.14,abs(fract(uv.x/.36)-.5)*.36);
+        c = mix(mix(roofMark(),roofDeep(),.45)*(1.-.35*slat*near),c,STRIPE(1.55,9.));
+        c = mix(c,vec3(.25,.26,.27),1.-smoothstep(.22,.22+px,up));
+        return c*(.95+.05*broad+.05*fine);
+    }
+    float rim = STRIPE(7.2,8.1);
+    vec3 c;
+    if (kind == 1 && chunkTone == 9) { // corrugated sheet
+        float rib = abs(fract(uv.x/.62)-.5)*2.;
+        rough = .5;
+        height += smoothstep(.35,.6,rib)*1.3*near;
+        c = roofWall()*mix(1.,.80+.24*smoothstep(.35,.6,rib),near);
+        c = mix(c,roofMark(),STRIPE(5.75,6.6));
+    } else if (kind == 1 && chunkTone == 7) { // plaster between timbers
+        float beam = 1.-smoothstep(.16,.16+across,abs(fract(uv.x/2.8)-.5)*2.8);
+        beam = max(beam,max(STRIPE(.0,.42),max(STRIPE(1.2,1.42),STRIPE(5.35,5.6))));
+        c = mix(roofWall()*(.94+.06*broad+.05*fine),roofMark()*(.8+.35*surfaceNoise(uv*vec2(9.,1.4))),beam);
+        height += beam*.8;
+    } else if (kind == 1) { // panels of concrete, each a little its own colour
+        vec2 size = vec2(2.35,2.4), cell = floor(uv/size), e = abs(fract(uv/size)-.5)*size;
+        float joint = max(1.-smoothstep(.02,.02+max(.03,across),size.x*.5-e.x),1.-smoothstep(.02,.02+max(.03,px),size.y*.5-e.y));
+        float tone = fract(sin(dot(cell,vec2(12.99,78.23)))*43758.5);
+        c = roofWall()*(.93+.08*tone+.06*broad+.04*fine);
+        c *= 1.-.12*smoothstep(.55,.95,surfaceNoise(vec2(uv.x*1.9,uv.y*.14)))*smoothstep(1.,5.5,up);
+        vec2 hole = abs(e-size*vec2(.32,.30));
+        c *= 1.-.45*(1.-smoothstep(.05,.09,length(hole)))*near;
+        c *= 1.-.38*joint;
+        height -= joint*.6;
+    } else if (chunkTone == 7) {
+        c = roofMark()*(.72+.45*surfaceNoise(uv*vec2(8.,1.1)))*(1.-.4*(1.-smoothstep(.02,.05,abs(fract(uv.x/.5)-.5)*.5))*near);
+        rough = .6;
+    } else { // the ground floor: dark, fluted
+        float flute = abs(fract(uv.x/.5)-.5)*2.;
+        c = mix(roofDeep(),roofWall(),chunkTone == 8 ? .55 : .06)*(.88+.14*mid+.08*fine);
+        c *= mix(1.,.80+.24*smoothstep(.2,.7,flute),near);
+        height += flute*.5*near;
+        c = mix(c,roofMark(),STRIPE(6.45,6.62));
+        rough = .6;
+        if (chunkTone == 5 || chunkTone == 10) glow = vec3(1.,.86,.62)*STRIPE(6.30,6.38)*alight*1.5;
+    }
+    c = mix(c,chunkTone == 7 ? roofMark()*.8 : roofWall()*.96,rim);
+    c = mix(c,roofMark(),STRIPE(7.36,7.56));
+    #undef STRIPE
+    return c;
+}
 vec3 masonry(int kind, vec3 at, vec3 axis, out float rough, out float height, out vec3 glow) {
     bool level = axis.y > max(axis.x,axis.z);
     vec2 uv = level ? at.xz : axis.x > axis.z ? at.zy : at.xy;
@@ -325,6 +430,12 @@ vec3 masonry(int kind, vec3 at, vec3 axis, out float rough, out float height, ou
     }
     if (kind == 34) return mix(vec3(.70,.68,.64),vec3(.82,.80,.76),fine)*(.9+.1*mid);
     if (kind == 35) { rough = .15; return vec3(.55,.70,.72); }
+    if (kind == 8 && chunkTone > 4) { // by day the panes mirror the sky
+        float streak = smoothstep(.45,.55,surfaceNoise(vec2((uv.x+uv.y*.6)*.35,3.)));
+        rough = .08;
+        glow = mix(vec3(.13,.22,.29),vec3(.26,.38,.46),streak);
+        return vec3(.38,.55,.62);
+    }
     if (kind == 8) { rough = .1; return vec3(.10,.15,.17); }
     if (kind == 36 || kind == 9) {
         rough = .42;
@@ -343,6 +454,8 @@ vec3 masonry(int kind, vec3 at, vec3 axis, out float rough, out float height, ou
         return mix(c,vec3(.92,.66,.12),line*.85*step(.25,mid));
     }
     if (kind == 43) return vec3(.55,.56,.57)*(.86+.06*broad+.14*fine);
+    if (chunkTone > 4 && kind > 0 && kind < 11 && kind != 5)
+        return rooftop(kind,uv,level,fine,mid,broad,near,rough,height,glow);
     if (kind == 10 && chunkTone > 0) { // containers in the colour of the street
         rough = .55;
         if (level) return vec3(.20,.22,.25)*(.8+.3*fine);
@@ -460,6 +573,15 @@ vec3 masonry(int kind, vec3 at, vec3 axis, out float rough, out float height, ou
     return vec3(.33,.32,.31)*(.7+.4*fine+.2*broad); // gravel on the roof
 }
 
+uvec2 lightsHere() {
+    vec3 at = (fragPosition - gridFrom) * gridScale;
+    if (any(lessThan(at,vec3(0.))) || any(greaterThanEqual(at,vec3(32.,8.,32.)))) return uvec2(0u);
+    ivec3 c = ivec3(at);
+    ivec2 cell = ivec2(c.x * 2, c.y * 32 + c.z);
+    uvec4 a = uvec4(texelFetch(lightGrid, cell, 0) * 255. + .5);
+    uvec4 b = uvec4(texelFetch(lightGrid, cell + ivec2(1, 0), 0) * 255. + .5);
+    return uvec2(a.x | a.y << 8 | a.z << 16 | a.w << 24, b.x | b.y << 8 | b.z << 16 | b.w << 24);
+}
 void main() {
     bool equipment = surface == 5 || surface == 6;
     bool district = surface == 7;
@@ -845,6 +967,52 @@ void main() {
                 rough = mix(.62,.18,glass*wall);
                 f0 = vec3(.05);
                 amount = 0.;
+            } else if (kind == 25) {
+                // Curtain walls by day: panes that mirror the sky, each at its
+                // own angle, and floors that show through.
+                float wall = 1.-step(.6,axis.y/max(length(axis),1e-6));
+                vec2 grid = uv/vec2(2.4,4.);
+                vec2 cell = floor(grid), inner = abs(fract(grid)-.5), aa = fwidth(grid);
+                float fade = 1.-smoothstep(.35,1.1,max(aa.x,aa.y));
+                float pane = (1.-smoothstep(.45-aa.x,.45+aa.x,inner.x))*(1.-smoothstep(.41-aa.y,.41+aa.y,inner.y));
+                float pick = fract(sin(dot(cell+floor(fragPosition.xz*.013)*31.,vec2(12.989,78.233)))*43758.5453);
+                float share = mix(.72,pane,fade)*wall;
+                vec3 frame = vec3(.72,.73,.72);
+                paint = mix(frame,paint*mix(.72,.56+.42*pick,fade),share);
+                float blind = step(.80,pick)*step(fract(grid.y),.35+.6*fract(pick*31.));
+                paint = mix(paint,vec3(.80,.77,.70),blind*pane*fade*wall*.75);
+                rough = mix(.6,.14,share);
+                f0 = mix(vec3(.045),vec3(.13,.16,.19),share);
+                amount = 0.;
+            } else if (kind == 26) {
+                // Paving stones, laid in a running bond.
+                vec2 q = uv/vec2(3.,1.5);
+                q.x += .5*mod(floor(q.y),2.);
+                vec2 e = min(fract(q),1.-fract(q))*vec2(3.,1.5);
+                float wide = max(.03,max(fwidth(uv.x),fwidth(uv.y)));
+                float joint = (1.-smoothstep(.025,.025+wide,min(e.x,e.y)))*min(1.,.08/wide);
+                float tone = fract(sin(dot(floor(q),vec2(12.99,78.23)))*43758.5);
+                paint *= (.90+.14*tone)*(.86+.26*stone);
+                paint = mix(paint,paint*.45,joint);
+                rough = .70;
+                f0 = vec3(.04);
+                amount = .003;
+            } else if (kind == 27) {
+                float row = floor(uv.y/.55), along = uv.x/4.4+fract(sin(row*91.7)*437.5);
+                float tone = fract(sin(dot(vec2(row,floor(along)),vec2(12.9,78.2)))*4375.8);
+                float wide = max(.03,fwidth(uv.y));
+                float gap = (1.-smoothstep(.02,.02+wide,(.5-abs(fract(uv.y/.55)-.5))*.55))*min(1.,.08/wide);
+                paint *= (.78+.34*tone)*(.84+.3*surfaceNoise(uv*vec2(1.3,15.)))*(1.-.6*gap);
+                rough = .62;
+                f0 = vec3(.04);
+                amount = .002;
+            } else if (kind == 28) {
+                float blade = surfaceNoise(uv*7.)*.5+surfaceNoise(uv*19.)*.5, patch_ = surfaceNoise(uv*.22);
+                paint *= .66+.5*blade+.18*patch_;
+                paint = mix(paint,paint*vec3(1.22,1.06,.72),smoothstep(.5,.9,surfaceNoise(uv*.6+9.)));
+                rough = .95;
+                f0 = vec3(.02);
+                amount = .006;
             } else if (kind == 24) {
                 rough = .9;
                 f0 = vec3(.03);
@@ -907,7 +1075,12 @@ void main() {
 
     color += shade(albedo, n, v, sunDir, sunColor * ((debugMask & 1) != 0 ? 1. : shadowFactor(n)), rough, f0);
 
-    for (int i = 0; i < lightCount; i++) {
+    uvec2 lamps = lightsHere();
+    while ((lamps.x | lamps.y) != 0u) {
+        bool upper = lamps.x == 0u;
+        uint word = upper ? lamps.y : lamps.x, lowest = word & (~word + 1u);
+        int i = int((floatBitsToUint(float(lowest)) >> 23) - 127u) + (upper ? 32 : 0);
+        if (upper) lamps.y ^= lowest; else lamps.x ^= lowest;
         vec3 d = lightPos[i].xyz - fragPosition;
         float dist = length(d);
         float range = lightPos[i].w;
@@ -949,10 +1122,16 @@ void main() {
     float fog = 1.0 - exp(-pow(dist * fogDensity * (0.75 + 0.6 * height), 1.6));
     float scatter = pow(max(dot(-v, sunDir), 0.0), 6.0);
     // Only the station is immersed in the low mist. Keep orbital silhouettes clear.
-    if (!district) fog *= 1.-.84*smoothstep(28.,67.,fragPosition.y);
+    if (!district && cloudTop == 0.) fog *= 1.-.84*smoothstep(28.,67.,fragPosition.y);
     if (finish == 48 || finish == 192) fog *= .54;
     vec3 fogTint = fogColor + sunColor * scatter * 0.06;
-    color = mix(color, fogTint, clamp(fog, 0.0, 0.85));
+    color = mix(color, fogTint, clamp(fog, 0.0, cloudTop < 0. ? .96 : 0.85));
+    if (cloudTop < 0.) {
+        vec2 drift = fragPosition.xz*.017+time*.006;
+        float billow = surfaceNoise(drift)*.62+surfaceNoise(drift*2.7+4.)*.38;
+        float deep = smoothstep(cloudTop+20.*billow,cloudTop-26.+20.*billow,fragPosition.y);
+        color = mix(color,mix(fogTint,vec3(1.02,1.04,1.07),billow*.7),deep);
+    }
     if (any(isnan(color)) || any(isinf(color))) color = vec3(0.0); // never let a NaN reach the bloom
     finalColor = vec4(color, gloss > 0. ? -gloss : surface == 8 && int(fragPaint.a*255.+.5) == 8 ? .34+.5*fresnel.x : 1.);
 }
@@ -1194,7 +1373,24 @@ vec3 kronos(vec3 d, vec3 c) {
 void main() {
     vec2 uv=2.*fragTexCoord-1.;
     vec3 d=normalize(forwardDir+uv.x*side-uv.y*vertical);
-    if (arena == 3) {
+    if (arena == 3) { // Haneul: a hazy morning over the clouds
+        float up = max(d.y,0.), near = max(dot(d,sunDir),0.);
+        vec3 day = mix(vec3(.70,.83,.97),vec3(.13,.36,.82),1.-exp(-up*2.6));
+        vec2 sheet = d.xz/(up+.18);
+        float cover = smoothstep(.42,.86,wisps(sheet*.7+time*.003)*.72+wisps(sheet*2.5+4.)*.36);
+        day = mix(day,vec3(1.12,1.10,1.06)*(.80+.32*wisps(sheet*1.7+9.)),cover*smoothstep(.02,.24,d.y)*.85);
+        day += vec3(1.,.86,.64)*(.30*pow(near,7.)+12.*smoothstep(.9990,.9996,near)*(1.-cover*.8));
+        if (d.y < 0.) {
+            vec2 sea = d.xz*min(62./max(-d.y,.02),1400.);
+            float billow = wisps(sea*.012+time*.004);
+            float lift = wisps(sea*.012+time*.004+normalize(sunDir.xz)*.35);
+            vec3 cloud = mix(vec3(.66,.74,.84),vec3(1.10,1.09,1.06),clamp(.5+(billow-lift)*2.6+billow*.35,0.,1.));
+            day = mix(day,cloud,smoothstep(0.,-.16,d.y));
+        }
+        finalColor = vec4(day,1.);
+        return;
+    }
+    if (arena == 5) {
         // The imported panorama covers the upper hemisphere only.
         float u = (atan(d.x,d.z) - atan(sunDir.x,sunDir.z))/(2.*PI);
         float h = clamp(1.-asin(clamp(d.y,0.,1.))*2./PI,.001,.999);

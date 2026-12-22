@@ -1,4 +1,7 @@
+#include "core/profile.hpp"
 #include "sim/structure.hpp"
+#include "core/crew.hpp"
+#include "sim/solver.hpp"
 #include "sim/bullet_map.hpp"
 #include <BulletCollision/NarrowPhaseCollision/btGjkPairDetector.h>
 #include <BulletCollision/NarrowPhaseCollision/btPointCollector.h>
@@ -52,6 +55,8 @@ constexpr float kBlowFade = .8f, kBlowShare = (1 - kBlowFade) * 120;
 // Rubble on the ground stops pilots and shots, not the parts that fall.
 constexpr int kMound = 64;
 constexpr float kMoundMin = -1, kMoundMax = 7, kMoundSunk = .1f;
+// Beside the ground: too deep to hold anybody, and where parts are forgotten.
+constexpr float kAbyss = -64, kLost = -45;
 // Parts smaller than this do not break any further on their own.
 constexpr size_t kPanel = 12;
 // Between two places of a part heard from the server.
@@ -115,6 +120,11 @@ uint64_t digest(const Blueprint &plan)
         mix(y);
     }
     mix(plan.ground);
+    for (const auto &r : plan.raised)
+    {
+        mix(Vec3{r[0], r[1], r[2]});
+        mix(Vec3{r[3], r[4], 0});
+    }
     for (const Slab &s : plan.slabs)
     {
         for (Vec3 c : s.clips)
@@ -137,7 +147,8 @@ struct Structure::Impl
         std::vector<std::vector<int>> held;
         std::vector<std::shared_ptr<btConvexHullShape>> hulls;
         std::vector<int> sheet;
-        std::vector<double> built; // the solution of the whole buildings
+        std::vector<float> built; // the solution of the whole buildings
+        std::shared_ptr<const std::vector<float>> stiff;
         Random random{90210};
     };
     static inline std::mutex kitchen;
@@ -147,8 +158,8 @@ struct Structure::Impl
     struct Site
     {
         std::vector<int> members, seams; // its chunks and its bonds
-        std::vector<int> standing, bearing;
-        double rz = 0, scale = 1, residual = 1;
+        std::vector<int> standing;
+        solver::System system;
         bool restart = true, solved = false, dirty = false;
         int waited = 0; // iterations since the question changed
         float calm = 0; // seconds since the last answer
@@ -167,6 +178,7 @@ struct Structure::Impl
         std::vector<int> chunks;
         Vec3 com; // where its centre of mass was built
         btTransform before;
+        btTransform old, shown; // what is seen: the last two places presented
         btTransform from, to; // in a mirror, the last two places heard of
         float way = 1;        // and how far along it is
         btVector3 velocity{0, 0, 0}, spin{0, 0, 0}; // before the last step
@@ -202,8 +214,12 @@ struct Structure::Impl
 
     // The analysis: displacement and turn of every standing chunk under the
     // weight of all of them, by conjugate gradients, a few steps per tick.
-    std::vector<double> x, r, z, p, q, load;
-    std::vector<std::array<double, 36>> inverse;
+    std::vector<float> x; // six for each chunk
+    // What each bond adds to the stiffness: how the movement of one chunk
+    // pushes itself and the other. Four blocks: aa, ab, ba and bb.
+    std::shared_ptr<const std::vector<float>> stiff;
+    std::vector<int> local; // the place of each chunk in the system it is in
+    solver::System scratch;
 
     Impl(btDiscreteDynamicsWorld &w, const Blueprint &b) : world(w), plan(b)
     {
@@ -223,6 +239,7 @@ struct Structure::Impl
             hulls = recipe->hulls;
             sheet = recipe->sheet;
             random = recipe->random;
+            stiff = recipe->stiff;
         }
         else
         {
@@ -242,13 +259,14 @@ struct Structure::Impl
         {
             join();
             group();
+            stiffen();
         }
         divide();
         lay();
         reset();
         if (!recipe)
         {
-            recipe = std::make_shared<Cooked>(Cooked{key, chunks, bonds, held, hulls, sheet, built, random});
+            recipe = std::make_shared<Cooked>(Cooked{key, chunks, bonds, held, hulls, sheet, built, stiff, random});
             std::lock_guard lock(kitchen);
             shelf.push_back(recipe);
             if (shelf.size() > 3)
@@ -534,12 +552,13 @@ struct Structure::Impl
                     }
                 }
             }
-            if (float(boxes[size_t(a)].first.y()) < plan.ground + .06f)
+            const float sole = float(boxes[size_t(a)].first.y()), footing = foundation(ca.centre);
+            if (sole < plan.ground + .06f || (sole < footing + .06f && sole > footing - 1.f))
             {
                 const btVector3 lo = boxes[size_t(a)].first, hi = boxes[size_t(a)].second;
                 const float dx = hi.x() - lo.x(), dz = hi.z() - lo.z();
                 const bool wide = dx > dz;
-                bond(a, -1, {ca.centre.x, plan.ground, ca.centre.z}, {0, -1, 0},
+                bond(a, -1, {ca.centre.x, sole < plan.ground + .06f ? plan.ground : footing, ca.centre.z}, {0, -1, 0},
                      turned(a) * (wide ? Vec3{1, 0, 0} : Vec3{0, 0, 1}),
                      std::max(dx, dz), std::min(dx, dz), 1.5f);
             }
@@ -662,8 +681,7 @@ struct Structure::Impl
             b.load = 0;
         }
         x.assign(n * 6, 0);
-        r = z = p = q = load = x;
-        inverse.assign(n, {});
+        local.assign(n, -1);
         sag.assign(n, {});
         rested.assign(n, 0);
         heard.assign(mirrored ? n : 0, 0);
@@ -681,12 +699,12 @@ struct Structure::Impl
         {
             x = recipe->built;
         }
-        for (Site &s : sites)
-        {
-            solve(s, 4000);
-            measure(s);
-            s.calm = 9;
-        }
+        Crew::shared().each(int(sites.size()), [&](int i) {
+            solve(sites[size_t(i)], 4000);
+            measure(sites[size_t(i)]);
+            sites[size_t(i)].calm = 9;
+            sites[size_t(i)].waited = 0;
+        });
         stats.settled = true;
         built = x;
     }
@@ -703,12 +721,10 @@ struct Structure::Impl
             }
             else
             {
-                std::fill_n(&x[size_t(i) * 6], 6, 0.);
+                std::fill_n(&x[size_t(i) * 6], 6, 0.f);
             }
         }
-        // Each chunk on its own, for the preconditioner.
-        gather(s.standing, s.bearing);
-        blocks(s.standing);
+        assemble(s.standing, s.system);
     }
     // The bonds between those chunks, each once.
     void gather(const std::vector<int> &nodes, std::vector<int> &edges) const
@@ -725,11 +741,58 @@ struct Structure::Impl
             }
         }
     }
-    void blocks(const std::vector<int> &nodes)
+    // The stiffness of every bond, once.
+    void stiffen()
     {
-        for (int i : nodes)
+        using solver::kBlock, solver::kWide;
+        auto out = std::make_shared<std::vector<float>>(bonds.size() * 4 * kBlock, 0.f);
+        for (size_t e = 0; e < bonds.size(); e++)
         {
-            double k[6][6] = {};
+            const Bond &b = bonds[e];
+            float *block = &(*out)[e * 4 * kBlock];
+            auto spring = [&](Vec3 da, Vec3 ta, Vec3 db, Vec3 tb, float stiff) {
+                const float v[2][6] = {{da.x, da.y, da.z, ta.x, ta.y, ta.z}, {db.x, db.y, db.z, tb.x, tb.y, tb.z}};
+                for (int i = 0; i < 2; i++)
+                {
+                    for (int j = 0; j < 2; j++)
+                    {
+                        for (int c = 0; c < 6; c++)
+                        {
+                            for (int l = 0; l < 6; l++)
+                            {
+                                block[(i * 2 + j) * kBlock + c * kWide + l] += stiff * v[i][l] * v[j][c];
+                            }
+                        }
+                    }
+                }
+            };
+            const std::pair<Vec3, float> pulls[] = {{b.normal, b.kn}, {b.along, b.kt}, {b.across, b.kt}};
+            for (auto [d, k] : pulls)
+            {
+                spring(-d, -b.ra.cross(d), d, b.rb.cross(d), k);
+            }
+            const std::pair<Vec3, float> turns[] = {{b.normal, b.twist}, {b.along, b.bendAlong}, {b.across, b.bendAcross}};
+            for (auto [d, k] : turns)
+            {
+                spring({}, -d, {}, d, k);
+            }
+        }
+        stiff = std::move(out);
+    }
+    // The system of those chunks and the bonds left between them.
+    void assemble(const std::vector<int> &nodes, solver::System &m)
+    {
+        using solver::kBlock, solver::kWide;
+        const int n = int(nodes.size());
+        m.resize(n);
+        for (int k = 0; k < n; k++)
+        {
+            local[size_t(nodes[size_t(k)])] = k;
+        }
+        for (int k = 0; k < n; k++)
+        {
+            const int i = nodes[size_t(k)];
+            float *own = &m.diagonal[size_t(k) * kBlock];
             for (int e : held[size_t(i)])
             {
                 const Bond &b = bonds[size_t(e)];
@@ -737,75 +800,79 @@ struct Structure::Impl
                 {
                     continue;
                 }
-                const Vec3 arm = b.a == i ? b.ra : b.rb;
-                const std::pair<Vec3, float> pulls[] = {{b.normal, b.kn}, {b.along, b.kt}, {b.across, b.kt}};
-                for (auto [d, stiff] : pulls)
+                const bool first = b.a == i;
+                const float *four = stiff->data() + size_t(e) * 4 * kBlock;
+                const float *self = four + (first ? 0 : 3 * kBlock);
+                for (int c = 0; c < kBlock; c++)
                 {
-                    const Vec3 turn = arm.cross(d);
-                    const double v[6] = {d.x, d.y, d.z, turn.x, turn.y, turn.z};
-                    for (int s = 0; s < 6; s++)
-                    {
-                        for (int t = 0; t < 6; t++)
-                        {
-                            k[s][t] += double(stiff) * v[s] * v[t];
-                        }
-                    }
+                    own[c] += self[c];
                 }
-                const std::pair<Vec3, float> turns[] = {
-                    {b.normal, b.twist}, {b.along, b.bendAlong}, {b.across, b.bendAcross}};
-                for (auto [d, stiff] : turns)
+                if (const int o = first ? b.b : b.a; o >= 0)
                 {
-                    const double v[3] = {d.x, d.y, d.z};
-                    for (int s = 0; s < 3; s++)
-                    {
-                        for (int t = 0; t < 3; t++)
-                        {
-                            k[s + 3][t + 3] += double(stiff) * v[s] * v[t];
-                        }
-                    }
+                    m.col.push_back(local[size_t(o)]);
+                    m.block.push_back(four + (first ? 1 : 2) * kBlock);
                 }
             }
-            // Gauss-Jordan; the block is positive definite.
-            auto &out = inverse[size_t(i)];
-            out.fill(0);
-            for (int s = 0; s < 6; s++)
+            m.row.push_back(int(m.col.size()));
+            for (int d = 0; d < 6; d++)
             {
-                k[s][s] += 1e-3;
-                out[size_t(s * 7)] = 1;
+                own[d * kWide + d] += 1e-3f;
             }
+            // Gauss-Jordan, for the preconditioner; the block is positive definite.
+            double a[6][6], out[6][6] = {};
             for (int s = 0; s < 6; s++)
             {
-                const double d = 1 / k[s][s];
                 for (int t = 0; t < 6; t++)
                 {
-                    k[s][t] *= d;
-                    out[size_t(s * 6 + t)] *= d;
+                    a[s][t] = double(own[t * kWide + s]);
+                }
+                out[s][s] = 1;
+            }
+            for (int s = 0; s < 6; s++)
+            {
+                const double d = 1 / a[s][s];
+                for (int t = 0; t < 6; t++)
+                {
+                    a[s][t] *= d;
+                    out[s][t] *= d;
                 }
                 for (int o = 0; o < 6; o++)
                 {
-                    if (o == s)
+                    const double f = o == s ? 0 : a[o][s];
+                    for (int t = 0; t < 6 && f != 0; t++)
                     {
-                        continue;
-                    }
-                    const double f = k[o][s];
-                    for (int t = 0; t < 6; t++)
-                    {
-                        k[o][t] -= f * k[s][t];
-                        out[size_t(o * 6 + t)] -= f * out[size_t(s * 6 + t)];
+                        a[o][t] -= f * a[s][t];
+                        out[o][t] -= f * out[s][t];
                     }
                 }
             }
+            float *inverse = &m.inverse[size_t(k) * kBlock];
+            std::fill_n(inverse, kBlock, 0.f);
+            for (int s = 0; s < 6; s++)
+            {
+                for (int t = 0; t < 6; t++)
+                {
+                    inverse[t * kWide + s] = float(out[s][t]);
+                }
+            }
+        }
+    }
+    void scatter(const std::vector<int> &nodes, const solver::System &m)
+    {
+        for (size_t k = 0; k < nodes.size(); k++)
+        {
+            std::copy_n(&m.x[k * solver::kWide], 6, &x[size_t(nodes[k]) * 6]);
         }
     }
     struct Stress
     {
         Vec3 force, moment; // of the second chunk on the first, at the bond
     };
-    Stress stress(const Bond &b, const std::vector<double> &v) const
+    Stress stress(const Bond &b, const std::vector<float> &v) const
     {
         auto get = [&](int i, int o) {
-            const double *d = &v[size_t(i) * 6 + size_t(o)];
-            return Vec3{float(d[0]), float(d[1]), float(d[2])};
+            const float *d = &v[size_t(i) * 6 + size_t(o)];
+            return Vec3{d[0], d[1], d[2]};
         };
         const Vec3 ua = get(b.a, 0), ta = get(b.a, 3);
         const Vec3 ub = b.b < 0 ? Vec3{} : get(b.b, 0), tb = b.b < 0 ? Vec3{} : get(b.b, 3);
@@ -815,116 +882,27 @@ struct Structure::Impl
                 b.normal * (b.twist * t.dot(b.normal)) + b.along * (b.bendAlong * t.dot(b.along)) +
                     b.across * (b.bendAcross * t.dot(b.across))};
     }
-    void apply(const std::vector<int> &nodes, const std::vector<int> &edges, const std::vector<double> &v,
-               std::vector<double> &out) const
-    {
-        for (int i : nodes)
-        {
-            for (int k = 0; k < 6; k++)
-            {
-                out[size_t(i) * 6 + size_t(k)] = 1e-3 * v[size_t(i) * 6 + size_t(k)];
-            }
-        }
-        auto add = [&](int i, Vec3 f, Vec3 m) {
-            double *d = &out[size_t(i) * 6];
-            d[0] += f.x, d[1] += f.y, d[2] += f.z, d[3] += m.x, d[4] += m.y, d[5] += m.z;
-        };
-        for (int e : edges)
-        {
-            const Bond &b = bonds[size_t(e)];
-            const Stress s = stress(b, v);
-            add(b.a, -s.force, -(s.moment + b.ra.cross(s.force)));
-            if (b.b >= 0)
-            {
-                add(b.b, s.force, s.moment + b.rb.cross(s.force));
-            }
-        }
-    }
-    double precondition(const std::vector<int> &nodes)
-    {
-        double sum = 0;
-        for (int i : nodes)
-        {
-            const auto &m = inverse[size_t(i)];
-            const double *in = &r[size_t(i) * 6];
-            double *out = &z[size_t(i) * 6];
-            for (int s = 0; s < 6; s++)
-            {
-                out[s] = 0;
-                for (int t = 0; t < 6; t++)
-                {
-                    out[s] += m[size_t(s * 6 + t)] * in[t];
-                }
-                sum += out[s] * in[s];
-            }
-        }
-        return sum;
-    }
     // Returns true once the solution is good enough to judge the bonds by.
     bool solve(Site &s, int iterations)
     {
+        solver::System &m = s.system;
         if (s.restart)
         {
             s.restart = false;
             s.solved = false;
-            s.waited = 0;
             prepare(s);
-            apply(s.standing, s.bearing, x, q);
-            s.scale = 1e-9;
-            for (int i : s.standing)
+            for (size_t k = 0; k < s.standing.size(); k++)
             {
-                for (int k = 0; k < 6; k++)
-                {
-                    const size_t e = size_t(i) * 6 + size_t(k);
-                    load[e] = k == 1 ? -double(chunks[size_t(i)].mass + extra[size_t(i)]) : 0;
-                    s.scale += load[e] * load[e];
-                    r[e] = load[e] - q[e];
-                }
+                const size_t i = size_t(s.standing[k]);
+                std::copy_n(&x[i * 6], 6, &m.x[k * solver::kWide]);
+                m.r[k * solver::kWide + 1] = -(chunks[i].mass + extra[i]);
             }
-            s.rz = precondition(s.standing);
-            p = z;
+            solver::start(m, false);
         }
-        for (int step = 0; step < iterations && !s.solved && !s.standing.empty(); step++)
+        if (!s.solved && !s.standing.empty())
         {
-            apply(s.standing, s.bearing, p, q);
-            double pq = 0;
-            for (int i : s.standing)
-            {
-                for (size_t e = size_t(i) * 6; e < size_t(i) * 6 + 6; e++)
-                {
-                    pq += p[e] * q[e];
-                }
-            }
-            if (pq <= 0)
-            {
-                break;
-            }
-            const double alpha = s.rz / pq;
-            double rr = 0;
-            for (int i : s.standing)
-            {
-                for (size_t e = size_t(i) * 6; e < size_t(i) * 6 + 6; e++)
-                {
-                    x[e] += alpha * p[e];
-                    r[e] -= alpha * q[e];
-                    rr += r[e] * r[e];
-                }
-            }
-            s.residual = std::sqrt(rr / s.scale);
-            if (s.residual < 4e-3)
-            {
-                s.solved = true;
-                break;
-            }
-            const double next = precondition(s.standing), beta = next / s.rz;
-            s.rz = next;
-            for (int i : s.standing)
-            {
-                for (size_t e = size_t(i) * 6; e < size_t(i) * 6 + 6; e++)
-                {
-                    p[e] = z[e] + beta * p[e];
-                }
-            }
+            s.solved = solver::advance(m, iterations, 4e-3f);
+            scatter(s.standing, m);
         }
         return s.solved || s.standing.empty();
     }
@@ -944,7 +922,7 @@ struct Structure::Impl
             site.load = std::max(site.load, b.load);
         }
     }
-    float burden(const Bond &b, const std::vector<double> &v) const
+    float burden(const Bond &b, const std::vector<float> &v) const
     {
             const Stress s = stress(b, v);
             const float area = b.area();
@@ -982,67 +960,22 @@ struct Structure::Impl
         const auto &nodes = body.chunks;
         std::vector<int> edges;
         gather(nodes, edges);
-        blocks(nodes);
-        // The standing part is solved over several ticks: its state is kept,
-        // only the entries of these chunks are used.
-        double total = 1e-9;
-        for (int i : nodes)
+        assemble(nodes, scratch);
+        for (size_t k = 0; k < nodes.size(); k++)
         {
+            const int i = nodes[k];
             const Vec3 arm = chunks[size_t(i)].centre - body.com;
             Vec3 f = (force / body.mass + turn.cross(arm)) * -chunks[size_t(i)].mass;
             for (const auto &[c, j] : body.blows)
             {
                 f += c == i ? vector(back * vector(j)) * (kBlowShare / kGravity) : Vec3{};
             }
-            const size_t e = size_t(i) * 6;
-            r[e] = f.x, r[e + 1] = f.y, r[e + 2] = f.z, r[e + 3] = r[e + 4] = r[e + 5] = 0;
-            total += f.lengthSq();
-            std::fill_n(&x[e], 6, 0.);
+            float *load = &scratch.r[k * solver::kWide];
+            load[0] = f.x, load[1] = f.y, load[2] = f.z;
         }
-        double rho = precondition(nodes);
-        for (int i : nodes)
-        {
-            std::copy_n(&z[size_t(i) * 6], 6, &p[size_t(i) * 6]);
-        }
-        for (int step = 0; step < 90; step++)
-        {
-            apply(nodes, edges, p, q);
-            double pq = 0, rr = 0;
-            for (int i : nodes)
-            {
-                for (size_t e = size_t(i) * 6; e < size_t(i) * 6 + 6; e++)
-                {
-                    pq += p[e] * q[e];
-                }
-            }
-            if (pq <= 0)
-            {
-                break;
-            }
-            const double alpha = rho / pq;
-            for (int i : nodes)
-            {
-                for (size_t e = size_t(i) * 6; e < size_t(i) * 6 + 6; e++)
-                {
-                    x[e] += alpha * p[e];
-                    r[e] -= alpha * q[e];
-                    rr += r[e] * r[e];
-                }
-            }
-            if (rr < total * 9e-4)
-            {
-                break;
-            }
-            const double next = precondition(nodes), beta = next / rho;
-            rho = next;
-            for (int i : nodes)
-            {
-                for (size_t e = size_t(i) * 6; e < size_t(i) * 6 + 6; e++)
-                {
-                    p[e] = z[e] + beta * p[e];
-                }
-            }
-        }
+        solver::start(scratch, true);
+        solver::advance(scratch, 90, .03f);
+        scatter(nodes, scratch);
         // The larger, the less it holds together when it lands.
         const float jolt = kJolt * std::clamp(float(nodes.size()) / 90, 1.f, 5.f);
         std::vector<std::pair<float, int>> worst;
@@ -1297,6 +1230,10 @@ struct Structure::Impl
         {
             return; // on something that is not part of any building
         }
+        if (!founded(at, 0))
+        {
+            return;
+        }
         constexpr float spread = 1.7f;
         const float x = (at.x - mound.x) / mound.cell, z = (at.z - mound.z) / mound.cell;
         const int reach = int(spread * 3 / mound.cell) + 1;
@@ -1305,6 +1242,10 @@ struct Structure::Impl
             for (int i = std::max(1, int(x) - reach); i <= std::min(mound.columns - 2, int(x) + reach); i++)
             {
                 const float dx = (float(i) - x) * mound.cell, dz = (float(j) - z) * mound.cell;
+                if (bare[size_t(j * mound.columns + i)])
+                {
+                    continue;
+                }
                 float &h = piled[size_t(j * mound.columns + i)];
                 const float more = volume * .5f / (2 * kPi * spread * spread) * std::exp(-(dx * dx + dz * dz) / (2 * spread * spread));
                 h += more * std::max(0.f, 1 - h / 2.6f);
@@ -1339,6 +1280,10 @@ struct Structure::Impl
                 for (int i = i0; i < std::min(mound.columns, i0 + Mound::tile); i++)
                 {
                     float &h = mound.heights[size_t(j * mound.columns + i)];
+                    if (h < kMoundMin)
+                    {
+                        continue;
+                    }
                     const float left = piled[size_t(j * mound.columns + i)] - kMoundSunk - h;
                     more |= std::abs(left) > .004f;
                     h += left * std::min(1.f, dt * 3);
@@ -1353,6 +1298,18 @@ struct Structure::Impl
     {
         piled.assign(size_t(mound.columns * mound.rows), 0.f);
         mound.heights.assign(piled.size(), -kMoundSunk);
+        bare.assign(piled.size(), false);
+        for (size_t i = 0; !plan.grounds.empty() && i < piled.size(); i++)
+        {
+            const Vec3 at{mound.x + float(int(i) % mound.columns) * mound.cell, 0,
+                          mound.z + float(int(i) / mound.columns) * mound.cell};
+            // The hills end before the edge does.
+            bare[i] = !founded(at, mound.cell * 1.1f);
+            if (!founded(at, 0))
+            {
+                mound.heights[i] = kAbyss;
+            }
+        }
         mound.version++;
         mound.across = (mound.columns + Mound::tile - 1) / Mound::tile;
         const size_t squares = size_t(mound.across * ((mound.rows + Mound::tile - 1) / Mound::tile));
@@ -1363,6 +1320,29 @@ struct Structure::Impl
         }
         rising.assign(squares, false);
         coat.assign(chunks.size(), 0.f);
+    }
+    // The height of the solid top there, or that of the ground.
+    float foundation(Vec3 at) const
+    {
+        for (const auto &r : plan.raised)
+        {
+            if (at.x >= r[0] && at.x <= r[1] && at.z >= r[2] && at.z <= r[3])
+            {
+                return r[4];
+            }
+        }
+        return plan.ground;
+    }
+    // Whether there is ground below, and for `margin` around.
+    bool founded(Vec3 at, float margin) const
+    {
+        auto on = [&](float x, float z) {
+            return plan.grounds.empty() || std::any_of(plan.grounds.begin(), plan.grounds.end(), [&](const auto &g) {
+                       return x >= g[0] && x <= g[1] && z >= g[2] && z <= g[3];
+                   });
+        };
+        return on(at.x, at.z) && (margin <= 0 || (on(at.x - margin, at.z) && on(at.x + margin, at.z) &&
+                                                  on(at.x, at.z - margin) && on(at.x, at.z + margin)));
     }
     // The slabs that make up one floor or one wall between them, whatever
     // openings it has.
@@ -1404,22 +1384,26 @@ struct Structure::Impl
         mound.columns = int((high.x - low.x + 2 * margin) / mound.cell) + 1;
         mound.rows = int((high.z - low.z + 2 * margin) / mound.cell) + 1;
         level();
+        const float deepest = plan.grounds.empty() ? kMoundMin : kAbyss;
         hill = std::make_unique<btHeightfieldTerrainShape>(mound.columns, mound.rows, mound.heights.data(), btScalar(1),
-                                                           btScalar(kMoundMin), btScalar(kMoundMax), 1, PHY_FLOAT, false);
+                                                           btScalar(deepest), btScalar(kMoundMax), 1, PHY_FLOAT, false);
         hill->setLocalScaling({mound.cell, 1, mound.cell});
         hill->setMargin(.01f);
         ground.setCollisionShape(hill.get());
         ground.setWorldTransform(btTransform(
-            btQuaternion::getIdentity(), {mound.x + float(mound.columns - 1) * mound.cell * .5f, plan.ground + (kMoundMin + kMoundMax) * .5f,
+            btQuaternion::getIdentity(), {mound.x + float(mound.columns - 1) * mound.cell * .5f, plan.ground + (deepest + kMoundMax) * .5f,
                                           mound.z + float(mound.rows - 1) * mound.cell * .5f}));
         ground.setUserIndex(-1);
         world.addCollisionObject(&ground, kMound, btBroadphaseProxy::CharacterFilter | btBroadphaseProxy::DefaultFilter);
     }
     Mound mound;
+    float crest = 0; // the highest of the heights, at this version
+    uint32_t peakVersion = uint32_t(-1);
     std::vector<float> piled, coat; // heights to reach; rubble on each chunk
     std::unique_ptr<btHeightfieldTerrainShape> hill;
     btCollisionObject ground;
     std::vector<bool> rising; // squares of the mound
+    std::vector<bool> bare;   // heights where nothing piles up
 
     void remove(int i)
     {
@@ -1443,8 +1427,7 @@ struct Structure::Impl
         {
             return now;
         }
-        return btTransform(b.before.getRotation().slerp(now.getRotation(), alpha),
-                           b.before.getOrigin().lerp(now.getOrigin(), alpha));
+        return btTransform(b.old.getRotation().slerp(b.shown.getRotation(), alpha), b.old.getOrigin().lerp(b.shown.getOrigin(), alpha));
     }
     // Where a point of a chunk, given as built, is now.
     Vec3 where(int chunk, Vec3 built) const
@@ -1741,7 +1724,13 @@ struct Structure::Impl
         body->rigid->setAngularVelocity(spin);
         body->rigid->setUserIndex(-1);
         body->rigid->setUserPointer(body.get());
-        body->before = at;
+        body->before = body->old = body->shown = at;
+        if (from)
+        {
+            const btTransform own(btQuaternion::getIdentity(), vector(com - from->com));
+            body->old = from->old * own;
+            body->shown = from->shown * own;
+        }
         // Lumps nobody would trip over do not stop a pilot.
         const Slab &slab = plan.slabs[size_t(chunks[size_t(part.front())].slab)];
         const bool small = part.size() <= 2 && !slab.loose && slab.stuff != Stuff::Steel;
@@ -2074,15 +2063,48 @@ struct Structure::Impl
         }
     }
 
-    void step(float dt)
+    int stage = 0; // of the step: 0, not begun; then the substeps, and the analysis
+    bool step(float dt)
     {
         if (mirrored)
         {
             glide(dt);
             raise(dt);
-            return;
+            return false;
         }
         const auto start = std::chrono::steady_clock::now();
+        if (stage == 0)
+        {
+            stats.physicsMs = 0;
+            stage = begin() ? 1 : kSubsteps + 1;
+        }
+        if (stage <= kSubsteps)
+        {
+            tumble(dt / kSubsteps);
+            if (stage++ == kSubsteps)
+            {
+                finish(dt);
+            }
+            stats.physicsMs += float(since(start));
+            return true;
+        }
+        stage = 0;
+        raise(dt);
+        analyse();
+        stats.analysisMs = float(since(start));
+        for (Site &s : sites)
+        {
+            if (s.calm < 4)
+            {
+                bend(s);
+                s.stamp++;
+            }
+            s.calm = s.solved && !s.restart ? s.calm + dt : 0;
+        }
+        return false;
+    }
+    bool begin() // whether anything moves
+    {
         bool awake = false;
         for (auto &b : bodies)
         {
@@ -2095,28 +2117,12 @@ struct Structure::Impl
         }
         if (awake)
         {
-            tumble(dt);
+            std::fill(pressed.begin(), pressed.end(), 0.f);
         }
-        raise(dt);
-        stats.physicsMs = float(since(start));
-        const auto then = std::chrono::steady_clock::now();
-        analyse();
-        stats.analysisMs = float(since(then));
-        for (Site &s : sites)
-        {
-            if (s.calm < 4)
-            {
-                bend(s);
-                s.stamp++;
-            }
-            s.calm = s.solved && !s.restart ? s.calm + dt : 0;
-        }
+        return awake;
     }
-    void tumble(float dt)
+    void tumble(float part)
     {
-        std::fill(pressed.begin(), pressed.end(), 0.f);
-        const float part = dt / kSubsteps;
-        for (int k = 0; k < kSubsteps; k++)
         {
             remember();
             for (auto &l : links)
@@ -2128,10 +2134,17 @@ struct Structure::Impl
                     l.joint->setBreakingImpulseThreshold(l.force * left * kGravity * part);
                 }
             }
-            world.stepSimulation(part, 0);
+            {
+                const profile::Scope watched(profile::Bullet);
+                world.stepSimulation(part, 0);
+            }
             sober();
+            const profile::Scope watched(profile::Collide);
             collide(part);
         }
+    }
+    void finish(float dt)
+    {
         for (auto &l : links)
         {
             const bool moving = l.joint && (l.joint->getRigidBodyA().isActive() || l.joint->getRigidBodyB().isActive());
@@ -2189,7 +2202,8 @@ struct Structure::Impl
                 {
                     for (int c : std::vector<int>(b->chunks))
                     {
-                        if (where(c, chunks[size_t(c)].centre).y < plan.ground - .35f)
+                        const Vec3 at = where(c, chunks[size_t(c)].centre);
+                        if (at.y < plan.ground - .35f && (at.y < plan.ground + kLost || founded(at, 0)))
                         {
                             crumble(c, {0, 2, 0});
                         }
@@ -2235,6 +2249,7 @@ struct Structure::Impl
     // Every building with something new to say gets its share of the tick.
     void analyse()
     {
+        const profile::Scope watched(profile::Stress);
         std::vector<Site *> open;
         size_t nodes = 0;
         stats.load = 0;
@@ -2246,14 +2261,14 @@ struct Structure::Impl
                 nodes += s.members.size();
             }
         }
+        // Each on its own, side by side; what breaks is decided in order.
+        const int share = std::clamp(int(kWork / std::max<size_t>(1, nodes)), 14, 44);
+        Crew::shared().each(int(open.size()), [&](int i) { solve(*open[size_t(i)], share); });
         for (Site *s : open)
         {
-            const int share = std::clamp(int(kWork / std::max<size_t>(1, nodes)), 14, 44);
-            const int before = s->waited;
-            solve(*s, share);
-            s->waited = before + share;
+            s->waited += share;
             // What is grossly overloaded is clear long before the last digit.
-            const bool plain = !s->solved && s->waited >= 300 && s->residual < .04;
+            const bool plain = !s->solved && s->waited >= 300 && s->system.residual < .04f;
             if (s->solved || s->waited > 1320 || plain)
             {
                 s->waited = 0;
@@ -2270,14 +2285,14 @@ struct Structure::Impl
     }
     // The bend of the standing part, exaggerated to be seen: how far each
     // chunk has given under the new load since the building was whole.
-    std::vector<double> built;
+    std::vector<float> built;
     std::vector<Vec3> sag;
     void bend(const Site &s)
     {
         for (int c : s.standing)
         {
             const size_t e = size_t(c) * 6;
-            const Vec3 off = Vec3{float(x[e] - built[e]), float(x[e + 1] - built[e + 1]), float(x[e + 2] - built[e + 2])} * .05f;
+            const Vec3 off = Vec3{x[e] - built[e], x[e + 1] - built[e + 1], x[e + 2] - built[e + 2]} * .05f;
             const float far = off.length(), most = .42f;
             const Vec3 goal = far > 1e-4f ? off * (most * std::tanh(far / most) / far) : Vec3{};
             sag[size_t(c)] += (goal - sag[size_t(c)]) * .06f;
@@ -2494,7 +2509,29 @@ void Structure::rebuild()
 }
 void Structure::step(float dt)
 {
-    impl->step(dt);
+    while (stepSome(dt))
+    {
+    }
+}
+bool Structure::stepSome(float dt)
+{
+    const profile::Scope watched(profile::Building);
+    return impl->step(dt);
+}
+void Structure::present()
+{
+    for (auto &b : impl->bodies)
+    {
+        if (b)
+        {
+            b->old = b->shown;
+            b->shown = b->rigid->getWorldTransform();
+            if (!(b->old == b->shown))
+            {
+                impl->siteOf(b->chunks[0]).stamp++;
+            }
+        }
+    }
 }
 void Structure::blast(Vec3 at, float radius, float power)
 {
@@ -2626,11 +2663,24 @@ const btCollisionShape *Structure::shape(int chunk) const
 }
 uint32_t Structure::stamp(int site) const
 {
-    return impl->sites[size_t(site)].stamp;
+    if (site >= 0)
+    {
+        return impl->sites[size_t(site)].stamp;
+    }
+    uint32_t all = 0;
+    for (const auto &s : impl->sites)
+    {
+        all += s.stamp;
+    }
+    return all;
 }
 uint64_t Structure::changes() const
 {
     return impl->changed;
+}
+uint32_t Structure::era() const
+{
+    return impl->era;
 }
 const Blueprint &Structure::blueprint() const
 {
@@ -2656,6 +2706,15 @@ float Structure::load(int chunk) const
 float Structure::coat(int chunk) const
 {
     return impl->coat[size_t(chunk)];
+}
+float Structure::peak() const
+{
+    if (impl->peakVersion != impl->mound.version)
+    {
+        impl->peakVersion = impl->mound.version;
+        impl->crest = *std::max_element(impl->mound.heights.begin(), impl->mound.heights.end());
+    }
+    return impl->plan.ground + impl->crest;
 }
 const Structure::Mound &Structure::mound() const
 {

@@ -3,7 +3,7 @@
 # starts the actual OpenGL game twice and verifies that both enter play.
 param([string]$Build = "build", [string]$Server = "", [switch]$WaitForPlayers, [switch]$Arsenal, [switch]$Core, [switch]$Heist,
       [switch]$Graphics, [string]$Client = "", [ValidateRange(1,65535)][int]$Port = 39617,
-      [switch]$Vertice, [switch]$Distrito, [string]$WorkingDirectory = "")
+      [switch]$Vertice, [switch]$Distrito, [switch]$Haneul, [string]$WorkingDirectory = "")
 $ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot\.."
 $children = @()
@@ -11,8 +11,8 @@ try {
     if (!$WorkingDirectory) { $WorkingDirectory = $PWD.Path }
     if (!$Server) { $Server = "$Build\LastBulletServer.exe" }
     if (!$Client) { $Client = "$Build\LastBullet.exe" }
-    $map = if ($Heist -or $Distrito) { 'distrito' } elseif ($Vertice) { 'vertice' } else { 'landing' }
-    $arguments = "--port $Port --bots $(if ($Heist) { 7 } else { 4 }) --difficulty 3 --goal 3 --map $map"
+    $map = if ($Haneul) { 'haneul' } elseif ($Heist -or $Distrito) { 'distrito' } elseif ($Vertice) { 'vertice' } else { 'landing' }
+    $arguments = "--port $Port --bots $(if ($Heist -and $Haneul) { 10 } elseif ($Heist) { 7 } else { 4 }) --difficulty 3 --goal 3 --map $map"
     if ($WaitForPlayers) { $arguments += ' --wait-for 2' }
     $mode = if ($Heist) { ' --heist' } elseif ($Core) { ' --core' } elseif ($Arsenal) { ' --arsenal' } else { '' }
     $arguments += $mode

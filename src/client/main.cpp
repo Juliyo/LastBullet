@@ -73,7 +73,7 @@ int main(int argc, char **argv)
             options.arena = lb::parseArena(argv[++i]);
             if (!options.arena)
             {
-                std::fprintf(stderr, "Expected --map landing, vertice or distrito\n");
+                std::fprintf(stderr, "Expected --map landing, vertice, distrito or haneul\n");
                 return 2;
             }
         }
@@ -120,7 +120,7 @@ int main(int argc, char **argv)
         else
         {
             std::fprintf(stderr, "LastBullet [--name NAME] [--connect HOST[:PORT]] [--mute] [--size WxH]\n"
-                                 "           [--map landing|vertice|distrito] [--demo] [--smoke]\n"
+                                 "           [--map landing|vertice|distrito|haneul] [--demo] [--smoke]\n"
                                  "           [--shots DIR [--quick-shots]] [--range] [--demolition]\n");
             return !std::strcmp(argv[i], "--help") ? 0 : 2;
         }

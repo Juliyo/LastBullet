@@ -27,14 +27,14 @@ class Ruins
 
     struct Part // a building, or all the furniture
     {
-        std::vector<int> chunks;
+        std::vector<int> chunks, movers;
         Mesh skin{}, panes{};   // what is seen of it when whole
         Mesh flesh{}, shards{}; // and the broken faces, once there are any
         Vec3 middle;
         float radius = 0;
         float rest = 9; // since anything of it last moved
         uint32_t stamp = 0;
-        int look = 3;
+        int look = -1; // frames since something new was seen; none yet
         bool broken = false, ready = false;
         std::future<std::shared_ptr<Flesh>> coming;
 

@@ -28,8 +28,8 @@ Vector3 rv(Vec3 v)
 void Application::startProving()
 {
     // Or Distrito, with nobody else in it.
-    const bool district = options.arena == Arena::Distrito;
-    selectArena(district ? Arena::Distrito : Arena::Proving);
+    const bool district = options.arena == Arena::Distrito || options.arena == Arena::Haneul;
+    selectArena(district ? *options.arena : Arena::Proving);
     GameSettings game = settings.game;
     game.mode = GameMode::Heist;
     game.bots = 0;
@@ -57,7 +57,8 @@ void Application::startProving()
 
 Vec3 Application::provingStart() const
 {
-    return map->arena == Arena::Distrito ? Vec3{0, .1f, 62} : Vec3{0, .1f, 40};
+    return map->arena == Arena::Haneul     ? Vec3{-10, .1f, -104}
+           : map->arena == Arena::Distrito ? Vec3{0, .1f, 62} : Vec3{0, .1f, 40};
 }
 
 Vec3 Application::chargeAt(const Proving::Charge &c) const
@@ -122,7 +123,7 @@ void Application::provingInput()
         proving.firing = false;
         renderer->ruins().clear();
         effects->clear();
-        if (Vec3 p = self.motor.position; map->arena == Arena::Distrito || (std::abs(p.x) < 21 && std::abs(p.z) < 20))
+        if (Vec3 p = self.motor.position; map->arena != Arena::Proving || (std::abs(p.x) < 21 && std::abs(p.z) < 20))
         {
             // Not inside a wall that has just come back.
             self.motor = {};
@@ -348,8 +349,41 @@ void Application::renderProving()
         {"esfuerzos", 11, {42, 13, 40}, {47, 11, 34}, {8, 9, 4}, true, legs},
         {"entero", 11, {-34, 15, 46}, {-40, 12, 42}, {0, 8, 0}, false, ring},
     };
-    const bool away = map->arena == Arena::Distrito;
-    const auto &scenes = away ? district : ground;
+    // Up on the roofs of Haneul: some flights over it, and what falls into the void.
+    std::vector<Act> hall, summit, bridge, toll;
+    for (Vec3 p : {Vec3{29, 3, -124}, Vec3{35.6f, 3, -124}, Vec3{22.7f, 3, -128.3f}, Vec3{17.6f, 3, -133.4f}, Vec3{29, 3, -134.6f},
+                   Vec3{35.6f, 3, -132}, Vec3{10, 3, -128.3f}, Vec3{24, 3, -118.3f}, Vec3{22.7f, 3, -140}, Vec3{2.4f, 3, -133.4f}})
+    {
+        hall.push_back({1.f + .45f * float(hall.size()), p});
+    }
+    for (Vec3 p : {Vec3{46, 51, -27}, Vec3{36, 51, -27}, Vec3{46, 51, -37}, Vec3{36, 51, -37}, Vec3{25, 51, -27}, Vec3{46, 51, -46},
+                   Vec3{36, 51, -46}, Vec3{25, 51, -37}, Vec3{14, 51, -27}, Vec3{14, 51, -37}})
+    {
+        summit.push_back({1.5f + .5f * float(summit.size()), p});
+    }
+    for (Vec3 p : {Vec3{60, 4, -46.4f}, Vec3{71, 4, -46.4f}, Vec3{82, 4, -46.4f}, Vec3{66, 8, -46.4f}})
+    {
+        bridge.push_back({1.f + .8f * float(bridge.size()), p});
+    }
+    for (Vec3 p : {Vec3{-19, 3, 91.6f}, Vec3{-7, 3, 91.6f}, Vec3{5, 3, 91.6f}, Vec3{-7, 3, 97}, Vec3{5, 3, 102.6f}, Vec3{-19, 3, 102.6f}, Vec3{-7, 3, 102.6f}})
+    {
+        toll.push_back({1.f + .5f * float(toll.size()), p});
+    }
+    const std::vector<Scene> heights = {
+        {"vuelo", 10, {-190, 96, 150}, {-96, 74, 84}, {10, 26, -40}, false, {}},
+        {"mercado", 7, {-66, 6, -100}, {-26, 6, -108}, {26, 7, -112}, false, {}},
+        {"jardin", 7, {-150, 8, -20}, {-122, 7, -30}, {-84, 9, -50}, false, {}},
+        {"hotel", 7, {78, 10, -26}, {86, 12, -34}, {122, 11, -62}, false, {}},
+        {"patio", 7, {57, 9, 14}, {44, 8, 20}, {-18, 7, 38}, false, {}},
+        {"puente", 8, {-52, 30, 62}, {-44, 26, 72}, {-2, 4, 108}, false, {}},
+        {"sala", 15, {64, 20, -92}, {58, 24, -98}, {18, 8, -134}, false, hall},
+        {"cima", 15, {86, 68, 0}, {74, 64, 6}, {28, 50, -44}, false, summit},
+        {"vacio", 9, {60, 12, -76}, {66, 14, -74}, {71, 2, -46}, false, bridge},
+        {"peaje", 11, {24, 12, 72}, {20, 15, 70}, {-7, 5, 97}, false, toll},
+        {"jugar", 13, {}, {}, {}, false, {}},
+    };
+    const bool above = map->arena == Arena::Haneul, away = map->arena != Arena::Proving;
+    const auto &scenes = above ? heights : away ? district : ground;
     const char *only = std::getenv("LASTBULLET_SCENE");
     // With LASTBULLET_BENCH nothing is saved: a frame per tick, as when
     // playing, and what each one takes until the card has finished it.
@@ -384,10 +418,11 @@ void Application::renderProving()
         auto &self = static_cast<HostSession &>(*session).simulation().state().fighters[size_t(session->localSlot())];
         if (played)
         {
-            equipPilot(self, Build::Heavy, true);
+            proving.help = !above;
+            equipPilot(self, above ? Build::Medium : Build::Heavy, true);
             self.motor = {};
-            self.motor.position = away ? Vec3{-24, .1f, 62} : Vec3{-3, .1f, 40};
-            yaw = away ? .9f : 0.f;
+            self.motor.position = above ? Vec3{35.2f, 16.1f, -130} : away ? Vec3{-24, .1f, 62} : Vec3{-3, .1f, 40};
+            yaw = above ? 3.1f : away ? .9f : 0.f;
             pitch = 0;
         }
         const bool climbs = !std::strcmp(scene.name, "subir") || !std::strcmp(scene.name, "seguir");
@@ -414,7 +449,39 @@ void Application::renderProving()
             {
                 detonate(acts[next++].blast);
             }
-            if (played)
+            if (played && above)
+            {
+                // Up to the skyscraper on one cable, across its top and
+                // down to the press on another.
+                static constexpr std::array<Vec3, 7> stops = {Vec3{35, 16, -119}, Vec3{32.5f, 48, -60}, Vec3{34, 48, -56.5f}, Vec3{38.6f, 48, -51},
+                                                              Vec3{38.4f, 48, -34}, Vec3{40.6f, 48, -27.4f}, Vec3{16.5f, 24, 150}};
+                Command c;
+                c.sequence = ++sequence;
+                const Vec3 at = self.motor.position;
+                const bool foot = leg == 0 || leg == 5;
+                if (self.motor.zip < 0 && self.motor.grounded && leg + 1 < stops.size() && (stops[leg] - at).flat().length() < (foot ? 1.2f : 1.7f) &&
+                    std::abs(stops[leg].y - at.y) < 2)
+                {
+                    c.zip = foot;
+                    leg++;
+                }
+                const bool riding = self.motor.zip >= 0;
+                const Vec3 to = (riding ? leg == 1 ? Vec3{30.6f, 51, -58} : Vec3{16.5f, 27, 141} : stops[leg] + Vec3{0, 3.4f, 0}) - self.eye();
+                yaw += wrapAngle(std::atan2(to.x, -to.z) - yaw) * .13f;
+                pitch += (std::atan2(to.y, std::max(4.f, std::hypot(to.x, to.z))) - pitch) * .06f;
+                c.yaw = yaw;
+                c.pitch = pitch;
+                c.forward = int8_t(!riding && tick > 30 && leg < 6 ? 1 : 0);
+                if (c.zip)
+                {
+                    const Vec3 far = leg == 1 ? Vec3{30.6f, 48, -65} : Vec3{16.5f, 24, 141};
+                    c.yaw = std::atan2(far.x - at.x, at.z - far.z);
+                }
+                proving.script = &c;
+                step(true);
+                proving.script = nullptr;
+            }
+            else if (played)
             {
                 const float s = float(tick) / 60;
                 Command c;

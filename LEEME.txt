@@ -1,4 +1,4 @@
-LASTBULLET 3.3.0   /     LANDING + VÉRTICE + DISTRITO     /     PARADOX STUDIOS
+LASTBULLET 3.3.0   /     LANDING + VÉRTICE + DISTRITO + HANEUL     /     PARADOX STUDIOS
 ==============================================================================
 
 Para jugar
@@ -9,7 +9,8 @@ Para jugar
 2. Abre LastBullet.exe. Con Windows 10 u 11 de 64 bits y una tarjeta
    compatible con OpenGL 3.3 puedes jugar sin instalar herramientas.
 3. En Jugar con IA elige el mapa, el modo y los bots. Atraco se juega
-   en Distrito con ocho bots, para completar las tres escuadras.
+   en Distrito, con tres escuadras, o en Haneul, con cuatro. Los bots
+   completan los puestos libres.
    Ver demo o F8 en el menú muestra una partida en el mapa elegido.
 
 Campo de pruebas
@@ -43,8 +44,8 @@ peso, y lo que se queda sin apoyo se comba, se parte y cae.
   T          cámara lenta
   H          ocultar o mostrar la ayuda
 
-Con LastBulletDemolition.exe --map distrito, la misma prueba se abre en
-Distrito, también sin enemigos.
+Con LastBulletDemolition.exe --map distrito o --map haneul, la misma
+prueba se abre en ese mapa, también sin enemigos.
 
 Para jugar con amigos
 ----------------------
@@ -77,6 +78,14 @@ vuelo pulsa Espacio y una dirección para cambiar de rumbo. Los portales
 violetas te giran 180 grados. Mantén W para salir avanzando. Fíjate en el
 número de planta bajo el minimapa.
 
+Haneul son azoteas sobre las nubes, de día, y ninguna se parece a otra: un
+mercado al norte, jardines al oeste, un parque y un hotel al este, un patio
+de carga al sur y una vieja imprenta al final de dos puentes largos. En
+medio sobresale un rascacielos en obras. Solo se juega en sus dos plantas
+más altas, y se llega en tirolina o trepando por la cuerda. El suelo de las
+azoteas y los puentes no se rompe, pero todos los edificios sí. Entre las
+azoteas no hay nada: quien cae, y todo lo que cae, se pierde.
+
 En Clásico, recoge equipo y busca los botiquines. En Arsenal, cada baja
 hace avanzar el arma y los puntos de equipo reponen munición. El aro
 muestra el tiempo que falta para que reaparezca un objeto.
@@ -94,7 +103,7 @@ y en el minimapa. Pasa por encima para cogerlo.
 Atraco
 ------
 
-Tres escuadras de tres compiten en Distrito por dos botines, A y B, que
+Las escuadras, de tres pilotos, compiten por dos botines, A y B, que
 están en juego a la vez. El minimapa sigue a tu piloto y señala en el
 borde los botines que quedan fuera de la vista.
 
@@ -109,7 +118,7 @@ borde los botines que quedan fuera de la vista.
   - Cada baja suma 250 $ a la escuadra.
   - Mantén E junto a un compañero abatido para reanimarlo.
   - Si cae la escuadra entera, pierde un 4 % de su dinero.
-  - En Distrito se derriban los edificios enteros: muros, suelos, pilares,
+  - En Distrito y Haneul se derriban los edificios enteros: muros, suelos, pilares,
     pasarelas y azoteas. Lo que pierde su apoyo cae, con las cajas fuertes,
     las estaciones y los cables que sostuviera. Cada ronda empieza intacta.
   - Una caja que nadie abre en 100 segundos se traslada a otro lugar.

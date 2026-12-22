@@ -68,6 +68,27 @@ void World::hitPanel(int index, int amount)
     breakPanels({index});
 }
 
+void World::settle()
+{
+    while (settleSome())
+    {
+    }
+}
+bool World::settleSome()
+{
+    if (!unsettled_)
+    {
+        return false;
+    }
+    if (auto *building = physics_->structure(); building && building->stepSome(kTickDt))
+    {
+        return true;
+    }
+    unsettled_ = false;
+    updateBuilding();
+    return true;
+}
+
 // The building of the map, when it is one that carries its own weight.
 void World::updateBuilding()
 {
@@ -76,7 +97,10 @@ void World::updateBuilding()
     {
         return;
     }
-    building->step(kTickDt);
+    if (!later_)
+    {
+        building->present();
+    }
     // The machines of the show go down with the floor they stand on, upright.
     // The rays start inside its own box, which they do not see from there.
     constexpr float kLift = .3f;

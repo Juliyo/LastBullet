@@ -288,7 +288,7 @@ std::vector<uint8_t> encodeCommands(std::span<const Command> commands)
         w.i8(c.forward);
         w.i8(c.strafe);
         w.i8(c.select);
-        // Keep the original three squad codes. Only Alameda needs the
+        // Keep the original three squad codes. Only four squads need the
         // fourth one, using the spare high bit of the last action byte.
         const unsigned team = unsigned(c.squad + 1);
         w.u8(unsigned(c.jump) | unsigned(c.fire) << 1 | unsigned(c.reload) << 2 | unsigned(c.aim) << 3 |

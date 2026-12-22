@@ -607,6 +607,15 @@ class World
     void start(); // leaves the lobby
     void submit(int slot, const Command &command);
     void step();
+    // The buildings are the slow part of a step. When put off, the rest of the
+    // game goes on and settle() does them, before anything else is asked of
+    // this world: from another thread, while nobody looks.
+    void putOff(bool later)
+    {
+        later_ = later;
+    }
+    void settle();
+    bool settleSome(); // a piece of it; false when nothing is left
     std::vector<GameEvent> takeEvents();
 
     // Movement shared with client-side prediction.
@@ -624,6 +633,7 @@ class World
     WorldState state_;
     std::array<Inbox, kMaxPlayers> inbox_;
     std::vector<GameEvent> events_;
+    bool later_ = false, unsettled_ = false;
     Random random_;
     float time_ = 0;
     int held_ = 0;                          // ticks the current carrier has had the core

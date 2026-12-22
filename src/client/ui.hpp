@@ -3,6 +3,7 @@
 // fonts and HUD sprite sheet.
 #include "client/settings.hpp"
 #include "net/transport.hpp"
+#include <cstdlib>
 #include <deque>
 #include <filesystem>
 #include <raylib.h>
@@ -126,10 +127,10 @@ class Interface
   private:
     Font title{}, body{};
     Texture logo{}, hud{}, scope{}, splash{};
-    std::array<Texture, 18> plans{}; // Landing, Vértice (5), Distrito (6), Alameda (6)
+    std::array<Texture, 27> plans{}; // Landing, Vértice (5), Distrito (6), Alameda (6), Haneul (8)
     Shader header{};
     RenderTexture board{}, terminal{};
-    bool minimapVisible = false; // M shows it; the arena is clean without
+    bool minimapVisible = std::getenv("LASTBULLET_MINIMAP") != nullptr; // M shows it; the arena is clean without
     int focus = 0, ipIndex = 0;
     bool replace = false;
     net::Discovery discovery;

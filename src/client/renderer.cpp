@@ -1,3 +1,4 @@
+#include "core/profile.hpp"
 #include "client/renderer.hpp"
 #include "client/pilot.hpp"
 #include "client/shaders.hpp"
@@ -37,18 +38,35 @@ constexpr float kAdaptKey = .094f; // average luminance kept at the base exposur
 const Vec3 orbitSun = Vec3{-.22f, .81f, .62f}.normalized();
 const Vec3 plazaSun = Vec3{.56f, .48f, .71f}.normalized();
 const Vec3 eveningSun = Vec3{-.55f, .46f, .66f}.normalized();
+const Vec3 morningSun = Vec3{.52f, .70f, .49f}.normalized();
 const Vec3 yardSun = Vec3{-.52f, .62f, .59f}.normalized();
 const Vec3 &sunOver(const MapData &map)
 {
     return map.arena == Arena::Proving    ? yardSun
            : map.arena == Arena::Alameda  ? plazaSun
            : map.arena == Arena::Distrito ? eveningSun
+           : map.arena == Arena::Haneul   ? morningSun
                                           : orbitSun;
 }
 
 const char *cityFolder(const Frame &f)
 {
     return f.map->arena == Arena::Alameda ? "art/alameda/" : "art/distrito/";
+}
+// Haneul has its own scenery, and shares the machines with Distrito.
+std::string cityPart(const Frame &f, const std::string &name)
+{
+    if (f.map->arena == Arena::Haneul)
+    {
+        for (const char *own : {"Ground", "Decor", "Skyline", "Stand", "Cable", "Figure3"})
+        {
+            if (name.starts_with(own) && name != "Station")
+            {
+                return "art/haneul/" + name + ".glb";
+            }
+        }
+    }
+    return cityFolder(f) + name + ".glb";
 }
 // Bodies left on the floor: how many, how long they lie, and the final sink.
 constexpr size_t kMaxCorpses = 12;
@@ -203,7 +221,7 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     lit.locs[SHADER_LOC_MAP_BRDF] = GetShaderLocation(lit, "shadowMap");
     auto L = [&](const char *n) { return GetShaderLocation(lit, n); };
     loc = {L("viewPos"),    L("sunDir"),       L("sunColor"),    L("skyAmbient"), L("groundAmbient"), L("fogColor"),
-           L("fogDensity"), L("emissiveGain"), L("shadowTexel"), L("lightCount"), L("lightPos"),      L("lightColor"),
+           L("fogDensity"), L("cloudTop"), L("emissiveGain"), L("shadowTexel"), L("lightGrid"), L("gridFrom"), L("gridScale"), L("lightPos"),      L("lightColor"),
            L("lightDir"),   L("tint"),         L("lightVP"),     L("teamHue"),    L("rim"),           L("surface"),
            L("time"),       L("feet"),         L("bodyCount"),   L("depthBias"),  L("ghost")};
 
@@ -491,6 +509,76 @@ bool Renderer::visible(Vector4 sphere) const
         }
     }
     return true;
+}
+
+// Every pixel would otherwise try all the lights: a grid over the ones there are
+// says, as a mask of 64 bits, which can reach each part of the arena.
+void Renderer::spreadLights(const std::vector<Vector4> &lamps)
+{
+    constexpr int kSide = gl::kLightSide, kTall = gl::kLightTall;
+    Vec3 low{1e9f, 1e9f, 1e9f}, high = -low;
+    for (const auto &l : lamps)
+    {
+        low = {std::min(low.x, l.x - l.w), std::min(low.y, l.y - l.w), std::min(low.z, l.z - l.w)};
+        high = {std::max(high.x, l.x + l.w), std::max(high.y, l.y + l.w), std::max(high.z, l.z + l.w)};
+    }
+    if (lamps.empty())
+    {
+        low = high = {};
+    }
+    const Vec3 cell{std::max(1.f, high.x - low.x) / kSide, std::max(1.f, high.y - low.y) / kTall,
+                    std::max(1.f, high.z - low.z) / kSide};
+    lightMask.assign(size_t(kSide * kSide * kTall), 0);
+    for (size_t i = 0; i < lamps.size(); i++)
+    {
+        const auto &l = lamps[i];
+        const float at[3] = {l.x, l.y, l.z}, from[3] = {low.x, low.y, low.z}, size[3] = {cell.x, cell.y, cell.z};
+        const int cells[3] = {kSide, kTall, kSide};
+        int first[3], last[3];
+        for (int a = 0; a < 3; a++)
+        {
+            first[a] = std::clamp(int((at[a] - l.w - from[a]) / size[a]), 0, cells[a] - 1);
+            last[a] = std::clamp(int((at[a] + l.w - from[a]) / size[a]), 0, cells[a] - 1);
+        }
+        auto gap = [&](int a, int c) { // from the light to a cell, along an axis
+            const float near = from[a] + float(c) * size[a];
+            return std::max({near - at[a], at[a] - near - size[a], 0.f});
+        };
+        for (int y = first[1]; y <= last[1]; y++)
+        {
+            for (int z = first[2]; z <= last[2]; z++)
+            {
+                const float dy = gap(1, y), dz = gap(2, z), rest = l.w * l.w - dy * dy - dz * dz;
+                for (int x = first[0]; x <= last[0]; x++)
+                {
+                    const float dx = gap(0, x);
+                    if (dx * dx < rest + .1f)
+                    {
+                        lightMask[size_t((y * kSide + z) * kSide + x)] |= uint64_t(1) << i;
+                    }
+                }
+            }
+        }
+    }
+    if (!lightGrid)
+    {
+        lightGrid = rlLoadTexture(lightMask.data(), kSide * 2, kSide * kTall, RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, 1);
+        rlTextureParameters(lightGrid, RL_TEXTURE_MIN_FILTER, RL_TEXTURE_FILTER_NEAREST);
+        rlTextureParameters(lightGrid, RL_TEXTURE_MAG_FILTER, RL_TEXTURE_FILTER_NEAREST);
+    }
+    else
+    {
+        rlUpdateTexture(lightGrid, 0, 0, kSide * 2, kSide * kTall, RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, lightMask.data());
+    }
+    // On a unit of its own, out of the way of the materials.
+    constexpr int unit = 14;
+    rlActiveTextureSlot(unit);
+    rlEnableTexture(lightGrid);
+    rlActiveTextureSlot(0);
+    const Vec3 scale{1 / cell.x, 1 / cell.y, 1 / cell.z};
+    SetShaderValue(lit, loc.lightGrid, &unit, SHADER_UNIFORM_INT);
+    SetShaderValue(lit, loc.gridFrom, &low, SHADER_UNIFORM_VEC3);
+    SetShaderValue(lit, loc.gridScale, &scale, SHADER_UNIFORM_VEC3);
 }
 
 void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader shader, const Mechanism *action,
@@ -795,8 +883,23 @@ void Renderer::drawRuins(Shader shader, bool shadowPass, Layer layer, bool glass
             return p.x * at.x + p.y * at.y + p.z * at.z + p.w < -radius;
         });
     };
+    // The nearest first, or the last for the glass: what is hidden is not shaded.
+    static std::vector<std::pair<float, const gfx::Ruins::Part *>> order;
+    order.clear();
     for (const auto &part : buildings.buildings())
     {
+        const float away = (part.middle - viewEye).length() - part.radius * .6f;
+        order.push_back({glass ? -away : away, &part});
+    }
+    std::sort(order.begin(), order.end());
+    if (!shadowPass && !glass)
+    {
+        rlDrawRenderBatchActive();
+        rlEnableBackfaceCulling(); // every chunk is closed
+    }
+    for (const auto &[away, which] : order)
+    {
+        const auto &part = *which;
         // The parts of a broken one may lie some way off.
         if ((layer == Layer::Static && !part.still()) || (layer == Layer::Dynamic && part.still()) ||
             !seen(part.middle, part.radius + (part.broken ? 14.f : 0.f)))
@@ -813,6 +916,7 @@ void Renderer::drawRuins(Shader shader, bool shadowPass, Layer layer, bool glass
     {
         return;
     }
+    rlDisableBackfaceCulling();
     if (layer != Layer::Dynamic)
     {
         draw(buildings.ground());
@@ -882,7 +986,7 @@ void Renderer::drawFittings(Shader shader)
 
 void Renderer::drawCity(const Frame &f, Shader shader, bool shadowPass, Layer layer)
 {
-    auto part = [&](const std::string &name) { return models->get(cityFolder(f) + name + ".glb"); };
+    auto part = [&](const std::string &name) { return models->get(cityPart(f, name)); };
     // What stands on a floor that can break moves; the rest never does.
     auto machines = [&](bool loose) {
         for (auto [list, name] : {std::pair{&f.map->vaults, "Vault"}, std::pair{&f.map->stations, "Station"}})
@@ -900,11 +1004,22 @@ void Renderer::drawCity(const Frame &f, Shader shader, bool shadowPass, Layer la
             }
         }
     };
+    if (!f.map->building.slabs.empty())
+    {
+        drawRuins(shader, shadowPass, layer);
+    }
     if (layer != Layer::Dynamic)
     {
         if (f.map->arena == Arena::Alameda)
         {
             for (const char *batch : {"Ground", "District", "Promenade", "Festival"})
+            {
+                drawStatic(part(batch), MatrixIdentity(), shader);
+            }
+        }
+        else if (f.map->arena == Arena::Haneul)
+        {
+            for (const char *batch : {"Ground0", "Decor0", "Decor1", "Decor2", "Decor3", "Decor4", "Decor5", "Decor6", "Decor7"})
             {
                 drawStatic(part(batch), MatrixIdentity(), shader);
             }
@@ -927,10 +1042,32 @@ void Renderer::drawCity(const Frame &f, Shader shader, bool shadowPass, Layer la
         }
         else
         {
-            for (const auto &d : f.map->dressing)
+            if (dressedMap != f.map)
             {
-                drawStatic(models->get(dressingFile(d.model)),
-                           compose(d.position, Mat3::fromEulerYXZ({0, d.yaw, 0}), d.scale), shader);
+                dressedMap = f.map;
+                dressed.clear();
+                for (const auto &d : f.map->dressing)
+                {
+                    if (const auto *model = models->get(dressingFile(d.model)))
+                    {
+                        const Matrix at = compose(d.position, Mat3::fromEulerYXZ({0, d.yaw, 0}), d.scale);
+                        const Vector3 middle =
+                            Vector3Transform(Vector3Scale(Vector3Add(model->bounds.min, model->bounds.max), .5f), at);
+                        const float reach = Vector3Distance(model->bounds.min, model->bounds.max) * .5f *
+                                            std::max({std::abs(d.scale.x), std::abs(d.scale.y), std::abs(d.scale.z)});
+                        dressed.push_back({model, at, {middle.x, middle.y, middle.z, reach}});
+                    }
+                }
+            }
+            for (const auto &d : dressed)
+            {
+                // Out of view, or a couple of pixels wide.
+                const Vec3 away = Vec3{d.sphere.x, d.sphere.y, d.sphere.z} - viewEye;
+                if (culling && (!visible(d.sphere) || d.sphere.w * d.sphere.w < 2e-6f * away.lengthSq()))
+                {
+                    continue;
+                }
+                drawStatic(d.model, d.at, shader);
             }
         }
         if (!shadowPass)
@@ -959,6 +1096,15 @@ void Renderer::drawCity(const Frame &f, Shader shader, bool shadowPass, Layer la
             }
             drawStatic(part("Skyline"), MatrixIdentity(), shader);
         }
+        if (!shadowPass && f.map->arena == Arena::Haneul)
+        {
+            for (int i = 0; i < squadCount(f.map->arena); i++)
+            {
+                const auto stand = haneulStand(i);
+                drawStatic(part("Stand" + std::to_string(i)),
+                           compose(stand.centre, Mat3::rotationY(std::atan2(stand.out.x, stand.out.z)), {1, 1, 1}), shader);
+            }
+        }
         if (!shadowPass && f.map->arena == Arena::Distrito)
         {
             for (int i = 0; i < 6; i++)
@@ -983,21 +1129,17 @@ void Renderer::drawCity(const Frame &f, Shader shader, bool shadowPass, Layer la
             drawStatic(models->get("art/landing/Ferry.glb"), compose(ferry.centre, ferry.basis, {1, 1, 1}), shader);
         }
     }
-    if (!f.map->building.slabs.empty())
-    {
-        drawRuins(shader, shadowPass, layer);
-    }
-    if (layer == Layer::Static)
-    {
-        return;
-    }
-    for (size_t i = 0; f.map->arena == Arena::Distrito && i < f.map->transits.size(); i++)
+    for (size_t i = 0; layer != Layer::Dynamic && f.map->arena != Arena::Alameda && i < f.map->transits.size(); i++)
     {
         // A cable comes down with either of its ends.
         if (f.map->transits[i].kind == TransitKind::Zip && !(f.physics && f.physics->severed(int(i))))
         {
             drawStatic(part("Cable" + std::to_string(i)), MatrixIdentity(), shader);
         }
+    }
+    if (layer == Layer::Static)
+    {
+        return;
     }
     machines(true);
     int crate = 0;
@@ -1027,7 +1169,7 @@ void Renderer::drawGadgets(const Frame &f, Shader shader)
     {
         return;
     }
-    auto part = [&](const std::string &name) { return models->get(cityFolder(f) + name + ".glb"); };
+    auto part = [&](const std::string &name) { return models->get(cityPart(f, name)); };
     const auto &s = *f.state;
     const bool own = f.local >= 0 && f.viewModel;
     const int held = own ? s.fighters[size_t(f.local)].holding : -1;
@@ -1581,6 +1723,7 @@ void Renderer::tickRagdolls()
 {
     if (dynamics)
     {
+        const profile::Scope watched(profile::Ghosts);
         dynamics->step(kTickDt);
     }
     for (int i = 0; i < kMaxPlayers; ++i)
@@ -2599,7 +2742,7 @@ void Renderer::shadowPass(const Frame &f)
     light.target = rv(mid);
     light.up = {0, 1, 0};
     light.fovy = span * (wide ? 1.42f : f.map->arena == Arena::Vertice ? 1.46f :
-                         f.map->arena == Arena::Distrito ? 1.02f : 1.15f);
+                         f.map->arena == Arena::Distrito ? 1.02f : f.map->arena == Arena::Haneul ? 1.3f : 1.15f);
     light.projection = CAMERA_ORTHOGRAPHIC;
     shadowBinding = 0;
     rlSetClipPlanes(1, wide ? 630 : 400);
@@ -2639,7 +2782,7 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
     float sunColor[3] = {2.35f, 1.77f, 1.34f};
     float skyAmbient[3] = {.162f, .242f, .385f}, groundAmbient[3] = {.064f, .078f, .116f};
     float fogColor[3] = {.065f, .102f, .182f};
-    float fogDensity = .0082f, emissive = 2.6f;
+    float fogDensity = .0082f, emissive = 2.6f, cloudTop = 0; // 0: no clouds below
     if (f.map->arena == Arena::Vertice)
     {
         fogColor[0] = .184f;
@@ -2666,6 +2809,16 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
         std::copy_n(std::array{.205f, .112f, .165f}.data(), 3, fogColor);
         fogDensity = .0034f;
     }
+    else if (f.map->arena == Arena::Haneul)
+    {
+        // Late morning over the clouds, which throw a good part of it back up.
+        std::copy_n(std::array{6.6f, 5.5f, 4.1f}.data(), 3, sunColor);
+        std::copy_n(std::array{.36f, .47f, .66f}.data(), 3, skyAmbient);
+        std::copy_n(std::array{.36f, .34f, .32f}.data(), 3, groundAmbient);
+        std::copy_n(std::array{.62f, .76f, .93f}.data(), 3, fogColor);
+        fogDensity = .0019f;
+        cloudTop = -44;
+    }
     if (f.map->arena == Arena::Proving)
     {
         // Broad daylight: nothing should hide in the dark here.
@@ -2683,6 +2836,7 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
     SetShaderValue(lit, loc.groundAmbient, groundAmbient, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, loc.fogColor, fogColor, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, loc.fogDensity, &fogDensity, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(lit, loc.cloudTop, &cloudTop, SHADER_UNIFORM_FLOAT);
     SetShaderValue(lit, loc.emissiveGain, &emissive, SHADER_UNIFORM_FLOAT);
     static const int debugMask = std::getenv("LASTBULLET_DEBUG") ? std::atoi(std::getenv("LASTBULLET_DEBUG")) : 0;
     SetShaderValue(lit, GetShaderLocation(lit, "debugMask"), &debugMask, SHADER_UNIFORM_INT);
@@ -2859,7 +3013,8 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
         }
     }
     int count = int(std::min(pos.size(), size_t(gl::kMaxLights)));
-    SetShaderValue(lit, loc.lightCount, &count, SHADER_UNIFORM_INT);
+    pos.resize(size_t(count));
+    spreadLights(pos);
     if (count > 0)
     {
         SetShaderValueV(lit, loc.lightPos, pos.data(), SHADER_UNIFORM_VEC4, count);
@@ -3310,8 +3465,16 @@ void Renderer::render(const Frame &f, Effects &effects)
             throw std::runtime_error("Falta art/alameda/Sky.png");
         }
     }
-    buildings.update(*f.map, f.physics, effects, f.dt, f.alpha);
-    if (buildings.takeChange())
+    {
+        const profile::Scope watched(profile::RuinsUpdate);
+        buildings.update(*f.map, f.physics, effects, f.dt, f.alpha);
+    }
+    int cut = 0;
+    for (size_t i = 0; f.physics && i < f.map->transits.size(); i++)
+    {
+        cut += f.physics->severed(int(i));
+    }
+    if (buildings.takeChange() || std::exchange(cutCables, cut) != cut)
     {
         staticShadowMap = nullptr;
     }
@@ -3352,6 +3515,7 @@ void Renderer::render(const Frame &f, Effects &effects)
     }
     if (f.state)
     {
+        const profile::Scope watched(profile::Pose);
         poseActors(f);
         dynamics->setPanels(f.state->panels, f.state->sunk);
         if (f.physics && f.physics->structure() && f.state->match.mode != GameMode::Heist)
@@ -3360,7 +3524,10 @@ void Renderer::render(const Frame &f, Effects &effects)
         }
     }
     stageClock.mark(0, "pose");
-    shadowPass(f);
+    {
+        const profile::Scope watched(profile::Shadows);
+        shadowPass(f);
+    }
     stageClock.mark(1, "shadows");
     setLights(f, effects);
 
@@ -3385,7 +3552,10 @@ void Renderer::render(const Frame &f, Effects &effects)
     // Cutouts already use discard. Restore blending before the particle pass.
     rlDisableColorBlend();
     culling = true;
-    drawScene(f, lit, false);
+    {
+        const profile::Scope watched(profile::Scene);
+        drawScene(f, lit, false);
+    }
     culling = false;
     stageClock.mark(3, "scene");
     drawSky(f);
@@ -3413,6 +3583,7 @@ void Renderer::render(const Frame &f, Effects &effects)
     {
         drawMates(f);
     }
+    const profile::Scope watched(profile::EffectsPass);
     effects.draw(f.camera, sprite, pads, *f.map, f.time, quality, ferry, coreGlow, beacons, auras, f.screen,
                  f.physics);
     stageClock.mark(4, "effects");

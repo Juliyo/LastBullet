@@ -18,7 +18,7 @@ void usage()
 {
     std::puts("LastBulletServer [--port N] [--bots 0-11] [--difficulty 0-3] [--goal 1-99]\n"
               "                 [--arsenal | --core | --heist]   (Atraco defaults to distrito)\n"
-              "                 [--map landing|vertice|distrito] [--lobby | --wait-for 1-12]\n"
+              "                 [--map landing|vertice|distrito|haneul] [--lobby | --wait-for 1-12]\n"
               "                 [--ticks N]   (exit after N ticks, for tests)");
 }
 } // namespace
@@ -49,7 +49,7 @@ int main(int argc, char **argv)
             {
                 if (i + 1 >= argc || !lb::parseArena(argv[i + 1]))
                 {
-                    throw std::invalid_argument("Use --map landing, vertice or distrito");
+                    throw std::invalid_argument("Use --map landing, vertice, distrito or haneul");
                 }
                 arena = lb::parseArena(argv[++i]).value();
             }
@@ -112,7 +112,7 @@ int main(int argc, char **argv)
         {
             settings.mode = lb::GameMode::Heist;
         }
-        else if (settings.mode == lb::GameMode::Heist)
+        else if (settings.mode == lb::GameMode::Heist && !lb::heistArena(arena))
         {
             arena = lb::Arena::Distrito;
         }
