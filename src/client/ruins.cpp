@@ -437,6 +437,11 @@ void Ruins::pile(const Structure &structure)
                     auto corner = [&](int di, int dj) {
                         return Vec3{from.x + float(i0 + i + di) * step, 0, from.z + float(j0 + j + dj) * step};
                     };
+                    if (std::min({smooth(i0 + i, j0 + j), smooth(i0 + i + 1, j0 + j), smooth(i0 + i, j0 + j + 1),
+                                  smooth(i0 + i + 1, j0 + j + 1)}) < -1)
+                    {
+                        continue; // past the edge of the ground
+                    }
                     flat.quad(corner(0, 0), corner(0, 1), corner(1, 1), corner(1, 0), still, kHeapKind);
                 }
             }

@@ -37,18 +37,35 @@ constexpr float kAdaptKey = .094f; // average luminance kept at the base exposur
 const Vec3 orbitSun = Vec3{-.22f, .81f, .62f}.normalized();
 const Vec3 plazaSun = Vec3{.56f, .48f, .71f}.normalized();
 const Vec3 eveningSun = Vec3{-.55f, .46f, .66f}.normalized();
+const Vec3 morningSun = Vec3{.52f, .70f, .49f}.normalized();
 const Vec3 yardSun = Vec3{-.52f, .62f, .59f}.normalized();
 const Vec3 &sunOver(const MapData &map)
 {
     return map.arena == Arena::Proving    ? yardSun
            : map.arena == Arena::Alameda  ? plazaSun
            : map.arena == Arena::Distrito ? eveningSun
+           : map.arena == Arena::Haneul   ? morningSun
                                           : orbitSun;
 }
 
 const char *cityFolder(const Frame &f)
 {
     return f.map->arena == Arena::Alameda ? "art/alameda/" : "art/distrito/";
+}
+// Haneul has its own scenery, and shares the machines with Distrito.
+std::string cityPart(const Frame &f, const std::string &name)
+{
+    if (f.map->arena == Arena::Haneul)
+    {
+        for (const char *own : {"Ground", "Decor", "Skyline", "Stand", "Cable", "Figure3"})
+        {
+            if (name.starts_with(own) && name != "Station")
+            {
+                return "art/haneul/" + name + ".glb";
+            }
+        }
+    }
+    return cityFolder(f) + name + ".glb";
 }
 // Bodies left on the floor: how many, how long they lie, and the final sink.
 constexpr size_t kMaxCorpses = 12;
@@ -203,7 +220,7 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     lit.locs[SHADER_LOC_MAP_BRDF] = GetShaderLocation(lit, "shadowMap");
     auto L = [&](const char *n) { return GetShaderLocation(lit, n); };
     loc = {L("viewPos"),    L("sunDir"),       L("sunColor"),    L("skyAmbient"), L("groundAmbient"), L("fogColor"),
-           L("fogDensity"), L("emissiveGain"), L("shadowTexel"), L("lightCount"), L("lightPos"),      L("lightColor"),
+           L("fogDensity"), L("cloudTop"), L("emissiveGain"), L("shadowTexel"), L("lightCount"), L("lightPos"),      L("lightColor"),
            L("lightDir"),   L("tint"),         L("lightVP"),     L("teamHue"),    L("rim"),           L("surface"),
            L("time"),       L("feet"),         L("bodyCount"),   L("depthBias"),  L("ghost")};
 
@@ -882,7 +899,7 @@ void Renderer::drawFittings(Shader shader)
 
 void Renderer::drawCity(const Frame &f, Shader shader, bool shadowPass, Layer layer)
 {
-    auto part = [&](const std::string &name) { return models->get(cityFolder(f) + name + ".glb"); };
+    auto part = [&](const std::string &name) { return models->get(cityPart(f, name)); };
     // What stands on a floor that can break moves; the rest never does.
     auto machines = [&](bool loose) {
         for (auto [list, name] : {std::pair{&f.map->vaults, "Vault"}, std::pair{&f.map->stations, "Station"}})
@@ -905,6 +922,13 @@ void Renderer::drawCity(const Frame &f, Shader shader, bool shadowPass, Layer la
         if (f.map->arena == Arena::Alameda)
         {
             for (const char *batch : {"Ground", "District", "Promenade", "Festival"})
+            {
+                drawStatic(part(batch), MatrixIdentity(), shader);
+            }
+        }
+        else if (f.map->arena == Arena::Haneul)
+        {
+            for (const char *batch : {"Ground0", "Decor0", "Decor1", "Decor2", "Decor3", "Decor4", "Decor5", "Decor6", "Decor7"})
             {
                 drawStatic(part(batch), MatrixIdentity(), shader);
             }
@@ -959,6 +983,15 @@ void Renderer::drawCity(const Frame &f, Shader shader, bool shadowPass, Layer la
             }
             drawStatic(part("Skyline"), MatrixIdentity(), shader);
         }
+        if (!shadowPass && f.map->arena == Arena::Haneul)
+        {
+            for (int i = 0; i < squadCount(f.map->arena); i++)
+            {
+                const auto stand = haneulStand(i);
+                drawStatic(part("Stand" + std::to_string(i)),
+                           compose(stand.centre, Mat3::rotationY(std::atan2(stand.out.x, stand.out.z)), {1, 1, 1}), shader);
+            }
+        }
         if (!shadowPass && f.map->arena == Arena::Distrito)
         {
             for (int i = 0; i < 6; i++)
@@ -991,7 +1024,7 @@ void Renderer::drawCity(const Frame &f, Shader shader, bool shadowPass, Layer la
     {
         return;
     }
-    for (size_t i = 0; f.map->arena == Arena::Distrito && i < f.map->transits.size(); i++)
+    for (size_t i = 0; f.map->arena != Arena::Alameda && i < f.map->transits.size(); i++)
     {
         // A cable comes down with either of its ends.
         if (f.map->transits[i].kind == TransitKind::Zip && !(f.physics && f.physics->severed(int(i))))
@@ -1027,7 +1060,7 @@ void Renderer::drawGadgets(const Frame &f, Shader shader)
     {
         return;
     }
-    auto part = [&](const std::string &name) { return models->get(cityFolder(f) + name + ".glb"); };
+    auto part = [&](const std::string &name) { return models->get(cityPart(f, name)); };
     const auto &s = *f.state;
     const bool own = f.local >= 0 && f.viewModel;
     const int held = own ? s.fighters[size_t(f.local)].holding : -1;
@@ -2599,7 +2632,7 @@ void Renderer::shadowPass(const Frame &f)
     light.target = rv(mid);
     light.up = {0, 1, 0};
     light.fovy = span * (wide ? 1.42f : f.map->arena == Arena::Vertice ? 1.46f :
-                         f.map->arena == Arena::Distrito ? 1.02f : 1.15f);
+                         f.map->arena == Arena::Distrito ? 1.02f : f.map->arena == Arena::Haneul ? 1.3f : 1.15f);
     light.projection = CAMERA_ORTHOGRAPHIC;
     shadowBinding = 0;
     rlSetClipPlanes(1, wide ? 630 : 400);
@@ -2639,7 +2672,7 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
     float sunColor[3] = {2.35f, 1.77f, 1.34f};
     float skyAmbient[3] = {.162f, .242f, .385f}, groundAmbient[3] = {.064f, .078f, .116f};
     float fogColor[3] = {.065f, .102f, .182f};
-    float fogDensity = .0082f, emissive = 2.6f;
+    float fogDensity = .0082f, emissive = 2.6f, cloudTop = 0; // 0: no clouds below
     if (f.map->arena == Arena::Vertice)
     {
         fogColor[0] = .184f;
@@ -2666,6 +2699,16 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
         std::copy_n(std::array{.205f, .112f, .165f}.data(), 3, fogColor);
         fogDensity = .0034f;
     }
+    else if (f.map->arena == Arena::Haneul)
+    {
+        // Late morning over the clouds, which throw a good part of it back up.
+        std::copy_n(std::array{6.6f, 5.5f, 4.1f}.data(), 3, sunColor);
+        std::copy_n(std::array{.36f, .47f, .66f}.data(), 3, skyAmbient);
+        std::copy_n(std::array{.36f, .34f, .32f}.data(), 3, groundAmbient);
+        std::copy_n(std::array{.62f, .76f, .93f}.data(), 3, fogColor);
+        fogDensity = .0019f;
+        cloudTop = -44;
+    }
     if (f.map->arena == Arena::Proving)
     {
         // Broad daylight: nothing should hide in the dark here.
@@ -2683,6 +2726,7 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
     SetShaderValue(lit, loc.groundAmbient, groundAmbient, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, loc.fogColor, fogColor, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, loc.fogDensity, &fogDensity, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(lit, loc.cloudTop, &cloudTop, SHADER_UNIFORM_FLOAT);
     SetShaderValue(lit, loc.emissiveGain, &emissive, SHADER_UNIFORM_FLOAT);
     static const int debugMask = std::getenv("LASTBULLET_DEBUG") ? std::atoi(std::getenv("LASTBULLET_DEBUG")) : 0;
     SetShaderValue(lit, GetShaderLocation(lit, "debugMask"), &debugMask, SHADER_UNIFORM_INT);

@@ -1,10 +1,11 @@
-// The buildings of Distrito: each one stands on its own, and a client that only
+// The buildings of an arena: each one stands on its own, and a client that only
 // listens ends up with the same ruins as the server.
 #include "sim/physics.hpp"
 #include "sim/world.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 
 using namespace lb;
 namespace
@@ -21,16 +22,17 @@ double now()
 }
 } // namespace
 
-int main(int argc, char **)
+int main(int argc, char **argv)
 {
-    const bool talk = argc > 1;
+    const bool talk = argc > 1 && !std::strcmp(argv[argc - 1], "talk");
+    const auto arena = argc > 1 && !std::strcmp(argv[1], "haneul") ? Arena::Haneul : Arena::Distrito;
     double t = double(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count());
     auto lap = [&](const char *what) {
         const double n = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
         std::printf("  %s: %.0f ms\n", what, n - t);
         t = n;
     };
-    const auto map = MapData::loadArena(findAssets(), Arena::Distrito);
+    const auto map = MapData::loadArena(findAssets(), arena);
     lap("map");
     PhysicsWorld server(map);
     lap("first world");
@@ -152,7 +154,8 @@ int main(int argc, char **)
         b.blast(targets[i], 4.8f);
         run(.3f, true, told);
     }
-    run(12, true, told);
+    // What still falls is seen where it was one packet ago: compare at rest.
+    run(22, true, told);
     check(b.stats().standing < int(n) - 300, "a building without its foot comes down");
     check(same(m), "the client sees the same ruins");
     PhysicsWorld third(map);

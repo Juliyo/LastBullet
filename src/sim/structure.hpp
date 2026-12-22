@@ -64,6 +64,11 @@ struct Blueprint
     std::vector<Slab> slabs;
     std::vector<float> yaw; // of each site, radians: the way its walls run
     float ground = 0; // what touches this height stands on the foundations
+    // Where there is ground at all, {x0, x1, z0, z1}; with none, everywhere.
+    // What falls beside it is lost.
+    std::vector<std::array<float, 4>> grounds = {};
+    // Solid tops, {x0, x1, z0, z1, height}, that also hold what is built on them.
+    std::vector<std::array<float, 5>> raised = {};
 };
 
 class Structure

@@ -1,4 +1,5 @@
 #include "client/effects.hpp"
+#include "client/renderer.hpp"
 #include "sim/world.hpp"
 #include <algorithm>
 #include <rlgl.h>
@@ -1204,6 +1205,17 @@ void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> p
             {
                 quad(out * kScreens + side * shift + Vec3{0, 18.2f, 0}, side * -13.9f, {0, 4.4f, 0}, WHITE);
             }
+        }
+        flush();
+    }
+    if (screen.id && map.arena == Arena::Haneul)
+    {
+        batch(screen, 1.5f);
+        for (int i = 0; i < squadCount(map.arena); i++)
+        {
+            const auto stand = haneulStand(i);
+            const Vec3 side{stand.out.z, 0, -stand.out.x};
+            quad(stand.centre + stand.out * 13.5f + Vec3{0, 18.2f, 0}, side * -13.9f, {0, 4.4f, 0}, WHITE);
         }
         flush();
     }

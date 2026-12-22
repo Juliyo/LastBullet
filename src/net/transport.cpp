@@ -70,7 +70,8 @@ struct Host
     // and so can a building of Distrito that falls in one piece.
     void configureArena(const Welcome &welcome)
     {
-        if (welcome.map == arenaId(Arena::Alameda) || welcome.map == arenaId(Arena::Distrito))
+        if (welcome.map == arenaId(Arena::Alameda) || welcome.map == arenaId(Arena::Distrito) ||
+            welcome.map == arenaId(Arena::Haneul))
         {
             h->maximumPacketSize = 8192;
         }

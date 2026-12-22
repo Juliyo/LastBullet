@@ -193,7 +193,7 @@ void readBuildings(MapData &map, const json &slabs, const json &sites)
     {
         Slab s;
         s.site = within(o.at(0), int(sites.size()));
-        s.tone = within(o.at(1), 4) + 1; // 0 is the building of the proving ground
+        s.tone = within(o.at(1), 10) + 1; // 0 is the building of the proving ground
         s.corner = vector3(o.at(2));
         s.u = vector3(o.at(3)).normalized();
         s.v = vector3(o.at(4));
@@ -324,7 +324,7 @@ void readStructure(MapData &map, const json &cells)
 
 void readArena(MapData &map, const json &root, Arena arena)
 {
-    if (root.at("format") != std::string(arenaId(arena)) + (arena == Arena::Distrito ? "-3" : heistArena(arena) ? "-2" : "-1"))
+    if (root.at("format") != std::string(arenaId(arena)) + (arena == Arena::Distrito || arena == Arena::Haneul ? "-3" : heistArena(arena) ? "-2" : "-1"))
     {
         throw std::runtime_error("Unknown arena format");
     }
@@ -471,6 +471,20 @@ void readArena(MapData &map, const json &root, Arena arena)
     if (root.contains("slabs"))
     {
         readBuildings(map, root.at("slabs"), root.at("sites"));
+        for (const auto &p : map.props)
+        {
+            // Haneul stands on roofs, with nothing between them.
+            if (arena == Arena::Haneul && p.zone == "deck")
+            {
+                const Vec3 a = p.colliderCenter - p.colliderHalf, b = p.colliderCenter + p.colliderHalf;
+                map.building.grounds.push_back({a.x, b.x, a.z, b.z});
+            }
+            if (p.zone == "shaft") // a skyscraper to build on
+            {
+                const Vec3 a = p.colliderCenter - p.colliderHalf, b = p.colliderCenter + p.colliderHalf;
+                map.building.raised.push_back({a.x, b.x, a.z, b.z, b.y});
+            }
+        }
     }
     readStructure(map, root.value("cells", json::array()));
     const auto &cores = root.at("cores");

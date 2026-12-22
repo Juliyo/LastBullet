@@ -52,6 +52,8 @@ constexpr float kBlowFade = .8f, kBlowShare = (1 - kBlowFade) * 120;
 // Rubble on the ground stops pilots and shots, not the parts that fall.
 constexpr int kMound = 64;
 constexpr float kMoundMin = -1, kMoundMax = 7, kMoundSunk = .1f;
+// Beside the ground: too deep to hold anybody, and where parts are forgotten.
+constexpr float kAbyss = -64, kLost = -45;
 // Parts smaller than this do not break any further on their own.
 constexpr size_t kPanel = 12;
 // Between two places of a part heard from the server.
@@ -115,6 +117,11 @@ uint64_t digest(const Blueprint &plan)
         mix(y);
     }
     mix(plan.ground);
+    for (const auto &r : plan.raised)
+    {
+        mix(Vec3{r[0], r[1], r[2]});
+        mix(Vec3{r[3], r[4], 0});
+    }
     for (const Slab &s : plan.slabs)
     {
         for (Vec3 c : s.clips)
@@ -534,12 +541,13 @@ struct Structure::Impl
                     }
                 }
             }
-            if (float(boxes[size_t(a)].first.y()) < plan.ground + .06f)
+            const float sole = float(boxes[size_t(a)].first.y()), footing = foundation(ca.centre);
+            if (sole < plan.ground + .06f || (sole < footing + .06f && sole > footing - 1.f))
             {
                 const btVector3 lo = boxes[size_t(a)].first, hi = boxes[size_t(a)].second;
                 const float dx = hi.x() - lo.x(), dz = hi.z() - lo.z();
                 const bool wide = dx > dz;
-                bond(a, -1, {ca.centre.x, plan.ground, ca.centre.z}, {0, -1, 0},
+                bond(a, -1, {ca.centre.x, sole < plan.ground + .06f ? plan.ground : footing, ca.centre.z}, {0, -1, 0},
                      turned(a) * (wide ? Vec3{1, 0, 0} : Vec3{0, 0, 1}),
                      std::max(dx, dz), std::min(dx, dz), 1.5f);
             }
@@ -1297,6 +1305,10 @@ struct Structure::Impl
         {
             return; // on something that is not part of any building
         }
+        if (!founded(at, 0))
+        {
+            return;
+        }
         constexpr float spread = 1.7f;
         const float x = (at.x - mound.x) / mound.cell, z = (at.z - mound.z) / mound.cell;
         const int reach = int(spread * 3 / mound.cell) + 1;
@@ -1305,6 +1317,10 @@ struct Structure::Impl
             for (int i = std::max(1, int(x) - reach); i <= std::min(mound.columns - 2, int(x) + reach); i++)
             {
                 const float dx = (float(i) - x) * mound.cell, dz = (float(j) - z) * mound.cell;
+                if (bare[size_t(j * mound.columns + i)])
+                {
+                    continue;
+                }
                 float &h = piled[size_t(j * mound.columns + i)];
                 const float more = volume * .5f / (2 * kPi * spread * spread) * std::exp(-(dx * dx + dz * dz) / (2 * spread * spread));
                 h += more * std::max(0.f, 1 - h / 2.6f);
@@ -1339,6 +1355,10 @@ struct Structure::Impl
                 for (int i = i0; i < std::min(mound.columns, i0 + Mound::tile); i++)
                 {
                     float &h = mound.heights[size_t(j * mound.columns + i)];
+                    if (h < kMoundMin)
+                    {
+                        continue;
+                    }
                     const float left = piled[size_t(j * mound.columns + i)] - kMoundSunk - h;
                     more |= std::abs(left) > .004f;
                     h += left * std::min(1.f, dt * 3);
@@ -1353,6 +1373,18 @@ struct Structure::Impl
     {
         piled.assign(size_t(mound.columns * mound.rows), 0.f);
         mound.heights.assign(piled.size(), -kMoundSunk);
+        bare.assign(piled.size(), false);
+        for (size_t i = 0; !plan.grounds.empty() && i < piled.size(); i++)
+        {
+            const Vec3 at{mound.x + float(int(i) % mound.columns) * mound.cell, 0,
+                          mound.z + float(int(i) / mound.columns) * mound.cell};
+            // The hills end before the edge does.
+            bare[i] = !founded(at, mound.cell * 1.1f);
+            if (!founded(at, 0))
+            {
+                mound.heights[i] = kAbyss;
+            }
+        }
         mound.version++;
         mound.across = (mound.columns + Mound::tile - 1) / Mound::tile;
         const size_t squares = size_t(mound.across * ((mound.rows + Mound::tile - 1) / Mound::tile));
@@ -1363,6 +1395,29 @@ struct Structure::Impl
         }
         rising.assign(squares, false);
         coat.assign(chunks.size(), 0.f);
+    }
+    // The height of the solid top there, or that of the ground.
+    float foundation(Vec3 at) const
+    {
+        for (const auto &r : plan.raised)
+        {
+            if (at.x >= r[0] && at.x <= r[1] && at.z >= r[2] && at.z <= r[3])
+            {
+                return r[4];
+            }
+        }
+        return plan.ground;
+    }
+    // Whether there is ground below, and for `margin` around.
+    bool founded(Vec3 at, float margin) const
+    {
+        auto on = [&](float x, float z) {
+            return plan.grounds.empty() || std::any_of(plan.grounds.begin(), plan.grounds.end(), [&](const auto &g) {
+                       return x >= g[0] && x <= g[1] && z >= g[2] && z <= g[3];
+                   });
+        };
+        return on(at.x, at.z) && (margin <= 0 || (on(at.x - margin, at.z) && on(at.x + margin, at.z) &&
+                                                  on(at.x, at.z - margin) && on(at.x, at.z + margin)));
     }
     // The slabs that make up one floor or one wall between them, whatever
     // openings it has.
@@ -1404,13 +1459,14 @@ struct Structure::Impl
         mound.columns = int((high.x - low.x + 2 * margin) / mound.cell) + 1;
         mound.rows = int((high.z - low.z + 2 * margin) / mound.cell) + 1;
         level();
+        const float deepest = plan.grounds.empty() ? kMoundMin : kAbyss;
         hill = std::make_unique<btHeightfieldTerrainShape>(mound.columns, mound.rows, mound.heights.data(), btScalar(1),
-                                                           btScalar(kMoundMin), btScalar(kMoundMax), 1, PHY_FLOAT, false);
+                                                           btScalar(deepest), btScalar(kMoundMax), 1, PHY_FLOAT, false);
         hill->setLocalScaling({mound.cell, 1, mound.cell});
         hill->setMargin(.01f);
         ground.setCollisionShape(hill.get());
         ground.setWorldTransform(btTransform(
-            btQuaternion::getIdentity(), {mound.x + float(mound.columns - 1) * mound.cell * .5f, plan.ground + (kMoundMin + kMoundMax) * .5f,
+            btQuaternion::getIdentity(), {mound.x + float(mound.columns - 1) * mound.cell * .5f, plan.ground + (deepest + kMoundMax) * .5f,
                                           mound.z + float(mound.rows - 1) * mound.cell * .5f}));
         ground.setUserIndex(-1);
         world.addCollisionObject(&ground, kMound, btBroadphaseProxy::CharacterFilter | btBroadphaseProxy::DefaultFilter);
@@ -1420,6 +1476,7 @@ struct Structure::Impl
     std::unique_ptr<btHeightfieldTerrainShape> hill;
     btCollisionObject ground;
     std::vector<bool> rising; // squares of the mound
+    std::vector<bool> bare;   // heights where nothing piles up
 
     void remove(int i)
     {
@@ -2189,7 +2246,8 @@ struct Structure::Impl
                 {
                     for (int c : std::vector<int>(b->chunks))
                     {
-                        if (where(c, chunks[size_t(c)].centre).y < plan.ground - .35f)
+                        const Vec3 at = where(c, chunks[size_t(c)].centre);
+                        if (at.y < plan.ground - .35f && (at.y < plan.ground + kLost || founded(at, 0)))
                         {
                             crumble(c, {0, 2, 0});
                         }

@@ -16,22 +16,24 @@ enum class Arena : uint8_t
     Landing,
     Vertice,
     Distrito,
+    Haneul,
     Proving, // the demolition test; not among the arenas a match can choose
     Alameda  // retired: nothing offers it any more
 };
-inline constexpr int kArenaCount = 3;
+inline constexpr int kArenaCount = 4;
 inline constexpr bool heistArena(Arena arena)
 {
-    return arena == Arena::Distrito || arena == Arena::Alameda;
+    return arena == Arena::Distrito || arena == Arena::Haneul || arena == Arena::Alameda;
 }
 inline constexpr int squadCount(Arena arena)
 {
-    return arena == Arena::Alameda ? 4 : 3;
+    return arena == Arena::Haneul || arena == Arena::Alameda ? 4 : 3;
 }
 inline const char *arenaId(Arena arena)
 {
     return arena == Arena::Proving ? "prueba"
            : arena == Arena::Alameda ? "alameda"
+           : arena == Arena::Haneul ? "haneul"
            : arena == Arena::Distrito ? "distrito" : arena == Arena::Vertice ? "vertice" : "landing";
 }
 inline std::optional<Arena> parseArena(std::string_view name)
@@ -49,6 +51,7 @@ inline const char *arenaTitle(Arena arena)
 {
     return arena == Arena::Proving ? "ZONA DE DEMOLICIÓN"
            : arena == Arena::Alameda ? "ALAMEDA"
+           : arena == Arena::Haneul ? "HANEUL"
            : arena == Arena::Distrito ? "DISTRITO" : arena == Arena::Vertice ? "VÉRTICE" : "LANDING";
 }
 // The same names as the player reads them inside a sentence.
@@ -56,6 +59,7 @@ inline const char *arenaName(Arena arena)
 {
     return arena == Arena::Proving ? "Zona de demolición"
            : arena == Arena::Alameda ? "Alameda"
+           : arena == Arena::Haneul ? "Haneul"
            : arena == Arena::Distrito ? "Distrito" : arena == Arena::Vertice ? "Vértice" : "Landing";
 }
 
