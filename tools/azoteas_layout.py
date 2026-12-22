@@ -956,8 +956,18 @@ launch((1100, 566, 26), (1160, 566, 0), 1.2)
 launch((1132, 560, 0), (1089, 548, 26), 1.3)
 
 
+# What each building wears: the order of LOOKS in tools/haneul/materials.py.
+WEARS = ['galerias', 'invernadero', 'viviendas', 'hanok', 'datos', 'casetas', 'clinica', 'anexo', 'taller', 'cafe', 'obra', 'pasarela']
+WORN = [(mall, 'galerias'), (atrium, 'invernadero'), (flats, 'viviendas'), (low_wing, 'viviendas'), (corner, 'hanok'), (east, 'datos'),
+        (huts, 'casetas'), (sheds, 'casetas'), (clinic, 'clinica'), (heart, 'clinica'), (annex, 'anexo'), (last, 'taller'),
+        (tower, 'cafe'), (summit, 'obra')]
+
+
 def bake(out):
     erect()
+    worn = {b.site: 16+WEARS.index(name) for b, name in WORN}
+    for s in slabs:
+        s[1] = worn.get(s[0], 16+WEARS.index('hanok' if s[1] == HANOK else 'pasarela'))
     for poly, corners in overlaps:
         for x, y in corners:
             if not inside(poly, x, y):

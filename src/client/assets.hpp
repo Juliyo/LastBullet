@@ -75,7 +75,8 @@ struct StaticModel
         Equipment,
         Outfit,
         Alameda,
-        Building
+        Building,
+        Fitted // made for the shader of Haneul
     };
     Surface surface = Surface::Actor;
 };
@@ -88,6 +89,10 @@ class ModelLibrary
     ModelLibrary(const ModelLibrary &) = delete;
     ModelLibrary &operator=(const ModelLibrary &) = delete;
     const StaticModel *get(const std::string &relative);
+    std::filesystem::path art() const
+    {
+        return root.parent_path() / "art";
+    }
     void setShader(Shader s);
 
   private:

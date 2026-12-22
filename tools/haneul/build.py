@@ -1,0 +1,59 @@
+"""Models the props of Haneul and writes them for the game.
+
+blender -b --factory-startup --python-exit-code 1 --python tools/haneul/build.py -- [names...] [--blend file]
+
+One GLB per level of detail in art/haneul/props, and a line for each one in
+art/haneul/props/list/NAME.json with its size, from which the inventory comes.
+"""
+import inspect
+import json
+import sys
+import time
+from pathlib import Path
+import bpy
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import kit
+import catalogue
+
+OUT = kit.ROOT/'art'/'haneul'/'props'
+
+
+def main():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    args = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
+    blend = args[args.index('--blend')+1] if '--blend' in args else None
+    names = [a for a in args if not a.startswith('--') and a != blend] or list(catalogue.PROPS)
+    (OUT/'list').mkdir(parents=True, exist_ok=True)
+    for number, name in enumerate(names):
+        start, entry = time.time(), catalogue.PROPS[name]
+        info = dict(name=name, levels=entry.get('levels', 3), zone=entry.get('zone', ''), triangles=[], vertices=[])
+        for level in range(info['levels']):
+            p = kit.Prop(name, level)
+            entry['make'](p)
+            home = None
+            if blend and level == 0:
+                home = bpy.data.collections.new(name)
+                group = bpy.data.collections.get(entry.get('zone') or 'Comunes') or bpy.data.collections.new(entry.get('zone') or 'Comunes')
+                if group.name not in bpy.context.scene.collection.children:
+                    bpy.context.scene.collection.children.link(group)
+                group.children.link(home)
+            v, t = p.table(entry.get('ground', True), collection=home, occlusion=not blend)
+            if home:
+                for o in home.objects:
+                    o.location = ((number % 12)*6, -(number//12)*6, 0)
+                break
+            kit.write_glb(OUT/f'{name}{level or ""}.glb', v, t)
+            info['triangles'].append(len(t)//3)
+            info['vertices'].append(len(v))
+            if level == 0:
+                low, high = v['p'].min(0)/kit.UNIT, v['p'].max(0)/kit.UNIT
+                info.update(low=[round(float(c), 3) for c in low], high=[round(float(c), 3) for c in high],
+                            materials=sorted({kit.PROPS_MATERIAL(int(m)) for m in v['m'][:, 0]}))
+        if not blend:
+            (OUT/'list'/f'{name}.json').write_text(json.dumps(info))
+            print(f'{name:22} {info["triangles"]} triangles, {time.time()-start:.1f} s', flush=True)
+    if blend:
+        bpy.ops.wm.save_as_mainfile(filepath=blend, compress=True)
+
+
+main()

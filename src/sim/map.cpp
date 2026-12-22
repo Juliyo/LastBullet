@@ -193,7 +193,7 @@ void readBuildings(MapData &map, const json &slabs, const json &sites)
     {
         Slab s;
         s.site = within(o.at(0), int(sites.size()));
-        s.tone = within(o.at(1), 10) + 1; // 0 is the building of the proving ground
+        s.tone = within(o.at(1), 32) + 1; // 0 is the building of the proving ground
         s.corner = vector3(o.at(2));
         s.u = vector3(o.at(3)).normalized();
         s.v = vector3(o.at(4));

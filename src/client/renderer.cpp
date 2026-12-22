@@ -1,7 +1,8 @@
 #include "core/profile.hpp"
 #include "client/renderer.hpp"
 #include "client/pilot.hpp"
-#include "client/shaders.hpp"
+#include "client/gl33.hpp"
+#include "client/shaders_day.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -38,7 +39,7 @@ constexpr float kAdaptKey = .094f; // average luminance kept at the base exposur
 const Vec3 orbitSun = Vec3{-.22f, .81f, .62f}.normalized();
 const Vec3 plazaSun = Vec3{.56f, .48f, .71f}.normalized();
 const Vec3 eveningSun = Vec3{-.55f, .46f, .66f}.normalized();
-const Vec3 morningSun = Vec3{.52f, .70f, .49f}.normalized();
+const Vec3 morningSun = Vec3{.488f, .742f, .460f}.normalized(); // where the photographed sky has it
 const Vec3 yardSun = Vec3{-.52f, .62f, .59f}.normalized();
 const Vec3 &sunOver(const MapData &map)
 {
@@ -192,7 +193,7 @@ Color skinColor(int skin)
 
 Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
 {
-    lit = LoadShaderFromMemory(gl::litVertex.c_str(), gl::litFragment);
+    lit = LoadShaderFromMemory(gl::litVertex.c_str(), (std::string(gl::litHead) + gl::daylight + gl::litFragment).c_str());
     xray = LoadShaderFromMemory(gl::litVertex.c_str(), gl::xrayFragment);
     depth = LoadShaderFromMemory(gl::depthVertex.c_str(), gl::depthFragment);
     sprite = LoadShaderFromMemory(nullptr, gl::spriteFragment);
@@ -204,7 +205,9 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     ssaoBlur = LoadShaderFromMemory(nullptr, gl::ssaoBlur);
     luminance = LoadShaderFromMemory(nullptr, gl::luminance);
     ssr = LoadShaderFromMemory(nullptr, gl::reflections);
-    for (Shader s : {lit, depth, sprite, skyShader, down, up, composite, ssao, ssaoBlur, luminance, ssr})
+    day = LoadShaderFromMemory(gl::dayVertex().c_str(), gl::dayFragment().c_str());
+    daySky = LoadShaderFromMemory(nullptr, gl::daySky().c_str());
+    for (Shader s : {lit, depth, sprite, skyShader, down, up, composite, ssao, ssaoBlur, luminance, ssr, day, daySky})
     {
         if (!IsShaderValid(s) || s.id == rlGetShaderIdDefault())
         {
@@ -216,6 +219,15 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     depthSurface = GetShaderLocation(depth, "surface");
     lit.locs[SHADER_LOC_MAP_HEIGHT] = GetShaderLocation(lit, "chunkMap");
     depth.locs[SHADER_LOC_MAP_HEIGHT] = GetShaderLocation(depth, "chunkMap");
+    day.locs[SHADER_LOC_MAP_HEIGHT] = GetShaderLocation(day, "chunkMap");
+    daySurface = GetShaderLocation(day, "surface");
+    dayInstanced = GetShaderLocation(day, "instanced");
+    haneul = std::make_unique<DayScene>(root.parent_path() / "art");
+    // Samplers of different kinds may not share a unit, used or not.
+    for (Shader s : {lit, day, daySky, composite, depth})
+    {
+        haneul->describe(s);
+    }
     depthInstanced = GetShaderLocation(depth, "instanced");
     litInstanced = GetShaderLocation(lit, "instanced");
     lit.locs[SHADER_LOC_MAP_BRDF] = GetShaderLocation(lit, "shadowMap");
@@ -233,6 +245,7 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
         TraceLog(LOG_WARNING, "LastBullet: art/anim or art/outfits/*.rig.json missing, clothes are not drawn");
     }
     city = std::make_unique<City>(*models);
+    furnishing = std::make_unique<Props>(*models);
     // Warm up the embedded maps before the first shot or respawn. LoadModel
     // decodes the PNGs synchronously and would stall a frame on first use.
     for (const auto &gun : guns)
@@ -299,14 +312,14 @@ Renderer::~Renderer()
             p.reset();
         }
     }
-    for (unsigned fbo : {shadowFbo, staticShadowFbo})
+    for (unsigned fbo : {shadowFbo, staticShadowFbo, nearShadowFbo})
     {
         if (fbo)
         {
             rlUnloadFramebuffer(fbo); // also releases the attached depth texture
         }
     }
-    for (Texture t : {shadowColor, staticShadowColor})
+    for (Texture t : {shadowColor, staticShadowColor, nearShadowColor})
     {
         if (t.id)
         {
@@ -343,14 +356,14 @@ void Renderer::setQuality(int q)
     {
         return;
     }
-    for (unsigned fbo : {shadowFbo, staticShadowFbo})
+    for (unsigned fbo : {shadowFbo, staticShadowFbo, nearShadowFbo})
     {
         if (fbo)
         {
             rlUnloadFramebuffer(fbo); // also releases the attached depth texture
         }
     }
-    for (Texture t : {shadowColor, staticShadowColor})
+    for (Texture t : {shadowColor, staticShadowColor, nearShadowColor})
     {
         if (t.id)
         {
@@ -374,6 +387,15 @@ void Renderer::setQuality(int q)
     };
     target(shadowFbo, shadowColor, shadowDepth);
     target(staticShadowFbo, staticShadowColor, staticShadowDepth);
+    if (quality >= 1)
+    {
+        target(nearShadowFbo, nearShadowColor, nearShadowDepth);
+    }
+    else
+    {
+        nearShadowFbo = 0;
+        nearShadowColor = nearShadowDepth = {};
+    }
     staticShadowMap = nullptr;
     float texel = 1.f / float(size);
     SetShaderValue(lit, loc.shadowTexel, &texel, SHADER_UNIFORM_FLOAT);
@@ -396,12 +418,13 @@ void Renderer::resize()
         w = int(std::round(float(w) * s));
         h = int(std::round(float(h) * s));
     }
-    if (w == width && h == height && hdr.id && (quality >= 2) == bool(reflected.id))
+    if (w == width && h == height && hdr.id && sized == quality)
     {
         return;
     }
     width = w;
     height = h;
+    sized = quality;
     if (hdr.id)
     {
         UnloadRenderTexture(hdr);
@@ -419,6 +442,37 @@ void Renderer::resize()
         }
     }
     hdr = floatTarget(w, h, true);
+    if (const auto *gl = gl33::functions())
+    {
+        // The edges of the scene, four samples to the pixel; Ultra draws it larger.
+        if (samples)
+        {
+            gl->deleteFramebuffers(1, &samples);
+            gl->deleteRenderbuffers(2, sampleBuffers.data());
+            samples = 0;
+        }
+        if (quality == 2)
+        {
+            gl->genFramebuffers(1, &samples);
+            gl->genRenderbuffers(2, sampleBuffers.data());
+            gl->bindFramebuffer(gl33::Framebuffer, samples);
+            constexpr unsigned formats[] = {gl33::Rgba16F, gl33::DepthComponent24};
+            constexpr unsigned places[] = {gl33::ColorAttachment, gl33::DepthAttachment};
+            for (size_t i = 0; i < 2; i++)
+            {
+                gl->bindRenderbuffer(gl33::Renderbuffer, sampleBuffers[i]);
+                gl->renderbufferStorageMultisample(gl33::Renderbuffer, 4, formats[i], w, h);
+                gl->framebufferRenderbuffer(gl33::Framebuffer, places[i], gl33::Renderbuffer, sampleBuffers[i]);
+            }
+            if (gl->checkFramebufferStatus(gl33::Framebuffer) != 0x8CD5)
+            {
+                gl->deleteFramebuffers(1, &samples);
+                gl->deleteRenderbuffers(2, sampleBuffers.data());
+                samples = 0;
+            }
+            gl->bindFramebuffer(gl33::Framebuffer, 0);
+        }
+    }
     reflected = quality >= 2 ? floatTarget(w / 2, h / 2, false) : RenderTexture{};
     ao = LoadRenderTexture(std::max(1, w / 2), std::max(1, h / 2));
     aoBlurred = LoadRenderTexture(std::max(1, w / 2), std::max(1, h / 2));
@@ -497,6 +551,19 @@ static Matrix jointTransform(Hardware part, const Mechanism &action)
         return MatrixIdentity();
     }
     return compose(pivot - turn * pivot + travel, turn, {1, 1, 1});
+}
+
+// Gribb-Hartmann planes of the current camera, pointing inwards and normalized.
+void Renderer::aimCulling()
+{
+    const Matrix m = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+    const Vector4 r0{m.m0, m.m4, m.m8, m.m12}, r1{m.m1, m.m5, m.m9, m.m13}, r2{m.m2, m.m6, m.m10, m.m14}, r3{m.m3, m.m7, m.m11, m.m15};
+    auto plane = [](Vector4 a, Vector4 b, float s) {
+        const Vector4 p{a.x + s * b.x, a.y + s * b.y, a.z + s * b.z, a.w + s * b.w};
+        const float l = std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
+        return Vector4{p.x / l, p.y / l, p.z / l, p.w / l};
+    };
+    frustum = {plane(r3, r0, 1), plane(r3, r0, -1), plane(r3, r1, 1), plane(r3, r1, -1), plane(r3, r2, 1), plane(r3, r2, -1)};
 }
 
 bool Renderer::visible(Vector4 sphere) const
@@ -579,6 +646,12 @@ void Renderer::spreadLights(const std::vector<Vector4> &lamps)
     SetShaderValue(lit, loc.lightGrid, &unit, SHADER_UNIFORM_INT);
     SetShaderValue(lit, loc.gridFrom, &low, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, loc.gridScale, &scale, SHADER_UNIFORM_VEC3);
+    if (byDay)
+    {
+        SetShaderValue(day, GetShaderLocation(day, "lightGrid"), &unit, SHADER_UNIFORM_INT);
+        SetShaderValue(day, GetShaderLocation(day, "gridFrom"), &low, SHADER_UNIFORM_VEC3);
+        SetShaderValue(day, GetShaderLocation(day, "gridScale"), &scale, SHADER_UNIFORM_VEC3);
+    }
 }
 
 void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader shader, const Mechanism *action,
@@ -589,7 +662,15 @@ void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader 
         return;
     }
     int surface = static_cast<int>(m->surface);
-    if (shader.id == lit.id || shader.id == depth.id)
+    if (m->surface == StaticModel::Surface::Fitted && shader.id == lit.id)
+    {
+        shader = day;
+    }
+    if (shader.id == day.id)
+    {
+        SetShaderValue(day, daySurface, &surface, SHADER_UNIFORM_INT);
+    }
+    else if (shader.id == lit.id || shader.id == depth.id)
     {
         SetShaderValue(shader, shader.id == lit.id ? loc.surface : depthSurface, &surface, SHADER_UNIFORM_INT);
     }
@@ -855,11 +936,20 @@ void Renderer::drawRuins(Shader shader, bool shadowPass, Layer layer, bool glass
     }
     static Material stock = LoadMaterialDefault();
     const int surface = int(StaticModel::Surface::Building);
-    SetShaderValue(shader, shader.id == lit.id ? loc.surface : depthSurface, &surface, SHADER_UNIFORM_INT);
-    if (shader.id == lit.id)
+    if (shader.id == lit.id && byDay)
+    {
+        shader = day;
+    }
+    SetShaderValue(shader, shader.id == lit.id ? loc.surface : shader.id == day.id ? daySurface : depthSurface, &surface, SHADER_UNIFORM_INT);
+    if (shader.id != depth.id)
     {
         const float strain = buildings.strainView ? 1.f : 0.f;
-        SetShaderValue(lit, GetShaderLocation(lit, "strainView"), &strain, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(shader, GetShaderLocation(shader, "strainView"), &strain, SHADER_UNIFORM_FLOAT);
+    }
+    if (shader.id == day.id)
+    {
+        const int panes = glass;
+        SetShaderValue(day, GetShaderLocation(day, "glass"), &panes, SHADER_UNIFORM_INT);
     }
     Material mat = stock;
     MaterialMap maps[12];
@@ -914,6 +1004,11 @@ void Renderer::drawRuins(Shader shader, bool shadowPass, Layer layer, bool glass
     }
     if (glass)
     {
+        if (shader.id == day.id)
+        {
+            const int solid = 0;
+            SetShaderValue(day, GetShaderLocation(day, "glass"), &solid, SHADER_UNIFORM_INT);
+        }
         return;
     }
     rlDisableBackfaceCulling();
@@ -1007,6 +1102,15 @@ void Renderer::drawCity(const Frame &f, Shader shader, bool shadowPass, Layer la
     if (!f.map->building.slabs.empty())
     {
         drawRuins(shader, shadowPass, layer);
+    }
+    if (byDay)
+    {
+        // The far map leaves none out: it is the light's frustum that counts there.
+        static const std::array<Vector4, 6> everything{Vector4{0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}};
+        const bool main = shader.id != depth.id;
+        furnishing->draw(main ? day : depth, main ? daySurface : depthSurface, main ? dayInstanced : depthInstanced,
+                         culling ? frustum : everything, culling ? viewEye : Vec3{0, 60, 0}, shadowPass, layer != Layer::Dynamic,
+                         layer != Layer::Static);
     }
     if (layer != Layer::Dynamic)
     {
@@ -2773,6 +2877,52 @@ void Renderer::shadowPass(const Frame &f)
     EndMode3D();
     EndTextureMode();
     SetShaderValueMatrix(lit, loc.lightVP, lightVP);
+    if (byDay)
+    {
+        // A second map around the player, with texels of a centimetre and a half,
+        // drawn whole every frame. It moves by whole texels so as not to shimmer.
+        Matrix nearVP = lightVP;
+        if (nearShadowFbo)
+        {
+            constexpr float kReach = 66;
+            const Vec3 ahead = (vv(f.camera.target) - vv(f.camera.position)).flat().normalized();
+            Vec3 centre = vv(f.camera.position) + ahead * (kReach * .62f);
+            const Vec3 side = Vec3{0, 1, 0}.cross(sun).normalized(), rise = sun.cross(side);
+            const float grain = 2 * kReach / float(shadowSize);
+            const float u = centre.dot(side), v = centre.dot(rise);
+            centre += side * (std::floor(u / grain) * grain - u) + rise * (std::floor(v / grain) * grain - v);
+            light.position = rv(centre + sun * 150);
+            light.target = rv(centre);
+            light.fovy = 2 * kReach;
+            rlSetClipPlanes(1, 330);
+            RenderTexture close{nearShadowFbo, nearShadowColor, nearShadowDepth};
+            BeginTextureMode(close);
+            ClearBackground(WHITE);
+            BeginMode3D(light);
+            nearVP = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+            aimCulling();
+            culling = true;
+            drawScene(f, depth, true, Layer::All);
+            culling = false;
+            EndMode3D();
+            EndTextureMode();
+        }
+        const float texels[2] = {1.f / float(shadowSize), 1.f / float(shadowSize)};
+        for (Shader s : {lit, day})
+        {
+            SetShaderValueMatrix(s, GetShaderLocation(s, "nearVP"), nearVP);
+            SetShaderValueMatrix(s, GetShaderLocation(s, "farVP"), lightVP);
+            SetShaderValue(s, GetShaderLocation(s, "shadowTexels"), texels, SHADER_UNIFORM_VEC2);
+        }
+        haneul->bind();
+        for (auto [unit, map] : {std::pair{int(DayScene::NearShadowUnit), nearShadowFbo ? nearShadowDepth.id : shadowDepth.id},
+                                 std::pair{int(DayScene::FarShadowUnit), shadowDepth.id}})
+        {
+            rlActiveTextureSlot(unit);
+            rlEnableTexture(map);
+        }
+        rlActiveTextureSlot(0);
+    }
     shadowBinding = shadowDepth.id;
 }
 void Renderer::setLights(const Frame &f, const Effects &effects)
@@ -2812,7 +2962,7 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
     else if (f.map->arena == Arena::Haneul)
     {
         // Late morning over the clouds, which throw a good part of it back up.
-        std::copy_n(std::array{6.6f, 5.5f, 4.1f}.data(), 3, sunColor);
+        std::copy_n(byDay ? DayScene::kSun : std::array{6.6f, 5.5f, 4.1f}.data(), 3, sunColor);
         std::copy_n(std::array{.36f, .47f, .66f}.data(), 3, skyAmbient);
         std::copy_n(std::array{.36f, .34f, .32f}.data(), 3, groundAmbient);
         std::copy_n(std::array{.62f, .76f, .93f}.data(), 3, fogColor);
@@ -2828,6 +2978,18 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
         std::copy_n(std::array{.62f, .72f, .84f}.data(), 3, fogColor);
         fogDensity = .0022f;
     }
+    const int on = byDay;
+    SetShaderValue(lit, GetShaderLocation(lit, "byDay"), &on, SHADER_UNIFORM_INT);
+    auto alsoByDay = [&](const char *name, const void *value, int kind, int count = 1) {
+        if (byDay)
+        {
+            SetShaderValueV(day, GetShaderLocation(day, name), value, kind, count);
+        }
+    };
+    alsoByDay("viewPos", &eye, SHADER_UNIFORM_VEC3);
+    alsoByDay("time", &f.time, SHADER_UNIFORM_FLOAT);
+    alsoByDay("sunDir", &sun, SHADER_UNIFORM_VEC3);
+    alsoByDay("sunColor", sunColor, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, loc.viewPos, &eye, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, loc.time, &f.time, SHADER_UNIFORM_FLOAT);
     SetShaderValue(lit, loc.sunDir, &sun, SHADER_UNIFORM_VEC3);
@@ -2860,8 +3022,10 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
         }
     }
     SetShaderValue(lit, loc.bodyCount, &bodies, SHADER_UNIFORM_INT);
+    alsoByDay("bodyCount", &bodies, SHADER_UNIFORM_INT);
     if (bodies)
     {
+        alsoByDay("feet", feet.data(), SHADER_UNIFORM_VEC4, bodies);
         SetShaderValueV(lit, loc.feet, feet.data(), SHADER_UNIFORM_VEC4, bodies);
     }
 
@@ -3017,6 +3181,9 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
     spreadLights(pos);
     if (count > 0)
     {
+        alsoByDay("lightPos", pos.data(), SHADER_UNIFORM_VEC4, count);
+        alsoByDay("lightColor", color.data(), SHADER_UNIFORM_VEC4, count);
+        alsoByDay("lightDir", dir.data(), SHADER_UNIFORM_VEC4, count);
         SetShaderValueV(lit, loc.lightPos, pos.data(), SHADER_UNIFORM_VEC4, count);
         SetShaderValueV(lit, loc.lightColor, color.data(), SHADER_UNIFORM_VEC4, count);
         SetShaderValueV(lit, loc.lightDir, dir.data(), SHADER_UNIFORM_VEC4, count);
@@ -3049,11 +3216,24 @@ void Renderer::drawSky(const Frame &f)
     SetShaderValue(skyShader, skyLoc[4], &sunOver(*f.map), SHADER_UNIFORM_VEC3);
     int arena = int(f.map->arena);
     SetShaderValue(skyShader, skyLoc[9], &arena, SHADER_UNIFORM_INT);
-    BeginShaderMode(skyShader);
-    SetShaderValueTexture(skyShader, skyLoc[5], earth);
-    SetShaderValueTexture(skyShader, skyLoc[6], night);
-    SetShaderValueTexture(skyShader, skyLoc[7], clouds);
-    SetShaderValueTexture(skyShader, skyLoc[8], moon);
+    if (byDay)
+    {
+        for (auto [name, value] : {std::pair{"forwardDir", &fwd}, std::pair{"side", &right}, std::pair{"vertical", &upv}, std::pair{"viewPos", &eye}})
+        {
+            SetShaderValue(daySky, GetShaderLocation(daySky, name), value, SHADER_UNIFORM_VEC3);
+        }
+        SetShaderValue(daySky, GetShaderLocation(daySky, "sunDir"), &sunOver(*f.map), SHADER_UNIFORM_VEC3);
+        SetShaderValue(daySky, GetShaderLocation(daySky, "sunColor"), DayScene::kSun, SHADER_UNIFORM_VEC3);
+        BeginShaderMode(daySky);
+    }
+    else
+    {
+        BeginShaderMode(skyShader);
+        SetShaderValueTexture(skyShader, skyLoc[5], earth);
+        SetShaderValueTexture(skyShader, skyLoc[6], night);
+        SetShaderValueTexture(skyShader, skyLoc[7], clouds);
+        SetShaderValueTexture(skyShader, skyLoc[8], moon);
+    }
     float reach = kFar * .995f;
     auto corner = [&](float u, float v) {
         Vec3 p = eye + (fwd + right * (2 * u - 1) - upv * (2 * v - 1)) * reach;
@@ -3062,7 +3242,7 @@ void Renderer::drawSky(const Frame &f)
     };
     rlDisableBackfaceCulling();
     rlDisableDepthMask();
-    rlSetTexture(f.map->arena == Arena::Alameda ? alamedaSky.id : nebula.id);
+    rlSetTexture(byDay ? haneul->sky().id : f.map->arena == Arena::Alameda ? alamedaSky.id : nebula.id);
     rlBegin(RL_QUADS);
     rlColor4ub(255, 255, 255, 255);
     corner(0, 0);
@@ -3237,7 +3417,7 @@ void Renderer::postProcess(const Frame &f)
         EndTextureMode();
     }
     float texel[2] = {1.f / float(width), 1.f / float(height)};
-    float exposure = 1.15f, strength = .08f;
+    float exposure = byDay ? 1.36f : 1.15f, strength = byDay ? .055f : .08f;
     SetShaderValue(composite, GetShaderLocation(composite, "texel"), texel, SHADER_UNIFORM_VEC2);
     SetShaderValue(composite, GetShaderLocation(composite, "exposure"), &exposure, SHADER_UNIFORM_FLOAT);
     SetShaderValue(composite, GetShaderLocation(composite, "bloomStrength"), &strength, SHADER_UNIFORM_FLOAT);
@@ -3248,6 +3428,8 @@ void Renderer::postProcess(const Frame &f)
     float aoStrength = aoDebug ? -1.f : quality == 0 ? 0.f : 1.f, adaptKey = kAdaptKey;
     SetShaderValue(composite, GetShaderLocation(composite, "aoStrength"), &aoStrength, SHADER_UNIFORM_FLOAT);
     SetShaderValue(composite, GetShaderLocation(composite, "adaptKey"), &adaptKey, SHADER_UNIFORM_FLOAT);
+    const int onHaneul = byDay;
+    SetShaderValue(composite, GetShaderLocation(composite, "byDay"), &onHaneul, SHADER_UNIFORM_INT);
     int reflectDeck = reflected.id != 0;
     SetShaderValue(composite, GetShaderLocation(composite, "reflectDeck"), &reflectDeck, SHADER_UNIFORM_INT);
     BeginShaderMode(composite);
@@ -3469,6 +3651,20 @@ void Renderer::render(const Frame &f, Effects &effects)
         const profile::Scope watched(profile::RuinsUpdate);
         buildings.update(*f.map, f.physics, effects, f.dt, f.alpha);
     }
+    byDay = false;
+    if (f.map->arena == Arena::Haneul && f.physics && f.physics->structure())
+    {
+        haneul->open();
+        if (haneul->follow(*f.map, f.physics, sunOver(*f.map)))
+        {
+            for (Shader s : {lit, day, daySky})
+            {
+                haneul->describe(s);
+            }
+        }
+        byDay = haneul->ready();
+        furnishing->follow(*f.map, f.physics->structure(), &effects, f.alpha);
+    }
     int cut = 0;
     for (size_t i = 0; f.physics && i < f.map->transits.size(); i++)
     {
@@ -3531,23 +3727,12 @@ void Renderer::render(const Frame &f, Effects &effects)
     stageClock.mark(1, "shadows");
     setLights(f, effects);
 
-    BeginTextureMode(hdr);
+    const RenderTexture scene{samples ? samples : hdr.id, hdr.texture, hdr.depth};
+    BeginTextureMode(scene);
     ClearBackground(BLACK);
     rlSetClipPlanes(kNear, kFar);
     BeginMode3D(f.camera);
-    {
-        // Gribb-Hartmann planes of the camera, pointing inwards and normalized.
-        Matrix m = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
-        Vector4 r0{m.m0, m.m4, m.m8, m.m12}, r1{m.m1, m.m5, m.m9, m.m13}, r2{m.m2, m.m6, m.m10, m.m14},
-            r3{m.m3, m.m7, m.m11, m.m15};
-        auto plane = [](Vector4 a, Vector4 b, float s) {
-            Vector4 p{a.x + s * b.x, a.y + s * b.y, a.z + s * b.z, a.w + s * b.w};
-            float l = std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
-            return Vector4{p.x / l, p.y / l, p.z / l, p.w / l};
-        };
-        frustum = {plane(r3, r0, 1),  plane(r3, r0, -1), plane(r3, r1, 1),
-                   plane(r3, r1, -1), plane(r3, r2, 1),  plane(r3, r2, -1)};
-    }
+    aimCulling();
     // Opaque fragments carry the deck's reflectivity in the HDR alpha channel.
     // Cutouts already use discard. Restore blending before the particle pass.
     rlDisableColorBlend();
@@ -3593,6 +3778,14 @@ void Renderer::render(const Frame &f, Effects &effects)
     }
     EndMode3D();
     EndTextureMode();
+    if (samples)
+    {
+        const auto &gl = *gl33::functions();
+        gl.bindFramebuffer(gl33::ReadFramebuffer, samples);
+        gl.bindFramebuffer(gl33::DrawFramebuffer, hdr.id);
+        gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl33::ColorBit | gl33::DepthBit, gl33::Nearest);
+        gl.bindFramebuffer(gl33::Framebuffer, 0);
+    }
     stageClock.mark(5, "viewmodel");
     shadowBinding = 0;
     occlusion(f);

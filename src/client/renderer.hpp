@@ -4,6 +4,8 @@
 // bloom and a tone mapping / anti-aliasing composite.
 #include "client/assets.hpp"
 #include "client/city.hpp"
+#include "client/daylight.hpp"
+#include "client/props.hpp"
 #include "client/effects.hpp"
 #include "client/equipment.hpp"
 #include "client/motion.hpp"
@@ -133,7 +135,12 @@ class Renderer
     };
 
     std::filesystem::path root;
-    Shader lit{}, depth{}, sprite{}, skyShader{}, down{}, up{}, composite{}, ssao{}, ssaoBlur{}, luminance{}, ssr{}, xray{};
+    Shader lit{}, depth{}, sprite{}, skyShader{}, down{}, up{}, composite{}, ssao{}, ssaoBlur{}, luminance{}, ssr{}, xray{}, day{}, daySky{};
+    int daySurface = -1;
+    std::unique_ptr<Props> furnishing;
+    int dayInstanced = -1;
+    std::unique_ptr<DayScene> haneul; // its textures and its light
+    bool byDay = false;               // this frame is lit by them
     std::unique_ptr<TextureCache> textures;
     std::unique_ptr<MaterialCatalog> catalog;
     std::unique_ptr<ModelLibrary> models;
@@ -162,6 +169,8 @@ class Renderer
     // The station never moves: its sun depth is drawn once and copied each frame.
     unsigned staticShadowFbo = 0;
     Texture staticShadowColor{}, staticShadowDepth{};
+    unsigned nearShadowFbo = 0; // around the player, in Haneul
+    Texture nearShadowColor{}, nearShadowDepth{};
     const MapData *staticShadowMap = nullptr;
     int cutCables = 0; // when the static shadows were drawn
     struct Dressed
@@ -186,7 +195,9 @@ class Renderer
     RenderTexture ao{}, aoBlurred{}; // half resolution ambient occlusion
     RenderTexture reflected{};       // half resolution deck reflections
     RenderTexture lum{};             // 1x1 adapted luminance
-    int quality = 2, width = 0, height = 0, resolution = 0;
+    int quality = 2, width = 0, height = 0, resolution = 0, sized = -1;
+    unsigned samples = 0; // the same scene with several samples to the pixel
+    std::array<unsigned, 2> sampleBuffers{};
     Matrix lightVP{};
     std::vector<Pad> pads;
     Ferry ferry;
@@ -287,6 +298,7 @@ class Renderer
     void drawCore(Shader shader);
     void drawFittings(Shader shader);
     bool visible(Vector4 sphere) const;
+    void aimCulling();
     void drawCity(const Frame &f, Shader shader, bool shadowPass, Layer layer);
     void placeObjectives(const Frame &f);
     void drawLoot(const Frame &f, Shader shader);

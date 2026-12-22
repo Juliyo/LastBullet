@@ -1,0 +1,307 @@
+"""Modelling kit of the props of Haneul, for Blender.
+
+A prop is a function that takes a Prop and builds itself out of simple parts,
+in metres, y up, with its pivot where it is fixed: under it if it stands, at
+its back if it hangs. It runs once per level of detail, with p.detail at 0, 1
+and 2, and leaves out what would not be seen from there.
+
+The GLB carries positions in the game's units (2.1 to the metre), weighted
+normals, a first pair of texture coordinates in those same units, so that the
+grain of a material is the same on everything, and a second pair that says
+which material of materials.py it is and how much it shines. Vertex colours
+hold the tint and, in alpha, the occlusion between its own parts.
+"""
+import json
+import math
+import random
+import struct
+from pathlib import Path
+
+import bpy
+import bmesh
+import numpy as np
+from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
+
+ROOT = Path(__file__).resolve().parents[2]
+UNIT = 2.1
+_known = json.loads((ROOT/'art'/'haneul'/'mat'/'materials.json').read_text())
+MATERIAL = {m['name']: i for i, m in enumerate(_known['materials'])}
+MATERIAL.update(tower=60, slab_tower=61)
+MATERIAL.update({n: 100+i for i, n in enumerate(_known.get('pictures', []))})
+X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
+IDENT = Matrix.Identity(3)
+
+
+def turn(x=0, y=0, z=0):
+    """Degrees about each axis: first z, then x, then y."""
+    r = math.radians
+    return Matrix.Rotation(r(y), 3, 'Y') @ Matrix.Rotation(r(x), 3, 'X') @ Matrix.Rotation(r(z), 3, 'Z')
+
+
+def facing(axis):
+    """A frame with its y along the axis."""
+    axis = Vector(axis).normalized()
+    side = (Z if abs(axis.z) < .9 else X).cross(axis).normalized()
+    return Matrix((side, axis, side.cross(axis))).transposed()
+
+
+class Prop:
+    def __init__(self, name, detail=0, seed=0):
+        self.name, self.detail = name, detail
+        self.random = random.Random(f'{name}{seed}')
+        self.groups = {}        # bevel: vertices, faces, slot of each face
+        self.slots = []         # material, tint, glow, kind of mapping, frame, origin, shift
+
+    # -- the parts ----------------------------------------------------------
+    def _slot(self, mat, tint, glow, frame, at, kind='box', uv=None):
+        shift = (self.random.uniform(0, 9), self.random.uniform(0, 9))
+        self.slots.append((MATERIAL[mat], tint, glow, kind, frame.copy(), Vector(at), shift, uv))
+        return len(self.slots)-1
+
+    def shape(self, verts, faces, mat, tint='ffffff', bevel=0, glow=0, frame=IDENT, at=(0, 0, 0), kind='box', uv=None):
+        if self.detail == 2:
+            bevel = 0
+        v, f, s = self.groups.setdefault(round(bevel, 4), ([], [], []))
+        slot, start = self._slot(mat, tint, glow, frame, at, kind, uv), len(v)
+        v.extend(Vector(p) for p in verts)
+        for face in faces:
+            f.append([start+i for i in face])
+            s.append(slot)
+
+    def box(self, at, size, mat, tint='ffffff', bevel=.006, rot=IDENT, glow=0, along=None):
+        """`along`: 'x', 'y' or 'z' for the grain of the material."""
+        h, at = Vector(size)/2, Vector(at)
+        pts = [at+rot @ Vector((x*h.x, y*h.y, z*h.z)) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
+        faces = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+        spin = {'y': turn(z=90), 'z': turn(y=90)}.get(along, IDENT)
+        self.shape(pts, faces, mat, tint, min(bevel, min(size)*.35), glow, rot @ spin, at)
+
+    def beam(self, a, b, w, d, mat, tint='ffffff', bevel=.004, roll=0):
+        a, b = Vector(a), Vector(b)
+        frame = facing(b-a) @ turn(y=roll)
+        self.box((a+b)/2, (w, (b-a).length, d), mat, tint, bevel, frame, along='y')
+
+    def lathe(self, at, axis, profile, mat, tint='ffffff', sides=24, bevel=0, glow=0, caps=True, closed=False):
+        """Pairs of height along the axis and radius."""
+        sides = max(5, sides if self.detail == 0 else sides//2 if self.detail == 1 else sides//3)
+        frame, at = facing(axis), Vector(at)
+        v = [at+frame @ Vector((math.cos(i*2*math.pi/sides)*r, h, math.sin(i*2*math.pi/sides)*r)) for h, r in profile for i in range(sides)]
+        f, rows = [], len(profile)
+        for j in range(rows if closed else rows-1):
+            for i in range(sides):
+                a, b = j*sides+i, j*sides+(i+1) % sides
+                f.append((a, (a+sides) % len(v), (b+sides) % len(v), b))
+        if caps and not closed:
+            f += [tuple(range(sides)), tuple(reversed(range(len(v)-sides, len(v))))]
+        self.shape(v, f, mat, tint, bevel, glow, frame, at, 'cyl')
+
+    def cyl(self, at, axis, r, length, mat, tint='ffffff', sides=20, bevel=.004, glow=0):
+        self.lathe(at, axis, [(-length/2, r), (length/2, r)], mat, tint, sides, min(bevel, length*.35, r*.35), glow)
+
+    def ring(self, at, axis, r, w, mat, tint='ffffff', sides=24, section=8):
+        section = section if self.detail == 0 else 4
+        self.lathe(at, axis, [(w*math.sin(i*2*math.pi/section), r+w*math.cos(i*2*math.pi/section)) for i in range(section)], mat, tint, sides, closed=True)
+
+    def pipe(self, points, r, mat, tint='ffffff', sides=12, bend=None, square=None, caps=True):
+        """Follows the points, rounding the corners. `square`: width and height of a duct."""
+        pts, bend = [Vector(p) for p in points], bend or r*2.2
+        path, steps = [pts[0]], [5, 3, 1][self.detail]
+        for i in range(1, len(pts)-1):
+            a, b = (pts[i-1]-pts[i]), (pts[i+1]-pts[i])
+            m = min(bend, a.length*.49, b.length*.49)
+            a, b = pts[i]+a.normalized()*m, pts[i]+b.normalized()*m
+            for k in range(steps+1):
+                t = k/steps
+                path.append(a*(1-t)**2+pts[i]*2*t*(1-t)+b*t**2)
+        path.append(pts[-1])
+        if square:
+            w, h = square[0]/2, square[1]/2
+            section = [(-w, -h), (w, -h), (w, h), (-w, h)]
+        else:
+            sides = max(4, sides if self.detail == 0 else sides*2//3 if self.detail == 1 else sides//2)
+            section = [(math.cos(i*2*math.pi/sides)*r, math.sin(i*2*math.pi/sides)*r) for i in range(sides)]
+        n = len(section)
+        ahead = (path[1]-path[0]).normalized()
+        up = Y if abs(ahead.y) < .9 else Z
+        side = ahead.cross(up).normalized()
+        v, f, long = [], [], 0
+        for i, p in enumerate(path):
+            d = (path[min(i+1, len(path)-1)]-path[max(i-1, 0)]).normalized()
+            side = (side-d*side.dot(d)).normalized()
+            lift = side.cross(d)
+            v += [p+side*x+lift*y for x, y in section]
+            if i:
+                q = (i-1)*n
+                f += [(q+k, q+(k+1) % n, q+n+(k+1) % n, q+n+k) for k in range(n)]
+        if caps:
+            f += [tuple(reversed(range(n))), tuple(range(len(v)-n, len(v)))]
+        self.shape(v, f, mat, tint, .004 if square else 0, 0, IDENT, (0, 0, 0), 'box' if square else 'box')
+
+    def plate(self, corners, mat, tint='ffffff', glow=0, uv=((0, 1), (1, 1), (1, 0), (0, 0)), double=False):
+        """A flat piece with its own picture: corners from below left, turning left.
+        The picture starts above on the left."""
+        self.shape(corners, [(0, 1, 2, 3)], mat, tint, 0, glow, kind='own', uv=uv)
+        if double:
+            c = [corners[i] for i in (1, 0, 3, 2)]
+            self.shape(c, [(0, 1, 2, 3)], mat, tint, 0, glow, kind='own', uv=[uv[i] for i in (1, 0, 3, 2)])
+
+    def outline(self, points, thick, at, rot, mat, tint='ffffff', bevel=.004, glow=0):
+        """A flat shape in x, y pushed out along z."""
+        at, n = Vector(at), len(points)
+        v = [at+rot @ Vector((x, y, z)) for z in (-thick/2, thick/2) for x, y in points]
+        f = [tuple(reversed(range(n))), tuple(range(n, 2*n))]+[(i, (i+1) % n, n+(i+1) % n, n+i) for i in range(n)]
+        self.shape(v, f, mat, tint, bevel, glow, rot, at)
+
+    def bolts(self, spots, axis, r=.012, mat='galvanised', tint='b8bcc0'):
+        if self.detail == 0:
+            for p in spots:
+                self.cyl(p, axis, r, r*.9, mat, tint, 6, 0)
+
+    # -- to the game --------------------------------------------------------
+    def _uv(self, slot, p, n):
+        mat, _, _, kind, frame, at, shift, _ = self.slots[slot]
+        back = frame.transposed()
+        q, m = back @ (p-at), back @ n
+        if kind == 'cyl' and abs(m.y) < .7:
+            r = math.hypot(q.x, q.z)
+            return [math.atan2(q.z, q.x)*r+shift[0], q.y+shift[1]]
+        a = [abs(m.x), abs(m.y), abs(m.z)]
+        k = a.index(max(a))
+        u, v = ((q.z, q.y), (q.x, q.z), (q.x, q.y))[k]
+        return [u+shift[0], v+shift[1]]
+
+    def mesh(self, collection=None, ground=True, reach=.55, scale=UNIT):
+        """All of it as one table of vertices and the triangles over it."""
+        corners = []
+        for bevel, (vs, faces, slots) in sorted(self.groups.items()):
+            data = bpy.data.meshes.new(self.name)
+            data.from_pydata([(p.x, -p.z, p.y) for p in vs], [], faces)
+            for i, _ in enumerate(self.slots):
+                data.materials.append(None)
+            for face, slot in zip(data.polygons, slots):
+                face.material_index = slot
+            bm = bmesh.new()
+            bm.from_mesh(data)
+            bmesh.ops.recalc_face_normals(bm, faces=[f for f in bm.faces if self.slots[f.material_index][3] != 'own'])
+            for edge in bm.edges:
+                edge.smooth = edge.calc_face_angle(0) < .62
+            for face in bm.faces:
+                face.smooth = True
+            bm.to_mesh(data)
+            bm.free()
+            obj = bpy.data.objects.new(f'{self.name}_{self.detail}_{int(bevel*1000)}', data)
+            (collection or bpy.context.scene.collection).objects.link(obj)
+            if bevel > 0:
+                m = obj.modifiers.new('Bevel', 'BEVEL')
+                m.width, m.segments, m.limit_method, m.angle_limit = bevel, 2 if self.detail == 0 and bevel >= .008 else 1, 'ANGLE', .62
+                m.harden_normals = False
+            m = obj.modifiers.new('Weighted', 'WEIGHTED_NORMAL')
+            m.keep_sharp, m.weight = True, 60
+            done = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+            result = done.to_mesh()
+            result.calc_loop_triangles()
+            for tri in result.loop_triangles:
+                slot = self.slots[tri.material_index]
+                flat = Vector((tri.normal.x, tri.normal.z, -tri.normal.y))
+                three, polar = [], []
+                for i in tri.loops:
+                    loop = result.loops[i]
+                    c, n = result.vertices[loop.vertex_index].co, loop.normal
+                    p, n = Vector((c.x, c.z, -c.y)), Vector((n.x, n.z, -n.y))
+                    if slot[3] == 'own':
+                        near = min(range(len(slot[7])), key=lambda j: (self._own[tri.material_index][j]-p).length)
+                        uv = list(slot[7][near])
+                    else:
+                        uv = [w*scale for w in self._uv(tri.material_index, p, flat)]
+                    polar.append(uv)
+                    three.append((p, n, uv, slot))
+                if slot[3] == 'cyl':    # the seam at the back
+                    r = max(math.hypot(*(slot[4].transposed() @ (t[0]-slot[5])).xz) for t in three)*2*math.pi*scale
+                    top = max(u[0] for u in polar)
+                    for u in polar:
+                        if top-u[0] > r*.5 > 0:
+                            u[0] += r
+                corners += three
+            done.to_mesh_clear()
+            if collection is None:
+                bpy.data.objects.remove(obj)
+        return corners
+
+    def own_plates(self):
+        """Where the corners of the flat pictures are, to find each one again."""
+        self._own = {}
+        for bevel, (vs, faces, slots) in self.groups.items():
+            for face, slot in zip(faces, slots):
+                if self.slots[slot][3] == 'own':
+                    self._own[slot] = [vs[i] for i in face]
+
+    def table(self, ground=True, reach=.5, scale=UNIT, collection=None, occlusion=True):
+        self.own_plates()
+        corners = self.mesh(collection, scale=scale)
+        rows, triangles = {}, []
+        for p, n, uv, slot in corners:
+            key = (round(p.x, 5), round(p.y, 5), round(p.z, 5), round(n.x, 2), round(n.y, 2), round(n.z, 2), round(uv[0], 4), round(uv[1], 4),
+                   slot[0], slot[1], slot[2])
+            triangles.append(rows.setdefault(key, len(rows)))
+        keys = list(rows)
+        shade = np.ones(len(keys))
+        if occlusion:
+            pts = [Vector(k[:3]) for k in keys]
+            tree = BVHTree.FromPolygons(pts, [triangles[i:i+3] for i in range(0, len(triangles), 3)])
+            floor = min(p.y for p in pts)
+            count = (36, 20, 12)[self.detail]
+            rays = []
+            for i in range(count):
+                h, a = math.sqrt((i+.5)/count), i*2.39996
+                rays.append((math.cos(a)*math.sqrt(1-h*h), h, math.sin(a)*math.sqrt(1-h*h)))
+            seen = {}
+            for i, k in enumerate(keys):
+                n = Vector(k[3:6]).normalized()
+                same = k[:3]+tuple(round(c, 1) for c in n)
+                if same not in seen:
+                    frame, from_, dark = facing(n), pts[i]+n*.003, 0
+                    for r in rays:
+                        d = frame @ Vector(r)
+                        hit = tree.ray_cast(from_, d, reach)[3]
+                        if ground and d.y < -.01:
+                            down = (from_.y-floor)/-d.y
+                            hit = min(hit if hit is not None else 1e9, down)
+                        if hit is not None and hit < reach:
+                            dark += 1-(max(hit, 0)/reach)**.7
+                    seen[same] = 1-dark/count
+                shade[i] = max(.06, seen[same])
+        v = np.zeros(len(keys), dtype=[('p', '<f4', 3), ('n', '<f4', 3), ('uv', '<f4', 2), ('m', '<f4', 2), ('c', 'u1', 4)])
+        for i, k in enumerate(keys):
+            n = Vector(k[3:6]).normalized()
+            tint = bytes.fromhex(k[9])
+            v[i] = (tuple(c*scale for c in k[:3]), tuple(n), (k[6], k[7]), (k[8], k[10]), (*tint, int(shade[i]*255)))
+        return v, np.array(triangles, dtype='<u4')
+
+
+def write_glb(path, v, triangles):
+    """One primitive, everything interleaved apart, 16-bit indices."""
+    assert len(v) < 65535, (path, len(v))
+    assert np.isfinite(v['p']).all() and np.isfinite(v['uv']).all(), path
+    data, views, access = bytearray(), [], []
+
+    def add(a, kind, scalar, target=34962, **more):
+        raw = np.ascontiguousarray(a).tobytes()
+        views.append(dict(buffer=0, byteOffset=len(data), byteLength=len(raw), target=target))
+        access.append(dict(bufferView=len(views)-1, componentType=scalar, type=kind, count=len(a), **more))
+        data.extend(raw+bytes(-len(raw) % 4))
+        return len(access)-1
+    at = dict(POSITION=add(v['p'], 'VEC3', 5126, min=v['p'].min(0).tolist(), max=v['p'].max(0).tolist()), NORMAL=add(v['n'], 'VEC3', 5126),
+              TEXCOORD_0=add(v['uv'], 'VEC2', 5126), TEXCOORD_1=add(v['m'], 'VEC2', 5126), COLOR_0=add(v['c'], 'VEC4', 5121, normalized=True))
+    index = add(triangles.astype('<u2'), 'SCALAR', 5123, 34963)
+    text = json.dumps(dict(asset=dict(version='2.0', generator='LastBullet Haneul kit'), scene=0, scenes=[dict(nodes=[0])],
+                           nodes=[dict(name=Path(path).stem, mesh=0)], meshes=[dict(primitives=[dict(attributes=at, indices=index)])],
+                           accessors=access, bufferViews=views, buffers=[dict(byteLength=len(data))]), separators=(',', ':')).encode()
+    text += b' '*(-len(text) % 4)
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_bytes(struct.pack('<4sIII4s', b'glTF', 2, 28+len(text)+len(data), len(text), b'JSON')+text +
+                           struct.pack('<I4s', len(data), b'BIN\0')+bytes(data))
+
+
+def PROPS_MATERIAL(i):
+    return next(k for k, v in MATERIAL.items() if v == i)
