@@ -163,6 +163,15 @@ class Renderer
     unsigned staticShadowFbo = 0;
     Texture staticShadowColor{}, staticShadowDepth{};
     const MapData *staticShadowMap = nullptr;
+    int cutCables = 0; // when the static shadows were drawn
+    struct Dressed
+    {
+        const StaticModel *model;
+        Matrix at;
+        Vector4 sphere;
+    };
+    std::vector<Dressed> dressed; // the small things all over a map
+    const MapData *dressedMap = nullptr;
     std::unique_ptr<City> city;
     Ruins buildings;
     std::vector<Aura> auras;
@@ -244,11 +253,14 @@ class Renderer
     struct Loc
     {
         int viewPos, sunDir, sunColor, skyAmbient, groundAmbient, fogColor, fogDensity, cloudTop, emissiveGain, shadowTexel,
-            lightCount, lightPos, lightColor, lightDir, tint, lightVP, teamHue, rim, surface, time, feet, bodyCount,
+            lightGrid, gridFrom, gridScale, lightPos, lightColor, lightDir, tint, lightVP, teamHue, rim, surface, time, feet, bodyCount,
             depthBias, ghost;
     } loc{};
 
     void resize();
+    void spreadLights(const std::vector<Vector4> &lamps); // place and range
+    std::vector<uint64_t> lightMask;
+    unsigned lightGrid = 0;
     void drawStatic(const StaticModel *m, const Matrix &transform, Shader shader, const Mechanism *action = nullptr,
                     int only = -1, Texture screen = {});
     void drawHand(HandPose pose, Vec3 at, Mat3 basis, float size, Vec3 elbow, float tuck = 0);

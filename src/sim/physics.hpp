@@ -98,10 +98,7 @@ class PhysicsWorld
     Structure *structure() const;
 
     RayHit raycast(Vec3 from, Vec3 to) const;
-    bool lineOfSight(Vec3 from, Vec3 to) const
-    {
-        return !raycast(from, to).hit;
-    }
+    bool lineOfSight(Vec3 from, Vec3 to) const;
     // Sweeps a sphere through the level, for rockets. Returns the first hit.
     RayHit sweepSphere(Vec3 from, Vec3 to, float radius) const;
     // Ask Bullet about the same capsule and ground tolerance as the motor.

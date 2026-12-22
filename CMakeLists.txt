@@ -67,7 +67,7 @@ endif()
 # --------------------------------------------------------------- modules --
 # sim: map, physics, weapons, match rules. Headless and deterministic.
 add_library(lb_sim STATIC src/sim/map.cpp src/sim/physics.cpp src/sim/world.cpp src/sim/heist.cpp src/sim/kit.cpp src/sim/demolition.cpp
-    src/sim/structure.cpp src/sim/proving.cpp)
+    src/sim/structure.cpp src/sim/solver.cpp src/sim/proving.cpp)
 target_include_directories(lb_sim PUBLIC src)
 target_include_directories(lb_sim SYSTEM PRIVATE ${bullet_SOURCE_DIR}/src)
 target_link_libraries(lb_sim PRIVATE BulletDynamics BulletCollision LinearMath nlohmann_json::nlohmann_json)
@@ -80,7 +80,7 @@ target_include_directories(lb_ragdoll SYSTEM PRIVATE ${bullet_SOURCE_DIR}/src)
 lb_warnings(lb_ragdoll)
 
 # ai: fuzzy logic, navigation and the bots' state machine.
-add_library(lb_ai STATIC src/ai/fuzzy.cpp src/ai/navigation.cpp src/ai/bot.cpp)
+add_library(lb_ai STATIC src/ai/fuzzy.cpp src/ai/navigation.cpp src/ai/ruins.cpp src/ai/bot.cpp)
 target_link_libraries(lb_ai PUBLIC lb_sim)
 lb_warnings(lb_ai)
 

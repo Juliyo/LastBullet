@@ -32,6 +32,38 @@ void arena(const MapData &map)
               map.cells.size() == map.panels.size() && map.barrels.size() >= 45 &&
               map.spawns.size() == size_t(teams == 4 ? 48 : 30),
           "incomplete map");
+    // What feels the way among the ruins has to find it open while all stands,
+    // but for a few corners that are only grazed.
+    const auto wrong = graph.misjudged(physics);
+    check(wrong.size() < 150, "routes closed as built: " + std::to_string(wrong.size()));
+    // Below the void there is the grid of the rubble: a fall ends before it.
+    check(map.building.grounds.empty() || physics.killHeight() > -50, "the void does not kill");
+    if (physics.structure())
+    {
+        // A building that comes down takes its cables and its floors with it.
+        PhysicsWorld ruined(map);
+        ai::NavGraph routes(map);
+        auto &building = *ruined.structure();
+        routes.follow(ruined);
+        const auto cable = std::find_if(map.transits.begin(), map.transits.end(), [&](const Transit &t) {
+            return t.kind == TransitKind::Zip && building.between(t.entrance + Vec3{0, .5f, 0}, t.entrance - Vec3{0, 1.2f, 0}) >= 0;
+        });
+        check(cable != map.transits.end(), "no cable on a building");
+        const auto before = routes.version();
+        check(routes.search(cable->from, cable->to).size() == 2, "the cable is not a route");
+        for (int i = 0; i < 6; i++)
+        {
+            building.blast(cable->entrance, 5, 2);
+            building.step(kTickDt);
+        }
+        for (int t = 0; t < kTickRate * 8; t++)
+        {
+            building.step(kTickDt);
+            routes.follow(ruined);
+        }
+        check(ruined.severed(int(cable - map.transits.begin())), "the cable still hangs");
+        check(routes.version() != before && routes.search(cable->from, cable->to).size() != 2, "bots would still take a fallen cable");
+    }
     std::array<int, heist::maxSquads> bases{};
     for (auto &s : map.spawns)
     {

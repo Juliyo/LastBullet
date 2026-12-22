@@ -1,3 +1,4 @@
+#include "core/profile.hpp"
 #include "client/app.hpp"
 #include <cstdio>
 #include <cstdlib>
@@ -1578,6 +1579,7 @@ int Application::run()
     std::unique_ptr<ai::Bot> watchPilot;
     float watchWorst = 0, watchReport = 30, watchSpan = 0;
     int watchFrames = 0, watchSlow = 0;
+    profile::Frames bench;
     Phase watchPhase = Phase::Playing;
     while (!WindowShouldClose())
     {
@@ -1661,6 +1663,11 @@ int Application::run()
                     }
                     while (accumulator >= kTickDt && steps < 5)
                     {
+                        if (watchGraph)
+                        {
+                            watchGraph->follow(session->physics());
+                        }
+                        const profile::Scope watched(profile::Tick);
                         step(active, watchPilot.get());
                         if (watchPilot)
                         {
@@ -1720,8 +1727,15 @@ int Application::run()
         {
             frame.terminal = ui->deviceScreen(info);
         }
-        renderer->render(frame, *effects);
-        Action action = ui->draw(settings, inMatch ? &info : nullptr);
+        {
+            const profile::Scope watched(profile::Draw);
+            renderer->render(frame, *effects);
+        }
+        Action action;
+        {
+            const profile::Scope watched(profile::Hud);
+            action = ui->draw(settings, inMatch ? &info : nullptr);
+        }
         if (proving.on && inMatch && ui->page == Screen::Match)
         {
             drawProving();
@@ -1753,7 +1767,21 @@ int Application::run()
         {
             DrawFPS(10, GetScreenHeight() - 24);
         }
-        EndDrawing();
+        {
+            if (session)
+            {
+                session->idle();
+            }
+            {
+                const profile::Scope watched(profile::Swap);
+                EndDrawing();
+            }
+            if (session)
+            {
+                const profile::Scope watched(profile::Wait);
+                session->wake();
+            }
+        }
         if (!session)
         {
             selectArena(settings.arena);
@@ -1816,6 +1844,7 @@ int Application::run()
                 if (options.watch > 0 && sawPlay)
                 {
                     const float raw = GetFrameTime();
+                    bench.take(smokeTime > 12);
                     watchWorst = std::max(watchWorst, raw);
                     watchSlow += raw > 1 / 45.f;
                     watchFrames++;
@@ -1844,6 +1873,7 @@ int Application::run()
                 if (smokeTime > std::max(6.f, options.watch) && sawPlay)
                 {
                     double luminance = renderer->sceneLuminance();
+                    bench.report();
                     std::printf("smoke: %d frames, %.2f ms per frame, luminance %.3f\n", smokeFrames,
                                 1000.0 * smokeTime / smokeFrames, luminance);
                     std::printf("playing %s, slot %d, humans %d, round %u, map %s\n",

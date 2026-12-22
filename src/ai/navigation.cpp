@@ -24,13 +24,16 @@ bool canDrop(const PhysicsWorld &physics, Vec3 from, Vec3 to)
 {
     float drop = from.y - to.y;
     float span = (to - from).flat().lengthSq();
-    if (drop < tuning::stepHeight || drop > 6.f || span < 1.f || span > 12.f * 12.f)
+    if (drop < tuning::stepHeight || drop > (physics.structure() ? 52.f : 6.f) || span < 1.f || span > 12.f * 12.f)
     {
         return false;
     }
     Vec3 up{0, .08f, 0};
     Vec3 over{to.x, from.y, to.z};
-    return physics.capsuleClear(from + up, over + up) && physics.capsuleClear(over + up, to + up);
+    Vec3 above{0, .75f, 0}; // over the kerb of a roof
+    return (physics.capsuleClear(from + up, over + up) ||
+            (physics.structure() && physics.capsuleClear(from + above, over + above))) &&
+           physics.capsuleClear(over + up, to + up);
 }
 
 // When stranded outside a rail, a single jump can get back onto the
@@ -44,10 +47,13 @@ bool canVault(const PhysicsWorld &physics, Vec3 from, Vec3 target)
         return false;
     }
     step = step * (std::min(d, 2.4f) / d);
-    Vec3 knee = from + Vec3{0, 1, 0};
+    // Rubble lies lower than the rails of the other arenas.
+    Vec3 knee = from + Vec3{0, physics.structure() ? .72f : 1.f, 0};
     Vec3 high = from + Vec3{0, 2.3f, 0};
     return !physics.lineOfSight(knee, knee + step) && physics.capsuleClear(from, high) &&
-           physics.capsuleClear(high, high + step) && physics.raycast(knee + step, knee + step - Vec3{0, 2, 0}).hit;
+           physics.capsuleClear(high, high + step) &&
+           (physics.raycast(knee + step, knee + step - Vec3{0, 2, 0}).hit ||
+            (physics.structure() && target.y < from.y - 3)); // over the parapet, and down
 }
 
 // Two rays, at knee and head height, approximate the capsule's clearance.
@@ -160,6 +166,14 @@ NavGraph::NavGraph(const MapData &map)
         seen.assign(map.cells.size(), 1);
         addBreaches(map);
     }
+    for (auto &n : nodes)
+    {
+        for (auto &e : n.edges)
+        {
+            e.built = e.cost;
+        }
+    }
+    prepareRuins(map);
 }
 
 namespace
@@ -296,6 +310,24 @@ void NavGraph::sync(const std::vector<uint8_t> &panels)
 
 int NavGraph::closestNode(const PhysicsWorld &physics, Vec3 at) const
 {
+    if (!ruins)
+    {
+        return findClosest(physics, at);
+    }
+    for (const auto &a : asked)
+    {
+        if (a.until > clock_ && a.version == version_ && (a.at - at).lengthSq() < .3f * .3f)
+        {
+            return a.node;
+        }
+    }
+    const int node = findClosest(physics, at);
+    asked[nextAsked++ % asked.size()] = {at, node, version_, clock_ + 1.5f};
+    return node;
+}
+
+int NavGraph::findClosest(const PhysicsWorld &physics, Vec3 at) const
+{
     // Measure from the ground under the agent: in mid jump every node can look
     // too far below to walk to.
     at = onFloor(physics, at, 30.f);
@@ -305,13 +337,13 @@ int NavGraph::closestNode(const PhysicsWorld &physics, Vec3 at) const
     {
         if (nodes[i].standing)
         {
-            order.push_back({distance(nodes[i].position, at), int(i)});
+            order.push_back({distance(nodes[i].position, at) + (nodes[i].wary > clock_ ? 20.f : 0.f), int(i)});
         }
     }
     // The nearest nodes can all be behind a wall (a nook between buildings):
     // keep looking further out for one in reach, but not across the whole
     // district: each look is a sweep through the world.
-    constexpr size_t looks = 48;
+    const size_t looks = ruins ? 26 : 48;
     if (order.size() > looks)
     {
         std::partial_sort(order.begin(), order.begin() + looks, order.end());
@@ -321,11 +353,36 @@ int NavGraph::closestNode(const PhysicsWorld &physics, Vec3 at) const
     {
         std::sort(order.begin(), order.end());
     }
+    // Cut off from the rest by the ruins: of no use to go on.
+    auto leads = [&](int n) { return joined.empty() || joined[size_t(n)]; };
     for (size_t k = 0; k < order.size(); k++)
     {
-        if (walkable(physics, at, nodes[size_t(order[k].second)].position))
+        if (leads(order[k].second) && walkable(physics, at, nodes[size_t(order[k].second)].position))
         {
             return order[k].second;
+        }
+    }
+    if (!joined.empty())
+    {
+        // Among the rubble: over a stone, or down from a ledge.
+        std::vector<std::pair<float, int>> out;
+        for (size_t i = 0; i < nodes.size(); i++)
+        {
+            const Vec3 way = nodes[i].position - at;
+            if (joined[i] && way.y < 3 && way.y > -51 && way.flat().lengthSq() < 17 * 17)
+            {
+                out.push_back({way.flat().length() + std::abs(way.y) * .5f + (nodes[i].wary > clock_ ? 20.f : 0.f), int(i)});
+            }
+        }
+        std::sort(out.begin(), out.end());
+        for (size_t k = 0; k < std::min<size_t>(out.size(), 16); k++)
+        {
+            float forth = -1, back = -1;
+            probe(physics, at, nodes[size_t(out[k].second)].position, forth, back, 52);
+            if (forth >= 0)
+            {
+                return out[k].second;
+            }
         }
     }
     if (shortcuts)
@@ -384,8 +441,8 @@ std::vector<int> NavGraph::search(int from, int to) const
         }
         for (const auto &e : nodes[size_t(at)].edges)
         {
-            float cost = g[size_t(at)] + e.cost;
-            if (e.open && cost < g[size_t(e.to)])
+            float cost = g[size_t(at)] + toll(e);
+            if (usable(e) && cost < g[size_t(e.to)])
             {
                 g[size_t(e.to)] = cost;
                 parent[size_t(e.to)] = at;
@@ -395,7 +452,26 @@ std::vector<int> NavGraph::search(int from, int to) const
     }
     if (from != to && parent[size_t(to)] < 0)
     {
-        return {};
+        if (!ruins)
+        {
+            return {};
+        }
+        // Cut off by the ruins: as near as it is possible to get.
+        const Vec3 goal = nodes[size_t(to)].position;
+        float nearest = distance(nodes[size_t(from)].position, goal) - 4;
+        to = -1;
+        for (size_t i = 0; i < n; i++)
+        {
+            if (parent[i] >= 0 && distance(nodes[i].position, goal) < nearest)
+            {
+                nearest = distance(nodes[i].position, goal);
+                to = int(i);
+            }
+        }
+        if (to < 0)
+        {
+            return {};
+        }
     }
     std::vector<int> route;
     for (int at = to; at >= 0; at = at == from ? -1 : parent[size_t(at)])
@@ -427,9 +503,9 @@ std::vector<float> NavGraph::costsFrom(int from) const
         }
         for (const auto &e : nodes[size_t(at)].edges)
         {
-            if (e.open && cost + e.cost < g[size_t(e.to)])
+            if (usable(e) && cost + toll(e) < g[size_t(e.to)])
             {
-                g[size_t(e.to)] = cost + e.cost;
+                g[size_t(e.to)] = cost + toll(e);
                 open.push({g[size_t(e.to)], e.to});
             }
         }
@@ -581,7 +657,7 @@ void PathFollower::set(Path p)
 
 std::optional<Vec3> PathFollower::steer(const PhysicsWorld &physics, const MotorState &motor)
 {
-    jumpRequest = false;
+    jumpRequest = gaveUp_ = false;
     if (path.empty())
     {
         return std::nullopt;
@@ -669,9 +745,12 @@ std::optional<Vec3> PathFollower::steer(const PhysicsWorld &physics, const Motor
             jumpRequest = true;
             return target;
         }
+        // Among ruins, the ways down were felt on the way: on to the very edge.
+        const bool under = rise < -3.55f && (physics.structure() ? d < .3f : d < 3.f && !canDrop(physics, at, target));
         if (motor.grounded &&
-            (rise > 3.55f || (rise < -3.55f && d < 3.f && !canDrop(physics, at, target)) || stuckTime > .55f))
+            (rise > 3.55f || under || stuckTime > .55f))
         {
+            gaveUp_ = stuckTime > .55f || (physics.structure() && d < 3);
             path.clear();
             return std::nullopt;
         }

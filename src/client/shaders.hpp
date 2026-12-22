@@ -4,6 +4,7 @@
 namespace lb::gl
 {
 inline constexpr int kMaxLights = 48;
+inline constexpr int kLightSide = 32, kLightTall = 8; // cells of the grid of lights
 
 // Raylib maps the second UV pair to attribute 5. The weights occupy
 // normalised vertex colour and the live palette is shared by all passes.
@@ -138,7 +139,10 @@ uniform float cloudTop;         // the sea of clouds under Haneul; 0: none
 uniform float emissiveGain;
 uniform float shadowTexel;
 uniform mat4 lightVP;
-uniform int lightCount;
+// Which lights can reach each part of the arena, 64 bits in two texels.
+uniform sampler2D lightGrid;
+uniform vec3 gridFrom;
+uniform vec3 gridScale;
 uniform int bodyCount;
 uniform vec4 feet[12];
 uniform vec4 lightPos[MAX_LIGHTS];   // xyz, range
@@ -569,6 +573,15 @@ vec3 masonry(int kind, vec3 at, vec3 axis, out float rough, out float height, ou
     return vec3(.33,.32,.31)*(.7+.4*fine+.2*broad); // gravel on the roof
 }
 
+uvec2 lightsHere() {
+    vec3 at = (fragPosition - gridFrom) * gridScale;
+    if (any(lessThan(at,vec3(0.))) || any(greaterThanEqual(at,vec3(32.,8.,32.)))) return uvec2(0u);
+    ivec3 c = ivec3(at);
+    ivec2 cell = ivec2(c.x * 2, c.y * 32 + c.z);
+    uvec4 a = uvec4(texelFetch(lightGrid, cell, 0) * 255. + .5);
+    uvec4 b = uvec4(texelFetch(lightGrid, cell + ivec2(1, 0), 0) * 255. + .5);
+    return uvec2(a.x | a.y << 8 | a.z << 16 | a.w << 24, b.x | b.y << 8 | b.z << 16 | b.w << 24);
+}
 void main() {
     bool equipment = surface == 5 || surface == 6;
     bool district = surface == 7;
@@ -1062,7 +1075,12 @@ void main() {
 
     color += shade(albedo, n, v, sunDir, sunColor * ((debugMask & 1) != 0 ? 1. : shadowFactor(n)), rough, f0);
 
-    for (int i = 0; i < lightCount; i++) {
+    uvec2 lamps = lightsHere();
+    while ((lamps.x | lamps.y) != 0u) {
+        bool upper = lamps.x == 0u;
+        uint word = upper ? lamps.y : lamps.x, lowest = word & (~word + 1u);
+        int i = int((floatBitsToUint(float(lowest)) >> 23) - 127u) + (upper ? 32 : 0);
+        if (upper) lamps.y ^= lowest; else lamps.x ^= lowest;
         vec3 d = lightPos[i].xyz - fragPosition;
         float dist = length(d);
         float range = lightPos[i].w;

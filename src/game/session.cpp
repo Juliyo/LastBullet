@@ -1,3 +1,4 @@
+#include "core/profile.hpp"
 #include "game/session.hpp"
 #include <stdexcept>
 
@@ -14,6 +15,8 @@ HostSession::HostSession(std::shared_ptr<const MapData> map, const GameSettings 
     : world(map, {.fragLimit = settings.fragLimit, .lobby = settings.lobby, .mode = settings.mode}),
       bots(*map, settings.difficulty)
 {
+    world.putOff(true);
+    prepared = false;
     if (!localName.empty())
     {
         local = world.join(localName, false);
@@ -98,12 +101,20 @@ void HostSession::pump()
 void HostSession::tick(const Command &localCommand)
 {
     pump();
-    bots.drive(world);
+    prepare(true);
+    prepared = false;
+    if (auto *building = world.physics().structure())
+    {
+        building->present();
+    }
     if (local >= 0)
     {
         world.submit(local, localCommand);
     }
-    world.step();
+    {
+        const profile::Scope watched(profile::WorldStep);
+        world.step();
+    }
     auto events = world.takeEvents();
     bots.observe(world, events);
     if (server)
@@ -133,6 +144,52 @@ void HostSession::tick(const Command &localCommand)
                                      std::to_string(players()) + "/" + std::to_string(capacity(m.mode, world.map().arena)));
     }
     pending.insert(pending.end(), events.begin(), events.end());
+}
+
+// What comes between one step of the world and the next, all of it or only
+// until the frame wants to go on.
+void HostSession::prepare(bool all)
+{
+    if (prepared)
+    {
+        return;
+    }
+    while (all || !hurry)
+    {
+        if (world.settleSome())
+        {
+            continue;
+        }
+        const profile::Scope watched(profile::Bots);
+        if (!bots.driveSome(world))
+        {
+            prepared = true;
+            return;
+        }
+    }
+}
+
+void HostSession::idle()
+{
+    if (prepared)
+    {
+        return;
+    }
+    if (!aside)
+    {
+        aside = std::make_unique<Worker>();
+    }
+    hurry = false;
+    aside->start([this] { prepare(false); });
+}
+
+void HostSession::wake()
+{
+    if (aside)
+    {
+        hurry = true;
+        aside->wait();
+    }
 }
 
 std::string HostSession::debugState(int slot) const
@@ -287,6 +344,7 @@ void RemoteSession::tick(const Command &local)
     if (auto *building = physicsWorld->structure())
     {
         building->step(kTickDt);
+        building->present();
     }
     buffer.advance();
     Command c = local;
