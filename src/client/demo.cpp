@@ -331,7 +331,7 @@ bool Application::playDemo()
         {
             frame.state = nullptr;
         }
-        renderer->render(frame, *effects);
+        renderFrame(frame);
         if (hud)
         {
             auto info = hudFor(cam);

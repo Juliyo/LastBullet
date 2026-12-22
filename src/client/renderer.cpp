@@ -46,10 +46,6 @@ const Vec3 &sunOver(const MapData &map)
                                           : orbitSun;
 }
 
-const char *cityFolder(const Frame &f)
-{
-    return f.map->arena == Arena::Alameda ? "art/alameda/" : "art/distrito/";
-}
 // Bodies left on the floor: how many, how long they lie, and the final sink.
 constexpr size_t kMaxCorpses = 12;
 constexpr float kCorpseLife = 12.f, kCorpseSink = 2.f;
@@ -557,6 +553,34 @@ void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader 
     }
 }
 
+void Renderer::drawBatch(const ModelBatch& batch, Shader shader)
+{
+    if (batch.instances.empty())
+    {
+        return;
+    }
+
+    const auto* model = models->get(batch.modelPath);
+
+    if (!model)
+    {
+        return;
+    }
+
+    for (const auto& instance : batch.instances)
+    {
+        drawStatic(
+            model,
+            compose(
+                instance.position,
+                instance.basis,
+                instance.scale
+            ),
+            shader
+        );
+    }
+}
+
 bool Renderer::drawOutfit(const rig::Pose &pose, Build build, Shader shader, const OutfitPose &suit)
 {
     const auto *model = models->get(outfits[int(build)]);
@@ -741,6 +765,12 @@ void Renderer::drawScene(const Frame &f, Shader shader, bool shadowPass, Layer l
         if (f.state)
         {
             drawActors(f, shader, shadowPass);
+
+            for (const auto& batch : f.modelBatches)
+            {
+                drawBatch(batch, shader);
+            }
+
             drawPickups(f, shader);
             drawProjectiles(f, shader);
             drawCore(shader);
@@ -1322,109 +1352,6 @@ void Renderer::updateFallen(const Frame &f)
 // Where to draw a figure so its lowest point rests on the floor under it.
 // Its parts, scaled by 1.15: the base disc (radius .64, .23 tall), the
 // helmet (a ball of .44 around 1.15) and the crest at 1.79.
-// ----------------------------------------------------------------- coins --
-constexpr int kCoinBurst = 72;
-constexpr size_t kMaxCoins = 600;
-constexpr float kCoinLife = 6.f, kCoinFade = .7f, kCoinSize = .15f, kCoinGravity = 16.f;
-
-void Renderer::spillCoins(const Frame &f, Vec3 head, Vec3 velocity, int seed)
-{
-    if (!f.physics)
-    {
-        return;
-    }
-    uint32_t h = uint32_t(seed) * 2654435761u + 1013904223u;
-    auto random = [&] {
-        h ^= h << 13;
-        h ^= h >> 17;
-        h ^= h << 5;
-        return float(h & 0xffffff) / float(0xffffff);
-    };
-    const float floor = f.physics->floorBelow(head, 40);
-    // Thrown on the way the pilot was going: a little of its speed, so a
-    // sprinter's coins land ahead of the figure.
-    const Vec3 carry = velocity.flat() * .6f + Vec3{0, std::clamp(velocity.y, -2.f, 4.f) * .3f, 0};
-    for (int k = 0; k < kCoinBurst; k++)
-    {
-        Coin c;
-        const float angle = random() * 2 * kPi, out = .7f + 2.4f * random();
-        c.at = head + Vec3{(random() - .5f) * .3f, (random() - .5f) * .3f, (random() - .5f) * .3f};
-        c.velocity = carry * (.75f + .5f * random()) +
-                     Vec3{std::cos(angle) * out, 1.8f + 2.6f * random(), std::sin(angle) * out};
-        c.spin = Vec3{random() - .5f, random() - .5f, random() - .5f}.normalized();
-        c.angle = random() * 6.f;
-        c.yaw = random() * 2 * kPi;
-        c.floor = std::isfinite(floor) && floor < head.y ? floor : head.y - 1.8f;
-        coins.push_back(c);
-    }
-    if (coins.size() > kMaxCoins)
-    {
-        coins.erase(coins.begin(), coins.begin() + std::ptrdiff_t(coins.size() - kMaxCoins));
-    }
-}
-
-void Renderer::moveCoins(const Frame &f)
-{
-    const float dt = std::clamp(f.dt, 0.f, .05f);
-    for (auto &c : coins)
-    {
-        c.age += dt;
-        if (c.resting)
-        {
-            continue;
-        }
-        c.velocity.y -= kCoinGravity * dt;
-        c.at += c.velocity * dt;
-        c.angle += (8.f + c.velocity.length()) * dt;
-        const float ground = c.floor + kCoinSize * .06f;
-        if (c.at.y < ground)
-        {
-            c.at.y = ground;
-            if (c.velocity.y < -2.5f)
-            {
-                // One bounce, the coin ringing off the floor.
-                c.velocity = Vec3{c.velocity.x * .45f, -c.velocity.y * .32f, c.velocity.z * .45f};
-            }
-            else
-            {
-                c.resting = true;
-            }
-        }
-    }
-    std::erase_if(coins, [](const Coin &c) { return c.age > kCoinLife; });
-}
-
-void Renderer::drawCoins(const Frame &f, Shader shader)
-{
-    if (coins.empty())
-    {
-        return;
-    }
-    const auto *coin = models->get(std::string(cityFolder(f)) + "Coin.glb");
-    if (!coin)
-    {
-        return;
-    }
-    const Vec3 eye = vv(f.camera.position);
-    for (const auto &c : coins)
-    {
-        if (distance(c.at, eye) > 60)
-        {
-            continue;
-        }
-        Mat3 basis = Mat3::rotationY(c.yaw);
-        if (!c.resting)
-        {
-            const Vec3 k = c.spin;
-            const float co = std::cos(c.angle), si = std::sin(c.angle);
-            auto turn = [&](Vec3 v) { return v * co + k.cross(v) * si + k * (k.dot(v) * (1 - co)); };
-            basis = fromColumns(turn(basis.column(0)), turn(basis.column(1)), turn(basis.column(2)));
-        }
-        const float size = kCoinSize * std::clamp((kCoinLife - c.age) / kCoinFade, 0.f, 1.f);
-        drawStatic(coin, compose(c.at, basis, {size, size, size}), shader);
-    }
-}
-
 Mat3 Renderer::fallenPose(int slot, Vec3 &at, Mat3 upright) const
 {
     const auto &g = fallen[size_t(slot)];
@@ -1531,7 +1458,6 @@ void Renderer::resetMatch()
     dynamicMap = staticShadowMap = layeredMap = nullptr;
     city->clear();
     corpses.clear();
-    coins.clear();
     for (auto &a : actors)
     {
         a.wasAlive = a.fitted = false;
@@ -1606,7 +1532,6 @@ void Renderer::poseActors(const Frame &f)
 {
     // Atraco has no bodies on the floor: the fallen are figures.
     const bool heist = f.state->match.mode == GameMode::Heist;
-    moveCoins(f);
     if (dynamicMap != f.map)
     {
         dynamics = std::make_unique<RagdollWorld>(*f.map);
@@ -1633,12 +1558,6 @@ void Renderer::poseActors(const Frame &f)
                 a.deathTime = f.time;
                 if (heist)
                 {
-                    // No body: the figure takes its place, and the pilot
-                    // goes up in a burst of coins.
-                    if (a.wasAlive)
-                    {
-                        spillCoins(f, fighter.eye() + Vec3{0, .12f, 0}, a.lastVelocity, i * 7919 + int(f.time * 60));
-                    }
                     a.fitted = false;
                 }
                 else if (!a.wasAlive || !a.fitted)
@@ -1924,7 +1843,6 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
         SetShaderValue(shader, loc.rim, noRim, SHADER_UNIFORM_VEC4);
         SetShaderValue(shader, loc.teamHue, &noHue, SHADER_UNIFORM_FLOAT);
     }
-    drawCoins(f, shader);
 }
 
 

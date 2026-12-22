@@ -154,7 +154,7 @@ void Application::placeActors()
         stand(a, range.stands[size_t(i)], yawTowards(range.origin - range.stands[size_t(i)]));
     }
     range.clock = 0;
-    renderer->resetMatch();
+    resetPresentation();
 }
 
 void Application::rangeInput()
