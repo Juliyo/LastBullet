@@ -77,9 +77,18 @@ add_library(lb_runtime STATIC
     src/runtime/ecs/entity_pool.cpp
     src/runtime/ecs/component_pool.hpp
     src/runtime/ecs/registry.hpp
+    src/runtime/graphics/model_batch.hpp
 )
 target_include_directories(lb_runtime PUBLIC src)
 lb_warnings(lb_runtime)
+
+# Client-side effects that can run without a graphics context.
+add_library(lb_presentation STATIC EXCLUDE_FROM_ALL
+    src/presentation/world.hpp
+    src/presentation/world.cpp
+)
+target_link_libraries(lb_presentation PUBLIC lb_runtime)
+lb_warnings(lb_presentation)
 
 # sim: map, physics, weapons, match rules. Headless and deterministic.
 add_library(lb_sim STATIC src/sim/map.cpp src/sim/physics.cpp src/sim/world.cpp src/sim/heist.cpp src/sim/kit.cpp src/sim/demolition.cpp
@@ -225,6 +234,11 @@ if(BUILD_TESTING)
     target_link_libraries(LastBulletECSTests PRIVATE lb_runtime)
     lb_warnings(LastBulletECSTests)
     add_test(NAME ecs COMMAND LastBulletECSTests)
+
+    add_executable(LastBulletPresentationTests tests/presentation.cpp)
+    target_link_libraries(LastBulletPresentationTests PRIVATE lb_presentation)
+    lb_warnings(LastBulletPresentationTests)
+    add_test(NAME presentation COMMAND LastBulletPresentationTests)
 
     add_executable(LastBulletTests tests/tests.cpp)
     target_link_libraries(LastBulletTests PRIVATE lb_game lb_ragdoll)

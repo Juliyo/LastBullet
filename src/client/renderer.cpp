@@ -90,10 +90,6 @@ Matrix compose(Vec3 t, const Mat3 &r, Vec3 s)
     m.m15 = 1;
     return m;
 }
-Mat3 fromColumns(Vec3 a, Vec3 b, Vec3 c)
-{
-    return {{{a.x, b.x, c.x}, {a.y, b.y, c.y}, {a.z, b.z, c.z}}};
-}
 Vec3 center(const BoundingBox &b)
 {
     return (vv(b.min) + vv(b.max)) * .5f;
@@ -1218,14 +1214,6 @@ void Renderer::drawLoot(const Frame &f, Shader shader)
         }
         drawStatic(models->get("art/equipment/Loot.glb"), compose(at, turn, {1.9f, 1.9f, 1.9f}), shader);
     }
-}
-
-// A rotation of angle radians about a unit axis.
-Mat3 aboutAxis(Vec3 k, float angle)
-{
-    const float c = std::cos(angle), s = std::sin(angle);
-    auto turn = [&](Vec3 v) { return v * c + k.cross(v) * s + k * (k.dot(v) * (1 - c)); };
-    return fromColumns(turn({1, 0, 0}), turn({0, 1, 0}), turn({0, 0, 1}));
 }
 
 // The figure of a fallen pilot: a helmet on a heavy base. The server only
