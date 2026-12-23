@@ -59,7 +59,7 @@ std::string cityPart(const Frame &f, const std::string &name)
 {
     if (f.map->arena == Arena::Haneul)
     {
-        for (const char *own : {"Ground", "Decor", "Skyline", "Stand", "Cable", "Figure3"})
+        for (const char *own : {"Ground", "Skyline", "Cable", "Figure3"})
         {
             if (name.starts_with(own) && name != "Station")
             {
@@ -1123,10 +1123,7 @@ void Renderer::drawCity(const Frame &f, Shader shader, bool shadowPass, Layer la
         }
         else if (f.map->arena == Arena::Haneul)
         {
-            for (const char *batch : {"Ground0", "Decor0", "Decor1", "Decor2", "Decor3", "Decor4", "Decor5", "Decor6", "Decor7"})
-            {
-                drawStatic(part(batch), MatrixIdentity(), shader);
-            }
+            drawStatic(part("Ground0"), MatrixIdentity(), shader);
         }
         else
         {
@@ -1199,15 +1196,6 @@ void Renderer::drawCity(const Frame &f, Shader shader, bool shadowPass, Layer la
                 drawStatic(part("Crowd"), MatrixIdentity(), shader);
             }
             drawStatic(part("Skyline"), MatrixIdentity(), shader);
-        }
-        if (!shadowPass && f.map->arena == Arena::Haneul)
-        {
-            for (int i = 0; i < squadCount(f.map->arena); i++)
-            {
-                const auto stand = haneulStand(i);
-                drawStatic(part("Stand" + std::to_string(i)),
-                           compose(stand.centre, Mat3::rotationY(std::atan2(stand.out.x, stand.out.z)), {1, 1, 1}), shader);
-            }
         }
         if (!shadowPass && f.map->arena == Arena::Distrito)
         {
@@ -2966,7 +2954,7 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
         std::copy_n(std::array{.36f, .47f, .66f}.data(), 3, skyAmbient);
         std::copy_n(std::array{.36f, .34f, .32f}.data(), 3, groundAmbient);
         std::copy_n(std::array{.62f, .76f, .93f}.data(), 3, fogColor);
-        fogDensity = haneulFolder == "haneul" ? .0019f : .0005f; // the plan is seen whole
+        fogDensity = .0005f;
         cloudTop = -44;
     }
     if (f.map->arena == Arena::Proving)
@@ -3270,7 +3258,8 @@ void Renderer::occlusion(const Frame &f)
     SetShaderValue(ssao, GetShaderLocation(ssao, "clip"), clip, SHADER_UNIFORM_VEC2);
     SetShaderValue(ssao, GetShaderLocation(ssao, "texel"), texel, SHADER_UNIFORM_VEC2);
     SetShaderValue(ssao, GetShaderLocation(ssao, "radius"), &radius, SHADER_UNIFORM_FLOAT);
-    int shafts = 0, atmosphere = quality >= 2 ? 1 : 0;
+    int shafts = 0, atmosphere = quality >= 2 ? 1 : 0, daylight = byDay;
+    SetShaderValue(ssao, GetShaderLocation(ssao, "byDay"), &daylight, SHADER_UNIFORM_INT);
     SetShaderValue(ssao, GetShaderLocation(ssao, "atmosphere"), &atmosphere, SHADER_UNIFORM_INT);
     if (atmosphere)
     {

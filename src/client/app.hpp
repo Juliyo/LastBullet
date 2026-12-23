@@ -177,11 +177,9 @@ class Application
         // The walk through the plan.
         bool flying = false;
         Vec3 at;
-        int place = 0, scale = 1;
-        std::array<std::shared_ptr<const MapData>, 3> plans;
+        int place = 0;
     } proving;
     void startProving();
-    void walkPlan(int size, Vec3 at);
     void visit(int place);
     void tourPlan();
     void views(const char *list);

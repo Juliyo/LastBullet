@@ -139,7 +139,7 @@ if(LB_CLIENT)
     target_compile_definitions(LastBulletDemolition PRIVATE LB_PROVING)
     target_link_libraries(LastBulletDemolition PRIVATE lb_client)
     lb_warnings(LastBulletDemolition)
-    # A walk through the plan of Haneul (tools/azoteas.html), before its art.
+    # A walk through Haneul, with nobody else in it.
     add_executable(LastBulletMaqueta WIN32 src/client/main.cpp)
     target_compile_definitions(LastBulletMaqueta PRIVATE LB_MAQUETTE)
     target_link_libraries(LastBulletMaqueta PRIVATE lb_client)
@@ -149,7 +149,7 @@ if(LB_CLIENT)
         lb_resources(LastBullet "LastBullet")
         lb_resources(LastBulletRange "LastBullet - Campo de pruebas" LastBullet)
         lb_resources(LastBulletDemolition "LastBullet - Zona de demolicion" LastBullet)
-        lb_resources(LastBulletMaqueta "LastBullet - Maqueta de Haneul" LastBullet)
+        lb_resources(LastBulletMaqueta "LastBullet - Recorrido por Haneul" LastBullet)
         install(FILES scripts/portable.txt DESTINATION .)
     else()
         install(FILES art/icons/LastBullet.png DESTINATION art/icons)
@@ -157,6 +157,9 @@ if(LB_CLIENT)
     # The maps, the weapons and the imported props; the hosts and the stands.
     install(DIRECTORY art/landing art/vertice art/distrito art/haneul art/arsenal art/equipment art/outfits art/anim art/props art/trees DESTINATION art
             FILES_MATCHING PATTERN "*.glb")
+    # Haneul besides: its materials, its sky, the light in it and where things go.
+    install(DIRECTORY art/haneul DESTINATION art
+            FILES_MATCHING PATTERN "*.jpg" PATTERN "*.png" PATTERN "*.env" PATTERN "*.bin" PATTERN "*.json")
     # The clothes' skeletons and the clips that move them (tools/rig_outfits.py).
     install(DIRECTORY art/outfits art/anim DESTINATION art FILES_MATCHING PATTERN "*.json" PATTERN "*.bin")
     install(DIRECTORY art/sounds DESTINATION art FILES_MATCHING PATTERN "*.wav")

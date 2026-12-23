@@ -119,7 +119,7 @@ vec3 indirect(vec3 at, vec3 g, vec3 n, vec3 v, vec3 albedo, float rough, vec3 f0
     vec3 bounced = max(vec3(open), ((open * (2.04 * albedo - .33) + (-4.8 * albedo + .64)) * open + (2.76 * albedo + .69)) * open);
     // Eyes get used to the dark, so what is in deep shade is shown brighter.
     vec3 light = probeLight(a, n);
-    float lift = 1. + 2.3 * exp(-5. * dot(light, vec3(.3, .6, .1)));
+    float lift = 1. + 8. * exp(-7.5 * dot(light, vec3(.3, .6, .1)));
     mirrored *= mix(lift, 1., shown);
     return albedo * light * bounced * lift;
 }
@@ -245,13 +245,13 @@ Skin wear(vec4 which, vec2 uv, float repeat) {
         // patches that follow the relief, so that the eye finds no repeats.
         vec2 other = vec2(.8 * st.x - .6 * st.y, .6 * st.x + .8 * st.y) + vec2(.37, .61);
         vec2 d2 = texture(layerDepth, vec3(other, m.x)).xy;
-        float patch_ = smoothstep(.36, .64, noise3(st * .83 + 3.) + (d2.y - d.y) * .5);
+        float patch_ = smoothstep(.22, .78, noise3(st * .83 + 3.) + (d2.y - d.y) * .3);
         vec2 n2 = texture(layerRelief, vec3(other, m.x)).xy * 2. - 1.;
         n2 = vec2(.8 * n2.x + .6 * n2.y, -.6 * n2.x + .8 * n2.y);
         c = mix(c, texture(layerColour, vec3(other, m.x)), patch_);
         // Its broad stains, evened out against a much blurred copy.
-        vec3 wide = textureLod(layerColour, vec3(mix(st, other, step(.5, patch_)), m.x), 7.).rgb;
-        c.rgb *= mix(vec3(1.), vec3(.36) / max(wide, vec3(.05)), .6);
+        vec3 wide = mix(textureLod(layerColour, vec3(st, m.x), 7.).rgb, textureLod(layerColour, vec3(other, m.x), 7.).rgb, patch_);
+        c.rgb *= mix(vec3(1.), vec3(.36) / max(wide, vec3(.05)), .85);
         n = mix(n, n2, patch_);
         d = mix(d, d2, patch_);
     }
@@ -526,7 +526,7 @@ void main() {
         Around side = probesAround(fragPosition - vec3(0., 1.2, 0.), g);
         vec3 most = max(max(probeLight(side, vec3(1., 0., 0.)), probeLight(side, vec3(-1., 0., 0.))),
                         max(probeLight(side, vec3(0., 0., 1.)), probeLight(side, vec3(0., 0., -1.))));
-        s.glow *= 1. - smoothstep(.34, .52, dot(most, vec3(.3, .5, .2)));
+        s.glow *= 1. - smoothstep(.62, .95, dot(most, vec3(.3, .5, .2)));
     }
     vec3 mirrored, color = indirect(fragPosition, g, n, v, albedo, rough, f0, s.open, mirrored);
     color += lobe(albedo, n, v, sunDir, rough, f0) * sunColor * direct;

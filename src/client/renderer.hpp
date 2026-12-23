@@ -40,23 +40,12 @@ struct Frame
     Texture terminal{};           // the local action or medical instrument
 };
 
-// The stands of Haneul, one behind the place where each squad starts.
-struct StandPlace
-{
-    Vec3 centre, out; // the foot of the first row, and away from the arena
-};
-inline StandPlace haneulStand(int squad)
-{
-    constexpr StandPlace places[]{{{-8, 0, -197}, {0, 0, -1}}, {{161, 0, -132}, {1, 0, 0}}, {{-2, 0, 209}, {0, 0, 1}}, {{-165, 0, -42}, {-1, 0, 0}}};
-    return places[squad & 3];
-}
-
 // Where the pilot of the main menu stands in each arena.
 inline Vec3 heroStand(Arena arena)
 {
     return arena == Arena::Alameda   ? Vec3{17.f, 16.01f, 103.f}
            : arena == Arena::Distrito ? Vec3{5.6f, 16.01f, 44.2f}
-           : arena == Arena::Haneul  ? Vec3{8.f, 56.01f, -48.f}
+           : arena == Arena::Haneul  ? Vec3{-129.5f, .01f, -22.2f}
            : arena == Arena::Vertice ? Vec3{-1.2f, 32.01f, 2.4f}
                                      : Vec3{48.7f, 3.67f, -20.1f};
 }

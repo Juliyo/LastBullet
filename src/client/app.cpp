@@ -589,14 +589,6 @@ void Application::step(bool active, ai::Bot *pilot)
         }
         nearness = std::clamp((out - 55) / 50, 0.f, 1.f);
     }
-    else if (session->map().arena == Arena::Haneul)
-    {
-        // One behind the place where each squad starts.
-        for (int i = 0; i < 4; i++)
-        {
-            nearness = std::max(nearness, std::clamp(1.2f - distance(gfx::haneulStand(i).centre, heard) / 90, 0.f, 1.f));
-        }
-    }
     else if (session->map().arena == Arena::Alameda)
     {
         const auto &land = session->map().terrain;
@@ -2008,25 +2000,18 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
     if (map->arena == Arena::Haneul)
     {
         overlook("roofs.png", {-230, 150, 210}, {0, 0, -10}, 54);
-        overlook("tower.png", {-40, 9, 2}, {26, 40, -46}, 80);
-        overlook("summit.png", {8, 62, -48}, {34, 53, -44}, 78);
-        overlook("market.png", {-70, 6, -101}, {20, 8, -108}, 72);
-        overlook("hall.png", {-12, 11.5f, -126}, {20, 5, -148}, 78);
-        overlook("garden.png", {-150, 9, -20}, {-90, 7, -50}, 70);
-        overlook("park.png", {84, 7, -106}, {120, 6, -140}, 72);
-        overlook("hotel.png", {80, 11, -26}, {120, 11, -60}, 72);
-        overlook("yard.png", {56, 11, 14}, {-20, 5, 42}, 72);
-        overlook("bridge.png", {-7, 8, 64}, {4, 12, 150}, 70);
-        overlook("press.png", {-42, 10, 132}, {20, 10, 158}, 72);
+        overlook("north.png", {-72, 5, -204}, {-20, 12, -170}, 74);
+        overlook("yard.png", {48, 4, -150}, {10, 14, -166}, 74);
+        overlook("hall.png", {48.7f, 4, 51.2f}, {12, 8, 32}, 74);
+        overlook("works.png", {26, 75, -58}, {60, 78, -24}, 74);
+        overlook("summit.png", {112, 98, 42}, {58, 84, -20}, 66);
         overlook("top.png", {0, 420, 6}, {0, 0, 4}, 54);
-        overlook("skyline.png", {8, 61, -62}, {120, 20, -120}, 74);
         // The first thing that each squad sees, and one from an upper floor.
         for (size_t i = 0; i < map->spawns.size(); i += map->spawns.size() / size_t(squadCount(map->arena)))
         {
             const Vec3 at = map->spawns[i].position;
             first(("base" + std::to_string(map->spawns[i].base) + ".png").c_str(), at, {10, 9, -30});
         }
-        first("upstairs.png", {8, 48, -34}, {40, 50, -48});
         return;
     }
     overlook("district.png", {-150, 92, 150}, {0, 8, 0}, 54);

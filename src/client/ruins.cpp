@@ -158,7 +158,7 @@ void carve(const Structure::Chunk &chunk, const Slab &slab, int i, bool inside, 
         if (!a.cut || rough == 0)
         {
             out.quad(at(a.x, a.y, 0), at(b.x, b.y, 0), at(b.x, b.y, slab.depth), at(a.x, a.y, slab.depth), i,
-                     a.cut || slab.rim == Finish::Raw ? raw : int(slab.rim), shade);
+                     a.cut || (slab.rim == Finish::Raw && slab.tone < 16) ? raw : int(slab.rim), shade);
             continue;
         }
         // Across a break the face is not flat either.

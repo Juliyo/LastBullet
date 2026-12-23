@@ -1672,7 +1672,7 @@ out vec4 finalColor;
 uniform sampler2D occluders;
 uniform mat4 lightVP;
 uniform vec3 eye, rightDir, upDir, forwardDir, sunDir;
-uniform int atmosphere;
+uniform int atmosphere, byDay;
 uniform int shaftCount;
 uniform vec4 shafts[12]; // housing centre and warm/cool mix
 
@@ -1755,10 +1755,12 @@ void main() {
         vec3 q = p + dir * rad * mix(0.15, 1.0, k * k);
         vec2 suv = q.xy / (-q.z * tanHalf) * 0.5 + 0.5;
         float scene = linearDepth(suv);
-        float range = smoothstep(0.0, 1.0, rad / max(abs(-p.z - scene), 1e-4));
+        float away = -p.z - scene;
+        // By day whatever stands well in front of a surface is not in its corner.
+        float range = byDay != 0 ? 1. - smoothstep(rad * .6, rad * 1.5, away) : smoothstep(0.0, 1.0, rad / max(abs(away), 1e-4));
         occlusion += (scene < -q.z - 0.02 ? 1.0 : 0.0) * range;
     }
-    finalColor = vec4(pow(1.0 - occlusion / float(N), 1.77), scatter, 1.0);
+    finalColor = vec4(pow(1.0 - occlusion / float(N), byDay != 0 ? 1.25 : 1.77), scatter, 1.0);
 }
 )GLSL";
 // Depth aware 4x4 blur of the occlusion, on texel centres so that it covers

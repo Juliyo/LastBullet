@@ -19,7 +19,6 @@ int main(int argc, char **argv)
 #ifdef LB_MAQUETTE
     options.proving = options.maquette = true;
     options.arena = lb::Arena::Haneul;
-    lb::haneulFolder = "maqueta/m";
 #endif
 #ifdef LB_PROVING
     options.proving = true;
@@ -118,7 +117,6 @@ int main(int argc, char **argv)
         {
             options.proving = options.maquette = true;
             options.arena = lb::Arena::Haneul;
-            lb::haneulFolder = "maqueta/m";
         }
         else if (!std::strcmp(argv[i], "--quick-shots"))
         {

@@ -28,9 +28,7 @@ Vector3 rv(Vec3 v)
 
 namespace
 {
-// The three sizes of the plan: metres to one of its units.
-constexpr float kPlanScales[3] = {.22f, .25f, .29f};
-constexpr const char *kPlanNames[3] = {"PEQUEÑO", "MEDIO", "GRANDE"};
+constexpr float kPlanScale = .25f; // units of the game to one of the plan (tools/azoteas_layout.py)
 struct Place
 {
     const char *name;
@@ -48,29 +46,10 @@ constexpr Place kPlaces[] = {
 };
 } // namespace
 
-void Application::walkPlan(int size, Vec3 at)
-{
-    session.reset();
-    proving.plans[size_t(proving.scale)] = map; // the drawing knows a map by its address
-    proving.scale = size;
-    haneulFolder = std::string("maqueta/") + "sml"[size];
-    auto &data = proving.plans[size_t(size)];
-    maps[size_t(Arena::Haneul)] = data;
-    map.reset();
-    const auto plans = proving.plans;
-    startProving();
-    proving.plans = plans;
-    proving.plans[size_t(size)] = map;
-    proving.scale = size;
-    auto &self = static_cast<HostSession &>(*session).simulation().state().fighters[size_t(session->localSlot())];
-    self.motor.position = proving.at = at;
-    blended = eyeValid = false;
-}
-
 void Application::visit(int place)
 {
     const Place &p = kPlaces[place];
-    const float s = kPlanScales[proving.scale];
+    const float s = kPlanScale;
     auto &self = static_cast<HostSession &>(*session).simulation().state().fighters[size_t(session->localSlot())];
     self.motor = {};
     self.motor.position = proving.at = Vec3{(p.x - 780) * s, p.height * s + .1f, (p.y - 1080) * s};
@@ -121,7 +100,7 @@ void Application::views(const char *list)
     }
 }
 
-// Developer check: a picture of each place in the three sizes, and every
+// Developer check: a picture of each place, and every
 // flight of stairs climbed and every cable taken.
 void Application::tourPlan()
 {
@@ -139,12 +118,7 @@ void Application::tourPlan()
         step(true);
         proving.script = nullptr;
     };
-    for (int size : {1})
     {
-        if (size != proving.scale)
-        {
-            walkPlan(size, {});
-        }
         for (int k = 0; k < int(std::size(kPlaces)); k++)
         {
             visit(k);
@@ -155,7 +129,7 @@ void Application::tourPlan()
                 c.yaw = yaw;
                 run(c);
             }
-            const float fell = kPlaces[k].height * kPlanScales[size] - pilot().motor.position.y;
+            const float fell = kPlaces[k].height * kPlanScale - pilot().motor.position.y;
             if (std::abs(fell) > .4f || !pilot().alive())
             {
                 std::printf("%s: %.1f below its place\n", kPlaces[k].name, double(fell));
@@ -172,7 +146,7 @@ void Application::tourPlan()
             drawProving();
             rlDrawRenderBatchActive();
             Image image = LoadImageFromScreen();
-            ExportImage(image, (options.provingShots / (std::string(1, "sml"[size]) + std::to_string(k) + ".png")).string().c_str());
+            ExportImage(image, (options.provingShots / ("place" + std::to_string(k) + ".png")).string().c_str());
             UnloadImage(image);
             EndDrawing();
         }
@@ -203,11 +177,11 @@ void Application::tourPlan()
             if (!there)
             {
                 const Vec3 p = pilot().motor.position;
-                std::printf("stairs at %.0f %.0f %.0f: stopped at %.1f %.1f %.1f\n", double(foot.x / kPlanScales[size] + 780), double(foot.y / kPlanScales[size]),
-                            double(foot.z / kPlanScales[size] + 1080), double(p.x), double(p.y), double(p.z));
+                std::printf("stairs at %.0f %.0f %.0f: stopped at %.1f %.1f %.1f\n", double(foot.x / kPlanScale + 780), double(foot.y / kPlanScale),
+                            double(foot.z / kPlanScale + 1080), double(p.x), double(p.y), double(p.z));
             }
         }
-        std::printf("%s: %d of %d stairs climbed\n", kPlanNames[size], good, all);
+        std::printf("%d of %d stairs climbed\n", good, all);
         good = all = 0;
         for (const auto &t : map->transits)
         {
@@ -235,7 +209,7 @@ void Application::tourPlan()
                             double(p.x), double(p.y), double(p.z), double(distance(p, t.exit)));
             }
         }
-        std::printf("%s: %d of %d cables and jumps\n", kPlanNames[size], good, all);
+        std::printf("%d of %d cables and jumps\n", good, all);
         std::fflush(stdout);
     }
 }
@@ -275,10 +249,10 @@ Vec3 Application::provingStart() const
     if (options.maquette)
     {
         const Place &p = kPlaces[0];
-        const float s = kPlanScales[proving.scale];
+        const float s = kPlanScale;
         return {(p.x - 780) * s, .1f, (p.y - 1080) * s};
     }
-    return map->arena == Arena::Haneul     ? Vec3{-10, .1f, -104}
+    return map->arena == Arena::Haneul     ? Vec3{(kPlaces[0].x - 780) * kPlanScale, .1f, (kPlaces[0].y - 1080) * kPlanScale}
            : map->arena == Arena::Distrito ? Vec3{0, .1f, 62} : Vec3{0, .1f, 40};
 }
 
@@ -498,20 +472,20 @@ void Application::drawProving()
 {
     if (options.maquette)
     {
-        const float s = kPlanScales[proving.scale];
+        const float s = kPlanScale;
         char size[120];
         std::snprintf(size, sizeof size, "Mapa de %.0f x %.0f m, plantas de %.1f m", double(1418 * s),
                       double(1703 * s), double(38 * s));
         if (proving.help)
         {
-            ui->notes({"MAQUETA DE HANEUL", std::string("N  siguiente lugar: ") + kPlaces[proving.place].name, size,
+            ui->notes({"RECORRIDO POR HANEUL", std::string("N  siguiente lugar: ") + kPlaces[proving.place].name, size,
                        std::string("F  volar") + (proving.flying ? " (activo): Espacio sube, Ctrl baja, Mayús corre" : ""),
                        "E  subir a un cable     C V  poner y detonar cargas     B  reconstruir", "H  ocultar la ayuda     Esc  menú"},
                       24, 24);
         }
         else
         {
-            ui->notes({"MAQUETA DE HANEUL", "H  mostrar la ayuda"}, 24, 24);
+            ui->notes({"RECORRIDO POR HANEUL", "H  mostrar la ayuda"}, 24, 24);
         }
         return;
     }
@@ -616,27 +590,7 @@ void Application::renderProving()
         {"esfuerzos", 11, {42, 13, 40}, {47, 11, 34}, {8, 9, 4}, true, legs},
         {"entero", 11, {-34, 15, 46}, {-40, 12, 42}, {0, 8, 0}, false, ring},
     };
-    // Up on the roofs of Haneul: some flights over it, and what falls into the void.
-    std::vector<Act> hall, summit, bridge, toll;
-    for (Vec3 p : {Vec3{29, 3, -124}, Vec3{35.6f, 3, -124}, Vec3{22.7f, 3, -128.3f}, Vec3{17.6f, 3, -133.4f}, Vec3{29, 3, -134.6f},
-                   Vec3{35.6f, 3, -132}, Vec3{10, 3, -128.3f}, Vec3{24, 3, -118.3f}, Vec3{22.7f, 3, -140}, Vec3{2.4f, 3, -133.4f}})
-    {
-        hall.push_back({1.f + .45f * float(hall.size()), p});
-    }
-    for (Vec3 p : {Vec3{46, 51, -27}, Vec3{36, 51, -27}, Vec3{46, 51, -37}, Vec3{36, 51, -37}, Vec3{25, 51, -27}, Vec3{46, 51, -46},
-                   Vec3{36, 51, -46}, Vec3{25, 51, -37}, Vec3{14, 51, -27}, Vec3{14, 51, -37}})
-    {
-        summit.push_back({1.5f + .5f * float(summit.size()), p});
-    }
-    for (Vec3 p : {Vec3{60, 4, -46.4f}, Vec3{71, 4, -46.4f}, Vec3{82, 4, -46.4f}, Vec3{66, 8, -46.4f}})
-    {
-        bridge.push_back({1.f + .8f * float(bridge.size()), p});
-    }
-    for (Vec3 p : {Vec3{-19, 3, 91.6f}, Vec3{-7, 3, 91.6f}, Vec3{5, 3, 91.6f}, Vec3{-7, 3, 97}, Vec3{5, 3, 102.6f}, Vec3{-19, 3, 102.6f}, Vec3{-7, 3, 102.6f}})
-    {
-        toll.push_back({1.f + .5f * float(toll.size()), p});
-    }
-    // The model of the new Haneul: pillars, one by one.
+    // Haneul: pillars, one by one.
     std::vector<Act> one, block, tops, roof;
     one.push_back({1.5f, {34.5f, 3, 57.6f}});
     one.push_back({3.f, {34.5f, 3, 54.f}});
@@ -659,7 +613,7 @@ void Application::renderProving()
         hall3.push_back({1.5f + 1.f * float(hall3.size()), p + Vec3{1.6f, 0, 0}});
         hall3.push_back({1.6f + 1.f * float(hall3.size() / 2), p - Vec3{1.6f, 0, 0}});
     }
-    const std::vector<Scene> plan = {
+    const std::vector<Scene> heights = {
         {"pilar", 12, {16, 5, 42}, {17, 5, 43}, {36, 7, 60}, false, one},
         {"bloque", 26, {-20, 24, 128}, {-14, 20, 122}, {30, 13, 68}, false, block},
         {"obra", 15, {112, 92, 42}, {106, 90, 40}, {62, 80, -14}, false, tops},
@@ -672,21 +626,8 @@ void Application::renderProving()
         {"nave", 20, {38, 4, 206}, {35, 5, 203}, {8, 10, 176}, false, hall3},
         {"exterior", 22, {78, 50, 246}, {70, 44, 238}, {8, 12, 178}, false, hall3},
     };
-    const std::vector<Scene> heights = {
-        {"vuelo", 10, {-190, 96, 150}, {-96, 74, 84}, {10, 26, -40}, false, {}},
-        {"mercado", 7, {-66, 6, -100}, {-26, 6, -108}, {26, 7, -112}, false, {}},
-        {"jardin", 7, {-150, 8, -20}, {-122, 7, -30}, {-84, 9, -50}, false, {}},
-        {"hotel", 7, {78, 10, -26}, {86, 12, -34}, {122, 11, -62}, false, {}},
-        {"patio", 7, {57, 9, 14}, {44, 8, 20}, {-18, 7, 38}, false, {}},
-        {"puente", 8, {-52, 30, 62}, {-44, 26, 72}, {-2, 4, 108}, false, {}},
-        {"sala", 15, {64, 20, -92}, {58, 24, -98}, {18, 8, -134}, false, hall},
-        {"cima", 15, {86, 68, 0}, {74, 64, 6}, {28, 50, -44}, false, summit},
-        {"vacio", 9, {60, 12, -76}, {66, 14, -74}, {71, 2, -46}, false, bridge},
-        {"peaje", 11, {24, 12, 72}, {20, 15, 70}, {-7, 5, 97}, false, toll},
-        {"jugar", 13, {}, {}, {}, false, {}},
-    };
     const bool above = map->arena == Arena::Haneul, away = map->arena != Arena::Proving;
-    const auto &scenes = haneulFolder != "haneul" ? plan : above ? heights : away ? district : ground;
+    const auto &scenes = above ? heights : away ? district : ground;
     const char *only = std::getenv("LASTBULLET_SCENE");
     // With LASTBULLET_BENCH nothing is saved: a frame per tick, as when
     // playing, and what each one takes until the card has finished it.
@@ -717,11 +658,11 @@ void Application::renderProving()
         auto &self = static_cast<HostSession &>(*session).simulation().state().fighters[size_t(session->localSlot())];
         if (played)
         {
-            proving.help = !above;
-            equipPilot(self, above ? Build::Medium : Build::Heavy, true);
+            proving.help = true;
+            equipPilot(self, Build::Heavy, true);
             self.motor = {};
-            self.motor.position = above ? Vec3{35.2f, 16.1f, -130} : away ? Vec3{-24, .1f, 62} : Vec3{-3, .1f, 40};
-            yaw = above ? 3.1f : away ? .9f : 0.f;
+            self.motor.position = away ? Vec3{-24, .1f, 62} : Vec3{-3, .1f, 40};
+            yaw = away ? .9f : 0.f;
             pitch = 0;
         }
         const bool climbs = !std::strcmp(scene.name, "subir") || !std::strcmp(scene.name, "seguir");
@@ -748,39 +689,7 @@ void Application::renderProving()
             {
                 detonate(acts[next++].blast);
             }
-            if (played && above)
-            {
-                // Up to the skyscraper on one cable, across its top and
-                // down to the press on another.
-                static constexpr std::array<Vec3, 7> stops = {Vec3{35, 16, -119}, Vec3{32.5f, 48, -60}, Vec3{34, 48, -56.5f}, Vec3{38.6f, 48, -51},
-                                                              Vec3{38.4f, 48, -34}, Vec3{40.6f, 48, -27.4f}, Vec3{16.5f, 24, 150}};
-                Command c;
-                c.sequence = ++sequence;
-                const Vec3 at = self.motor.position;
-                const bool foot = leg == 0 || leg == 5;
-                if (self.motor.zip < 0 && self.motor.grounded && leg + 1 < stops.size() && (stops[leg] - at).flat().length() < (foot ? 1.2f : 1.7f) &&
-                    std::abs(stops[leg].y - at.y) < 2)
-                {
-                    c.zip = foot;
-                    leg++;
-                }
-                const bool riding = self.motor.zip >= 0;
-                const Vec3 to = (riding ? leg == 1 ? Vec3{30.6f, 51, -58} : Vec3{16.5f, 27, 141} : stops[leg] + Vec3{0, 3.4f, 0}) - self.eye();
-                yaw += wrapAngle(std::atan2(to.x, -to.z) - yaw) * .13f;
-                pitch += (std::atan2(to.y, std::max(4.f, std::hypot(to.x, to.z))) - pitch) * .06f;
-                c.yaw = yaw;
-                c.pitch = pitch;
-                c.forward = int8_t(!riding && tick > 30 && leg < 6 ? 1 : 0);
-                if (c.zip)
-                {
-                    const Vec3 far = leg == 1 ? Vec3{30.6f, 48, -65} : Vec3{16.5f, 24, 141};
-                    c.yaw = std::atan2(far.x - at.x, at.z - far.z);
-                }
-                proving.script = &c;
-                step(true);
-                proving.script = nullptr;
-            }
-            else if (played)
+            if (played)
             {
                 const float s = float(tick) / 60;
                 Command c;
@@ -928,13 +837,14 @@ void Application::renderProving()
         }
         std::printf("%s: frames %d-%d, simulation %.2f ms mean, %.2f worst\n", scene.name, first, frame - 1,
                     double(sum / (scene.seconds * 60)), double(worst));
-        if (!times.empty())
+        if (times.size() > 100)
         {
+            times.erase(times.begin(), times.begin() + 2); // the map is loaded in them
             const double all = std::accumulate(times.begin(), times.end(), 0.);
             std::sort(times.begin(), times.end());
-            std::printf("  whole frame: %.1f ms mean, %.1f p99, %.1f worst, %d of %d over 16.7 ms\n",
+            std::printf("  whole frame: %.1f ms mean, %.1f p99, %.1f worst, %d of %d over 11.1 ms\n",
                         all / double(times.size()), times[times.size() * 99 / 100], times.back(),
-                        int(std::count_if(times.begin(), times.end(), [](double t) { return t > 16.7; })), int(times.size()));
+                        int(std::count_if(times.begin(), times.end(), [](double t) { return t > 1000. / 90; })), int(times.size()));
         }
         std::fflush(stdout);
         worst = sum = 0;

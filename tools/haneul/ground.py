@@ -163,6 +163,9 @@ def body(p, poly, high, kind, tint, low=STREET, fins=0, fin='lacquer', shade='3d
 
 
 def decks(p):
+    for c, size in layout.BLOCKS:
+        p.box(c, size, 'chequer', '9aa0a3', .04)
+        p.box((c[0]-size[0]/2+.12, c[1]+size[1]/2+.012, c[2]), (.2, .02, size[2]-.2), 'lacquer', WORKS, 0)
     decks_ = [(kind, tidy(poly), bottom, top) for kind, poly, bottom, top in layout.art]
     # The ground floors: whatever stands on the decks paints its own.
     look = {id(b): LOOKS[name] for b, name in layout.WORN}
@@ -276,7 +279,18 @@ def lines(p, number):
     q, r = (Vector(layout.nodes[i][0]) for i in (a, b))
     ahead = Vector((r.x-q.x, 0, r.z-q.z)).normalized()
     side = ahead.cross(Y)
-    if line:
+    if line and line[0] == 'rope':
+        # From an arm over the edge of the roof, straight down to its foot.
+        top = Vector((q.x, r.y+4.2, q.z))
+        for k in (-1, 1):
+            post = r+side*k*.75+ahead*.4
+            p.box(post+Y*.06, (.7, .12, .7), 'galvanised', 'aab1b4', .02, facing(Y))
+            p.beam(post, post+Y*4.2, .18, .18, 'lacquer', '3b4449', .02)
+            p.beam(post+Y*4.2, top+side*k*.12, .16, .2, 'lacquer', WORKS, .02)
+            p.beam(post+Y*2.2, post.lerp(top, .45)+Y*2.4, .10, .10, 'lacquer', '3b4449', 0)
+        p.pipe([top, q+Y*.5], .07, 'lacquer', 'ffd21f', 8)
+        p.box(q+Y*.25, (.5, .5, .5), 'rubber', '2b2f31', .06)
+    elif line:
         for at, back in ((q, -1), (r, 1)):
             foot = at+ahead*back*1.15
             top = at+Y*5.2+ahead*back*.75

@@ -283,7 +283,12 @@ def storey_at(x, y, level, but=None):
     return None
 
 
+spans = []     # walks in the air: (polygon, heights)
+
+
 def walkable(x, y, level):
+    if any(inside(p, x, y) and any(abs(h-level) < 1 for h in heights) for p, heights in spans):
+        return True
     if any(abs(h-level) < 1 and inside(p, x, y) for p, h in ground_pieces):
         return True
     return any((abs(v['top']-level) < 1 or any(abs(k-level) < 1 for k in v['levels'][1:])) and inside(v['poly'], x, y)
@@ -389,7 +394,7 @@ def walls(b, v, level, y, h, hung):
                 continue
             size = (e-s)*SCALE
             doors = []
-            if kind != 'air' and not v['solid'] and size > 7.5 and h > 5.2:
+            if kind != 'air' and not v['solid'] and size > 5.4 and h > 4.6:
                 count = max(1, round(size/19))
                 doors = [size*(k+.5)/count for k in range(count)]
                 def ahead(t):          # is there a column in the way?
@@ -457,6 +462,8 @@ def columns(b, vs, level, y, h, top):
     here = nodes_of(b, polys, level)
     xs, zs = b.lines()
     wide, tall = b.beam
+    if h < 6:          # a low storey: flat beams, so that a pilot walks under them
+        tall = .55
     for x, z in here:
         post(b, x, z, y, h, b.column, RAW if b.tone == WORKS else INTERIOR)
     shut = b.holes(top)+b.shafts(level)
@@ -525,9 +532,9 @@ def shear(b, level, y, h):
             for at in (p*SCALE-CORE, q*SCALE):
                 l = (c-a+4)*SCALE
                 if axis == 'x':
-                    slab(b.site, b.tone, (X(a-2), y, at-1080*SCALE), (1, 0, 0), (0, 1, 0), (l, h, CORE), CONCRETE, RAW, grain=3.8)
+                    slab(b.site, b.tone, (X(a-2), y, at-1080*SCALE), (1, 0, 0), (0, 1, 0), (l, h, CORE), CONCRETE, RAW if b.tone == WORKS else INTERIOR, grain=3.8)
                 else:
-                    slab(b.site, b.tone, (at-780*SCALE+CORE, y, Z(a-2)), (0, 0, 1), (0, 1, 0), (l, h, CORE), CONCRETE, RAW, grain=3.8)
+                    slab(b.site, b.tone, (at-780*SCALE+CORE, y, Z(a-2)), (0, 0, 1), (0, 1, 0), (l, h, CORE), CONCRETE, RAW if b.tone == WORKS else INTERIOR, grain=3.8)
 
 
 def partitions(b, v, level, y, h, here):
@@ -659,9 +666,9 @@ def erect():
                     for i in range(1, n):
                         at = lo+(hi-lo)*i/n
                         if long:
-                            slab(b.site, b.tone, (X(at)+.3, y, Z(c0)+DEPTH), (0, 0, 1), (0, 1, 0), ((c1-c0)*SCALE-2*DEPTH, h, .4), PLASTER, RAW, grain=4.)
+                            slab(b.site, b.tone, (X(at)+.3, y, Z(c0)+DEPTH), (0, 0, 1), (0, 1, 0), ((c1-c0)*SCALE-2*DEPTH, h, .4), CONCRETE, RAW, grain=4.)
                         else:
-                            slab(b.site, b.tone, (X(c0)+DEPTH, y, Z(at)-.3), (1, 0, 0), (0, 1, 0), ((c1-c0)*SCALE-2*DEPTH, h, .4), PLASTER, RAW, grain=4.)
+                            slab(b.site, b.tone, (X(c0)+DEPTH, y, Z(at)-.3), (1, 0, 0), (0, 1, 0), ((c1-c0)*SCALE-2*DEPTH, h, .4), CONCRETE, RAW, grain=4.)
         for (level, top), vs in frames(b).items():
             y, h = H(level), H(top-level)-THICK
             here = columns(b, vs, level, y, h, top)
@@ -685,6 +692,11 @@ def node(u, v, y):
 def zip_line(a, b, speed=34.):
     p, q = node(a[0], a[1], H(a[2])), node(b[0], b[1], H(b[2]))
     transits.append((p, q, 1.35, round(math.dist(nodes[p][0], nodes[q][0])/speed, 3), 'zip'))
+
+
+def rope(a, b):
+    p, q = node(a[0], a[1], H(a[2])), node(b[0], b[1], H(b[2]))
+    transits.append((p, q, 1.35, round(H(b[2]-a[2])/18+.4, 3), 'rope'))
 
 
 def launch(a, b, time=1.4):
@@ -714,7 +726,7 @@ mall.core('y', 500, 564, 588, 2).core('x', 540, 604, 420, 2)
 atrium = Building(LOBBY, ('glass',), xs=[705, 799, 893, 986], zs=[278, 354, 456, 558, 640], more=[(986, 322), (986, 590)])
 atrium.vol(rect(678, 271, 993, 330), 136, floors=[0, 38, 76, 114]).vol(rect(678, 582, 993, 647), 136, floors=[0, 38, 76, 114])
 atrium.vol(rect(678, 330, 712, 582), 136, floors=[0, 38, 76, 114])
-atrium.core('x', 740, 804, 289, 3).core('x', 900, 964, 604, 3)
+atrium.core('x', 740, 804, 283, 3).core('x', 900, 964, 611, 3)
 for part in (rect(712, 330, 940, 361), rect(712, 361, 744, 551), rect(712, 551, 940, 582)):
     atrium.vol(part, 114, open=True)
 atrium.flight('y', 0, 440, 361, 846, 24, hole=False)
@@ -789,6 +801,7 @@ def crossings(b):
 
 
 flats.extra.append(crossings)
+spans.append((rect(428, 825, 525, 847), (38, 76)))
 low_wing = Building(PLANT, ('window',), xs=[313, 390, 490], zs=[1033], column=2.2)
 low_wing.vol(rect(339, 999, 506, 1057), 38).vol(rect(288, 1024, 339, 1057), 38)
 
@@ -935,7 +948,6 @@ for l in (0, 38, 76):
     heart.plan(l, *((('x', 1303, 'glass', 803, 1021),) if ground else (('y', 918, 'wall', 1220, 1391),) if middle else (('x', 1303, 'wall', 918, 1021), ('x', 1220, 'glass', 803, 918))))
     last.plan(l, *((('y', 758, 'brick', 1652, 1757), ('x', 1840, 'low', 744, 965)) if ground else (('x', 1757, 'glass', 592, 758), ('y', 952, 'brick', 1652, 1767)) if middle
                    else (('x', 1757, 'glass', 855, 1018), ('y', 680, 'wall', 1652, 1768))))
-annex.plan(38, ('x', 1285, 'brick', 1021, 1133))
 low_wing.plan(0, ('y', 390, 'brick', 999, 1057))
 tower.plan(0, ('y', 660, 'glass', 1768, 1939)).plan(38, ('x', 1853, 'wall', 660, 744)).plan(76, ('y', 660, 'wood', 1768, 1853))
 # Storeys in one: the shops, the entrance of the galleries, the lobby and its
@@ -952,13 +964,19 @@ HOMES = ((790, 253), (210, 900), (1290, 540), (992, 1850))
 START = (560, 253)
 # Ways up to the unfinished one and down from it, and over the void.
 for a, b in (((560, 330, 114), (652, 700, 284)), ((420, 733, 114), (650, 960, 284)), ((1350, 760, 114), (1090, 905, 284)),
-             ((640, 1182, 114), (884, 1092, 284)), ((830, 1656, 114), (890, 1387, 114)), ((984, 1092, 284), (900, 1656, 114)),
-             ((650, 1005, 284), (220, 900, 0)), ((1006, 700, 284), (1300, 500, 0))):
+             ((640, 1182, 114), (902, 1088, 284)), ((830, 1656, 114), (890, 1387, 114)), ((984, 1092, 284), (900, 1656, 114)),
+             ((672, 1003, 284), (220, 900, 0)), ((1006, 700, 284), (1300, 500, 0))):
     zip_line(a, b)
+# Up the fronts, where there are no stairs.
+rope((448, 420, 0), (472, 420, 114))
+rope((1456, 676, 76), (1456, 695, 114))
+# A step up to the roof beside each of the decks to the north-east: middle and size.
+BLOCKS = [((83.05, 7.05, Z(v)), (2.7, 1.1, 5.)) for v in (410, 490)]
+boxes += [['wall', c, size, (0, 0, 0)] for c, size in BLOCKS]
 launch((1009, 409, 0), (1089, 409, 26), 1.3)
 launch((1075, 485, 26), (1009, 485, 0), 1.2)
 launch((1100, 566, 26), (1160, 566, 0), 1.2)
-launch((1132, 560, 0), (1089, 548, 26), 1.3)
+launch((1158, 536, 0), (1089, 548, 26), 1.4)
 
 
 # What each building wears: the order of LOOKS in tools/haneul/materials.py.
@@ -968,7 +986,8 @@ WORN = [(mall, 'galerias'), (atrium, 'invernadero'), (flats, 'viviendas'), (low_
         (tower, 'cafe'), (summit, 'obra')]
 
 
-def bake(out, dress=None):
+def bake(out, dress=None, routes=None):
+    """dress() adds to the building; routes() gives what replaces the plain nodes."""
     erect()
     worn = {b.site: 16+WEARS.index(name) for b, name in WORN}
     for s in slabs:
@@ -987,15 +1006,20 @@ def bake(out, dress=None):
     machines = [((X(u), 0, Z(v)), start, 0) for u, v in MACHINES]
     sections = dict(boxes=boxes, grounds=grounds, nodes=nodes, spawns=spawns, items=[], transits=transits, lights=[], vaults=machines, stations=machines[:2],
                     cores=spawns[:5], canisters=[], dressing=[], slabs=slabs, sites=sites)
+    if routes:
+        sections.update(routes())
+    print('scale', SCALE, ', '.join(f'{len(v)} {k}' for k, v in sections.items()))
+    out.mkdir(parents=True, exist_ok=True)
+    write(out/'haneul.json', sections)
 
+
+def write(file, sections):
     def clean(o):
         if isinstance(o, (list, tuple)):
             return [clean(v) for v in o]
         return round(o, 4) if isinstance(o, float) else o
-    print('scale', SCALE, ', '.join(f'{len(v)} {k}' for k, v in sections.items()))
-    out.mkdir(parents=True, exist_ok=True)
-    lines = [f'"{name}": [\n    '+',\n    '.join(json.dumps(clean(v)) for v in entries)+'\n  ]' for name, entries in sections.items()]
-    (out/'haneul.json').write_text('{\n  "format": "haneul-3",\n  '+',\n  '.join(lines)+'\n}\n', encoding='utf-8', newline='\n')
+    lines = [f'"{name}": [\n    '+',\n    '.join(json.dumps(clean(v)) for v in entries)+'\n  ]' for name, entries in sections.items() if name != 'format']
+    file.write_text('{\n  "format": "haneul-3",\n  '+',\n  '.join(lines)+'\n}\n', encoding='utf-8', newline='\n')
 
 
 if __name__ == '__main__':

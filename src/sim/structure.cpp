@@ -43,11 +43,13 @@ const Properties &of(Stuff s)
     return kStuff[size_t(s)];
 }
 constexpr float kGravity = 27.f;  // of the falling parts
+constexpr float kHollow = .035f; // of the weight of a solid block: what stands in for a model
 constexpr float kInset = .03f, kMargin = .02f;
 constexpr int kSubsteps = 2;
 constexpr float kAdrift = 200, kLoose = 4; // a displacement nothing whole comes near; the load of what parts there
 constexpr float kExact = .02f; // error in the balance of each chunk, over its weight
 constexpr int kCrowd = 450; // contacts between parts from which one step has to do
+constexpr int kCracks = 160;      // that open at once in a building: the rest wait for what falls first
 constexpr int kMaxBodies = 420, kMaxLinks = 260;
 constexpr float kLinkForce = 900.f; // per unit of crack, over the weight of a unit cube
 constexpr int kDebris = btBroadphaseProxy::DebrisFilter, kLight = btBroadphaseProxy::DefaultFilter;
@@ -459,7 +461,8 @@ struct Structure::Impl
                     chunk.slab = int(s);
                     chunk.centre = slab.corner + slab.u * cx + slab.v * cy + n * (slab.depth * .5f);
                     chunk.volume = area * slab.depth;
-                    chunk.mass = chunk.volume * of(slab.stuff).density;
+                    // What only stands in for a model is hollow: a cabinet, a tank, a rack.
+                    chunk.mass = chunk.volume * of(slab.stuff).density * (slab.hidden ? kHollow : 1.f);
                     chunk.outline = std::move(clean);
                     auto hull = std::make_shared<btConvexHullShape>();
                     for (const Corner &c : chunk.outline)
@@ -1159,6 +1162,7 @@ struct Structure::Impl
             return;
         }
         std::sort(worst.rbegin(), worst.rend());
+        int open = 0;
         for (auto [over, i] : worst)
         {
             // A crack opens where the load peaks and runs on from its ends,
@@ -1170,6 +1174,11 @@ struct Structure::Impl
             b.strength -= alone || peak(i) ? .14f + (alone ? 1.f : .5f) * (over - 1) : .006f;
             if (b.strength <= .12f)
             {
+                if (++open > kCracks)
+                {
+                    b.strength = .13f;
+                    break;
+                }
                 tear(i, 1);
             }
             else if (random.unit() < .12f)

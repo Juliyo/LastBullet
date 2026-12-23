@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 sys.path[:0] = [str(Path(__file__).resolve().parents[1])]
 import azoteas_layout as layout
+import routes
 from azoteas_layout import X, Z, H, inside, rect
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,6 +51,10 @@ class World:
             low = np.array(c)-u*size[0]/2-v*size[1]/2-n*size[2]/2
             rows.append((*low, *u, *v, *n, *size, False))
         self.real = len(layout.slabs)
+        self.cut = np.array([[*s[12+k], 1.] if len(s) > 12+k else [0, 0, 0, 0] for s in layout.slabs for k in (0, 1)], float).reshape(-1, 2, 4)
+        self.site = [s[0] for s in layout.slabs]+[None]*len(layout.boxes)
+        self.first = len(rows)          # what is added later is nobody's floor
+        self.cut = np.vstack([self.cut, np.zeros((len(rows)-self.real, 2, 4))])
         self.keep(np.array(rows, float))
 
     def keep(self, a):
@@ -59,7 +64,9 @@ class World:
         self.low, self.high = corners.min(0), corners.max(0)
 
     def add(self, s):
+        self.site.append(s[0])
         u, v = np.array(s[3], float), np.array(s[4], float)
+        self.cut = np.vstack([self.cut, np.zeros((1, 2, 4))])
         self.keep(np.vstack([self.a, [(*s[2], *u, *v, *np.cross(u, v), *s[5], False)]]))
 
     def ray(self, o, d, far=40., glass=True):
@@ -76,6 +83,8 @@ class World:
         out = flat & ((p < 0) | (p > self.size[near]))
         t0, t1 = np.where(flat, -1e9, t.min(0)).max(1), np.where(flat, 1e9, t.max(0)).min(1)
         ok = (t1 >= t0) & (t1 > 0) & ~out.any(1)
+        at = p+q*np.maximum(t0, 0)[:, None]
+        ok &= self.within(np.where(np.isfinite(at), at, 0)[None], near)[0]
         t0 = np.where(ok, np.maximum(t0, 0), far)
         k = int(t0.argmin())
         return (float(t0[k]), int(near[k])) if t0[k] < far else (far, -1)
@@ -87,7 +96,15 @@ class World:
         if not len(near):
             return False
         q = np.einsum('ijk,pik->pij', self.f[near], pts[:, None]-self.c[near][None])
-        return bool(((q > 0) & (q < self.size[near])).all(2).any())
+        return bool((((q > 0) & (q < self.size[near])).all(2) & self.within(q, near)).any())
+
+    def within(self, q, ids):
+        """What is left of a floor whose corners were cut off. q: point, slab, axis."""
+        ok = np.ones(q.shape[:2], bool)
+        for k in (0, 1):
+            cut = self.cut[ids, k]
+            ok &= q[..., 0]*cut[:, 0]+q[..., 1]*cut[:, 1] <= cut[:, 2]+.01
+        return ok
 
 
 world = None
@@ -126,6 +143,15 @@ def clear(x, y, z, yaw, w, d, h, gap=0., floor=True, solid=True):
     """Room for a box there, and something under it."""
     (ax, az), (bx, bz) = turned(yaw)
     at = lambda i, j, k: (x+ax*i+bx*j, y+k, z+az*i+bz*j)
+    if solid:
+        if len(kept) != len(clear.kept):
+            clear.kept = np.array(kept, float).reshape(-1, 4)
+        k = clear.kept[np.abs(clear.kept[:, 3]-y) < 4]
+        i, j = (k[:, 0]-x)*ax+(k[:, 1]-z)*az, (k[:, 0]-x)*bx+(k[:, 1]-z)*bz
+        if (np.hypot(np.maximum(0, np.abs(i)-w), np.maximum(0, np.abs(j)-d)) < k[:, 2]).any():
+            return False
+    if world.solid([at(0, 0, .6), at(0, 0, h*.6)]):          # most of those that do not fit
+        return False
     g = gap
     n, m, o = (max(2, math.ceil(2*(s+g)/1.1)+1) for s in (w, d, h/2))
     pts = [at((i/(n-1)*2-1)*(w+g), (j/(m-1)*2-1)*(d+g), .12+(h-.16)*k/(o-1)) for i in range(n) for j in range(m) for k in range(o)]
@@ -133,14 +159,10 @@ def clear(x, y, z, yaw, w, d, h, gap=0., floor=True, solid=True):
         return False
     if floor and not all(world.solid([at(i*w*.92, j*d*.92, -.12)]) for i in (-1, 0, 1) for j in (-1, 0, 1)):
         return False
-    if solid:
-        r = math.hypot(w, d)
-        for a, b, c, level in kept:
-            if abs(level-y) < 4:
-                i, j = (a-x)*ax+(b-z)*az, (a-x)*bx+(b-z)*bz
-                if math.hypot(max(0, abs(i)-w), max(0, abs(j)-d)) < c:
-                    return False
     return True
+
+
+clear.kept = np.zeros((0, 4))
 
 
 def stand(name, x, y, z, yaw=0., scale=1., stuff=STEEL, gap=0., site=None, force=False):
@@ -156,12 +178,17 @@ def stand(name, x, y, z, yaw=0., scale=1., stuff=STEEL, gap=0., site=None, force
     mx, mz = x+ax*cx+bx*cz, z+az*cx+bz*cz
     if not force and not clear(mx, y, mz, yaw, w, d, h, gap):
         return False
+    at = y
     if site is None:
-        under = world.ray((mx, y+.3, mz), (0, -1, 0), 1.)[1]
-        site = layout.slabs[under][0] if 0 <= under < world.real else street()
-    # u, v and their product: along it, up, and out of its front.
+        far, under = world.ray((mx, y+.3, mz), (0, -1, 0), 3.2)
+        for a, c in ((.8, .8), (-.8, .8), (.8, -.8), (-.8, -.8)):          # what is under it may have a hole there
+            far, under = (far, under) if under >= 0 else world.ray((mx+ax*w*a+bx*d*c, y+.3, mz+az*w*a+bz*d*c), (0, -1, 0), 3.2)
+        site = world.site[under] if under >= 0 else None
+        site = street() if site is None else site
+        if under >= 0 and far > .5:          # on legs: held by the floor all the same
+            y, h = y-(far-.3), h+far-.3
     s = [site, 0, (mx-ax*w-bx*d, y+.02, mz-az*w-bz*d), (ax, 0., az), (0., 1., 0.), [2*w, h-.02, 2*d], stuff, layout.CRATE, layout.CRATE, layout.CRATE, 20., 2]
-    put(name, x, y, z, yaw, scale, len(layout.slabs))
+    put(name, x, at, z, yaw, scale, len(layout.slabs))
     layout.slabs.append(s)
     world.add(s)
     return True
@@ -185,7 +212,7 @@ def around(x, z, reach=14., step=1.):
         r += step
 
 
-def group(parts, u, v, y, yaw=0., reach=14., gap=.5, stuff=STEEL, turns=True):
+def group(parts, u, v, y, yaw=0., reach=14., gap=.5, stuff=STEEL, turns=True, quiet=False):
     """Several that belong together: (name, x, z, yaw in degrees, up) in metres
     from the middle. The whole of it goes where there is room, near u, v."""
     yaw0 = math.radians(yaw)
@@ -213,7 +240,8 @@ def group(parts, u, v, y, yaw=0., reach=14., gap=.5, stuff=STEEL, turns=True):
                 qx, qz = px*UNIT, pz*UNIT
                 stand(name, x+ax*qx+bx*qz, y+up*UNIT, z+az*qx+bz*qz, yaw+math.radians(a), 1., stuff, force=True)
             return True
-    print('   no room for', parts[0][0], 'near', round(u), round(v), 'at', round(y, 1))
+    if not quiet:
+        print('   no room for', parts[0][0], 'near', round(u), round(v), 'at', round(y, 1))
     return False
 
 
@@ -278,12 +306,6 @@ def under(name, x, y, z, yaw=0., drop=0., room=None):
 def keep_clear():
     for p, _ in layout.nodes:
         kept.append((p[0], p[2], 5.2, p[1]))
-    for u, v in layout.MACHINES:
-        kept.append((X(u), Z(v), 4.6, 0))
-    for u, v in layout.HOMES:
-        for k in range(4):
-            for j in range(3):
-                kept.append((X(u+(k-1.5)*18), Z(v+(j-1)*8), 2.4, 0))
     for x, y, z in layout.ways:
         kept.append((x, z, 3.6, y))
     for b in layout.buildings:
@@ -293,6 +315,20 @@ def keep_clear():
                 for i in range(n+1):
                     for j in range(m+1):
                         kept.append((X(p+(r-p)*i/n), Z(q+(s-q)*j/m), 1.6, H(level)))
+
+
+    for low, axis, s, e, at in ((284, 'y', 834, 891, 831.5), (322, 'y', 803, 870, 890), (284, 'x', 708, 758, 897.5), (322, 'x', 758, 708, 911.5)):
+        way = 1 if e > s else -1          # and those of the works, with both sides of their top
+        for t, y in ((s-way*9, low), (e+way*9, low+38), (e-way*2, low+38)):
+            for o in (-20, -10, 0, 10, 20):
+                kept.append((*((X(t), Z(at+o)) if axis == 'x' else (X(at+o), Z(t))), 2., H(y)))
+    for b in layout.buildings:          # all around the walls of the stairs
+        for level in sorted({k for v in b.volumes for k in v['levels']}):
+            for p, q, r, s in b.shafts(level):
+                for i in range(21):
+                    f = i/20
+                    for u, v in ((p-7+(r-p+14)*f, q-7), (p-7+(r-p+14)*f, s+7), (p-7, q-7+(s-q+14)*f), (r+7, q-7+(s-q+14)*f)):
+                        kept.append((X(u), Z(v), 1.1, H(level)))
 
 
 # The models for each block of furniture, by what the building is.
@@ -465,6 +501,10 @@ def plazas():
     row('planter', (420, 684), (600, 684), 3, 0, stuff=CONCRETE, reach=4)
     row('planter', (580, 790), (580, 980), 4, 90, stuff=CONCRETE, reach=5)
     row('lamp_post', (630, 740), (630, 1000), 3, 180, reach=4)
+    # The inner court of the homes.
+    group([('planter_box', 0, 0, 0), ('bench', 0, 1.3, 0), ('pot', 1.7, 0, 0)], 440, 800, 0, 0, 8, .4, CONCRETE, True, True)
+    group([('floor_table', 0, 0, 0), ('jars', 2.0, 0, 0)], 505, 775, 0, 0, 10, .4, WOOD, True, True)
+    group([('planter', 0, 0, 0), ('bench', 0, 1.3, 0)], 505, 850, 0, 90, 10, .4, CONCRETE, True, True)
     row('lamp_post', (212, 800), (212, 980), 2, 0, reach=5)
     scatter('pot', rect(560, 700, 640, 1030), 5)
     # East: chillers in their yard, one line of pipes to the wall.
@@ -527,7 +567,12 @@ def works():
     for u, v in ((800, 850), (720, 820), (780, 870), (1050, 1050), (930, 1050), (700, 960), (960, 720)):
         for x, z in around(X(u), Z(v), 12):
             if not placed and clear(x, y0, z, 0, 3.8, 3.8, 90, .3):
-                placed = stand('crane', x, y0, z, 0., 1., STEEL, force=True)
+                # On its own foundation: it does not fall.
+                _, _, w, d, h = box_of('crane')
+                put('crane', x, y0, z)
+                layout.boxes.append(['wall', (x, y0+h/2, z), (2*w, h, 2*d), (0, 0, 0)])
+                world.add([None, 0, (x-w, y0, z-d), (1, 0, 0), (0, 1, 0), (2*w, h, 2*d), STEEL])
+                placed = True
     print('crane:', placed)
     G = group
     G([('site_hut', 0, 0, 0)], 990, 1050, y0, 0, 20, .8)
@@ -566,6 +611,13 @@ def works():
             s = (t+1)/(2.95*UNIT)
             if .8 < s < 1.5 and stand('strut', x, y, z, rng.uniform(0, 6), s, STEEL, .6):
                 n += 1
+    # Working lights under the slabs.
+    n = 0
+    for y in (y0, y1):
+        for u in range(672, 1090, 58):
+            for v in range(706, 1090, 52):
+                n += any(under('lamp_line' if (u+v) % 3 else 'lamp_bay', X(u)+e, y+3.6, Z(v)+f, (u//58 % 2)*math.pi/2) for e, f in ((0, 0), (3, 0), (0, 3), (-3, -3)))
+    print('lights of the works:', n)
     # Barriers at the edges that lead nowhere.
     for y, polys in ((y0, [layout.footprint]), (y1, [layout.pairs(p) for p in layout.FLOORS[322]]), (y2, [layout.pairs(p) for p in layout.FLOORS[360]])):
         for poly in polys:
@@ -591,8 +643,8 @@ def fronts():
     """Names on the outer walls, with the light of a shop over a door."""
     slide = [(s, l) for l in (0, 1., -1., 2.) for k in range(24) for s in ((k*1.5, -k*1.5) if k else (0,))]
     for name, u, v, h, way in (('sign_gallery', 440, 460, 60, (1, 0)), ('sign_gallery', 590, 250, 100, (0, 1)), ('sign_court', 560, 700, 62, (0, 1)), ('sign_court', 330, 850, 98, (1, 0)),
-                               ('sign_data', 1230, 610, 66, (0, 1)), ('sign_data', 1140, 740, 30, (1, 0)), ('sign_clinic', 700, 1160, 62, (0, 1)), ('sign_clinic', 860, 1410, 100, (0, -1)),
-                               ('sign_works', 780, 1640, 62, (0, 1)), ('sign_works', 1000, 1840, 66, (-1, 0)), ('sign_cafe', 560, 1850, 100, (1, 0)), ('sign_cafe', 660, 1760, 134, (0, 1))):
+                               ('sign_data', 1230, 610, 66, (0, 1)), ('sign_clinic', 700, 1160, 62, (0, 1)), ('sign_clinic', 860, 1410, 100, (0, -1)),
+                               ('sign_works', 780, 1640, 62, (0, 1)), ('sign_works', 1000, 1840, 66, (-1, 0)), ('sign_cafe', 560, 1850, 100, (1, 0))):
         if not on_wall(name, X(u), H(h), Z(v), way, tries=slide):
             print('   no wall for', name, u, v)
     for name, u, v, way in (('shop_books', 440, 420, (1, 0)), ('shop_bread', 440, 520, (1, 0)), ('shop_glasses', 640, 250, (0, 1)), ('shop_paper', 560, 250, (0, 1)), ('shop_flowers', 600, 660, (0, -1))):
@@ -606,7 +658,7 @@ def fronts():
 # ceilings; how many of a hundred spots get one.
 WALLS = {'galerias': (('poster_a', 3.6), ('poster_c', 3.6), ('extinguisher', .1), ('poster_b', 3.6), ('clock', 6.)), 'cafe': (('poster_b', 3.8), ('notices', 4.), ('clock', 6.), ('extinguisher', .1)),
          'invernadero': (('poster_c', 3.6), ('extinguisher', .1), ('poster_a', 3.6)), 'datos': (('switchboard', 3.4), ('label_volt', 4.), ('extinguisher', .1), ('label_keep', 4.2)),
-         'clinica': (('handrail', .0), ('notices', 4.), ('handrail', .0), ('extinguisher', .1), ('clock', 6.2), ('handrail', .0)), 'viviendas': (('clock', 6.), ('notices', 4.), ('poster_b', 3.8), ('extinguisher', .1)),
+         'clinica': (('poster_b', 3.8), ('notices', 4.), ('handrail', .0), ('poster_c', 3.6), ('extinguisher', .1), ('clock', 6.2), ('handrail', .0)), 'viviendas': (('clock', 6.), ('notices', 4.), ('poster_b', 3.8), ('extinguisher', .1)),
          'taller': (('notices', 4.), ('switchboard', 3.4), ('extinguisher', .1), ('label_safety', 5.6), ('clock', 6.2)), 'anexo': (('label_safety', 5.4), ('extinguisher', .1), ('switchboard', 3.4))}
 CEILINGS = {'galerias': (('hang_exit', 'hang_info', 'hang_stairs', 'hang_rest'), 14), 'cafe': (('lamp_pendant',), 90), 'invernadero': (('hang_info', 'hang_exit'), 20), 'datos': (('tray_', 'lamp_line', 'tray_', 'ceiling_duct'), 90),
             'clinica': (('hang_wait', 'hang_exit', 'hang_info', 'hang_rest'), 16), 'viviendas': (('lamp_pendant',), 45), 'taller': (('lamp_bay', 'ceiling_duct', 'sprinklers', 'lamp_bay'), 95),
@@ -627,6 +679,8 @@ def against(name, x, y, z, way, stuff=STEEL):
     b = box_of(name)
     back = -(b[1]-b[3]) if b else -low[2]
     x, z = x+dx*(t-back-.12), z+dz*(t-back-.12)
+    if world.ray((x, y+4, z), (0, 1, 0), 16.)[1] < 0:          # through a door to the open
+        return False
     return stand(name, x, y, z, math.atan2(-dx, -dz), 1., stuff, .06)
 
 
@@ -694,6 +748,64 @@ def rooms():
     on_wall('led_server', X(1400), 6.8, Z(700), (0, -1), tries=[(e, 0) for e in range(-14, 15, 2)])
 
 
+# What fills the middle of a bay that has nothing yet, by turns.
+MIDDLES = {
+    'galerias': ([('rail', 0, 0, 0), ('rail', 0, 1.3, 0), ('table_goods', 2.2, .6, 90)], [('shelf_low', 0, 0, 0), ('shelf_low', 1.9, 0, 0), ('pot', 3.3, 0, 0)],
+                 [('sofa', 0, 0, 0), ('pot', 1.7, 0, 0), ('directory', -2.0, .2, 0)], [('vitrine', 0, 0, 0), ('vitrine', 0, 1.9, 180)]),
+    'invernadero': ([('sofa', 0, 0, 0), ('pot', 1.7, 0, 0)], [('planter_low', 0, 0, 0), ('bench_long', 0, 1.3, 0)]),
+    'cafe': ([('cafe_set', 0, 0, 0), ('cafe_set', 2.3, .3, 90)], [('cafe_set', 0, 0, 0), ('pot', 1.6, 0, 0)], [('sideboard', 0, 0, 0), ('pot', 1.5, 0, 0)]),
+    'viviendas': ([('floor_table', 0, 0, 0), ('sideboard', 0, -1.9, 0), ('pot', 1.6, -1.8, 0)], [('sofa', 0, 0, 0), ('floor_table', 0, 1.8, 0)], [('bed', 0, 0, 0), ('sideboard', 2.0, 0, 0)]),
+    'datos': ([(n, i*.6, j*2.6, j*180) for j in range(2) for i, n in enumerate(['rack']*5)], [('console', 0, 0, 0), ('cabinet_low', 2.2, 0, 0)], [('ups', 0, 0, 0), ('ups', 1.6, 0, 0), ('cabinet', 2.8, 0, 0)],
+              [('rack', i*.6, 0, 0) for i in range(6)]),
+    'clinica': ([('seats', 0, 0, 0), ('seats', 0, -1.1, 180), ('pot', 1.9, -.5, 0)], [('bed', 0, 0, 0), ('drip', .9, -.6, 0), ('folding', 1.9, 0, 90)], [('desk', 0, 0, 0), ('medicine', 2.0, -.3, 0), ('chair', 0, 1.1, 180)],
+                [('medicine', 0, 0, 0), ('lockers', 1.4, 0, 0), ('lockers', 2.4, 0, 0)]),
+    'taller': ([('workbench', 0, 0, 0), ('drill', 2.0, 0, 0), ('drum', -1.6, 0, 0)], [('steel_shelf', 0, 0, 0), ('steel_shelf', 2.5, 0, 0)], [('pallet_goods', 0, 0, 0), ('crate', 1.8, .1, 0), ('barrow', .5, 1.8, 30)],
+               [('lathe_machine', 0, 0, 0), ('lockers', 0, -1.6, 180), ('drum', 2.3, 0, 0)]),
+    'anexo': ([('steel_shelf', 0, 0, 0), ('crate', 2.2, 0, 0)], [('pallet_goods', 0, 0, 0), ('drum_cable', 1.7, 0, 0), ('drum', 2.8, 0, 0)], [('crate', 0, 0, 0), ('crate', 1.4, .1, 5), ('drum', 0, 1.4, 0)])}
+
+
+def middles():
+    done = seen = 0
+    for b, look in layout.WORN:
+        if look not in MIDDLES:
+            continue
+        for level in sorted({k for v in b.volumes for k in v['levels'] if not v['open'] and not v['solid']}):
+            y = H(level)
+            polys = [v['poly'] for v in b.volumes if level in v['levels'] and not v['open'] and not v['solid']]
+            xs, zs = b.lines()
+            for p, q in zip(xs, xs[1:]):
+                for r, s in zip(zs, zs[1:]):
+                    u, v = (p+q)/2, (r+s)/2
+                    if q-p < 26 or s-r < 26 or not any(inside(o, u, v) for o in polys) or world.ray((X(u), y+1, Z(v)), (0, -1, 0), 2.)[1] < 0 or \
+                            world.ray((X(u), y+4, Z(v)), (0, 1, 0), 16.)[1] < 0:          # no floor, or no roof
+                        continue
+                    near = sum(1 for c in copies if abs(c[1][1]-y) < .5 and math.hypot(c[1][0]-X(u), c[1][2]-Z(v)) < 7.5)
+                    seen += 1
+                    if near > 1:
+                        continue
+                    kinds = MIDDLES[look]
+                    for k in range(len(kinds)):
+                        if group(kinds[(seen+k) % len(kinds)], u, v, y, 0 if (q-p) >= (s-r) else 90, 6., .5, WOOD if look in ('galerias', 'cafe', 'viviendas') else STEEL, True, True):
+                            done += 1
+                            break
+    print('middles:', done, 'of', seen, 'bays')
+    # The walls around the stairs are in every view: they get the most.
+    n = 0
+    for b, look in layout.WORN:
+        if look not in WALLS:
+            continue
+        for level in sorted({k for v in b.volumes for k in v['levels'] if not v['open'] and not v['solid']}):
+            for p, q, r, s in b.shafts(level):
+                for u, v, way, wide in (((p+r)/2, q-16, (0, 1), r-p), ((p+r)/2, s+16, (0, -1), r-p), (p-16, (q+s)/2, (1, 0), s-q), (r+16, (q+s)/2, (-1, 0), s-q)):
+                    if world.ray((X(u), H(level)+4, Z(v)), (0, 1, 0), 16.)[1] < 0:
+                        continue
+                    for part in (-.28, .28) if wide > 40 else (0,):
+                        name, h = WALLS[look][n % len(WALLS[look])]
+                        n += 1
+                        if name not in ('extinguisher', 'handrail', 'clock'):
+                            on_wall(name, X(u+part*wide*abs(way[1])), H(level)+h, Z(v+part*wide*abs(way[0])), way, far=6., tries=[(e, 0) for e in (0, 1.5, -1.5, 3, -3)])
+
+
 def eaves():
     """Lanterns under the galleries of the court, and nets of light on the bridge."""
     n = 0
@@ -717,18 +829,23 @@ def dress():
     global world
     world = World()
     keep_clear()
+    routes.starts(world, sys.modules[__name__])
+    routes.machines(world, sys.modules[__name__])
     furnish()
     roofs()
     works()
     plazas()
     fronts()
     rooms()
+    middles()
     eaves()
+    routes.places(world, sys.modules[__name__])
 
 
 if __name__ == '__main__':
     out = Path(sys.argv[1])
-    layout.bake(out, dress)
+    sys.modules['dress'] = sys.modules[__name__]
+    layout.bake(out, dress, lambda: routes.bake(world, sys.modules[__name__]))
     names = sorted(models, key=models.get)
     clean = lambda o: [clean(v) for v in o] if isinstance(o, (list, tuple)) else round(float(o), 4) if isinstance(o, (float, np.floating)) else o
     flat = {'meadow', 'stain'} | {n for n in names if n.startswith('paint_')}

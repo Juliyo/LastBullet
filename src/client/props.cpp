@@ -71,14 +71,14 @@ void Props::read(const MapData &now, const Structure *built)
         model.shade = m.value("shade", true);
         kinds.push_back(model);
     }
-    // [model, position, yaw, pitch, roll, scale, holder]. The holder is the
+    // [model, position, yaw, pitch, roll (radians), scale, holder]. The holder is the
     // point of the building that it is fixed to, a slab by its number, or none.
     for (const auto &c : root.at("copies"))
     {
         Copy copy;
         copy.model = c.at(0);
         const Vec3 at{c.at(1)[0], c.at(1)[1], c.at(1)[2]};
-        const Mat3 turn = Mat3::fromEulerYXZ({c.at(3).get<float>(), c.at(2).get<float>(), c.at(4).get<float>()});
+        const Mat3 turn = Mat3::fromEulerYXZ(Vec3{c.at(3).get<float>(), c.at(2).get<float>(), c.at(4).get<float>()} * RAD2DEG); // the file has radians
         const float size = c.at(5);
         Mat3 scaled = turn;
         for (auto &row : scaled.m)
