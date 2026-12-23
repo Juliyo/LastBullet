@@ -180,11 +180,25 @@ void Application::applySettings()
     }
 }
 
+void Application::renderFrame(gfx::Frame frame)
+{
+    matchPresentation.prepare(frame);
+
+    renderer->render(frame, *effects);
+}
+
+void Application::resetPresentation()
+{
+    matchPresentation = MatchPresentation{};
+
+    renderer->resetMatch();
+}
+
 void Application::leave()
 {
     range.on = proving.on = false;
     session.reset();
-    renderer->resetMatch();
+    resetPresentation();
     kills.clear();
     feedback = {};
     effects->clear();
@@ -1729,7 +1743,7 @@ int Application::run()
         }
         {
             const profile::Scope watched(profile::Draw);
-            renderer->render(frame, *effects);
+            renderFrame(frame);
         }
         Action action;
         {
@@ -2065,7 +2079,7 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
         f.motor.grounded = true;
         f.motor.position = map->spawns[size_t(i) * 3].position;
     }
-    renderer->resetMatch();
+    resetPresentation();
     heist.cash = {12250, 4500, 10750};
     loot.status = LootStatus::Locked;
     loot.vault = 0;
@@ -2114,7 +2128,7 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
     loot.status = LootStatus::Carried;
     loot.carrier = int8_t(&rival - w.fighters.data());
     loot.owner = -1;
-    renderer->resetMatch();
+    resetPresentation();
     first("rival.png", street, rival.motor.position + Vec3{0, 2.4f, 0});
     // A fallen team mate next to us.
     loot.status = LootStatus::Waiting;
@@ -2122,7 +2136,7 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
     loot.timer = 120;
     rival.motor.position = map->spawns[15].position;
     mate.motor.position = street + ahead * 4.5f;
-    renderer->resetMatch();
+    resetPresentation();
     first("mate.png", street, mate.motor.position + Vec3{0, 2, 0});
     mate.health = 0;
     mate.respawn = 5.4f;
@@ -2196,7 +2210,7 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
         f.motor.position = street + ahead * 7.f + ahead.cross({0, 1, 0}) * (float(i - 1) * 2.6f);
         f.yaw = yawTowards(ahead * -1.f + ahead.cross({0, 1, 0}) * .7f);
     }
-    renderer->resetMatch();
+    resetPresentation();
     first("pilots.png", street, street + ahead * 7.f + Vec3{0, 2, 0});
     {
         // Inspect the three real outfits without a weapon, markers or
@@ -2215,7 +2229,7 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
             o.task = Task::None;
             o.gear = Gear::Weapon;
         }
-        renderer->resetMatch();
+        resetPresentation();
         overlook("crew.png",rv(centre-view*7.6f + Vec3{0,-.26f,0}),rv(centre),35);
         overlook("crew-back.png",rv(centre+view*6.9f),rv(centre),39);
         // The same three reloading, then firing: the armed clips with the
@@ -2262,7 +2276,7 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
                 o.task = tasks[i];
                 o.taskTicks = 100;
             }
-            renderer->resetMatch();
+            resetPresentation();
             for(int k=0;k<20;k++) overlook(k==19 ? "work-front.png" : "work-settle.png",rv(centre-view*6.f+Vec3{0,-.6f,0}),rv(centre-Vec3{0,.8f,0}),40);
             overlook("work-side.png",rv(centre+right*6.5f-view*1.f+Vec3{0,-.6f,0}),rv(centre-Vec3{0,.8f,0}),48);
             for(int i=0;i<3;i++) w.fighters[size_t(6 + i == me ? 5 : 6 + i)].task = Task::None;
@@ -2280,7 +2294,7 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
                 o.yaw = yawTowards(-view);
                 o.gear = Gear::Weapon;
             }
-            renderer->resetMatch();
+            resetPresentation();
             // The one on the right was running to the right.
             w.fighters[size_t(6 + 2 == me ? 5 : 8)].motor.velocity = right * tuning::runSpeed;
             const Vec3 eye = centre-view*7.f+Vec3{0,-.3f,0}, at = centre-Vec3{0,1.f,0};
@@ -2305,7 +2319,7 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
             o.motor.grounded = true;
             o.yaw = yawTowards(right * -1.f);
         }
-        renderer->resetMatch();
+        resetPresentation();
         for(int k=0;k<6;k++)
         {
             for(int i=0;i<3;i++)
@@ -2340,7 +2354,7 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
                     o.motor.velocity = travel * speed;
                     o.yaw = yawTowards(travel);
                 }
-                renderer->resetMatch();
+                resetPresentation();
                 const std::string name = std::string(arm == 1 ? "alt-" : arm == 2 ? "beam-" : "") +
                                          (pace ? "walk" : "run") +
                                          (towards == 2 ? "-side" : towards ? "-front" : "-back");
@@ -2390,7 +2404,7 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
                     o.motor.velocity = travel * speed;
                     o.yaw = yawTowards(travel);
                 }
-                renderer->resetMatch();
+                resetPresentation();
                 static const char *angles[4] = {"front", "back", "side", "quarter"};
                 const std::string name = std::string("video-") + (pace ? "walk-" : "run-") + angles[angle] + "-";
                 for (int k = 0; k < frames; k++)
@@ -2420,7 +2434,7 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
             o.motor.velocity = right * -1.f * tuning::runSpeed * .2f;
             o.yaw = yawTowards(right * -1.f);
         }
-        renderer->resetMatch();
+        resetPresentation();
         for(int k=0;k<24;k++)
         {
             for(int i=0;i<3;i++)
@@ -2430,7 +2444,7 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
                      rv(centre-view*10.f+follow+Vec3{0,-.5f,0}),rv(centre+follow-view*1.5f),40);
         }
         w.fighters = fighters;
-        renderer->resetMatch();
+        resetPresentation();
     }
     // The climbing ropes: up the front of the tower and of the market.
     first("rope-tower.png", {17.5f, 0, 64}, {12.4f, 16, 72});
@@ -2464,7 +2478,7 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
         }
         mate.motor.position = map->spawns[20].position;
         auto shot = [&](const char *name) {
-            renderer->resetMatch();
+            resetPresentation();
             first(name, street, street + ahead * 7.f + Vec3{0, 2, 0});
         };
         runner.motor.sprinting = true;
@@ -2765,7 +2779,7 @@ void Application::renderShots()
                 }
                 if (session) frame.terminal = ui->deviceScreen(info);
             }
-            renderer->render(frame, *effects);
+            renderFrame(frame);
             if (hud && session)
             {
                 HudInfo info = hudFor(camera);
@@ -2871,7 +2885,7 @@ void Application::renderShots()
         pitch = self.pitch = 0;
         eyeCurrent = eyePrevious = self.eye();
         eyeValid = true;
-        renderer->resetMatch();
+        resetPresentation();
         auto &rival = w.fighters[size_t(me == 0 ? 1 : 0)];
         for (auto &f : w.fighters)
         {
@@ -2892,7 +2906,7 @@ void Application::renderShots()
         rival.motor.grounded = true;
         rival.motor.velocity = rightFrom(yaw) * tuning::runSpeed;
         rival.yaw = wrapAngle(yaw + 2.2f);
-        renderer->resetMatch();
+        resetPresentation();
         capture("core-carrier.png", matchCamera(1), true);
         rival.motor.position = stand - heading * 14 + rightFrom(yaw) * 5.f;
         capture("core-behind.png", matchCamera(1), true);
@@ -2924,7 +2938,7 @@ void Application::renderShots()
         w.match = oldMatch;
         w.fighters = oldFighters;
         effects->clear();
-        renderer->resetMatch();
+        resetPresentation();
     };
     for (int i = 0; i < 60 * 8; i++)
     {
@@ -3089,7 +3103,7 @@ void Application::renderShots()
         }
         // Keep other pilots out of the lens during the turntable and fall.
         const auto live = world.fighters;
-        renderer->resetMatch();
+        resetPresentation();
         for (auto &other : world.fighters)
         {
             if (&other != &f && &other != &self)
@@ -3113,7 +3127,7 @@ void Application::renderShots()
             const char *states[] = {"idle", "run", "jump", "strafe", "aim", "reload"};
             for (int k = 0; k < 6; k++)
             {
-                renderer->resetMatch();
+                resetPresentation();
                 f.motor.grounded = k != 2;
                 f.motor.velocity = k == 1   ? forwardFrom(f.yaw) * tuning::runSpeed
                                    : k == 3 ? rightFrom(f.yaw) * tuning::runSpeed
@@ -3157,7 +3171,7 @@ void Application::renderShots()
         }
         time = start;
         world.fighters = live;
-        renderer->resetMatch();
+        resetPresentation();
         break;
     }
     // Pickups.

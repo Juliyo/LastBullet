@@ -161,6 +161,35 @@ struct Mat3
     }
 };
 
+inline Mat3 fromColumns(Vec3 a, Vec3 b, Vec3 c)
+{
+    return {{
+        {a.x, b.x, c.x},
+        {a.y, b.y, c.y},
+        {a.z, b.z, c.z}
+    }};
+}
+
+// A rotation of angle radians about a unit axis.
+inline Mat3 aboutAxis(Vec3 axis, float angle, const Mat3& basis = {})
+{
+    const float c = std::cos(angle);
+    const float s = std::sin(angle);
+
+    auto rotate = [&](Vec3 v)
+    {
+        return v * c
+            + axis.cross(v) * s
+            + axis * (axis.dot(v) * (1.f - c));
+    };
+
+    return fromColumns(
+        rotate(basis.column(0)),
+        rotate(basis.column(1)),
+        rotate(basis.column(2))
+    );
+}
+
 struct Aabb
 {
     Vec3 min, max;

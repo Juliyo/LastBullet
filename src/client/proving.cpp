@@ -590,7 +590,7 @@ void Application::renderProving()
             ClearBackground(BLACK);
             gfx::Frame f = frameFor(camera, bench ? kTickDt : 2 * kTickDt);
             f.instantExposure = tick < 4;
-            renderer->render(f, *effects);
+            renderFrame(f);
             if (own)
             {
                 HudInfo info = hudFor(camera);

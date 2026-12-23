@@ -9,12 +9,15 @@
 #include "client/motion.hpp"
 #include "client/outfit.hpp"
 #include "client/ruins.hpp"
+#include "runtime/graphics/model_batch.hpp"
 #include "sim/ragdoll.hpp"
 #include "sim/world.hpp"
+
 #include <array>
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <span>
 
 namespace lb::gfx
 {
@@ -36,7 +39,16 @@ struct Frame
     bool instantExposure = false; // scripted captures: no eye adaptation delay
     Texture screen{};             // what the giant screens of the stands show
     Texture terminal{};           // the local action or medical instrument
+
+    std::span<const ModelBatch> modelBatches{};
 };
+
+inline const char* cityFolder(const Frame& frame)
+{
+    return frame.map->arena == Arena::Alameda
+        ? "art/alameda/"
+        : "art/distrito/";
+}
 
 // The stands of Haneul, one behind the place where each squad starts.
 struct StandPlace
@@ -202,18 +214,6 @@ class Renderer
         float size = 1, angle = 0, age = 0;
     };
     std::vector<Casing> casings;
-    // In Atraco a pilot bursts into coins when it falls: they jump out of the
-    // chest, bounce once on the floor and lie there a few seconds.
-    struct Coin
-    {
-        Vec3 at, velocity, spin;
-        float angle = 0, age = 0, floor = 0, yaw = 0;
-        bool resting = false;
-    };
-    std::vector<Coin> coins;
-    void spillCoins(const Frame &f, Vec3 head, Vec3 velocity, int seed);
-    void moveCoins(const Frame &f);
-    void drawCoins(const Frame &f, Shader shader);
 
   public:
     // The training range sets these by hand: where each weapon sits at the
@@ -263,6 +263,7 @@ class Renderer
     unsigned lightGrid = 0;
     void drawStatic(const StaticModel *m, const Matrix &transform, Shader shader, const Mechanism *action = nullptr,
                     int only = -1, Texture screen = {});
+    void drawBatch(const ModelBatch& batch, Shader shader);
     void drawHand(HandPose pose, Vec3 at, Mat3 basis, float size, Vec3 elbow, float tuck = 0);
     // build: -1 outside Atraco, else the gear that tells light, medium and heavy apart.
     bool drawOutfit(const rig::Pose &pose, Build build, Shader shader, const OutfitPose &suit);
