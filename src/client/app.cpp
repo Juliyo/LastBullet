@@ -182,7 +182,7 @@ void Application::applySettings()
 
 void Application::renderFrame(gfx::Frame frame)
 {
-    matchPresentation.prepare(frame);
+    matchPresentation.prepare(frame, viewFits);
 
     renderer->render(frame, *effects);
 }
@@ -714,7 +714,8 @@ void Application::present(const GameEvent &e)
         audio->play(shootCue(w), e.a, local ? .7f : 1.f);
         if (local)
         {
-            renderer->kick(w == Weapon::Assault || w == Weapon::Machine || w == Weapon::Smg ? .35f : w == Weapon::Carbine ? .45f : 1.f);
+            const bool automatic = w == Weapon::Assault || w == Weapon::Machine || w == Weapon::Smg;
+            matchPresentation.weapon.kick(automatic ? .35f : w == Weapon::Carbine ? .45f : 1.f);
             viewKick += spec(w).recoil;
             if (w == Weapon::Rocket || w == Weapon::Shotgun)
             {
@@ -2193,9 +2194,9 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
                 }
                 arsenal.cooldown = 0;
                 // The blast itself, a moment after the trigger.
-                renderer->kick(.8f);
+                matchPresentation.weapon.kick(.8f);
                 first("fp-blast.png", street, street + ahead * 20.f + Vec3{0, 3, 0});
-                renderer->kick(-1.f);
+                matchPresentation.weapon.kick(-1.f);
             }
         }
     }
