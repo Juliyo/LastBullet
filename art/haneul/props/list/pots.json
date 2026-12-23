@@ -1,0 +1,1 @@
+{"name": "pots", "levels": 3, "zone": "Exterior", "triangles": [2356, 1110, 312], "vertices": [3512, 1762, 546], "low": [-0.613, 0.0, -0.381], "high": [0.667, 0.773, 0.307], "materials": ["blades", "gravel", "oval", "plaster"]}

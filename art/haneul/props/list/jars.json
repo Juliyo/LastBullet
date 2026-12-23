@@ -1,0 +1,1 @@
+{"name": "jars", "levels": 3, "zone": "Exterior", "triangles": [3228, 1584, 1002], "vertices": [2670, 1375, 1124], "low": [-0.95, 0.0, -0.45], "high": [0.95, 0.87, 0.45], "materials": ["gloss", "granite"]}

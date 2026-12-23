@@ -1,0 +1,1 @@
+{"name": "generator", "levels": 3, "zone": "Obra", "triangles": [1714, 1398, 218], "vertices": [2282, 2034, 416], "low": [-0.975, 0.02, -0.46], "high": [0.975, 1.34, 0.46], "materials": ["glow", "labels", "lacquer", "plastic", "rust", "steel"]}

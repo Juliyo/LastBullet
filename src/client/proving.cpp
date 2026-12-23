@@ -2,6 +2,7 @@
 // weapon, charges to plant, and a few keys to look at the simulation.
 #include "client/app.hpp"
 #include "sim/scout.hpp"
+#include <fstream>
 #include <cmath>
 #include <algorithm>
 #include <cstdio>
@@ -25,6 +26,194 @@ Vector3 rv(Vec3 v)
 }
 } // namespace
 
+namespace
+{
+constexpr float kPlanScale = .25f; // units of the game to one of the plan (tools/azoteas_layout.py)
+struct Place
+{
+    const char *name;
+    float x, y, height, towards, along; // in units of the plan
+};
+constexpr Place kPlaces[] = {
+    {"Calle norte", 560, 253, 0, 800, 420},        {"Centro comercial", 640, 620, 0, 575, 290},
+    {"Vestíbulo del bloque central", 990, 1350, 0, 850, 1200}, {"Patio de cristal", 860, 456, 0, 720, 456},
+    {"Cubierta de las galerías", 530, 420, 114, 860, 850}, {"Jardín del oeste", 215, 900, 0, 440, 820},
+    {"Calle junto a la obra", 600, 720, 0, 600, 1000}, {"Bloque de viviendas", 476, 790, 0, 476, 836},
+    {"Explanada del este", 1290, 540, 0, 1330, 700}, {"Cubierta del este", 1210, 780, 38, 1400, 700},
+    {"Clínica", 600, 1140, 0, 800, 1250},           {"Puente ancho", 750, 1420, 0, 750, 1700},
+    {"Terraza del sur", 990, 1840, 0, 850, 1750},   {"Cubierta del sur", 660, 1850, 152, 850, 900},
+    {"Obra central, planta baja", 930, 720, 284, 760, 860}, {"Obra central, arriba", 800, 985, 360, 760, 780},
+};
+} // namespace
+
+void Application::visit(int place)
+{
+    const Place &p = kPlaces[place];
+    const float s = kPlanScale;
+    auto &self = static_cast<HostSession &>(*session).simulation().state().fighters[size_t(session->localSlot())];
+    self.motor = {};
+    self.motor.position = proving.at = Vec3{(p.x - 780) * s, p.height * s + .1f, (p.y - 1080) * s};
+    self.yaw = yaw = yawTowards({p.towards - p.x, 0, p.along - p.y});
+    pitch = 0;
+    blended = eyeValid = false;
+    proving.place = place;
+}
+
+// Developer check: the views of a file, one to a line: name, eye, target and
+// field of view. Saves a clean picture of each and prints what it costs.
+void Application::views(const char *list)
+{
+    std::ifstream in(list);
+    std::string name;
+    Vector3 from{}, to{};
+    float fov = 0;
+    spectator = true;
+    while (in >> name >> from.x >> from.y >> from.z >> to.x >> to.y >> to.z >> fov)
+    {
+        const Camera3D camera{from, to, {0, 1, 0}, fov, CAMERA_PERSPECTIVE};
+        heard = {from.x, from.y, from.z};
+        std::vector<double> took;
+        for (int i = 0; i < 60; i++)
+        {
+            time += kTickDt;
+            const double began = GetTime();
+            BeginDrawing();
+            ClearBackground(BLACK);
+            gfx::Frame f = frameFor(camera, kTickDt);
+            f.instantExposure = true;
+            f.viewModel = false;
+            renderFrame(f);
+            rlDrawRenderBatchActive();
+            MemFree(rlReadScreenPixels(1, 1)); // waits for the card
+            took.push_back((GetTime() - began) * 1000);
+            if (i == 59)
+            {
+                Image image = LoadImageFromScreen();
+                ExportImage(image, (options.provingShots / (name + ".png")).string().c_str());
+                UnloadImage(image);
+            }
+            EndDrawing();
+        }
+        std::sort(took.begin() + 10, took.end());
+        std::printf("%-14s %.2f ms\n", name.c_str(), took[35]);
+        std::fflush(stdout);
+    }
+}
+
+// Developer check: a picture of each place, and every
+// flight of stairs climbed and every cable taken.
+void Application::tourPlan()
+{
+    if (const char *list = std::getenv("LB_VIEWS"))
+    {
+        views(list);
+        return;
+    }
+    uint32_t sequence = 0;
+    auto pilot = [&]() -> Fighter & {
+        return static_cast<HostSession &>(*session).simulation().state().fighters[size_t(session->localSlot())];
+    };
+    auto run = [&](const Command &c) {
+        proving.script = &c;
+        step(true);
+        proving.script = nullptr;
+    };
+    {
+        for (int k = 0; k < int(std::size(kPlaces)); k++)
+        {
+            visit(k);
+            for (int i = 0; i < 40; i++)
+            {
+                Command c;
+                c.sequence = ++sequence;
+                c.yaw = yaw;
+                run(c);
+            }
+            const float fell = kPlaces[k].height * kPlanScale - pilot().motor.position.y;
+            if (std::abs(fell) > .4f || !pilot().alive())
+            {
+                std::printf("%s: %.1f below its place\n", kPlaces[k].name, double(fell));
+            }
+            BeginDrawing();
+            ClearBackground(BLACK);
+            blendView(1);
+            const Camera3D camera = matchCamera(1);
+            gfx::Frame f = frameFor(camera, kTickDt);
+            f.instantExposure = true;
+            renderFrame(f);
+            HudInfo info = hudFor(camera);
+            ui->draw(settings, &info);
+            drawProving();
+            rlDrawRenderBatchActive();
+            Image image = LoadImageFromScreen();
+            ExportImage(image, (options.provingShots / ("place" + std::to_string(k) + ".png")).string().c_str());
+            UnloadImage(image);
+            EndDrawing();
+        }
+        int good = 0, all = 0;
+        for (const auto &s : map->building.slabs)
+        {
+            const Vec3 n = s.u.cross(s.v);
+            if (s.stuff != Stuff::Concrete || s.v.y < .3f || s.v.y > .8f || n.y < .5f)
+            {
+                continue;
+            }
+            const Vec3 foot = s.corner + s.u * (s.width / 2) + n * s.depth, head = foot + s.v * s.height;
+            const Vec3 ahead = s.v.flat().normalized();
+            all++;
+            pilot().motor = {};
+            pilot().motor.position = foot - ahead * 2.f + Vec3{0, .2f, 0};
+            bool there = false;
+            for (int i = 0; i < 60 * 6 && !there; i++)
+            {
+                Command c;
+                c.sequence = ++sequence;
+                c.yaw = yawTowards(ahead);
+                c.forward = 1;
+                run(c);
+                there = (pilot().motor.position - head).dot(ahead) > 1.f && std::abs(pilot().motor.position.y - head.y) < .5f;
+            }
+            good += there;
+            if (!there)
+            {
+                const Vec3 p = pilot().motor.position;
+                std::printf("stairs at %.0f %.0f %.0f: stopped at %.1f %.1f %.1f\n", double(foot.x / kPlanScale + 780), double(foot.y / kPlanScale),
+                            double(foot.z / kPlanScale + 1080), double(p.x), double(p.y), double(p.z));
+            }
+        }
+        std::printf("%d of %d stairs climbed\n", good, all);
+        good = all = 0;
+        for (const auto &t : map->transits)
+        {
+            all++;
+            pilot().motor = {};
+            pilot().motor.position = t.entrance + Vec3{0, .1f, 0};
+            for (int i = 0; i < 60 * 12; i++)
+            {
+                Command c;
+                c.sequence = ++sequence;
+                c.yaw = yawTowards(t.exit - t.entrance);
+                c.zip = i == 10;
+                run(c);
+                if (i > 60 && pilot().motor.grounded && pilot().motor.zip < 0)
+                {
+                    break;
+                }
+            }
+            const Vec3 p = pilot().motor.position;
+            const bool there = distance(p, t.exit) < 5;
+            good += there;
+            if (!there)
+            {
+                std::printf("cable or jump to %.0f %.0f %.0f: ended %.1f %.1f %.1f, %.1f away\n", double(t.exit.x), double(t.exit.y), double(t.exit.z),
+                            double(p.x), double(p.y), double(p.z), double(distance(p, t.exit)));
+            }
+        }
+        std::printf("%d of %d cables and jumps\n", good, all);
+        std::fflush(stdout);
+    }
+}
+
 void Application::startProving()
 {
     // Or Distrito, with nobody else in it.
@@ -38,7 +227,7 @@ void Application::startProving()
     auto &w = static_cast<HostSession &>(*session).simulation().state();
     w.match.phase = Phase::Playing;
     auto &self = w.fighters[size_t(session->localSlot())];
-    equipPilot(self, Build::Heavy, true);
+    equipPilot(self, options.maquette ? Build::Light : Build::Heavy, !options.maquette);
     self.squad = 0;
     self.motor = {};
     self.motor.position = provingStart();
@@ -57,7 +246,13 @@ void Application::startProving()
 
 Vec3 Application::provingStart() const
 {
-    return map->arena == Arena::Haneul     ? Vec3{-10, .1f, -104}
+    if (options.maquette)
+    {
+        const Place &p = kPlaces[0];
+        const float s = kPlanScale;
+        return {(p.x - 780) * s, .1f, (p.y - 1080) * s};
+    }
+    return map->arena == Arena::Haneul     ? Vec3{(kPlaces[0].x - 780) * kPlanScale, .1f, (kPlaces[0].y - 1080) * kPlanScale}
            : map->arena == Arena::Distrito ? Vec3{0, .1f, 62} : Vec3{0, .1f, 40};
 }
 
@@ -86,6 +281,19 @@ void Application::provingInput()
     auto &world = static_cast<HostSession &>(*session).simulation();
     auto &self = world.state().fighters[size_t(session->localSlot())];
     auto &building = *world.physics().structure();
+    if (options.maquette)
+    {
+        if (IsKeyPressed(KEY_F))
+        {
+            proving.flying = !proving.flying;
+            proving.at = self.motor.position;
+        }
+        constexpr int places = int(std::size(kPlaces));
+        if (IsKeyPressed(KEY_N))
+        {
+            visit((proving.place + 1) % places);
+        }
+    }
     for (int i = 0; i < 6; i++)
     {
         if (IsKeyPressed(KEY_FOUR + i))
@@ -159,6 +367,15 @@ void Application::provingKeep()
         self.energy = 1;
         self.gadget = std::min(self.gadget, .5f);
         self.grenade = std::min(self.grenade, .5f);
+    }
+    if (proving.flying && self.alive())
+    {
+        const Vec3 ahead = forwardFrom(yaw, pitch), side = rightFrom(yaw);
+        const Vec3 way = ahead * float(IsKeyDown(KEY_W) - IsKeyDown(KEY_S)) + side * float(IsKeyDown(KEY_D) - IsKeyDown(KEY_A)) +
+                         Vec3{0, float(IsKeyDown(KEY_SPACE) - IsKeyDown(KEY_LEFT_CONTROL)), 0};
+        proving.at += way * (kTickDt * (IsKeyDown(KEY_LEFT_SHIFT) ? 90.f : 32.f));
+        self.motor = {};
+        self.motor.position = proving.at;
     }
     if (proving.firing && ++proving.clock % 4 == 0)
     {
@@ -253,6 +470,25 @@ void Application::hearRuins()
 
 void Application::drawProving()
 {
+    if (options.maquette)
+    {
+        const float s = kPlanScale;
+        char size[120];
+        std::snprintf(size, sizeof size, "Mapa de %.0f x %.0f m, plantas de %.1f m", double(1418 * s),
+                      double(1703 * s), double(38 * s));
+        if (proving.help)
+        {
+            ui->notes({"RECORRIDO POR HANEUL", std::string("N  siguiente lugar: ") + kPlaces[proving.place].name, size,
+                       std::string("F  volar") + (proving.flying ? " (activo): Espacio sube, Ctrl baja, Mayús corre" : ""),
+                       "E  subir a un cable     C V  poner y detonar cargas     B  reconstruir", "H  ocultar la ayuda     Esc  menú"},
+                      24, 24);
+        }
+        else
+        {
+            ui->notes({"RECORRIDO POR HANEUL", "H  mostrar la ayuda"}, 24, 24);
+        }
+        return;
+    }
     if (!proving.help)
     {
         ui->notes({"ZONA DE DEMOLICIÓN", "H  mostrar la ayuda"}, 24, 24);
@@ -280,6 +516,11 @@ void Application::renderProving()
 {
     std::filesystem::create_directories(options.provingShots);
     startProving();
+    if (options.maquette)
+    {
+        tourPlan();
+        return;
+    }
     spectator = true;
     auto &building = *session->physics().structure();
     struct Act
@@ -349,38 +590,41 @@ void Application::renderProving()
         {"esfuerzos", 11, {42, 13, 40}, {47, 11, 34}, {8, 9, 4}, true, legs},
         {"entero", 11, {-34, 15, 46}, {-40, 12, 42}, {0, 8, 0}, false, ring},
     };
-    // Up on the roofs of Haneul: some flights over it, and what falls into the void.
-    std::vector<Act> hall, summit, bridge, toll;
-    for (Vec3 p : {Vec3{29, 3, -124}, Vec3{35.6f, 3, -124}, Vec3{22.7f, 3, -128.3f}, Vec3{17.6f, 3, -133.4f}, Vec3{29, 3, -134.6f},
-                   Vec3{35.6f, 3, -132}, Vec3{10, 3, -128.3f}, Vec3{24, 3, -118.3f}, Vec3{22.7f, 3, -140}, Vec3{2.4f, 3, -133.4f}})
+    // Haneul: pillars, one by one.
+    std::vector<Act> one, block, tops, roof;
+    one.push_back({1.5f, {34.5f, 3, 57.6f}});
+    one.push_back({3.f, {34.5f, 3, 54.f}});
+    for (Vec3 p : {Vec3{34.5f, 3, 75}, Vec3{56.5f, 3, 75}, Vec3{34.5f, 3, 55.7f}, Vec3{56.5f, 3, 55.7f}, Vec3{10.5f, 3, 75}, Vec3{10.5f, 3, 55.7f}})
     {
-        hall.push_back({1.f + .45f * float(hall.size()), p});
+        block.push_back({1.5f + 1.2f * float(block.size() / 2), p + Vec3{1.7f, 0, 0}});
+        block.push_back({1.6f + 1.2f * float(block.size() / 2), p - Vec3{1.7f, 0, 0}});
     }
-    for (Vec3 p : {Vec3{46, 51, -27}, Vec3{36, 51, -27}, Vec3{46, 51, -37}, Vec3{36, 51, -37}, Vec3{25, 51, -27}, Vec3{46, 51, -46},
-                   Vec3{36, 51, -46}, Vec3{25, 51, -37}, Vec3{14, 51, -27}, Vec3{14, 51, -37}})
+    for (Vec3 p : {Vec3{76.3f, 74, 1.7f}, Vec3{59.5f, 74, 1.7f}, Vec3{76.3f, 74, -15.2f}, Vec3{51, 74, -28.5f}})
     {
-        summit.push_back({1.5f + .5f * float(summit.size()), p});
+        tops.push_back({1.5f + 1.2f * float(tops.size()), p});
     }
-    for (Vec3 p : {Vec3{60, 4, -46.4f}, Vec3{71, 4, -46.4f}, Vec3{82, 4, -46.4f}, Vec3{66, 8, -46.4f}})
+    for (Vec3 p : {Vec3{4, 3, -166.5f}, Vec3{25, 3, -166.5f}, Vec3{4.7f, 3, -181.5f}, Vec3{28.2f, 3, -181.5f}, Vec3{4, 3, -145.5f}, Vec3{25, 3, -145.5f}})
     {
-        bridge.push_back({1.f + .8f * float(bridge.size()), p});
+        roof.push_back({1.5f + .8f * float(roof.size()), p});
     }
-    for (Vec3 p : {Vec3{-19, 3, 91.6f}, Vec3{-7, 3, 91.6f}, Vec3{5, 3, 91.6f}, Vec3{-7, 3, 97}, Vec3{5, 3, 102.6f}, Vec3{-19, 3, 102.6f}, Vec3{-7, 3, 102.6f}})
+    std::vector<Act> hall3;
+    for (Vec3 p : {Vec3{18.75f, 3, 169.25f}, Vec3{-5.5f, 3, 169.25f}, Vec3{18.75f, 3, 190}, Vec3{-5.5f, 3, 190}})
     {
-        toll.push_back({1.f + .5f * float(toll.size()), p});
+        hall3.push_back({1.5f + 1.f * float(hall3.size()), p + Vec3{1.6f, 0, 0}});
+        hall3.push_back({1.6f + 1.f * float(hall3.size() / 2), p - Vec3{1.6f, 0, 0}});
     }
     const std::vector<Scene> heights = {
-        {"vuelo", 10, {-190, 96, 150}, {-96, 74, 84}, {10, 26, -40}, false, {}},
-        {"mercado", 7, {-66, 6, -100}, {-26, 6, -108}, {26, 7, -112}, false, {}},
-        {"jardin", 7, {-150, 8, -20}, {-122, 7, -30}, {-84, 9, -50}, false, {}},
-        {"hotel", 7, {78, 10, -26}, {86, 12, -34}, {122, 11, -62}, false, {}},
-        {"patio", 7, {57, 9, 14}, {44, 8, 20}, {-18, 7, 38}, false, {}},
-        {"puente", 8, {-52, 30, 62}, {-44, 26, 72}, {-2, 4, 108}, false, {}},
-        {"sala", 15, {64, 20, -92}, {58, 24, -98}, {18, 8, -134}, false, hall},
-        {"cima", 15, {86, 68, 0}, {74, 64, 6}, {28, 50, -44}, false, summit},
-        {"vacio", 9, {60, 12, -76}, {66, 14, -74}, {71, 2, -46}, false, bridge},
-        {"peaje", 11, {24, 12, 72}, {20, 15, 70}, {-7, 5, 97}, false, toll},
-        {"jugar", 13, {}, {}, {}, false, {}},
+        {"pilar", 12, {16, 5, 42}, {17, 5, 43}, {36, 7, 60}, false, one},
+        {"bloque", 26, {-20, 24, 128}, {-14, 20, 122}, {30, 13, 68}, false, block},
+        {"obra", 15, {112, 92, 42}, {106, 90, 40}, {62, 80, -14}, false, tops},
+        {"cristal", 18, {37, 4, -135}, {34, 5, -137}, {6, 15, -166}, false, roof},
+        // Its rooms, seen from the height of a pilot.
+        {"tiendas", 8, {-35.5f, 4, -112.5f}, {-35.5f, 4, -165}, {-36, 4.5f, -215}, false, {}},
+        {"vestibulo", 7, {48.7f, 4, 51.2f}, {34, 4, 48}, {12, 8, 32}, false, {}},
+        {"planta", 7, {-66, 13.5f, -183}, {-62, 13.5f, -191}, {-35, 11, -194}, false, {}},
+        {"taller", 7, {-2, 4, 174}, {14, 5, 176}, {42, 11, 183}, false, {}},
+        {"nave", 20, {38, 4, 206}, {35, 5, 203}, {8, 10, 176}, false, hall3},
+        {"exterior", 22, {78, 50, 246}, {70, 44, 238}, {8, 12, 178}, false, hall3},
     };
     const bool above = map->arena == Arena::Haneul, away = map->arena != Arena::Proving;
     const auto &scenes = above ? heights : away ? district : ground;
@@ -418,11 +662,11 @@ void Application::renderProving()
         auto &self = static_cast<HostSession &>(*session).simulation().state().fighters[size_t(session->localSlot())];
         if (played)
         {
-            proving.help = !above;
-            equipPilot(self, above ? Build::Medium : Build::Heavy, true);
+            proving.help = true;
+            equipPilot(self, Build::Heavy, true);
             self.motor = {};
-            self.motor.position = above ? Vec3{35.2f, 16.1f, -130} : away ? Vec3{-24, .1f, 62} : Vec3{-3, .1f, 40};
-            yaw = above ? 3.1f : away ? .9f : 0.f;
+            self.motor.position = away ? Vec3{-24, .1f, 62} : Vec3{-3, .1f, 40};
+            yaw = away ? .9f : 0.f;
             pitch = 0;
         }
         const bool climbs = !std::strcmp(scene.name, "subir") || !std::strcmp(scene.name, "seguir");
@@ -449,39 +693,7 @@ void Application::renderProving()
             {
                 detonate(acts[next++].blast);
             }
-            if (played && above)
-            {
-                // Up to the skyscraper on one cable, across its top and
-                // down to the press on another.
-                static constexpr std::array<Vec3, 7> stops = {Vec3{35, 16, -119}, Vec3{32.5f, 48, -60}, Vec3{34, 48, -56.5f}, Vec3{38.6f, 48, -51},
-                                                              Vec3{38.4f, 48, -34}, Vec3{40.6f, 48, -27.4f}, Vec3{16.5f, 24, 150}};
-                Command c;
-                c.sequence = ++sequence;
-                const Vec3 at = self.motor.position;
-                const bool foot = leg == 0 || leg == 5;
-                if (self.motor.zip < 0 && self.motor.grounded && leg + 1 < stops.size() && (stops[leg] - at).flat().length() < (foot ? 1.2f : 1.7f) &&
-                    std::abs(stops[leg].y - at.y) < 2)
-                {
-                    c.zip = foot;
-                    leg++;
-                }
-                const bool riding = self.motor.zip >= 0;
-                const Vec3 to = (riding ? leg == 1 ? Vec3{30.6f, 51, -58} : Vec3{16.5f, 27, 141} : stops[leg] + Vec3{0, 3.4f, 0}) - self.eye();
-                yaw += wrapAngle(std::atan2(to.x, -to.z) - yaw) * .13f;
-                pitch += (std::atan2(to.y, std::max(4.f, std::hypot(to.x, to.z))) - pitch) * .06f;
-                c.yaw = yaw;
-                c.pitch = pitch;
-                c.forward = int8_t(!riding && tick > 30 && leg < 6 ? 1 : 0);
-                if (c.zip)
-                {
-                    const Vec3 far = leg == 1 ? Vec3{30.6f, 48, -65} : Vec3{16.5f, 24, 141};
-                    c.yaw = std::atan2(far.x - at.x, at.z - far.z);
-                }
-                proving.script = &c;
-                step(true);
-                proving.script = nullptr;
-            }
-            else if (played)
+            if (played)
             {
                 const float s = float(tick) / 60;
                 Command c;
@@ -629,13 +841,14 @@ void Application::renderProving()
         }
         std::printf("%s: frames %d-%d, simulation %.2f ms mean, %.2f worst\n", scene.name, first, frame - 1,
                     double(sum / (scene.seconds * 60)), double(worst));
-        if (!times.empty())
+        if (times.size() > 100)
         {
+            times.erase(times.begin(), times.begin() + 2); // the map is loaded in them
             const double all = std::accumulate(times.begin(), times.end(), 0.);
             std::sort(times.begin(), times.end());
-            std::printf("  whole frame: %.1f ms mean, %.1f p99, %.1f worst, %d of %d over 16.7 ms\n",
+            std::printf("  whole frame: %.1f ms mean, %.1f p99, %.1f worst, %d of %d over 11.1 ms\n",
                         all / double(times.size()), times[times.size() * 99 / 100], times.back(),
-                        int(std::count_if(times.begin(), times.end(), [](double t) { return t > 16.7; })), int(times.size()));
+                        int(std::count_if(times.begin(), times.end(), [](double t) { return t > 1000. / 90; })), int(times.size()));
         }
         std::fflush(stdout);
         worst = sum = 0;

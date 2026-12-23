@@ -1,0 +1,1 @@
+{"name": "turbine", "levels": 3, "zone": "Cubiertas", "triangles": [1912, 1022, 400], "vertices": [2670, 1487, 692], "low": [-0.56, 0.0, -0.56], "high": [0.56, 1.585, 0.56], "materials": ["aluminium", "concrete", "plaster", "plastic"]}

@@ -1208,17 +1208,6 @@ void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> p
         }
         flush();
     }
-    if (screen.id && map.arena == Arena::Haneul)
-    {
-        batch(screen, 1.5f);
-        for (int i = 0; i < squadCount(map.arena); i++)
-        {
-            const auto stand = haneulStand(i);
-            const Vec3 side{stand.out.z, 0, -stand.out.x};
-            quad(stand.centre + stand.out * 13.5f + Vec3{0, 18.2f, 0}, side * -13.9f, {0, 4.4f, 0}, WHITE);
-        }
-        flush();
-    }
     batch(hole, 1.f);
     for (const auto &d : decals)
     {

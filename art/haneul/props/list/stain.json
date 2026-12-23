@@ -1,0 +1,1 @@
+{"name": "stain", "levels": 1, "zone": "Exterior", "triangles": [2], "vertices": [4], "low": [-1.1, 0.006, -0.55], "high": [1.1, 0.006, 0.55], "materials": ["paints"]}

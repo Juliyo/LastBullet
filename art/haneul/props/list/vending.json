@@ -1,0 +1,1 @@
+{"name": "vending", "levels": 3, "zone": "Exterior", "triangles": [3434, 2602, 170], "vertices": [3852, 4116, 340], "low": [-0.55, 0.0, -0.36], "high": [0.55, 1.925, 0.415], "materials": ["aluminium", "black_glass", "gloss", "glow", "lacquer", "names", "plastic"]}

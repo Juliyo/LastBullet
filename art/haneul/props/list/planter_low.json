@@ -1,0 +1,1 @@
+{"name": "planter_low", "levels": 3, "zone": "Exterior", "triangles": [1560, 466, 154], "vertices": [3024, 908, 308], "low": [-1.27, 0.0, -0.592], "high": [1.286, 0.868, 0.525], "materials": ["blades", "gravel", "oval", "terrazzo"]}

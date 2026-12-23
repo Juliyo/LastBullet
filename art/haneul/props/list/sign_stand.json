@@ -1,0 +1,1 @@
+{"name": "sign_stand", "levels": 3, "zone": "Exterior", "triangles": [108, 108, 44], "vertices": [180, 180, 88], "low": [-0.31, -0.003, -0.199], "high": [0.31, 0.903, 0.199], "materials": ["lacquer", "panels", "screens", "steel"]}

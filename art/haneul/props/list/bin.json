@@ -1,0 +1,1 @@
+{"name": "bin", "levels": 3, "zone": "Exterior", "triangles": [404, 276, 84], "vertices": [520, 408, 168], "low": [-0.33, 0.0, -0.2], "high": [0.33, 0.87, 0.2], "materials": ["black_glass", "lacquer", "steel"]}

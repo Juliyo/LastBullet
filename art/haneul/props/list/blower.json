@@ -1,0 +1,1 @@
+{"name": "blower", "levels": 3, "zone": "Cubiertas", "triangles": [3884, 1544, 408], "vertices": [4712, 1960, 598], "low": [-1.05, 0.0, -0.75], "high": [1.05, 2.025, 0.75], "materials": ["aluminium", "concrete", "galvanised", "lacquer", "steel"]}

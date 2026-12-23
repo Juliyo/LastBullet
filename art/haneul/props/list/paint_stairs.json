@@ -1,0 +1,1 @@
+{"name": "paint_stairs", "levels": 1, "zone": "Exterior", "triangles": [2], "vertices": [4], "low": [-0.9, 0.006, -0.9], "high": [0.9, 0.006, 0.9], "materials": ["paints"]}

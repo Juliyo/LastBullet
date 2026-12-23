@@ -1,0 +1,1 @@
+{"name": "drum", "levels": 3, "zone": "Interiores", "triangles": [964, 500, 284], "vertices": [1066, 620, 400], "low": [-0.297, 0.0, -0.297], "high": [0.297, 0.886, 0.297], "materials": ["chipped", "steel"]}

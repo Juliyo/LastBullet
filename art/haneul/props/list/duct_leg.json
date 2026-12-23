@@ -1,0 +1,1 @@
+{"name": "duct_leg", "levels": 3, "zone": "Cubiertas", "triangles": [448, 320, 96], "vertices": [560, 456, 192], "low": [-0.1, 0.0, -0.56], "high": [0.1, 0.645, 0.56], "materials": ["galvanised", "rubber"]}

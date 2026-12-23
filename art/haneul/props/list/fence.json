@@ -1,0 +1,1 @@
+{"name": "fence", "levels": 3, "zone": "Obra", "triangles": [748, 392, 280], "vertices": [1040, 674, 530], "low": [-0.97, 0.0, -0.28], "high": [0.97, 1.105, 0.28], "materials": ["aluminium", "labels", "lacquer", "rubber"]}

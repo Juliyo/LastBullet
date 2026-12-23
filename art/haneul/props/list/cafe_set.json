@@ -1,0 +1,1 @@
+{"name": "cafe_set", "levels": 3, "zone": "Interiores", "triangles": [1196, 660, 350], "vertices": [1384, 930, 601], "low": [-0.751, -0.002, -0.34], "high": [0.751, 0.89, 0.34], "materials": ["gloss", "lacquer", "oak"]}

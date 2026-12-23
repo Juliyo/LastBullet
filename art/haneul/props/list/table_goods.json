@@ -1,0 +1,1 @@
+{"name": "table_goods", "levels": 3, "zone": "Interiores", "triangles": [3268, 2644, 96], "vertices": [4159, 3861, 192], "low": [-0.81, 0.0, -0.38], "high": [0.81, 1.088, 0.38], "materials": ["fabric", "gloss", "lacquer", "oak", "plastic"]}

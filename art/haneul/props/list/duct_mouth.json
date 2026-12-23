@@ -1,0 +1,1 @@
+{"name": "duct_mouth", "levels": 3, "zone": "Cubiertas", "triangles": [428, 428, 132], "vertices": [708, 708, 264], "low": [-0.4, -0.02, -0.55], "high": [0.62, 1.04, 0.55], "materials": ["aluminium", "galvanised", "plastic"]}

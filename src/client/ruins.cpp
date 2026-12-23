@@ -102,6 +102,10 @@ Vec3 jag(Vec3 p)
 // or those that only a break uncovers.
 void carve(const Structure::Chunk &chunk, const Slab &slab, int i, bool inside, Sculptor &solid, Sculptor &glass)
 {
+    if (slab.hidden)
+    {
+        return; // see Props
+    }
     const Vec3 n = slab.u.cross(slab.v);
     const int raw = kRawKind + int(slab.stuff);
     const bool pane = slab.stuff == Stuff::Glass;
@@ -154,7 +158,7 @@ void carve(const Structure::Chunk &chunk, const Slab &slab, int i, bool inside, 
         if (!a.cut || rough == 0)
         {
             out.quad(at(a.x, a.y, 0), at(b.x, b.y, 0), at(b.x, b.y, slab.depth), at(a.x, a.y, slab.depth), i,
-                     a.cut || slab.rim == Finish::Raw ? raw : int(slab.rim), shade);
+                     a.cut || (slab.rim == Finish::Raw && slab.tone < 16) ? raw : int(slab.rim), shade);
             continue;
         }
         // Across a break the face is not flat either.

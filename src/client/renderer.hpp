@@ -4,6 +4,8 @@
 // bloom and a tone mapping / anti-aliasing composite.
 #include "client/assets.hpp"
 #include "client/city.hpp"
+#include "client/daylight.hpp"
+#include "client/props.hpp"
 #include "client/effects.hpp"
 #include "client/equipment.hpp"
 #include "client/motion.hpp"
@@ -50,23 +52,12 @@ inline const char* cityFolder(const Frame& frame)
         : "art/distrito/";
 }
 
-// The stands of Haneul, one behind the place where each squad starts.
-struct StandPlace
-{
-    Vec3 centre, out; // the foot of the first row, and away from the arena
-};
-inline StandPlace haneulStand(int squad)
-{
-    constexpr StandPlace places[]{{{-8, 0, -197}, {0, 0, -1}}, {{161, 0, -132}, {1, 0, 0}}, {{-2, 0, 209}, {0, 0, 1}}, {{-165, 0, -42}, {-1, 0, 0}}};
-    return places[squad & 3];
-}
-
 // Where the pilot of the main menu stands in each arena.
 inline Vec3 heroStand(Arena arena)
 {
     return arena == Arena::Alameda   ? Vec3{17.f, 16.01f, 103.f}
            : arena == Arena::Distrito ? Vec3{5.6f, 16.01f, 44.2f}
-           : arena == Arena::Haneul  ? Vec3{8.f, 56.01f, -48.f}
+           : arena == Arena::Haneul  ? Vec3{-129.5f, .01f, -22.2f}
            : arena == Arena::Vertice ? Vec3{-1.2f, 32.01f, 2.4f}
                                      : Vec3{48.7f, 3.67f, -20.1f};
 }
@@ -145,7 +136,12 @@ class Renderer
     };
 
     std::filesystem::path root;
-    Shader lit{}, depth{}, sprite{}, skyShader{}, down{}, up{}, composite{}, ssao{}, ssaoBlur{}, luminance{}, ssr{}, xray{};
+    Shader lit{}, depth{}, sprite{}, skyShader{}, down{}, up{}, composite{}, ssao{}, ssaoBlur{}, luminance{}, ssr{}, xray{}, day{}, daySky{};
+    int daySurface = -1;
+    std::unique_ptr<Props> furnishing;
+    int dayInstanced = -1;
+    std::unique_ptr<DayScene> haneul; // its textures and its light
+    bool byDay = false;               // this frame is lit by them
     std::unique_ptr<TextureCache> textures;
     std::unique_ptr<MaterialCatalog> catalog;
     std::unique_ptr<ModelLibrary> models;
@@ -174,6 +170,8 @@ class Renderer
     // The station never moves: its sun depth is drawn once and copied each frame.
     unsigned staticShadowFbo = 0;
     Texture staticShadowColor{}, staticShadowDepth{};
+    unsigned nearShadowFbo = 0; // around the player, in Haneul
+    Texture nearShadowColor{}, nearShadowDepth{};
     const MapData *staticShadowMap = nullptr;
     int cutCables = 0; // when the static shadows were drawn
     struct Dressed
@@ -198,7 +196,9 @@ class Renderer
     RenderTexture ao{}, aoBlurred{}; // half resolution ambient occlusion
     RenderTexture reflected{};       // half resolution deck reflections
     RenderTexture lum{};             // 1x1 adapted luminance
-    int quality = 2, width = 0, height = 0, resolution = 0;
+    int quality = 2, width = 0, height = 0, resolution = 0, sized = -1;
+    unsigned samples = 0; // the same scene with several samples to the pixel
+    std::array<unsigned, 2> sampleBuffers{};
     Matrix lightVP{};
     std::vector<Pad> pads;
     Ferry ferry;
@@ -288,6 +288,7 @@ class Renderer
     void drawCore(Shader shader);
     void drawFittings(Shader shader);
     bool visible(Vector4 sphere) const;
+    void aimCulling();
     void drawCity(const Frame &f, Shader shader, bool shadowPass, Layer layer);
     void placeObjectives(const Frame &f);
     void drawLoot(const Frame &f, Shader shader);

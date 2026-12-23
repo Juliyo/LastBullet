@@ -1,0 +1,1 @@
+{"name": "bakery", "levels": 3, "zone": "Interiores", "triangles": [2344, 1248, 424], "vertices": [2252, 1728, 644], "low": [-1.0, 0.0, -0.285], "high": [1.0, 0.9, 0.285], "materials": ["glow", "lacquer", "oak", "plaster", "steel"]}

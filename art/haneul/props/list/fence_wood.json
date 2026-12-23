@@ -1,0 +1,1 @@
+{"name": "fence_wood", "levels": 3, "zone": "Exterior", "triangles": [964, 836, 228], "vertices": [1278, 1180, 456], "low": [-0.945, 0.0, -0.065], "high": [0.945, 1.13, 0.065], "materials": ["lacquer", "oak"]}

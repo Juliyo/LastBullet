@@ -27,10 +27,25 @@ Color squadColor(int squad)
 {
     return kColors[heist::skins[size_t(squad)]];
 }
-// Floors of 8 m with a plan each; zero for a single one.
+// Floors with a plan each; zero for a single one.
 int floorsOf(const MapData &map)
 {
     return map.arena == Arena::Alameda ? 6 : map.arena == Arena::Vertice ? 5 : map.arena == Arena::Distrito ? 6 : map.arena == Arena::Haneul ? 8 : 0;
+}
+// How high each one is: every 8 units, but on the roofs of Haneul.
+float floorHeight(const MapData &map, int floor)
+{
+    constexpr float haneul[8] = {0, 9.5f, 19, 28.5f, 38, 71, 80.5f, 90};
+    return map.arena == Arena::Haneul ? haneul[std::clamp(floor, 0, 7)] : float(floor) * 8;
+}
+int floorAt(const MapData &map, float y)
+{
+    int best = 0;
+    for (int i = 1; i < floorsOf(map); i++)
+    {
+        best = std::abs(floorHeight(map, i) - y) < std::abs(floorHeight(map, best) - y) ? i : best;
+    }
+    return best;
 }
 constexpr const char *kDifficulties[] = {"Fácil", "Media", "Difícil", "Pesadilla"};
 // Weapon icons inside LastBulletHUD2.png (pistol, assault, sniper, rocket launcher).
@@ -1120,8 +1135,8 @@ Texture floorPlan(const MapData &map, int deck)
 {
     constexpr int n = 384;
     const bool vertical = floorsOf(map) > 0;
-    float lower = vertical ? (deck - 1) * 8.f - 4.1f : -6.f;
-    float upper = vertical ? (deck - 1) * 8.f + 4.1f : 5.34f;
+    float lower = vertical ? floorHeight(map, deck - 1) - 4.1f : -6.f;
+    float upper = vertical ? floorHeight(map, deck - 1) + 4.1f : 5.34f;
     float cut = vertical ? upper : 6.35f;
     const auto &bounds = map.bounds;
     float span = std::max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
@@ -1314,7 +1329,7 @@ void minimap(Canvas &c, const HudInfo &h, Texture plan, int deck)
         for (size_t k = 0; k < map.transits.size(); k++)
         {
             const auto &t = map.transits[k];
-            if (std::abs(t.entrance.y - (deck - 1) * 8.f) > 4.f || (h.physics && h.physics->severed(int(k))))
+            if (std::abs(t.entrance.y - floorHeight(map, deck - 1)) > 4.f || (h.physics && h.physics->severed(int(k))))
             {
                 continue;
             }
@@ -1339,7 +1354,7 @@ void minimap(Canvas &c, const HudInfo &h, Texture plan, int deck)
     for (size_t n = 0; n < map.pickups.size() && n < h.state->pickups.size(); n++)
     {
         const auto &spot = map.pickups[n];
-        if (deck && std::abs(spot.position.y - (deck - 1) * 8.f) > 4.f)
+        if (deck && std::abs(spot.position.y - floorHeight(map, deck - 1)) > 4.f)
         {
             continue;
         }
@@ -1368,7 +1383,7 @@ void minimap(Canvas &c, const HudInfo &h, Texture plan, int deck)
         const auto &core = h.state->match.core;
         Vec3 where = corePosition(*h.state);
         Vector2 centre = edge(to(where));
-        bool here = !deck || std::abs(where.y - (deck - 1) * 8.f) <= 4.f;
+        bool here = !deck || std::abs(where.y - floorHeight(map, deck - 1)) <= 4.f;
         Color tone = Fade(gfx::coreColor(core.heatRatio()), core.status == CoreStatus::Charging ? .5f : 1.f);
         float k = h.time * 1.1f - std::floor(h.time * 1.1f);
         DrawRing(centre, 4 + 8 * k, 5.4f + 8 * k, 0, 360, 24, Fade(tone, (1 - k) * .8f));
@@ -2297,10 +2312,10 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
         if (minimapVisible && !h->scoped && h->state->match.phase != Phase::Intermission && !IsKeyDown(KEY_TAB))
         {
             int deck = 0;
-            if (int floors = floorsOf(*h->map))
+            if (floorsOf(*h->map))
             {
                 auto &player = h->state->fighters[size_t(h->local)];
-                deck = 1 + std::clamp(int(std::round(player.motor.position.y / 8)), 0, floors - 1);
+                deck = 1 + floorAt(*h->map, player.motor.position.y);
             }
             const size_t first = h->map->arena == Arena::Haneul ? 18 : h->map->arena == Arena::Alameda ? 11 : h->map->arena == Arena::Distrito ? 5 : 0;
             auto &plan = plans[first + size_t(deck)];

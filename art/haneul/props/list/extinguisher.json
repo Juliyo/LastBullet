@@ -1,0 +1,1 @@
+{"name": "extinguisher", "levels": 3, "zone": "Exterior", "triangles": [810, 438, 174], "vertices": [953, 587, 304], "low": [-0.25, 0.32, -0.0], "high": [0.25, 1.57, 0.229], "materials": ["aluminium", "chrome", "gloss", "labels", "plastic", "rubber", "steel"]}

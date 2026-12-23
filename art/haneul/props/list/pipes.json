@@ -1,0 +1,1 @@
+{"name": "pipes", "levels": 3, "zone": "Cubiertas", "triangles": [2152, 304, 140], "vertices": [2568, 478, 264], "low": [-1.5, 0.0, -0.5], "high": [1.5, 0.309, 0.5], "materials": ["aluminium", "galvanised", "lacquer", "rubber"]}

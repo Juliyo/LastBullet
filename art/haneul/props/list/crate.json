@@ -1,0 +1,1 @@
+{"name": "crate", "levels": 3, "zone": "Interiores", "triangles": [1568, 928, 256], "vertices": [2560, 1360, 512], "low": [-0.625, 0.0, -0.625], "high": [0.625, 1.24, 0.625], "materials": ["boards", "labels", "plywood", "steel"]}

@@ -1,0 +1,1229 @@
+{
+ "materials": [
+  {
+   "name": "concrete",
+   "layer": 0,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    1,
+    0.05
+   ],
+   "relief": 1,
+   "loose": 1,
+   "strength": 1.0
+  },
+  {
+   "name": "cast",
+   "layer": 1,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    1,
+    0
+   ],
+   "relief": 1,
+   "loose": 1,
+   "strength": 0.8
+  },
+  {
+   "name": "board",
+   "layer": 2,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    1,
+    0
+   ],
+   "relief": 1.2,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "plaster",
+   "layer": 3,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    0.9,
+    0
+   ],
+   "relief": 0.8,
+   "loose": 1,
+   "strength": 1.0
+  },
+  {
+   "name": "wall",
+   "layer": 4,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    0.9,
+    0
+   ],
+   "relief": 0.6,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "screed",
+   "layer": 5,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    1,
+    0.05
+   ],
+   "relief": 0.8,
+   "loose": 1,
+   "strength": 1.0
+  },
+  {
+   "name": "coating",
+   "layer": 6,
+   "scale": 1.6,
+   "metal": 0,
+   "rough": [
+    0.75,
+    0
+   ],
+   "relief": 0.8,
+   "loose": 1,
+   "strength": 0.34
+  },
+  {
+   "name": "granite",
+   "layer": 7,
+   "scale": 1.35,
+   "metal": 0,
+   "rough": [
+    0.72,
+    0
+   ],
+   "relief": 0.8,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "paving",
+   "layer": 8,
+   "scale": 1.2,
+   "metal": 0,
+   "rough": [
+    0.95,
+    0
+   ],
+   "relief": 1,
+   "loose": 0,
+   "strength": 0.7
+  },
+  {
+   "name": "terrazzo",
+   "layer": 9,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    1,
+    0.08
+   ],
+   "relief": 0.5,
+   "loose": 1,
+   "strength": 0.8
+  },
+  {
+   "name": "tiles",
+   "layer": 10,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    0.8,
+    0
+   ],
+   "relief": 1,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "ceiling",
+   "layer": 11,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    1,
+    0.1
+   ],
+   "relief": 1,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "cladding",
+   "layer": 12,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    0.6,
+    0
+   ],
+   "relief": 1,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "sheet",
+   "layer": 13,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    1,
+    0
+   ],
+   "relief": 1,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "corrugated",
+   "layer": 14,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    1,
+    0.05
+   ],
+   "relief": 1,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "panel",
+   "layer": 15,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    1,
+    0.12
+   ],
+   "relief": 0.6,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "steel",
+   "layer": 16,
+   "scale": 1,
+   "metal": 1,
+   "rough": [
+    1,
+    0
+   ],
+   "relief": 1,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "chequer",
+   "layer": 17,
+   "scale": 1.5,
+   "metal": 1,
+   "rough": [
+    0.8,
+    0
+   ],
+   "relief": 1,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "rust",
+   "layer": 18,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    1,
+    0
+   ],
+   "relief": 1,
+   "loose": 1,
+   "strength": 1.0
+  },
+  {
+   "name": "chipped",
+   "layer": 19,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    1,
+    0.22
+   ],
+   "relief": 0.8,
+   "loose": 1,
+   "strength": 0.8
+  },
+  {
+   "name": "oak",
+   "layer": 20,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    0.9,
+    0
+   ],
+   "relief": 0.6,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "boards",
+   "layer": 21,
+   "scale": 1.1,
+   "metal": 0,
+   "rough": [
+    1,
+    0.05
+   ],
+   "relief": 0.8,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "deck",
+   "layer": 22,
+   "scale": 1.1,
+   "metal": 0,
+   "rough": [
+    1,
+    0.12
+   ],
+   "relief": 1,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "plywood",
+   "layer": 23,
+   "scale": 2.4,
+   "metal": 0,
+   "rough": [
+    0.9,
+    0
+   ],
+   "relief": 0.7,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "osb",
+   "layer": 24,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    1,
+    0
+   ],
+   "relief": 1,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "brick",
+   "layer": 25,
+   "scale": 0.9,
+   "metal": 0,
+   "rough": [
+    1,
+    0
+   ],
+   "relief": 1.2,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "broken",
+   "layer": 26,
+   "scale": 1.6,
+   "metal": 0,
+   "rough": [
+    1,
+    0.05
+   ],
+   "relief": 1.3,
+   "loose": 1,
+   "strength": 1.0
+  },
+  {
+   "name": "rooftiles",
+   "layer": 27,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    1,
+    0
+   ],
+   "relief": 1.3,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "fabric",
+   "layer": 28,
+   "scale": 1.6,
+   "metal": 0,
+   "rough": [
+    1,
+    0
+   ],
+   "relief": 1,
+   "loose": 1,
+   "strength": 1.0
+  },
+  {
+   "name": "vinyl",
+   "layer": 29,
+   "scale": 1.2,
+   "metal": 0,
+   "rough": [
+    0.9,
+    0
+   ],
+   "relief": 0.6,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "rubber",
+   "layer": 30,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    0.8,
+    0
+   ],
+   "relief": 1,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "gravel",
+   "layer": 31,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    1,
+    0.2
+   ],
+   "relief": 1.2,
+   "loose": 1,
+   "strength": 1.0
+  },
+  {
+   "name": "grass",
+   "layer": 32,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    1,
+    0.1
+   ],
+   "relief": 1,
+   "loose": 1,
+   "strength": 1.0
+  },
+  {
+   "name": "bark",
+   "layer": 33,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    1,
+    0
+   ],
+   "relief": 1.2,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "lacquer",
+   "layer": 4,
+   "scale": 0.7,
+   "metal": 0,
+   "rough": [
+    0.62,
+    0
+   ],
+   "relief": 0.45,
+   "loose": 0,
+   "strength": 0.5
+  },
+  {
+   "name": "aluminium",
+   "layer": 16,
+   "scale": 0.8,
+   "metal": 1,
+   "rough": [
+    0.8,
+    0
+   ],
+   "relief": 0.7,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "galvanised",
+   "layer": 18,
+   "scale": 0.55,
+   "metal": 1,
+   "rough": [
+    0.35,
+    0.2
+   ],
+   "relief": 0.25,
+   "loose": 0,
+   "strength": 0.3
+  },
+  {
+   "name": "plastic",
+   "layer": 4,
+   "scale": 0.5,
+   "metal": 0,
+   "rough": [
+    0.7,
+    0
+   ],
+   "relief": 0.5,
+   "loose": 0,
+   "strength": 0.35
+  },
+  {
+   "name": "gloss",
+   "layer": 4,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    0.22,
+    0
+   ],
+   "relief": 0.2,
+   "loose": 0,
+   "strength": 0.4
+  },
+  {
+   "name": "chrome",
+   "layer": 16,
+   "scale": 1,
+   "metal": 1,
+   "rough": [
+    0.25,
+    0
+   ],
+   "relief": 0.3,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "black_glass",
+   "layer": 4,
+   "scale": 2,
+   "metal": 0,
+   "rough": [
+    0.06,
+    0.02
+   ],
+   "relief": 0.05,
+   "loose": 0,
+   "strength": 0.3
+  },
+  {
+   "name": "glow",
+   "layer": 4,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    0.8,
+    0
+   ],
+   "relief": 0,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "sign",
+   "layer": 4,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    0.6,
+    0
+   ],
+   "relief": 0.3,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "detail",
+   "layer": 4,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    0.6,
+    0
+   ],
+   "relief": 1,
+   "loose": 0,
+   "strength": 1.0
+  },
+  {
+   "name": "water",
+   "layer": 4,
+   "scale": 4,
+   "metal": 0,
+   "rough": [
+    0.05,
+    0
+   ],
+   "relief": 0.3,
+   "loose": 0,
+   "strength": 1.0
+  }
+ ],
+ "looks": [
+  {
+   "name": "galerias",
+   "pattern": 0,
+   "accent": "1c9fb2",
+   "finishes": [
+    [
+     0,
+     "a6a39d"
+    ],
+    [
+     1,
+     "d6dad6"
+    ],
+    [
+     7,
+     "6d7274"
+    ],
+    [
+     4,
+     "e4e4df"
+    ],
+    [
+     9,
+     "d3d0c8"
+    ],
+    [
+     21,
+     "aa9478"
+    ],
+    [
+     11,
+     "e6e6e2"
+    ],
+    [
+     6,
+     "8fb5a0"
+    ],
+    [
+     40,
+     "27343b"
+    ],
+    [
+     34,
+     "5b6368"
+    ],
+    [
+     23,
+     "b98f5f"
+    ]
+   ]
+  },
+  {
+   "name": "invernadero",
+   "pattern": 0,
+   "accent": "1c9fb2",
+   "finishes": [
+    [
+     0,
+     "a6a39d"
+    ],
+    [
+     15,
+     "dfe3e3"
+    ],
+    [
+     7,
+     "6d7274"
+    ],
+    [
+     4,
+     "e8e9e6"
+    ],
+    [
+     9,
+     "d6d3ca"
+    ],
+    [
+     21,
+     "aa9478"
+    ],
+    [
+     11,
+     "e6e6e2"
+    ],
+    [
+     5,
+     "b4b8b5"
+    ],
+    [
+     40,
+     "27343b"
+    ],
+    [
+     34,
+     "dfe3e2"
+    ],
+    [
+     23,
+     "b98f5f"
+    ]
+   ]
+  },
+  {
+   "name": "viviendas",
+   "pattern": 1,
+   "accent": "b4543c",
+   "finishes": [
+    [
+     0,
+     "a6a39d"
+    ],
+    [
+     3,
+     "d9cdb8"
+    ],
+    [
+     25,
+     "9a5a45"
+    ],
+    [
+     4,
+     "ddd6c8"
+    ],
+    [
+     21,
+     "ac9678"
+    ],
+    [
+     21,
+     "aa9478"
+    ],
+    [
+     11,
+     "e6e6e2"
+    ],
+    [
+     6,
+     "8fb5a0"
+    ],
+    [
+     40,
+     "27343b"
+    ],
+    [
+     34,
+     "5b6368"
+    ],
+    [
+     23,
+     "b98f5f"
+    ]
+   ]
+  },
+  {
+   "name": "hanok",
+   "pattern": 3,
+   "accent": "74503a",
+   "finishes": [
+    [
+     0,
+     "a6a39d"
+    ],
+    [
+     3,
+     "e2dccd"
+    ],
+    [
+     20,
+     "664a38"
+    ],
+    [
+     3,
+     "ded7c6"
+    ],
+    [
+     22,
+     "a08468"
+    ],
+    [
+     21,
+     "aa9478"
+    ],
+    [
+     20,
+     "80634c"
+    ],
+    [
+     22,
+     "8c7a68"
+    ],
+    [
+     40,
+     "27343b"
+    ],
+    [
+     34,
+     "3b3833"
+    ],
+    [
+     23,
+     "b98f5f"
+    ]
+   ]
+  },
+  {
+   "name": "datos",
+   "pattern": 2,
+   "accent": "d8a312",
+   "finishes": [
+    [
+     0,
+     "a6a39d"
+    ],
+    [
+     12,
+     "596067"
+    ],
+    [
+     15,
+     "39424a"
+    ],
+    [
+     4,
+     "c3ccd2"
+    ],
+    [
+     30,
+     "5c666d"
+    ],
+    [
+     21,
+     "aa9478"
+    ],
+    [
+     11,
+     "e6e6e2"
+    ],
+    [
+     5,
+     "a3a7a5"
+    ],
+    [
+     40,
+     "27343b"
+    ],
+    [
+     34,
+     "2f3a44"
+    ],
+    [
+     23,
+     "b98f5f"
+    ]
+   ]
+  },
+  {
+   "name": "casetas",
+   "pattern": 4,
+   "accent": "d8a312",
+   "finishes": [
+    [
+     0,
+     "a6a39d"
+    ],
+    [
+     13,
+     "d4d7d3"
+    ],
+    [
+     13,
+     "c9ccc8"
+    ],
+    [
+     23,
+     "b8a184"
+    ],
+    [
+     17,
+     "8c9196"
+    ],
+    [
+     21,
+     "aa9478"
+    ],
+    [
+     11,
+     "e6e6e2"
+    ],
+    [
+     13,
+     "9aa19f"
+    ],
+    [
+     40,
+     "27343b"
+    ],
+    [
+     34,
+     "5b6368"
+    ],
+    [
+     23,
+     "b98f5f"
+    ]
+   ]
+  },
+  {
+   "name": "clinica",
+   "pattern": 0,
+   "accent": "1560a0",
+   "finishes": [
+    [
+     0,
+     "a6a39d"
+    ],
+    [
+     1,
+     "dce2e2"
+    ],
+    [
+     10,
+     "e0e6e6"
+    ],
+    [
+     4,
+     "e3e9e8"
+    ],
+    [
+     10,
+     "c9d6d3"
+    ],
+    [
+     21,
+     "aa9478"
+    ],
+    [
+     11,
+     "e6e6e2"
+    ],
+    [
+     6,
+     "8fb5a0"
+    ],
+    [
+     40,
+     "27343b"
+    ],
+    [
+     34,
+     "5b6368"
+    ],
+    [
+     23,
+     "b98f5f"
+    ]
+   ]
+  },
+  {
+   "name": "anexo",
+   "pattern": 0,
+   "accent": "1560a0",
+   "finishes": [
+    [
+     0,
+     "a6a39d"
+    ],
+    [
+     15,
+     "8fb9cc"
+    ],
+    [
+     1,
+     "b9c0c0"
+    ],
+    [
+     4,
+     "dfe5e4"
+    ],
+    [
+     0,
+     "a5a8a6"
+    ],
+    [
+     21,
+     "aa9478"
+    ],
+    [
+     11,
+     "e6e6e2"
+    ],
+    [
+     5,
+     "b0b4b1"
+    ],
+    [
+     40,
+     "27343b"
+    ],
+    [
+     34,
+     "5b6368"
+    ],
+    [
+     23,
+     "b98f5f"
+    ]
+   ]
+  },
+  {
+   "name": "taller",
+   "pattern": 6,
+   "accent": "d4552a",
+   "finishes": [
+    [
+     0,
+     "a6a39d"
+    ],
+    [
+     2,
+     "b5b1a8"
+    ],
+    [
+     0,
+     "8b8983"
+    ],
+    [
+     1,
+     "c9c6bd"
+    ],
+    [
+     0,
+     "9a9890"
+    ],
+    [
+     21,
+     "aa9478"
+    ],
+    [
+     2,
+     "a7a49c"
+    ],
+    [
+     6,
+     "8fb5a0"
+    ],
+    [
+     40,
+     "27343b"
+    ],
+    [
+     34,
+     "5b6368"
+    ],
+    [
+     23,
+     "b98f5f"
+    ]
+   ]
+  },
+  {
+   "name": "cafe",
+   "pattern": 5,
+   "accent": "d4552a",
+   "finishes": [
+    [
+     0,
+     "a6a39d"
+    ],
+    [
+     25,
+     "b98d72"
+    ],
+    [
+     7,
+     "55534f"
+    ],
+    [
+     3,
+     "e1d8c8"
+    ],
+    [
+     20,
+     "a48c70"
+    ],
+    [
+     21,
+     "aa9478"
+    ],
+    [
+     11,
+     "e6e6e2"
+    ],
+    [
+     6,
+     "8fb5a0"
+    ],
+    [
+     40,
+     "27343b"
+    ],
+    [
+     34,
+     "5b6368"
+    ],
+    [
+     23,
+     "b98f5f"
+    ]
+   ]
+  },
+  {
+   "name": "obra",
+   "pattern": 6,
+   "accent": "dcae12",
+   "finishes": [
+    [
+     0,
+     "a6a39d"
+    ],
+    [
+     2,
+     "aaa79f"
+    ],
+    [
+     0,
+     "9b9891"
+    ],
+    [
+     2,
+     "a8a59d"
+    ],
+    [
+     0,
+     "9c9a93"
+    ],
+    [
+     21,
+     "aa9478"
+    ],
+    [
+     2,
+     "a19e96"
+    ],
+    [
+     0,
+     "a09d96"
+    ],
+    [
+     40,
+     "27343b"
+    ],
+    [
+     34,
+     "5b6368"
+    ],
+    [
+     23,
+     "b98f5f"
+    ]
+   ]
+  },
+  {
+   "name": "pasarela",
+   "pattern": 6,
+   "accent": "1c9fb2",
+   "finishes": [
+    [
+     0,
+     "a6a39d"
+    ],
+    [
+     34,
+     "d5d9d8"
+    ],
+    [
+     34,
+     "5d666b"
+    ],
+    [
+     34,
+     "d5d9d8"
+    ],
+    [
+     22,
+     "a08468"
+    ],
+    [
+     21,
+     "aa9478"
+    ],
+    [
+     11,
+     "e6e6e2"
+    ],
+    [
+     17,
+     "9aa0a3"
+    ],
+    [
+     40,
+     "27343b"
+    ],
+    [
+     34,
+     "5b6368"
+    ],
+    [
+     23,
+     "b98f5f"
+    ]
+   ]
+  }
+ ],
+ "stuff": [
+  [
+   26,
+   "a8a49c"
+  ],
+  [
+   25,
+   "9c5a44"
+  ],
+  [
+   3,
+   "d2cec4"
+  ],
+  [
+   40,
+   "6f8f96"
+  ],
+  [
+   16,
+   "6e7479"
+  ],
+  [
+   23,
+   "a37c50"
+  ]
+ ]
+}

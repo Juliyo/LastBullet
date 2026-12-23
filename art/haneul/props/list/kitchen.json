@@ -1,0 +1,1 @@
+{"name": "kitchen", "levels": 3, "zone": "Interiores", "triangles": [1596, 1068, 340], "vertices": [1918, 1464, 628], "low": [-0.715, 0.0, -0.335], "high": [0.715, 1.083, 0.356], "materials": ["black_glass", "chrome", "granite", "lacquer", "steel"]}

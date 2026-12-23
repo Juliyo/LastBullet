@@ -1,0 +1,1 @@
+{"name": "tank", "levels": 3, "zone": "Cubiertas", "triangles": [3952, 2176, 1202], "vertices": [4291, 2535, 1563], "low": [-0.875, 0.0, -0.82], "high": [1.35, 2.45, 0.82], "materials": ["chequer", "galvanised", "lacquer", "plastic"]}

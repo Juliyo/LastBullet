@@ -1,0 +1,1 @@
+{"name": "reception", "levels": 3, "zone": "Interiores", "triangles": [790, 470, 150], "vertices": [972, 701, 300], "low": [-1.05, 0.0, -0.165], "high": [1.05, 1.4, 0.174], "materials": ["glow", "lacquer", "oak", "panels", "plastic", "screens"]}

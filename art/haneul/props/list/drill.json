@@ -1,0 +1,1 @@
+{"name": "drill", "levels": 3, "zone": "Interiores", "triangles": [1188, 652, 196], "vertices": [1344, 974, 372], "low": [-0.21, 0.0, -0.428], "high": [0.21, 1.72, 0.36], "materials": ["chrome", "lacquer", "plastic", "steel"]}

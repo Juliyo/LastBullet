@@ -28,14 +28,15 @@ y bots, o nueve en Atraco. [LEEME.txt](LEEME.txt) incluye los controles y los pr
   un mercado de dos pisos con una obra en la azotea, puentes, tirolinas,
   impulsores, una torre central y calles con coches y jardineras. Los
   tabiques marcados en rojo se rompen a tiros o de un cohete.
-- **Haneul** es un grupo de azoteas asimétricas sobre un mar de nubes, a plena
-  luz del día, para cuatro escuadras: mercado, jardines, parque con hotel, patio
-  de carga e imprenta. En medio sobresale un rascacielos en obras del que solo se
-  juegan las dos plantas más altas, a las que se sube en tirolina. Otros
-  rascacielos cortan la vista entre las zonas. Todo se derrumba salvo las
-  azoteas y los puentes del suelo; lo que cae por los huecos se pierde.
+- **Haneul** es un barrio de azoteas de 170 por 200 metros en una gran ciudad
+  coreana inventada, a media mañana, para cuatro escuadras: galerías comerciales
+  con un patio de cristal al norte, viviendas y jardín al oeste, un centro de
+  datos al este, una clínica y su anexo en medio, y un taller con cafetería al
+  sur. En el centro sobresale un rascacielos en obras del que solo se juegan las
+  dos plantas más altas, a las que se sube en tirolina. Todo se derrumba salvo
+  las cubiertas del suelo; lo que cae por los huecos se pierde.
 - En **Atraco** juegan escuadras de tres: tres en Distrito y cuatro en Haneul. Hay dos botines
-  a la vez, **A** y **B**, en 18 cajas fuertes (20 en Haneul) repartidas a todas las alturas.
+  a la vez, **A** y **B**, en 18 cajas fuertes (29 en Haneul) repartidas a todas las alturas.
   Abre la caja con **E**, lleva el botín a una de sus dos estaciones y
   defiende la transferencia durante 35 segundos. Las rivales pueden robarla
   con E y cobrarla en tu lugar. Cada transferencia vale 10.000 $ y cada
@@ -181,8 +182,14 @@ regenerarlos con Blender 4.5 desde la raíz del proyecto
 blender -b --factory-startup --python-exit-code 1 --python tools/build_props.py
 blender -b --factory-startup --python-exit-code 1 --python tools/build_vertice.py
 blender -b --factory-startup --python-exit-code 1 --python tools/build_distrito.py
-blender -b --factory-startup --python-exit-code 1 --python tools/build_haneul.py
+blender -b --factory-startup --python-exit-code 1 --python tools/build_figure.py
 ```
+
+Haneul se rehace entero con `.\scripts\export-haneul.ps1`: los edificios salen de
+`tools/azoteas_layout.py`, los props de `tools/haneul/` y su colocación, de
+`tools/haneul/dress.py`. Con `-Blend` guarda además `build/Haneul.blend`, con los
+props por colecciones. La guía de estilo, las licencias, las decisiones y las
+limitaciones están en `docs/haneul/`.
 
 Las escenas editables se guardan en `build/Landing.blend`,
 `build/Vertice.blend` y `build/Distrito.blend`. Los planos de Vértice y

@@ -1,0 +1,1 @@
+{"name": "vitrine", "levels": 3, "zone": "Interiores", "triangles": [2004, 1460, 240], "vertices": [2444, 2166, 480], "low": [-1.285, 0.0, -0.25], "high": [1.285, 1.109, 0.215], "materials": ["black_glass", "chrome", "fabric", "gloss", "glow", "lacquer", "plastic", "steel"]}

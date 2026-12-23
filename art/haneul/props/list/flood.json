@@ -1,0 +1,1 @@
+{"name": "flood", "levels": 3, "zone": "Obra", "triangles": [364, 212, 112], "vertices": [470, 362, 222], "low": [-0.485, -0.002, -0.562], "high": [0.498, 2.106, 0.301], "materials": ["glow", "lacquer", "steel"]}

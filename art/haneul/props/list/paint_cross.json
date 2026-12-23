@@ -1,0 +1,1 @@
+{"name": "paint_cross", "levels": 1, "zone": "Exterior", "triangles": [2], "vertices": [4], "low": [-2.4, 0.006, -1.2], "high": [2.4, 0.006, 1.2], "materials": ["paints"]}

@@ -521,7 +521,14 @@ void Bot::followHeist()
         else if (pathFinished() && f.motor.grounded && now >= planAgain)
         {
             objective = where;
-            if (auto p = planner().around(at, where, radius, rng))
+            // With its floor out of reach, for the stairs may have fallen, it
+            // is covered from this one.
+            auto p = planner().around(at, where, radius, rng);
+            if (!p && std::abs(where.y - at.y) > 2)
+            {
+                p = planner().around(at, at, 18, rng);
+            }
+            if (p)
             {
                 follower.set(std::move(*p));
             }
@@ -1005,7 +1012,7 @@ Command Bot::think(const World &w)
         }
         current = previous = nullptr;
         combat = false;
-        detourTime = stuckClock = escapeTime = 0;
+        detourTime = stuckClock = swayClock = escapeTime = 0;
         unstickTries = 0;
         changeState(seekWeapon);
     }
@@ -1099,10 +1106,18 @@ Command Bot::think(const World &w)
         stuckAnchor = myPos;
         stuckClock = 0;
     }
-    else if ((stuckClock += kTickDt) > 2.2f)
+    // To and fro between two waypoints with something in the middle.
+    if (distance(myPos, swayAnchor) > 3.f)
     {
-        stuckClock = 0;
-        unstickTries = now - lastUnstick < 12 ? unstickTries + 1 : 1;
+        swayAnchor = myPos;
+        swayClock = 0;
+    }
+    swayClock += wantsMove && !combat ? kTickDt : 0;
+    const bool swaying = swayClock > 6;
+    if (wantsMove && ((stuckClock += kTickDt) > 2.2f || swaying))
+    {
+        stuckClock = swayClock = 0;
+        unstickTries = swaying ? 3 : now - lastUnstick < 12 ? unstickTries + 1 : 1;
         graph.beware(towards);
         lastUnstick = now;
         beginEscape(myPos, std::min(2.4f, .9f + .5f * float(unstickTries)));

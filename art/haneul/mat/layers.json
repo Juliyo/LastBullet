@@ -1,0 +1,390 @@
+{
+ "stored_mean": 0.36,
+ "layers": [
+  {
+   "name": "concrete",
+   "source": "concrete_floor_worn_001",
+   "units": 6.3,
+   "mean": [
+    0.0932,
+    0.0945,
+    0.0901
+   ],
+   "rough": 0.541
+  },
+  {
+   "name": "cast",
+   "source": "concrete_wall_008",
+   "units": 5.691,
+   "mean": [
+    0.2647,
+    0.2389,
+    0.1625
+   ],
+   "rough": 0.737
+  },
+  {
+   "name": "board",
+   "source": "concrete_wall_007",
+   "units": 4.536,
+   "mean": [
+    0.2574,
+    0.2269,
+    0.1573
+   ],
+   "rough": 0.774
+  },
+  {
+   "name": "plaster",
+   "source": "painted_plaster_wall",
+   "units": 4.2,
+   "mean": [
+    0.4058,
+    0.3674,
+    0.354
+   ],
+   "rough": 0.919
+  },
+  {
+   "name": "wall",
+   "source": "beige_wall_001",
+   "units": 6.3,
+   "mean": [
+    0.344,
+    0.2555,
+    0.1876
+   ],
+   "rough": 0.621
+  },
+  {
+   "name": "screed",
+   "source": "granular_concrete",
+   "units": 5.04,
+   "mean": [
+    0.1566,
+    0.1364,
+    0.1033
+   ],
+   "rough": 0.754
+  },
+  {
+   "name": "coating",
+   "source": "painted_concrete",
+   "units": 4.2,
+   "mean": [
+    0.0832,
+    0.1586,
+    0.0903
+   ],
+   "rough": 0.772
+  },
+  {
+   "name": "granite",
+   "source": "granite_tile_03",
+   "units": 3.784,
+   "mean": [
+    0.1338,
+    0.1087,
+    0.0886
+   ],
+   "rough": 0.9
+  },
+  {
+   "name": "paving",
+   "source": "concrete_pavement",
+   "units": 3.78,
+   "mean": [
+    0.2175,
+    0.179,
+    0.1373
+   ],
+   "rough": 0.862
+  },
+  {
+   "name": "terrazzo",
+   "source": "Terrazzo013",
+   "units": 2.52,
+   "mean": [
+    0.6949,
+    0.6506,
+    0.6252
+   ],
+   "rough": 0.223
+  },
+  {
+   "name": "tiles",
+   "source": "Tiles040",
+   "units": 5.04,
+   "mean": [
+    0.7242,
+    0.7114,
+    0.7221
+   ],
+   "rough": 0.494
+  },
+  {
+   "name": "ceiling",
+   "source": "OfficeCeiling001",
+   "units": 5.04,
+   "mean": [
+    0.9314,
+    0.9314,
+    0.9314
+   ],
+   "rough": 0.692
+  },
+  {
+   "name": "cladding",
+   "source": "rectangular_facade_tiles",
+   "units": 4.2,
+   "mean": [
+    0.0985,
+    0.0926,
+    0.0799
+   ],
+   "rough": 0.934
+  },
+  {
+   "name": "sheet",
+   "source": "box_profile_metal_sheet",
+   "units": 4.2,
+   "mean": [
+    0.145,
+    0.019,
+    0.0087
+   ],
+   "rough": 0.446
+  },
+  {
+   "name": "corrugated",
+   "source": "CorrugatedSteel005",
+   "units": 3.99,
+   "mean": [
+    0.3221,
+    0.3299,
+    0.3432
+   ],
+   "rough": 0.406
+  },
+  {
+   "name": "panel",
+   "source": "blue_metal_plate",
+   "units": 5.25,
+   "mean": [
+    0.0233,
+    0.0492,
+    0.0738
+   ],
+   "rough": 0.284
+  },
+  {
+   "name": "steel",
+   "source": "Metal009",
+   "units": 2.1,
+   "mean": [
+    0.2868,
+    0.2974,
+    0.3136
+   ],
+   "rough": 0.469
+  },
+  {
+   "name": "chequer",
+   "source": "metal_plate",
+   "units": 1.05,
+   "mean": [
+    0.0496,
+    0.034,
+    0.0126
+   ],
+   "rough": 0.589
+  },
+  {
+   "name": "rust",
+   "source": "rust_coarse_01",
+   "units": 4.62,
+   "mean": [
+    0.1299,
+    0.0439,
+    0.0155
+   ],
+   "rough": 0.777
+  },
+  {
+   "name": "chipped",
+   "source": "PaintedMetal004",
+   "units": 3.36,
+   "mean": [
+    0.9597,
+    0.074,
+    0.074
+   ],
+   "rough": 0.154
+  },
+  {
+   "name": "oak",
+   "source": "oak_veneer_01",
+   "units": 3.843,
+   "mean": [
+    0.3604,
+    0.2119,
+    0.0992
+   ],
+   "rough": 0.53
+  },
+  {
+   "name": "boards",
+   "source": "laminate_floor_02",
+   "units": 3.57,
+   "mean": [
+    0.3337,
+    0.2208,
+    0.1286
+   ],
+   "rough": 0.377
+  },
+  {
+   "name": "deck",
+   "source": "wood_floor_deck",
+   "units": 3.78,
+   "mean": [
+    0.167,
+    0.0382,
+    0.0062
+   ],
+   "rough": 0.44
+  },
+  {
+   "name": "plywood",
+   "source": "plywood",
+   "units": 1.05,
+   "mean": [
+    0.215,
+    0.1249,
+    0.0567
+   ],
+   "rough": 0.748
+  },
+  {
+   "name": "osb",
+   "source": "oriented_strand_board",
+   "units": 5.271,
+   "mean": [
+    0.5083,
+    0.3202,
+    0.1731
+   ],
+   "rough": 0.581
+  },
+  {
+   "name": "brick",
+   "source": "brick_wall_006",
+   "units": 6.3,
+   "mean": [
+    0.437,
+    0.1952,
+    0.1035
+   ],
+   "rough": 0.788
+  },
+  {
+   "name": "broken",
+   "source": "rough_concrete",
+   "units": 2.583,
+   "mean": [
+    0.4918,
+    0.4734,
+    0.3437
+   ],
+   "rough": 0.842
+  },
+  {
+   "name": "rooftiles",
+   "source": "grey_roof_tiles",
+   "units": 6.3,
+   "mean": [
+    0.1272,
+    0.1143,
+    0.0799
+   ],
+   "rough": 0.518
+  },
+  {
+   "name": "fabric",
+   "source": "poly_wool_herringbone",
+   "units": 0.567,
+   "mean": [
+    0.1951,
+    0.1824,
+    0.1674
+   ],
+   "rough": 0.861
+  },
+  {
+   "name": "vinyl",
+   "source": "fabric_leather_02",
+   "units": 1.05,
+   "mean": [
+    0.2236,
+    0.08,
+    0.0121
+   ],
+   "rough": 0.461
+  },
+  {
+   "name": "rubber",
+   "source": "rubber_tiles",
+   "units": 4.2,
+   "mean": [
+    0.0147,
+    0.0154,
+    0.0183
+   ],
+   "rough": 0.75
+  },
+  {
+   "name": "gravel",
+   "source": "gravel_floor_02",
+   "units": 4.2,
+   "mean": [
+    0.4291,
+    0.4077,
+    0.3521
+   ],
+   "rough": 0.473
+  },
+  {
+   "name": "grass",
+   "source": "leafy_grass",
+   "units": 4.2,
+   "mean": [
+    0.3241,
+    0.2387,
+    0.1089
+   ],
+   "rough": 0.685
+  },
+  {
+   "name": "bark",
+   "source": "bark_brown_02",
+   "units": 2.1,
+   "mean": [
+    0.1299,
+    0.107,
+    0.0647
+   ],
+   "rough": 0.902
+  },
+  {
+   "name": "streaks",
+   "source": "Leaking012C",
+   "units": 4.2,
+   "mean": [
+    0.9647,
+    0.9647,
+    0.9647
+   ],
+   "rough": 0.092
+  }
+ ]
+}

@@ -334,6 +334,13 @@ const StaticModel *ModelLibrary::get(const std::string &relative)
                               : kit       ? StaticModel::Surface::Prop
                               : station ? StaticModel::Surface::Station
                                         : StaticModel::Surface::Actor;
+            for (int i = 0; i < model.meshCount; i++)
+            {
+                if (model.meshes[i].texcoords2 && (relative.starts_with("art/haneul/") || relative.starts_with("art/maqueta/")))
+                {
+                    result->surface = StaticModel::Surface::Fitted;
+                }
+            }
             const auto *infos = catalog.find(relative);
             for (int i = 0; imported && i < model.materialCount; i++)
             {

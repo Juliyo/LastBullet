@@ -109,8 +109,77 @@ void main() {
 }
 )GLSL";
 
-constexpr auto litFragment = R"GLSL(#version 330
+// Noise, cracks and broken masonry, for all that comes down.
+constexpr auto crumbling = R"GLSL(
+float surfaceNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f*f*(3.-2.*f);
+    vec4 h = fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i+vec2(1,0),vec2(127.1,311.7)),
+                            dot(i+vec2(0,1),vec2(127.1,311.7)),dot(i+vec2(1,1),vec2(127.1,311.7))))*43758.55);
+    return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+}
+// Paint, plaster and what is behind them, in the place each chunk was built:
+// the pattern stays on a piece wherever it falls. Height feeds the relief.
+vec3 fissures(vec3 paint, vec2 p, float harm) {
+    // Fine cracks between random cells, in two sizes; past half, the paint
+    // comes off along them.
+    float web = 0., bare = 0.;
+    for (int size = 0; size < 2; size++) {
+        vec2 q = p*(size == 0 ? .55 : 1.7), cell = floor(q);
+        float first = 9., second = 9., pick = 0.;
+        for (int i = 0; i < 9; i++) {
+            vec2 at = cell+vec2(i%3-1,i/3-1);
+            vec2 seed = fract(sin(vec2(dot(at,vec2(127.1,311.7)),dot(at,vec2(269.5,183.3))))*43758.55);
+            float far = length(at+seed-q);
+            if (far < first) { second = first; first = far; pick = seed.y; }
+            else second = min(second,far);
+        }
+        float reach = size == 0 ? smoothstep(.03,.4,harm) : smoothstep(.45,.95,harm)*step(.45,pick);
+        float wide = (.006+.022*harm)*(size == 0 ? .7 : 1.);
+        float soft = fwidth(q.x)+fwidth(q.y);
+        web = max(web,(1.-smoothstep(wide,wide+soft+.008,second-first))*reach);
+        if (size == 0) bare = smoothstep(.16*harm,.0,second-first)*smoothstep(.5,.9,harm);
+    }
+    bare *= step(.4,surfaceNoise(p*4.1));
+    paint = mix(paint*(1.-.12*harm),vec3(.47,.44,.40)*(.8+.3*surfaceNoise(p*8.)),bare*.85);
+    return mix(paint,vec3(.10,.09,.08),web*.8);
+}
+// Broken masonry: stones of two sizes in their own dust. Height for the relief.
+vec3 rubble(vec2 p, out float height) {
+    vec3 paint = vec3(.60,.57,.52)*(.72+.3*surfaceNoise(p*7.)+.12*surfaceNoise(p*.6));
+    height = .25*surfaceNoise(p*9.);
+    for (int size = 1; size >= 0; size--) {
+        vec2 q = p*(size == 0 ? 1.05 : 2.9)+float(size)*7.3, cell = floor(q);
+        float first = 9., second = 9.;
+        vec2 pick = vec2(0.);
+        for (int i = 0; i < 9; i++) {
+            vec2 at = cell+vec2(i%3-1,i/3-1);
+            vec2 seed = fract(sin(vec2(dot(at,vec2(127.1,311.7)),dot(at,vec2(269.5,183.3))))*43758.55);
+            float far = length(at+seed-q);
+            if (far < first) { second = first; first = far; pick = seed; }
+            else second = min(second,far);
+        }
+        if (pick.x > (size == 0 ? .45 : .75)) continue;
+        float edge = second-first, soft = fwidth(q.x)+fwidth(q.y);
+        float stone = smoothstep(.10,.16+soft,edge);
+        float tone = fract(pick.y*17.3);
+        vec3 c = pick.y < .22 ? vec3(.58,.33,.25) : mix(vec3(.48,.46,.43),vec3(.76,.73,.68),tone);
+        c *= .78+.34*surfaceNoise(q*3.+pick*9.);
+        paint = mix(paint*mix(1.,smoothstep(.0,.13+soft,edge)*.55+.45,.8),c,stone);
+        height = mix(height,(size == 0 ? 2.4 : 1.2)*(.6+.4*tone)+dot(fract(q)-.5,pick-.5)*2.,stone);
+    }
+    return paint;
+}
+)GLSL";
+
+constexpr auto litHead = R"GLSL(#version 330
 #define MAX_LIGHTS 48
+uniform vec3 viewPos;
+uniform vec3 sunDir;            // towards the light
+uniform vec3 sunColor;
+uniform int byDay;              // in Haneul: lit by its sky and its probes, see shaders_day.hpp
+)GLSL";
+inline const std::string litFragment = std::string(R"GLSL(
 in vec3 fragPosition;
 in vec4 fragPaint;
 in vec3 localPosition;
@@ -128,9 +197,6 @@ uniform sampler2D texture2;     // tangent space normal
 uniform sampler2D emissionMap;
 uniform sampler2D shadowMap;
 uniform vec4 colDiffuse;
-uniform vec3 viewPos;
-uniform vec3 sunDir;            // towards the light
-uniform vec3 sunColor;
 uniform vec3 skyAmbient;
 uniform vec3 groundAmbient;
 uniform vec3 fogColor;
@@ -234,65 +300,7 @@ vec3 fractures(vec3 paint, vec2 p, float micro, float harm) {
 flat in vec4 chunkState;
 flat in int chunkTone;
 uniform float strainView;
-float surfaceNoise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f*f*(3.-2.*f);
-    vec4 h = fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i+vec2(1,0),vec2(127.1,311.7)),
-                            dot(i+vec2(0,1),vec2(127.1,311.7)),dot(i+vec2(1,1),vec2(127.1,311.7))))*43758.55);
-    return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
-}
-// Paint, plaster and what is behind them, in the place each chunk was built:
-// the pattern stays on a piece wherever it falls. Height feeds the relief.
-vec3 fissures(vec3 paint, vec2 p, float harm) {
-    // Fine cracks between random cells, in two sizes; past half, the paint
-    // comes off along them.
-    float web = 0., bare = 0.;
-    for (int size = 0; size < 2; size++) {
-        vec2 q = p*(size == 0 ? .55 : 1.7), cell = floor(q);
-        float first = 9., second = 9., pick = 0.;
-        for (int i = 0; i < 9; i++) {
-            vec2 at = cell+vec2(i%3-1,i/3-1);
-            vec2 seed = fract(sin(vec2(dot(at,vec2(127.1,311.7)),dot(at,vec2(269.5,183.3))))*43758.55);
-            float far = length(at+seed-q);
-            if (far < first) { second = first; first = far; pick = seed.y; }
-            else second = min(second,far);
-        }
-        float reach = size == 0 ? smoothstep(.03,.4,harm) : smoothstep(.45,.95,harm)*step(.45,pick);
-        float wide = (.006+.022*harm)*(size == 0 ? .7 : 1.);
-        float soft = fwidth(q.x)+fwidth(q.y);
-        web = max(web,(1.-smoothstep(wide,wide+soft+.008,second-first))*reach);
-        if (size == 0) bare = smoothstep(.16*harm,.0,second-first)*smoothstep(.5,.9,harm);
-    }
-    bare *= step(.4,surfaceNoise(p*4.1));
-    paint = mix(paint*(1.-.12*harm),vec3(.47,.44,.40)*(.8+.3*surfaceNoise(p*8.)),bare*.85);
-    return mix(paint,vec3(.10,.09,.08),web*.8);
-}
-// Broken masonry: stones of two sizes in their own dust. Height for the relief.
-vec3 rubble(vec2 p, out float height) {
-    vec3 paint = vec3(.60,.57,.52)*(.72+.3*surfaceNoise(p*7.)+.12*surfaceNoise(p*.6));
-    height = .25*surfaceNoise(p*9.);
-    for (int size = 1; size >= 0; size--) {
-        vec2 q = p*(size == 0 ? 1.05 : 2.9)+float(size)*7.3, cell = floor(q);
-        float first = 9., second = 9.;
-        vec2 pick = vec2(0.);
-        for (int i = 0; i < 9; i++) {
-            vec2 at = cell+vec2(i%3-1,i/3-1);
-            vec2 seed = fract(sin(vec2(dot(at,vec2(127.1,311.7)),dot(at,vec2(269.5,183.3))))*43758.55);
-            float far = length(at+seed-q);
-            if (far < first) { second = first; first = far; pick = seed; }
-            else second = min(second,far);
-        }
-        if (pick.x > (size == 0 ? .45 : .75)) continue;
-        float edge = second-first, soft = fwidth(q.x)+fwidth(q.y);
-        float stone = smoothstep(.10,.16+soft,edge);
-        float tone = fract(pick.y*17.3);
-        vec3 c = pick.y < .22 ? vec3(.58,.33,.25) : mix(vec3(.48,.46,.43),vec3(.76,.73,.68),tone);
-        c *= .78+.34*surfaceNoise(q*3.+pick*9.);
-        paint = mix(paint*mix(1.,smoothstep(.0,.13+soft,edge)*.55+.45,.8),c,stone);
-        height = mix(height,(size == 0 ? 2.4 : 1.2)*(.6+.4*tone)+dot(fract(q)-.5,pick-.5)*2.,stone);
-    }
-    return paint;
-}
+)GLSL") + crumbling + std::string(R"GLSL(
 // The colours of Distrito: three squads, and what belongs to nobody.
 vec3 squadPlaster() { return chunkTone == 1 ? vec3(.61,.71,.73) : chunkTone == 2 ? vec3(.76,.60,.48) :
                              chunkTone == 3 ? vec3(.66,.60,.74) : vec3(.68,.66,.61); }
@@ -1055,7 +1063,8 @@ void main() {
 
     // Hemispheric ambient with a cheap cavity term from the normal map.
     float hemi = n.y * 0.5 + 0.5;
-    vec3 color = albedo * mix(groundAmbient, skyAmbient, hemi);
+    vec3 color = albedo * mix(groundAmbient, skyAmbient, hemi), mirrored = vec3(0.);
+    if (byDay != 0) color = indirect(fragPosition, normalize(fragNormal), n, v, albedo, clamp(rough, .08, 1.), f0, 1., mirrored);
 
     // Specular ambient: a rough reflection of the sky and ground colours.
     vec3 r = reflect(-v, n);
@@ -1070,10 +1079,10 @@ void main() {
         vec3 reflection = hdr.rgb * (hdr.a * 26.) + vec3(.034,.073,.12);
         env = mix(groundAmbient*.68, reflection, smoothstep(-.23,.38,r.y));
     }
-    color += env * fresnel * (1.0 - rough) * 1.6;
+    color += byDay != 0 ? mirrored : env * fresnel * (1.0 - rough) * 1.6;
     if (finish == 128) color += albedo * skyAmbient * .32;
 
-    color += shade(albedo, n, v, sunDir, sunColor * ((debugMask & 1) != 0 ? 1. : shadowFactor(n)), rough, f0);
+    color += shade(albedo, n, v, sunDir, sunColor * ((debugMask & 1) != 0 ? 1. : byDay != 0 ? sunlight(fragPosition, normalize(fragNormal)) : shadowFactor(n)), rough, f0);
 
     uvec2 lamps = lightsHere();
     while ((lamps.x | lamps.y) != 0u) {
@@ -1125,8 +1134,10 @@ void main() {
     if (!district && cloudTop == 0.) fog *= 1.-.84*smoothstep(28.,67.,fragPosition.y);
     if (finish == 48 || finish == 192) fog *= .54;
     vec3 fogTint = fogColor + sunColor * scatter * 0.06;
+    vec3 unveiled = color;
     color = mix(color, fogTint, clamp(fog, 0.0, cloudTop < 0. ? .96 : 0.85));
-    if (cloudTop < 0.) {
+    if (byDay != 0) color = hazed(unveiled, fragPosition);
+    else if (cloudTop < 0.) {
         vec2 drift = fragPosition.xz*.017+time*.006;
         float billow = surfaceNoise(drift)*.62+surfaceNoise(drift*2.7+4.)*.38;
         float deep = smoothstep(cloudTop+20.*billow,cloudTop-26.+20.*billow,fragPosition.y);
@@ -1135,18 +1146,22 @@ void main() {
     if (any(isnan(color)) || any(isinf(color))) color = vec3(0.0); // never let a NaN reach the bloom
     finalColor = vec4(color, gloss > 0. ? -gloss : surface == 8 && int(fragPaint.a*255.+.5) == 8 ? .34+.5*fresnel.x : 1.);
 }
-)GLSL";
+)GLSL");
 
 inline const std::string depthVertex = skinning + R"GLSL(
 out vec2 fragTexCoord;
-void main() { fragTexCoord = vertexTexCoord; gl_Position = mvp * (skin() * vec4(vertexPosition, 1.0)); }
+flat out float cutout; // which of the pictures with holes, or -1
+void main() { cutout = surface == 9 ? vertexTexCoord2.x - 100. : -1.; fragTexCoord = vertexTexCoord; gl_Position = mvp * (skin() * vec4(vertexPosition, 1.0)); }
 )GLSL";
 constexpr auto depthFragment = R"GLSL(#version 330
 in vec2 fragTexCoord;
 uniform sampler2D texture0;
+uniform sampler2DArray pictureColour;
+flat in float cutout;
 uniform int surface;
 out vec4 finalColor;
 void main() {
+    if (surface == 9) { if (cutout > -.5 && texture(pictureColour, vec3(fragTexCoord, cutout)).a < .42) discard; finalColor = vec4(1.); return; }
     if (surface == 7 && texture(texture0, fragTexCoord).a < .16) discard;
     if (surface != 2 && surface < 5 && texture(texture0, fragTexCoord).a < 0.4) discard;
     finalColor = vec4(1.0);
@@ -1575,6 +1590,8 @@ uniform int reflectDeck;
 uniform sampler2D lumMap;    // 1x1 adapted scene luminance
 uniform float aoStrength;
 uniform float adaptKey;      // luminance that keeps the base exposure
+uniform sampler3D grade;     // of Haneul
+uniform int byDay;
 out vec4 finalColor;
 float adapted;
 vec3 aces(vec3 x) {
@@ -1588,12 +1605,15 @@ vec3 aces(vec3 x) {
 vec3 graded(vec2 uv) {
     vec3 ambient = aoStrength > 0. ? texture(aoMap,uv).rgb : vec3(1.,0.,0.);
     vec4 scene = texture(texture0,uv);
+    // What the sun already reaches is not in a corner.
+    if (byDay != 0) ambient.r = mix(ambient.r, 1., .75 * smoothstep(.7, 2.4, dot(scene.rgb, vec3(.3, .6, .1))));
     vec3 hdr = scene.rgb * ambient.r + texture(bloomMap,uv).rgb * bloomStrength;
     if (reflectDeck != 0 && scene.a < 0.) {
         vec3 reflected = texture(radiance,uv).rgb;
         hdr += reflected*max(0.,-scene.a)*ambient.r*.355;
     }
-    hdr += ambient.g * vec3(.225,.151,.078) + ambient.b * vec3(.061,.184,.307);
+    if (byDay != 0) hdr += ambient.g * vec3(.30,.27,.22);
+    else hdr += ambient.g * vec3(.225,.151,.078) + ambient.b * vec3(.061,.184,.307);
     return pow(aces(hdr * adapted), vec3(1.0 / 2.2));
 }
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
@@ -1627,11 +1647,12 @@ void main() {
         color.b = mix(color.b, graded(uv + shift).b, .62);
     }
     float vignette = 1.0-smoothstep(0.25, 0.95, length(c * vec2(1.25, 1.0)));
-    color *= mix(0.72, 1.0, vignette);
+    color *= mix(byDay != 0 ? .88 : .72, 1.0, vignette);
     color = mix(color, vec3(0.75, 0.05, 0.03), damage * (1.0 - vignette) * 0.85);
     // Gentle cool shadows / warm highlights grade.
     float l = luma(color);
-    color = mix(color, color * vec3(0.92, 0.98, 1.08), (1.0 - l) * 0.35);
+    if (byDay != 0) color = texture(grade, clamp(color, 0., 1.) * (31. / 32.) + .5 / 32.).rgb;
+    else color = mix(color, color * vec3(0.92, 0.98, 1.08), (1.0 - l) * 0.35);
     color += (fract(sin(dot(uv * 431.7 + time, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
     finalColor = vec4(color, 1.0);
 }
@@ -1651,7 +1672,7 @@ out vec4 finalColor;
 uniform sampler2D occluders;
 uniform mat4 lightVP;
 uniform vec3 eye, rightDir, upDir, forwardDir, sunDir;
-uniform int atmosphere;
+uniform int atmosphere, byDay;
 uniform int shaftCount;
 uniform vec4 shafts[12]; // housing centre and warm/cool mix
 
@@ -1734,10 +1755,12 @@ void main() {
         vec3 q = p + dir * rad * mix(0.15, 1.0, k * k);
         vec2 suv = q.xy / (-q.z * tanHalf) * 0.5 + 0.5;
         float scene = linearDepth(suv);
-        float range = smoothstep(0.0, 1.0, rad / max(abs(-p.z - scene), 1e-4));
+        float away = -p.z - scene;
+        // By day whatever stands well in front of a surface is not in its corner.
+        float range = byDay != 0 ? 1. - smoothstep(rad * .6, rad * 1.5, away) : smoothstep(0.0, 1.0, rad / max(abs(away), 1e-4));
         occlusion += (scene < -q.z - 0.02 ? 1.0 : 0.0) * range;
     }
-    finalColor = vec4(pow(1.0 - occlusion / float(N), 1.77), scatter, 1.0);
+    finalColor = vec4(pow(1.0 - occlusion / float(N), byDay != 0 ? 1.25 : 1.77), scatter, 1.0);
 }
 )GLSL";
 // Depth aware 4x4 blur of the occlusion, on texel centres so that it covers

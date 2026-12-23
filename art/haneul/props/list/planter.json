@@ -1,0 +1,1 @@
+{"name": "planter", "levels": 3, "zone": "Exterior", "triangles": [2496, 750, 236], "vertices": [4608, 1404, 472], "low": [-1.37, 0.0, -0.665], "high": [1.35, 1.208, 0.528], "materials": ["blades", "cast", "gravel", "oval"]}

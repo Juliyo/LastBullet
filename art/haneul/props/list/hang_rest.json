@@ -1,0 +1,1 @@
+{"name": "hang_rest", "levels": 3, "zone": "Exterior", "triangles": [192, 120, 80], "vertices": [268, 204, 152], "low": [-0.82, -0.916, -0.032], "high": [0.82, 0.0, 0.032], "materials": ["aluminium", "panels", "steel"]}

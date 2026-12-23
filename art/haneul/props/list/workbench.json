@@ -1,0 +1,1 @@
+{"name": "workbench", "levels": 3, "zone": "Interiores", "triangles": [2332, 1792, 292], "vertices": [3168, 2614, 586], "low": [-1.0, 0.0, -0.375], "high": [1.0, 1.75, 0.565], "materials": ["chrome", "lacquer", "oak", "plastic", "plywood", "steel"]}
