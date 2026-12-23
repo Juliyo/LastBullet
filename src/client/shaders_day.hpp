@@ -126,6 +126,7 @@ vec3 indirect(vec3 at, vec3 g, vec3 n, vec3 v, vec3 albedo, float rough, vec3 f0
     vec3 bounced = max(vec3(open), ((open * (2.04 * albedo - .33) + (-4.8 * albedo + .64)) * open + (2.76 * albedo + .69)) * open);
     // Eyes get used to the dark, so what is in deep shade is shown brighter.
     vec3 light = probeLight(a, n);
+    light = mix(vec3(dot(light, vec3(.3, .6, .1))), light, .72); // and to its blue
     float lift = 1. + 8. * exp(-7.5 * dot(light, vec3(.3, .6, .1)));
     mirrored *= mix(lift, 1., shown);
     return albedo * light * bounced * lift;
@@ -296,6 +297,35 @@ void groove(inout Skin s, float away, float px, float wide, vec2 across) {
 float hash1(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float band(float up, float a, float b, float px) { return smoothstep(a - px, a + px, up) * (1. - smoothstep(b - px, b + px, up)); }
 
+// Marks of use and small fittings (tools/haneul/marks.py), one at most in each
+// cell of the wall or floor: the place says which of those allowed, and where.
+const int FLOOR_MARKS = 56, WALL_MARKS = 57;
+void marked(inout Skin s, vec2 uv, int sheet, float first, float count, vec2 cell, vec2 loose, float size, float chance, float seed) {
+    vec2 dx = dFdx(uv), dy = dFdy(uv), c = floor(uv / cell);
+    float h = hash1(c + seed);
+    if (h > chance) return;
+    bool upright = sheet == WALL_MARKS;
+    int which = int(first + hash1(c + seed + 3.7) * (count - .001));
+    if (loose.x + loose.y > 1.) size *= .75 + .5 * h / chance;
+    vec2 in_ = uv - (c + .5) * cell - (vec2(hash1(c + seed + 7.1), hash1(c + seed + 11.9)) - .5) * loose;
+    float a = hash1(c + seed + 17.3) * 6.2832, k = upright ? 1. : cos(a), l = upright ? 0. : sin(a);
+    mat2 turn = mat2(k, l, -l, k);
+    vec2 q = turn * in_ / size + .5;
+    if (min(q.x, q.y) < .004 || max(q.x, q.y) > .996) return;
+    vec2 st = (vec2(which & 3, which >> 2) + q) * .25;
+    dx = turn * dx / size * .25;
+    dy = turn * dy / size * .25;
+    float layer = materials[sheet].x;
+    vec4 m = textureGrad(layerColour, vec3(st, layer), dx, dy);
+    if (m.a < .01) return;
+    vec2 n = textureGrad(layerRelief, vec3(st, layer), dx, dy).xy * 2. - 1.;
+    n = vec2(n.x, -n.y) * turn; // back to the way of the wall
+    s.albedo = mix(s.albedo, m.rgb, m.a);
+    s.rough = mix(s.rough, textureGrad(layerDepth, vec3(st, layer), dx, dy).y, m.a);
+    s.metal *= 1. - m.a;
+    s.bump.xy = s.bump.xy * (1. - .7 * m.a) + vec2(n.x, -n.y) * m.a;
+}
+
 // Open floors are never of one colour: old patches, water marks, the way people take.
 void trodden(inout Skin s, vec2 p) {
     float wide = surfaceNoise(p * .045 + 3.), mid = surfaceNoise(p * .17 + 17.), fine = surfaceNoise(p * .9 + 5.);
@@ -320,9 +350,18 @@ Skin building(int kind, int look, vec3 at, bool level, vec2 uv, vec3 facing) {
             float lamp = step(mod(cell.x, 4.), .5) * step(mod(cell.y, 3.), .5) * step(abs(up - 9.5 + SLAB), .06);
             vec2 e = abs(in_ - .5);
             float inside_ = 1. - smoothstep(.455, .455 + max(px / 2.52, .004), max(e.x, e.y));
+            float who = hash1(cell + 5.), flat_ = step(abs(up - 9.5 + SLAB), .06) * step(.999, abs(facing.y));
+            s.albedo *= .95 + .06 * who;
             if (pattern != 6 && pattern != 3) {
                 s.glow = vec3(1., .965, .90) * lamp * inside_ * alight * 4.2;
                 s.albedo = mix(s.albedo, vec3(.75), lamp * inside_);
+                // Between them the air comes in, through its cones of sheet; and a hatch, or a sounder.
+                float air = step(mod(cell.x, 4.), 2.5) * step(1.5, mod(cell.x, 4.)) * step(mod(cell.y, 3.), .5) * step(who, .62) * flat_, r = max(e.x, e.y);
+                float cone = fract(r * 13.), clear_ = 1. - smoothstep(.02, .08, px / 2.52);
+                s.albedo *= 1. - air * step(r, .42) * mix(.35, smoothstep(.45, .95, cone) * .85, clear_);
+                s.bump.xy += air * step(r, .42) * clear_ * .5 * (e.x > e.y ? vec2(sign(in_.x - .5), 0.) : vec2(0., -sign(in_.y - .5)));
+                float round_ = length(in_ - .5), horn = step(mod(cell.x, 4.), 3.5) * step(2.5, mod(cell.x, 4.)) * step(1.5, mod(cell.y, 3.)) * step(who, .30) * flat_;
+                s.albedo *= 1. - horn * (.45 * step(round_, .15) + .35 * step(abs(round_ - .16), .010)) * clear_;
             } else { // bare: long tubes hung from it
                 float tube = step(mod(cell.x, 5.), .5) * (1. - smoothstep(.05, .05 + max(px / 2.52, .004), abs(in_.x - .5))) * step(.9, mod(cell.y, 3.));
                 s.glow = vec3(1., .94, .84) * tube * alight * 8.;
@@ -338,11 +377,16 @@ Skin building(int kind, int look, vec3 at, bool level, vec2 uv, vec3 facing) {
             s.bump.xy *= 1. - .6 * wet;
             groove(s, (fract(uv.x / 8.4 + .5) - .5) * 8.4, px, .05, vec2(1., 0.));
             groove(s, (fract(uv.y / 12.6 + .5) - .5) * 12.6, px, .05, vec2(0., 1.));
+            marked(s, uv, FLOOR_MARKS, 4., 7., vec2(11.), vec2(5.), 6., .55, 3.);
+            marked(s, uv, FLOOR_MARKS, 14., 2., vec2(26.), vec2(18.), 2.1, .5, 29.);
         } else {
             // Where people walk, the shine goes.
             float worn = smoothstep(.40, .75, surfaceNoise(uv * .17 + 23.) * .6 + mid * .4);
             s.rough = clamp(s.rough + .16 * worn - .04, .05, 1.);
             s.albedo *= (.93 + .10 * broad) * (1. - .10 * worn);
+            bool rough_ = pattern == 6;
+            marked(s, uv, FLOOR_MARKS, 0., rough_ ? 12. : 4.9, vec2(9.), vec2(4.), 4.6, rough_ ? .5 : .32, 7.);
+            if (rough_) marked(s, uv, FLOOR_MARKS, 14., 2., vec2(24.), vec2(16.), 2., .4, 31.);
         }
         return s;
     }
@@ -390,6 +434,8 @@ Skin building(int kind, int look, vec3 at, bool level, vec2 uv, vec3 facing) {
         float splash = (1. - smoothstep(0., 1.5 + mid * 1.4, up)) * (.4 + .6 * surfaceNoise(uv * 1.7));
         s.albedo *= 1. - .32 * splash;
         s.albedo *= .93 + .13 * broad;
+        float storey = floor(at.y / STOREY) * 13. + dot(floor(facing.xz * 1.7 + .5), vec2(5., 9.));
+        marked(s, vec2(uv.x, -up), WALL_MARKS, kind == 1 ? 3. : 4., kind == 1 ? 6. : 7., vec2(12., 9.5), vec2(6., 3.), 4.6, pattern == 6 ? .5 : .36, storey);
     } else if (kind == 3) { // inner walls: a skirting, a rail and a lower part that takes the knocks
         float rail = band(up, 2.55, 2.75, px);
         if (pattern != 6 && pattern != 3) {
@@ -403,6 +449,12 @@ Skin building(int kind, int look, vec3 at, bool level, vec2 uv, vec3 facing) {
         s.albedo *= 1. - .13 * scuff;
         s.rough = min(1., s.rough + .12 * scuff);
         s.albedo *= .95 + .08 * broad;
+        float storey = floor(at.y / STOREY) * 13. + dot(floor(facing.xz * 1.7 + .5), vec2(5., 9.));
+        bool rough_ = pattern == 6 || pattern == 2;
+        marked(s, vec2(uv.x, -up), WALL_MARKS, 0., rough_ ? 12. : 4.9, vec2(8.4, 9.5), vec2(4., 3.4), 3.4, rough_ ? .55 : .42, storey);
+        marked(s, vec2(uv.x, 9.5 - (up - .78)), WALL_MARKS, 12., 1., vec2(6.9, 19.), vec2(.9, 0.), .46, .62, storey + 41.);
+        marked(s, vec2(uv.x, 9.5 - (up - 7.7)), WALL_MARKS, rough_ ? 15. : 13., 1., vec2(17., 19.), vec2(.9, 0.), rough_ ? 2. : 1.6, .55, storey + 47.);
+        marked(s, vec2(uv.x, 9.5 - (up - 3.05)), WALL_MARKS, 14., 1., vec2(13., 19.), vec2(.9, 0.), .62, .45, storey + 53.);
     } else if (kind == 9) {
         s.albedo *= .94 + .1 * broad;
     }
@@ -577,7 +629,10 @@ void main() {
         } else if (kind == 0) {
             s = wear(looks[look * 11], uv, 1.);
             s.albedo *= .9 + .18 * surfaceNoise(uv * .2);
-            if (level && g.y > .5) trodden(s, uv);
+            if (level && g.y > .5) {
+                trodden(s, uv);
+                marked(s, uv, FLOOR_MARKS, 3., 11., vec2(11.), vec2(4.), 6.4, .55, 19.);
+            }
         } else if (kind < 11) s = building(kind, look, localPosition, level, uv, g);
         else if (kind >= 32 && kind < 38) {
             s = wear(stuffs[kind - 32], uv, 1.);
@@ -640,14 +695,20 @@ void main() {
             s.albedo /= 1. + .42 * s.albedo * s.albedo * (1. - s.metal); // no paint is as white as paper
             s.rough = clamp(s.rough + .15 * (mid - .5) * (1. - s.rough * .6), .04, 1.);
             if (id != SCAN) aged(s, id, mark, g, mid, fine, broad);
-            if (g.y > .97 && fragMaterial.y == 0. && !mapped) trodden(s, fragPosition.xz);
+            if (g.y > .97 && fragMaterial.y == 0. && !mapped) {
+                trodden(s, fragPosition.xz);
+                if (materials[id].x < 9.) { // concrete, granite, paving: not the grass
+                    marked(s, fragPosition.xz, FLOOR_MARKS, 2., 11., vec2(12.), vec2(5.), 6.4, .5, 13.);
+                    marked(s, fragPosition.xz, FLOOR_MARKS, 14., 2., vec2(27.), vec2(18.), 2.2, .5, 37.);
+                }
+            }
             s.open *= mark.a;
             if (fragMaterial.y > 0.) s.glow = tint * fragMaterial.y;
         } else {
             float layer = float(id - 100);
             vec4 c = texture(pictureColour, vec3(uv, layer));
             if (c.a < .42) discard;
-            if (fragMaterial.y < 0.) c.rgb *= 1.3; // a leaf by day
+            if (fragMaterial.y < 0.) c.rgb *= 1.55; // a leaf by day
             vec2 worn = pictureWorn[int(layer)];
             vec2 n = texture(pictureRelief, vec3(uv, layer)).xy * 2. - 1.;
             s = Skin(c.rgb * tint, worn.x, worn.y, fragPaint.a, .5, vec3(n, sqrt(max(0., 1. - dot(n, n)))), c.rgb * max(fragMaterial.y, 0.));
@@ -688,6 +749,7 @@ void main() {
         s.glow *= 1. - smoothstep(.62, .95, dot(most, vec3(.3, .5, .2)));
     }
     vec3 mirrored, color = indirect(fragPosition, g, n, v, albedo, rough, f0, s.open, mirrored);
+    if (leaf) color = color * 1.9 + albedo * vec3(.80, 1., .45) * probeLight(probesAround(fragPosition, g), -g) * .9; // the sky comes through them too
     color += lobe(albedo, n, v, sunDir, rough, f0) * sunColor * direct;
     if (leaf) color += albedo * sunColor * direct * vec3(.42, .46, .20) * (1. - max(dot(n, sunDir), 0.)); // through the leaves
     ivec2 listed = lightCell();

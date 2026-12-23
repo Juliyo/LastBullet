@@ -1549,7 +1549,7 @@ def lamp_line(p):
         p.box((s*1.1975, -.531, 0), (.005, .070, .074), 'plastic', '23282b', .001)
         p.screw((s*1.2, -.515, 0), X*s)
     surface(p, lambda u, v: ((v-.5)*2.38, -.557-.007*math.sin(math.pi*u), (u-.5)*.059), steps(p, 6, 3, 1), 1, 'glow', 'fff1dc', glow=2.2)
-    p.lamp((0, -.62, 0), colour=(3.6, 3.3, 2.9), reach=6.2)
+    p.lamp((0, -.62, 0), colour=(6.2, 5.3, 4.1), reach=7.)
 
 
 def pendant(p, prof, inner, shell, tint, y=-1.12, lining='e4dfd0'):
@@ -1604,7 +1604,7 @@ def bay(p, tint, cage):
     p.lathe((0, -.588, 0), -Y, [(0, .172), (.010, .172), (.012, .158), (.004, .156)], 'plastic', '22282b', 44, caps=False)
     if cage:
         guard(p, (0, -.665, 0), -Y, .236, 5, 6, .0022, .03, 'steel', '8f969a')
-    p.lamp((0, -.7, 0), colour=(4.6, 4.1, 3.4), reach=6.8, cone=.2)
+    p.lamp((0, -.7, 0), colour=(10., 7.6, 4.8), reach=8.5, cone=.2)
 
 
 def lamp_bay(p):
@@ -1879,3 +1879,50 @@ def bridge_crane(p):
     for s in (-1, 1):
         p.picture('label_safety', (-2.4, .30, s*.4285), (2.0, .5), IDENT if s > 0 else turn(y=180))
         letters(p, '십톤', (-5.6, .30, s*.4275), .34, .006, IDENT if s > 0 else turn(y=180), '1b1d1f', 0, '1b1d1f')
+
+
+# -------------------------------------------------------------- on the floor --
+def rug(p, field=('6f3a2e', 'b3a58a', '2f3840'), w=2.6, d=1.8):
+    """Woven wool, 2.6 x 1.8: a border, bands across, a fringe at its ends, and it never lies quite flat."""
+    a, b, c = field
+    lie = lambda x, z: .010+.004*math.sin(x*3.1+z*2.)*math.sin(z*4.3+1.)+.012*max(0., (x/w+z/d)-.90)**1.5*4
+    def piece(x0, x1, z0, z1, tint, up=0.):
+        n, m = max(1, round((x1-x0)/.16*(1, .5, .2)[p.detail])), max(1, round((z1-z0)/.16*(1, .5, .2)[p.detail]))
+        surface(p, lambda u, v: (x0+(x1-x0)*v, lie(x0+(x1-x0)*v, z0+(z1-z0)*u)+up, z0+(z1-z0)*u), m, n, 'weave', tint)
+    x, z = w/2, d/2
+    piece(-x, x, -z, z, a)
+    for s in (-1, 1):
+        for o, t, tint in ((.07, .05, b), (.15, .018, c)):
+            piece(-x+o, x-o, *sorted((s*(z-o), s*(z-o-t))), tint, .0036)
+            piece(*sorted((s*(x-o), s*(x-o-t))), -z+o, z-o, tint, .0040)
+    for k in range(5):
+        at = -x+.42+k*(w-.84)/4
+        piece(at-.075, at+.075, -z+.24, z-.24, c if k % 2 else b, .0036)
+        if p.detail < 2:
+            piece(at-.028, at+.028, -z+.30, z-.30, a, .0066)
+    n = (56, 26, 0)[p.detail]
+    for s in (-1, 1):                                     # what is left of its warp
+        for k in range(n):
+            q = -z+.01+(d-.02)*(k+.5)/n
+            curve(p, [(s*x, lie(s*x, q), q), (s*(x+.025), .007, q+p.random.uniform(-.006, .006)), (s*(x+.055), .003, q+p.random.uniform(-.012, .012))], .0024, 'weave', 'b9ae94', 3)
+    # The edge has thickness.
+    for s in (-1, 1):
+        p.box((0, .005, s*(z-.002)), (w, .010, .005), 'weave', a, 0)
+        p.box((s*(x-.002), .005, 0), (.005, .010, d), 'weave', a, 0)
+
+
+def rug2(p):
+    """The same loom, in the greens of the galleries."""
+    rug(p, ('3c4d47', 'aba590', '8a6a3a'))
+
+
+def mat(p):
+    """What takes the dirt at a door: ribs of carpet in a bed of rubber with a bevelled rim, 1.8 x 1."""
+    p.outline([(-.90, 0), (.90, 0), (.872, .011), (-.872, .011)], 1., (0, 0, 0), turn(), 'rubber', '1d1f21', 0)
+    for s in (-1, 1):
+        p.box((0, .0035, s*.50), (1.76, .007, .03), 'rubber', '1d1f21', .002)
+    n = (44, 22, 1)[p.detail]
+    for k in range(n):
+        z = -.46+.92*(k+.5)/n
+        p.box((0, .0135, z), (1.72, .006, .92/n*.72), 'fabric', '3a4247' if k % 2 else '30373b', .0012 if p.detail == 0 else 0)
+

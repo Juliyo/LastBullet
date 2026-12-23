@@ -169,4 +169,12 @@ if __name__ == '__main__':
             grey = a.mean(2, keepdims=True)
             Image.fromarray((grey+(a-grey)*keep+.5).clip(0, 255).astype('u1')).save(OUT/f'{name}_c.jpg', quality=88, subsampling=0, optimize=True)
             print('neutral', name)
+    # And those between boards came out green: they are only dark.
+    for name in ('deck', 'boards', 'oak'):
+        a = np.asarray(Image.open(OUT/f'{name}_c.jpg'), 'f4')
+        grey = a.mean(2, keepdims=True)
+        odd = np.clip((np.maximum(a[..., 1:2], a[..., 2:])-a[..., :1])/6+.5, 0, 1)
+        if odd.mean() > .02:
+            Image.fromarray((a+(grey*np.array((1.10, .98, .88), 'f4')-a)*odd+.5).clip(0, 255).astype('u1')).save(OUT/f'{name}_c.jpg', quality=88, subsampling=0, optimize=True)
+            print('brown', name, round(float(odd.mean()), 3))
     (OUT/'layers.json').write_text(json.dumps(data, indent=1)+'\n')

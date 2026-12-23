@@ -301,7 +301,7 @@ def fence(p):
     p.grime((0, .22, 0), .9, .4)
 
 
-def bag(p, at, size, rot, tint, seed=0):
+def bag(p, at, size, rot, tint, seed=0, printed=False):
     """A sack that has settled: full in the middle, thin at its sewn ends."""
     at, (w, h, d) = Vector(at), size
 
@@ -313,7 +313,18 @@ def bag(p, at, size, rot, tint, seed=0):
         edge = max(0., math.cos(b))**.24
         crease = .0030*math.sin(a*11+seed)*math.cos(b)+.0030*math.sin(x*34+z*13+seed*2)*math.sin(b)+.0022*math.sin(z*47-x*21+seed)*math.sin(b)
         return at+rot @ Vector((x*edge, math.copysign(abs(math.sin(b))**.62, b)*h/2*(1-.34*(abs(x)*2/w)**5)*(1-.16*(abs(z)*2/d)**6)+crease, z*edge))
-    surface(p, skin, steps(p, 40, 20, 12), steps(p, 12, 7, 4), 'paper', tint, around=True)
+    surface(p, skin, steps(p, 36, 20, 12), steps(p, 10, 7, 4), 'paper', tint, around=True)
+    if not printed:
+        return
+
+    def over(x, z):                                       # the height of its back there
+        e = min(1., ((abs(x)*2/w)**7.69+(abs(z)*2/d)**7.69)**(1/7.69))
+        s = math.sqrt(max(0., 1-e**(2/.24)))
+        crease = (.0030*math.sin(x*34+z*13+seed*2)+.0022*math.sin(z*47-x*21+seed))*s
+        return s**.62*h/2*(1-.34*(abs(x)*2/w)**5)*(1-.16*(abs(z)*2/d)**6)+crease+.0016
+    for x0, x1, z0, z1, ink in ((-.36, .36, -.94, .30, '2c6f7a'), (-.36, .36, .34, .42, '2b3134'), (-.36, .36, .46, .94, 'a5432a'), (-.22, .22, -.50, -.30, tint), (-.14, .14, -.20, -.08, tint)):
+        up = .0010 if ink == tint else 0
+        surface(p, lambda u, v: at+rot @ Vector(((x0+(x1-x0)*v)*w, over((x0+(x1-x0)*v)*w, (z0+(z1-z0)*u)*d*.5)+up, (z0+(z1-z0)*u)*d*.5)), steps(p, 10, 6, 3), steps(p, 6, 4, 2), 'paper', ink)
 
 
 def cement(p):
@@ -326,12 +337,7 @@ def cement(p):
             x, z = -.39+(i % 3)*.39, -.2+(i//3)*.40
             q = Vector((x+r.uniform(-.015, .015), .212+j*.112, z+r.uniform(-.015, .015)))
             a = turn(y=r.uniform(-4, 4)+90*(j % 2)*0)
-            bag(p, q, (.385, .122, .405), a, r.choice(('c9bfa9', 'c1b69f', 'b7ab94')), i*3+j)
-            face = 1 if z > 0 else -1
-            if j == 4 or (j == 3 and i > 2):
-                p.box(q+Y*.0605, (.24, .0012, .10), 'paper', '2c6f7a', 0, a)
-                p.box(q+Y*.0605+a @ Vector((0, 0, .09)), (.20, .0012, .022), 'paper', '2b3134', 0, a)
-                p.box(q+Y*.0605-a @ Vector((0, 0, .09)), (.20, .0012, .022), 'paper', 'a5432a', 0, a)
+            bag(p, q, (.385, .122, .405), a, r.choice(('b9ad95', 'b0a48b', 'a79b83')), i*3+j, j == 4 or (j == 3 and i > 2))
     n = steps(p, 22, 12, 7)
     surface(p, lambda u, v: (.52+math.cos(u*TAU)*(.03+.20*v)*(1+.12*math.sin(u*17)), max(.0, .055*(1-v)**1.4)+.002, .47+math.sin(u*TAU)*(.02+.12*v)*(1+.12*math.sin(u*11))), n, 4, 'plaster', 'a9a69f', around=True)
 
@@ -709,7 +715,7 @@ def flood(p):
         gland(p, q(.0, -.05, -.030), t @ -Z, .007)
         curve(p, [q(0, -.05, -.05), q(0, -.12, -.085), Vector((x*.5, 1.80, -.05)), Vector((x*.12, 1.72, -.022))], .0045, 'rubber', '1b1d1f')
     curve(p, [(.0, 1.72, -.022), (.03, 1.45, -.034), (-.02, 1.10, -.045), (.02, .72, -.05), (.05, .30, -.12), (.16, .012, -.24), (.35, .010, -.22), (.42, .010, .02)], .0055, 'rubber', '1b1d1f')
-    p.lamp((0, 1.97, .2), (0, -.35, 1), (7.5, 6.6, 5.2), 8., .55)
+    p.lamp((0, 1.97, .2), (0, -.35, 1), (16., 12.6, 8.2), 11., .5)
 
 
 def debris_net(p):

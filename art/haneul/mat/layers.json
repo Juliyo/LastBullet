@@ -484,6 +484,28 @@
     0.36
    ],
    "rough": 0.423
+  },
+  {
+   "name": "marks_floor",
+   "source": "tools/haneul/marks.py",
+   "units": 2.1,
+   "mean": [
+    0.36,
+    0.36,
+    0.36
+   ],
+   "rough": 0.7
+  },
+  {
+   "name": "marks_wall",
+   "source": "tools/haneul/marks.py",
+   "units": 2.1,
+   "mean": [
+    0.36,
+    0.36,
+    0.36
+   ],
+   "rough": 0.7
   }
  ]
 }

@@ -1,1 +1,1 @@
-{"name": "cement", "levels": 3, "zone": "Obra", "triangles": [27918, 8443, 3046], "vertices": [27459, 11905, 4696], "textures": [1024, 512, 0], "lamps": [], "low": [-0.601, 0.0, -0.421], "high": [0.759, 0.721, 0.619], "materials": ["boards", "paper", "plaster", "steel"]}
+{"name": "cement", "levels": 3, "zone": "Obra", "triangles": [25032, 9646, 3185], "vertices": [26795, 12565, 4620], "textures": [1024, 512, 0], "lamps": [], "low": [-0.601, 0.0, -0.419], "high": [0.759, 0.729, 0.619], "materials": ["boards", "paper", "plaster", "steel"]}

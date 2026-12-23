@@ -69,7 +69,8 @@ kept = []              # x, z, radius, y: to be left clear
 CORE = {'tree_old': (.7, 3., .7), 'tree_young': (.35, 2.4, .35), 'lamp_post': (.32, 4., .32), 'antenna': (.6, 1.2, .6), 'dish': (.6, 1.4, .5),
         'shrub': None, 'shrub_low': None, 'grasses': None, 'meadow': None, 'cone': None, 'crane': (3.4, 32., 3.4), 'rebar': (.7, .9, .7),
         'extinguisher': None, 'buckets': None, 'pots': (.9, .5, .4), 'drip': None, 'tray': None, 'pot': (.5, 1., .5), 'bollard': (.14, .9, .14),
-        'folding': (1.8, 1.6, .2), 'barrow': (1., .6, .6), 'flood': (.4, 1.9, .4), 'strut': (.2, 2.9, .2), 'chair': (.42, .8, .42)}
+        'folding': (1.8, 1.6, .2), 'barrow': (1., .6, .6), 'flood': (.4, 1.9, .4), 'strut': (.2, 2.9, .2), 'chair': (.42, .8, .42),
+        'rug': None, 'rug2': None, 'mat': None}
 
 
 class World:
@@ -159,7 +160,7 @@ def turned(yaw):
 SISTERS = {'pot': ('pot', 'pot_sword', 'pot_fig'), 'lamp_pendant': ('lamp_pendant', 'lamp_pendant2', 'lamp_pendant3'), 'lamp_bay': ('lamp_bay', 'lamp_bay2', 'lamp_bay3'),
            'rack': ('rack', 'rack2', 'rack3'), 'crate': ('crate', 'crate2', 'crate3'), 'drum': ('drum', 'drum2', 'drum3'), 'sofa': ('sofa', 'sofa2', 'sofa3'), 'cafe_set': ('cafe_set', 'cafe_set2', 'cafe_set3'),
            'condenser': ('condenser', 'condenser_b', 'condenser_c'), 'condenser2': ('condenser2', 'condenser2_b', 'condenser2_c'), 'planter': ('planter', 'planter_b', 'planter_c'),
-           'tree_young': ('tree_young', 'tree_young2', 'tree_young3'), 'shrub': ('shrub', 'shrub_b', 'shrub_c')}
+           'rug': ('rug', 'rug2', 'rug'), 'tree_young': ('tree_young', 'tree_young2', 'tree_young3'), 'shrub': ('shrub', 'shrub_b', 'shrub_c')}
 TOGETHER = {'lamp_pendant': 24., 'lamp_bay': 400., 'condenser': 30., 'condenser2': 30.}      # alike within so many units: a room buys them at once
 
 
@@ -258,7 +259,7 @@ def around(x, z, reach=14., step=1.):
         r += step
 
 
-def group(parts, u, v, y, yaw=0., reach=14., gap=.5, stuff=STEEL, turns=True, quiet=False):
+def group(parts, u, v, y, yaw=0., reach=14., gap=.5, stuff=STEEL, turns=True, quiet=False, indoors=False):
     """Several that belong together: (name, x, z, yaw in degrees, up) in metres
     from the middle. The whole of it goes where there is room, near u, v."""
     yaw0 = math.radians(yaw)
@@ -276,7 +277,7 @@ def group(parts, u, v, y, yaw=0., reach=14., gap=.5, stuff=STEEL, turns=True, qu
             for px, pz, a, (cx, cz, w, d, h), up, rest in boxes:
                 (ex, ez), (fx, fz) = turned(a)
                 qx, qz = px+ex*cx+fx*cz, pz+ez*cx+fz*cz
-                if not clear(x+ax*qx+bx*qz, y, z+az*qx+bz*qz, yaw+a, w, d, h+up, gap):
+                if indoors and world.ray((x+ax*qx+bx*qz, y+4, z+az*qx+bz*qz), (0, 1, 0), 16.)[1] < 0 or not clear(x+ax*qx+bx*qz, y, z+az*qx+bz*qz, yaw+a, w, d, h+up, gap):
                     ok = False
                     break
             if not ok:
@@ -596,8 +597,6 @@ def plazas():
                             ('paint_hazard', 1106, 655, 90), ('paint_exit', 1140, 660, 90), ('paint_info', 730, 1148, 0), ('paint_cross', 1085, 1171, 0), ('paint_hazard', 1243, 1052, 0),
                             ('paint_hazard', 614, 1028, 0)):
         ground(name, u, v, yaw)
-    for u, v in ((440, 480), (1240, 900), (1300, 520), (700, 1300), (760, 1450), (590, 860), (1210, 700), (1000, 450)):
-        ground('stain', u, v, rng.uniform(0, 360))
 
 
 # ------------------------------------------------------------------- the works --
@@ -645,6 +644,18 @@ def works():
     G([('generator', 0, 0, 0), ('formwork', 0, 1.6, 0)], 1040, 1000, y1, 0, 18, .4)
     G([('scaffold', 0, 0, 0), ('cement', 0, 1.6, 0)], 700, 880, y1, 0, 18, .4)
     G([('formwork', 0, 0, 0)], 700, 980, y2, 0, 16, .4, WOOD)
+    scenes = ([('cement', 0, 0, 0), ('buckets', 1.4, .2, 0), ('barrow', .3, 1.6, 25)], [('formwork', 0, 0, 0), ('crate', 2.3, .2, 0), ('cone', 1.3, 1.3, 0)], [('tubes', 0, 0, 0), ('pallet', 0, 1.5, 4)],
+              [('drum_cable', 0, 0, 0), ('drum', 1.4, .1, 0), ('drum', 1.4, -.6, 0)], [('scaffold', 0, 0, 0), ('cement', 0, 1.6, 0)], [('flood', 0, 0, 0), ('mixer', 1.5, .2, 20), ('cement', 3.1, 0, 0)],
+              [('pallet_goods', 0, 0, 0), ('crate', 1.7, .1, 6)], [('flood', 0, 0, 0), ('workbench', 1.6, 0, 0), ('buckets', 1.6, 1.1, 0)])
+    n = seen = 0
+    for y in (y0, y1):
+        for u in range(690, 1090, 62):
+            for v in range(720, 1090, 62):
+                seen += 1
+                if sum(1 for c in copies if abs(c[1][1]-y) < .5 and math.hypot(c[1][0]-X(u), c[1][2]-Z(v)) < 6.5) > 1 or world.ray((X(u), y+1, Z(v)), (0, 1, 0), 20.)[1] < 0:
+                    continue
+                n += any(G(scenes[(seen*5+k) % len(scenes)], u, v, y, 90*(seen % 2), 6., .6, STEEL, True, True) for k in range(3))
+    print('scenes of the works:', n, 'of', seen)
     # Struts under the slabs, in twos and threes beside the beams.
     n = 0
     for y, h in ((y0, 9.5), (y1, 9.5)):
@@ -705,13 +716,15 @@ def fronts():
 WALLS = {'galerias': (('poster_a', 3.6), ('poster_c', 3.6), ('extinguisher', .1), ('poster_b', 3.6), ('clock', 6.)), 'cafe': (('poster_b', 3.8), ('notices', 4.), ('clock', 6.), ('extinguisher', .1)),
          'invernadero': (('poster_c', 3.6), ('extinguisher', .1), ('poster_a', 3.6)), 'datos': (('switchboard', 3.4), ('label_volt', 4.), ('extinguisher', .1), ('label_keep', 4.2)),
          'clinica': (('poster_b', 3.8), ('notices', 4.), ('handrail', .0), ('poster_c', 3.6), ('extinguisher', .1), ('clock', 6.2), ('handrail', .0)), 'viviendas': (('clock', 6.), ('notices', 4.), ('poster_b', 3.8), ('extinguisher', .1)),
+         'hanok': (('poster_c', 3.8), ('notices', 4.), ('clock', 6.), ('extinguisher', .1), ('poster_b', 3.8)),
          'taller': (('notices', 4.), ('switchboard', 3.4), ('extinguisher', .1), ('label_safety', 5.6), ('clock', 6.2)), 'anexo': (('label_safety', 5.4), ('extinguisher', .1), ('switchboard', 3.4))}
 CEILINGS = {'galerias': (('hang_exit', 'hang_info', 'hang_stairs', 'hang_rest'), 14), 'cafe': (('lamp_pendant',), 90), 'invernadero': (('hang_info', 'hang_exit'), 20), 'datos': (('tray_', 'lamp_line', 'tray_', 'ceiling_duct'), 90),
-            'clinica': (('hang_wait', 'hang_exit', 'hang_info', 'hang_rest'), 16), 'viviendas': (('lamp_pendant',), 45), 'taller': (('lamp_bay', 'ceiling_duct', 'sprinklers', 'lamp_bay'), 95),
+            'clinica': (('hang_wait', 'hang_exit', 'hang_info', 'hang_rest'), 16), 'viviendas': (('lamp_pendant',), 60), 'hanok': (('lantern',), 80), 'taller': (('lamp_bay', 'ceiling_duct', 'sprinklers', 'lamp_bay'), 95),
             'anexo': (('ceiling_duct', 'lamp_line', 'sprinklers'), 90)}
 # What stands against the walls, with its back to them.
-SIDES = {'galerias': (('rail', .9), ('vending', 1.), ('pot', .8)), 'cafe': (('pot', .8), ('chair', .7)), 'invernadero': (('pot', .8),), 'datos': (('rack', 1.), ('rack', 1.), ('cabinet', .8)),
-         'clinica': (('lockers', .8), ('pot', .8), ('folding', .8), ('drip', .6)), 'viviendas': (('pot', .8), ('chair', .7), ('lockers', .8)), 'taller': (('workbench', 1.), ('drill', .9), ('lockers', .8), ('drum', .8)),
+SIDES = {'galerias': (('rail', 1.), ('vending', 1.), ('pot', 1.), ('sideboard', 1.), ('bin', .9), ('shelf_low', 1.)), 'cafe': (('pot', .9), ('sideboard', 1.), ('chair', .8), ('bin', .9)),
+         'invernadero': (('pot', .9), ('planter_box', 1.), ('bench_long', 1.)), 'hanok': (('sideboard', 1.), ('pots', .9), ('pot', 1.), ('jars', .8)), 'datos': (('rack', 1.), ('rack', 1.), ('cabinet', .8)),
+         'clinica': (('lockers', .8), ('pot', .8), ('folding', .9), ('seats', 1.), ('drip', .7), ('medicine', 1.), ('bin', .9)), 'viviendas': (('pot', .9), ('sideboard', 1.), ('chair', .7), ('kitchen', 1.), ('lockers', .8)), 'taller': (('workbench', 1.), ('drill', .9), ('lockers', .8), ('drum', .8)),
          'anexo': (('drum', .8), ('pallet_goods', 1.), ('drum_cable', 1.))}
 
 
@@ -768,14 +781,14 @@ def rooms():
                             copies[-1][1][1] -= 1.3
                         done['walls'] += 1
                     thing, chance = SIDES[look][(k+q) % len(SIDES[look])]
-                    if rng.random() > chance*.75:
+                    if rng.random() > chance*.92:
                         continue
                     e = rng.uniform(-6, 6)
                     sx, sz = x+way[1]*e, z+way[0]*e
                     repeat = 6 if thing == 'rack' else 2 if thing in ('drum', 'workbench') else 1
                     for i in range(repeat):
                         step = i*(.6 if thing == 'rack' else .75 if thing == 'drum' else 2.2)*UNIT
-                        done['sides'] += against(thing, sx+way[1]*step, y, sz+way[0]*step, way, WOOD if thing in ('rail', 'pot', 'workbench', 'chair') else STEEL)
+                        done['sides'] += against(thing, sx+way[1]*step, y, sz+way[0]*step, way, WOOD if thing in ('rail', 'pot', 'workbench', 'chair', 'sideboard', 'shelf_low') else STEEL)
     print('rooms:', done)
     # The clinic's board and the directories of the galleries.
     on_wall('queue', X(870), 6.4, Z(1330), (0, -1), tries=[(e, 0) for e in range(-16, 17, 2)])
@@ -799,15 +812,21 @@ def rooms():
 # against the walls.
 LOW = 1.25
 MIDDLES = {
-    'galerias': ([('table_goods', 0, 0, 0), ('table_goods', 2.4, 0, 0)], [('shelf_low', 0, 0, 0), ('pot', 1.7, 0, 0)], [('sofa', 0, 0, 0), ('pot', 1.7, 0, 0)], [('vitrine', 0, 0, 0)]),
-    'invernadero': ([('sofa', 0, 0, 0), ('pot', 1.7, 0, 0)], [('planter_low', 0, 0, 0), ('bench_long', 0, 1.3, 0)]),
-    'cafe': ([('cafe_set', 0, 0, 0), ('cafe_set', 2.3, .3, 90)], [('cafe_set', 0, 0, 0), ('pot', 1.6, 0, 0)], [('sideboard', 0, 0, 0), ('pot', 1.5, 0, 0)]),
-    'viviendas': ([('floor_table', 0, 0, 0), ('pot', 1.6, 0, 0)], [('sofa', 0, 0, 0), ('floor_table', 0, 1.8, 0)], [('bed', 0, 0, 0), ('sideboard', 2.0, 0, 0)]),
-    'datos': ([('ups', 0, 0, 0), ('ups', 1.6, 0, 0)], [('console', 0, 0, 0)], [('cabinet_low', 0, 0, 0), ('cabinet_low', 0, .5, 180)]),
-    'clinica': ([('seats', 0, 0, 0), ('seats', 0, -1.1, 180), ('pot', 1.9, -.5, 0)], [('bed', 0, 0, 0), ('drip', .9, -.6, 0)], [('desk', 0, 0, 0), ('chair', 0, 1.1, 180)], [('medicine', 0, 0, 0)]),
-    'taller': ([('pallet_goods', 0, 0, 0), ('drum', 1.6, 0, 0)], [('crate', 0, 0, 0), ('crate', 1.4, .1, 5)], [('pallet_goods', 0, 0, 0), ('barrow', .5, 1.8, 30)]),
-    'anexo': ([('crate', 0, 0, 0), ('drum', 1.4, 0, 0)], [('pallet_goods', 0, 0, 0), ('drum_cable', 1.7, 0, 0)], [('crate', 0, 0, 0), ('drum', 0, 1.4, 0)])}
-assert all(p[0] == 'drip' or p[0] == 'pot' or INFO[p[0]]['high'][1] < LOW for kinds in MIDDLES.values() for k in kinds for p in k)
+    'galerias': ([('table_goods', 0, 0, 0), ('table_goods', 2.4, 0, 0), ('rail', 1.2, 1.5, 0)], [('rug', 0, .9, 0), ('sofa', 0, 0, 0), ('floor_table', 0, 1.35, 0), ('pot', 1.7, 0, 0)],
+                 [('shelf_low', 0, 0, 0), ('shelf_low', 0, 1.7, 180), ('pot', 1.7, 0, 0)], [('vitrine', 0, 0, 0), ('vitrine', 2.6, 0, 0)], [('table_goods', 0, 0, 0), ('pot', 1.6, 0, 0)], [('vitrine', 0, 0, 0)]),
+    'invernadero': ([('rug', 0, .9, 0), ('sofa', 0, 0, 0), ('floor_table', 0, 1.35, 0), ('pot', 1.7, 0, 0)], [('planter_low', 0, 0, 0), ('bench_long', 0, 1.3, 0), ('pot', 1.8, .4, 0)], [('sofa', 0, 0, 0), ('pot', 1.7, 0, 0)]),
+    'cafe': ([('cafe_set', 0, 0, 0), ('cafe_set', 2.3, .3, 90), ('pot', 1.1, 1.6, 0)], [('cafe_set', 0, 0, 0), ('cafe_set', 0, 2.3, 90)], [('rug', 0, .7, 0), ('sofa', 0, 0, 0), ('floor_table', 0, 1.35, 0)], [('cafe_set', 0, 0, 0), ('pot', 1.6, 0, 0)],
+             [('sideboard', 0, 0, 0), ('pot', 1.5, 0, 0)]),
+    'hanok': ([('rug', 0, 0, 0), ('floor_table', 0, 0, 0), ('pot', 1.7, .6, 0)], [('floor_table', 0, 0, 0), ('pots', 1.7, 0, 0)], [('floor_table', 0, 0, 0)]),
+    'viviendas': ([('rug', 0, .9, 0), ('sofa', 0, 0, 0), ('floor_table', 0, 1.35, 0), ('pot', 1.7, 0, 0)], [('rug', 0, 0, 90), ('bed', 0, 0, 0), ('sideboard', 2.0, 0, 0)], [('rug', 0, 0, 0), ('floor_table', 0, 0, 0), ('pot', 1.6, 0, 0)],
+                  [('desk', 0, 0, 0), ('chair', 0, 1.1, 180), ('pot', 1.4, 0, 0)], [('floor_table', 0, 0, 0)]),
+    'datos': ([('ups', 0, 0, 0), ('ups', 1.6, 0, 0)], [('console', 0, 0, 0), ('bin', 1.9, .1, 0)], [('cabinet_low', 0, 0, 0), ('cabinet_low', 0, .5, 180)], [('desk', 0, 0, 0), ('chair', 0, 1.1, 180), ('desk', 1.9, 0, 0), ('chair', 1.9, 1.1, 165)]),
+    'clinica': ([('seats', 0, 0, 0), ('seats', 0, -1.1, 180), ('pot', 1.9, -.5, 0)], [('bed', 0, 0, 0), ('drip', .9, -.6, 0), ('medicine', 1.9, 0, 0)], [('desk', 0, 0, 0), ('chair', 0, 1.1, 180), ('pot', 1.5, 0, 0)],
+                [('bed', 0, 0, 0), ('drip', .9, -.6, 0), ('bed', 2.2, 0, 0), ('drip', 3.1, -.6, 0)], [('medicine', 0, 0, 0)]),
+    'taller': ([('pallet_goods', 0, 0, 0), ('drum', 1.6, 0, 0), ('drum', 1.6, .75, 0), ('buckets', -1.5, .3, 0)], [('crate', 0, 0, 0), ('crate', 1.4, .1, 5), ('pallet', .6, 1.6, 0)], [('pallet_goods', 0, 0, 0), ('barrow', .5, 1.8, 30)],
+               [('drum_cable', 0, 0, 0), ('crate', 1.6, 0, 8)]),
+    'anexo': ([('crate', 0, 0, 0), ('drum', 1.4, 0, 0), ('buckets', -1.3, .2, 0)], [('pallet_goods', 0, 0, 0), ('drum_cable', 1.7, 0, 0)], [('crate', 0, 0, 0), ('drum', 0, 1.4, 0)])}
+assert all(p[0] in ('drip', 'pot', 'rail') or INFO[p[0]]['high'][1] < LOW for kinds in MIDDLES.values() for k in kinds for p in k)
 
 
 def middles():
@@ -827,11 +846,11 @@ def middles():
                         continue
                     near = sum(1 for c in copies if abs(c[1][1]-y) < .5 and math.hypot(c[1][0]-X(u), c[1][2]-Z(v)) < 7.5)
                     seen += 1
-                    if near > 1:
+                    if near > 2:
                         continue
                     kinds = MIDDLES[look]
                     for k in range(len(kinds)):
-                        if group(kinds[(seen+k) % len(kinds)], u, v, y, 0 if (q-p) >= (s-r) else 90, 6., .5, WOOD if look in ('galerias', 'cafe', 'viviendas') else STEEL, True, True):
+                        if group(kinds[(seen+k) % len(kinds)], u, v, y, 0 if (q-p) >= (s-r) else 90, 6., .5, WOOD if look in ('galerias', 'cafe', 'viviendas', 'hanok') else STEEL, True, True, True):
                             done += 1
                             break
     print('middles:', done, 'of', seen, 'bays')
@@ -850,6 +869,40 @@ def middles():
                         n += 1
                         if name not in ('extinguisher', 'handrail', 'clock'):
                             on_wall(name, X(u+part*wide*abs(way[1])), H(level)+h, Z(v+part*wide*abs(way[0])), way, far=6., tries=[(e, 0) for e in (0, 1.5, -1.5, 3, -3)])
+
+
+def mats():
+    """Inside every way in from the open: where a line along the outer walls finds a gap."""
+    n = 0
+    for b, look in layout.WORN:
+        if look in ('obra', 'casetas'):
+            continue
+        for v in b.volumes:
+            if 0 not in v['levels'] or v['open'] or v['solid']:
+                continue
+            for p, q in zip(v['poly'], v['poly'][1:]+v['poly'][:1]):
+                a, c = (X(p[0]), Z(p[1])), (X(q[0]), Z(q[1]))
+                l = math.dist(a, c)
+                if l < 4:
+                    continue
+                dx, dz = (c[0]-a[0])/l, (c[1]-a[1])/l
+                nx, nz = -dz, dx
+                if not inside(v['poly'], (p[0]+q[0])/2+nx*3, (p[1]+q[1])/2+nz*3):
+                    nx, nz = -nx, -nz
+                gap = None
+                for k in range(int(l/.4)+1):
+                    x, z = a[0]+dx*k*.4, a[1]+dz*k*.4
+                    free = k < int(l/.4) and all(world.ray((x+nx*2.2, y, z+nz*2.2), (-nx, 0, -nz), 5.)[1] < 0 for y in (.6, 3.))
+                    if free and gap is None:
+                        gap = k
+                    if not free and gap is not None:
+                        wide, m = (k-gap)*.4, (k+gap-1)*.2
+                        gap = None
+                        x, z = a[0]+dx*m+nx*2.1, a[1]+dz*m+nz*2.1
+                        if 2.4 < wide < 9 and world.solid([(x, -.12, z)]) and world.ray((x, 3, z), (0, 1, 0), 16.)[1] >= 0:
+                            put('mat', x, .012, z, math.atan2(nx, nz), 1., [x, -.1, z])
+                            n += 1
+    print('mats:', n)
 
 
 def eaves():
@@ -884,6 +937,7 @@ def dress():
     fronts()
     rooms()
     middles()
+    mats()
     eaves()
     routes.places(world, sys.modules[__name__])
 
@@ -894,7 +948,7 @@ if __name__ == '__main__':
     layout.bake(out, dress, lambda: routes.bake(world, sys.modules[__name__]))
     names = sorted(models, key=models.get)
     clean = lambda o: [clean(v) for v in o] if isinstance(o, (list, tuple)) else round(float(o), 4) if isinstance(o, (float, np.floating)) else o
-    flat = {'meadow', 'stain'} | {n for n in names if n.startswith('paint_')}
+    flat = {'meadow', 'mat', 'rug', 'rug2'} | {n for n in names if n.startswith('paint_')}
     (out/'props.json').write_text(json.dumps(dict(models=[dict(name=n, levels=len(INFO[n]['triangles']), shade=n not in flat) for n in names]), separators=(',', ':'))[:-1] +
                                   ',\n"copies":[\n'+',\n'.join(json.dumps(clean(c), separators=(',', ':')) for c in copies)+'\n]}\n')
     print(len(copies), 'props of', len(names), 'kinds;', len(layout.slabs), 'slabs')

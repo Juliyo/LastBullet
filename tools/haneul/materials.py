@@ -33,6 +33,8 @@ MATERIALS = {
     'detail': ('wall', 1, 0, .6, 0, 1), 'water': ('wall', 4, 0, .05, 0, .3),
     'weave': ('weave', 1, 0, 1, 0, 1), 'cork': ('cork', 1, 0, 1, 0, 1), 'paper': ('wall', .5, 0, .6, .4, .15), 'foil': ('steel', .5, 1, .7, .05, .5),
     'stone': ('stone', 1, 0, 1, 0, 1), 'carton': ('carton', 1, 0, 1, 0, 1), 'crust': ('crust', 1, 0, 1, 0, 1), 'fins': ('fins', 1, 1, 1, 0, 1), 'ceramic': ('mould', 1, 0, .22, .02, .3), 'enamel': ('powder', 1.4, 0, .3, .02, .8), 'leaf': ('vinyl', .3, 0, .5, .12, .6),
+    # Not materials: the two sheets of marks.py, that the shader lays over floors and walls.
+    'marks_floor': ('marks_floor', 1, 0, 1, 0, 1), 'marks_wall': ('marks_wall', 1, 0, 1, 0, 1),
 }
 NAMES = list(MATERIALS)
 # Without joints or boards: their picture can be turned to hide its repeats.
@@ -58,7 +60,7 @@ LOOKS = {
     'galerias': look(PANELS, '1c9fb2', ('cast', 'd6dad6'), ('granite', '6d7274'), ('wall', 'e4e4df'), ('terrazzo', 'd3d0c8'), GREEN),
     'invernadero': look(PANELS, '1c9fb2', ('panel', 'dfe3e3'), ('granite', '6d7274'), ('wall', 'e8e9e6'), ('terrazzo', 'd6d3ca'),
                         ('screed', 'b4b8b5'), metal=('lacquer', 'dfe3e2')),
-    'viviendas': look(RENDER, 'b4543c', ('plaster', 'd9cdb8'), ('brick', '9a5a45'), ('wall', 'ddd6c8'), ('boards', 'ac9678'), GREEN),
+    'viviendas': look(RENDER, 'b4543c', ('plaster', 'd9cdb8'), ('brick', '86604f'), ('wall', 'ddd6c8'), ('boards', 'ac9678'), GREEN),
     'hanok': look(TIMBER, '74503a', ('plaster', 'e2dccd'), ('oak', '664a38'), ('plaster', 'ded7c6'), ('deck', 'a08468'),
                   ('deck', '8c7a68'), ceiling=('oak', '80634c'), metal=('lacquer', '3b3833')),
     'datos': look(CLADDING, 'd8a312', ('cladding', '596067'), ('panel', '39424a'), ('wall', 'c3ccd2'), ('rubber', '5c666d'),
