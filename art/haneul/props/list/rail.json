@@ -1,1 +1,1 @@
-{"name": "rail", "levels": 3, "zone": "Interiores", "triangles": [6324, 1072, 260], "vertices": [7062, 1654, 430], "low": [-0.68, 0.005, -0.24], "high": [0.68, 1.441, 0.24], "materials": ["chrome", "fabric", "steel"]}
+{"name": "rail", "levels": 3, "zone": "Interiores", "triangles": [22529, 4461, 345], "vertices": [22093, 5585, 467], "textures": [1024, 512, 0], "lamps": [], "low": [-0.694, -0.022, -0.271], "high": [0.674, 1.441, 0.271], "materials": ["chrome", "fabric", "galvanised", "oak", "plastic", "rubber", "steel"]}

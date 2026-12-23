@@ -7,6 +7,8 @@ rest in art/haneul/mat after textures.py.   python tools/haneul/procedural.py
     weave   a flat woven cloth
     cork    pressed cork
     stone   granite sawn and flamed, in one block: no joints
+    carton  corrugated board: the flutes that show through its paper
+    crust   what comes out of an oven
     fins    the thin fins of a coil, upright, some of them bent
 """
 import json
@@ -135,9 +137,26 @@ def stone():
     return save('stone', .9, tone-.10*pits, np.clip(.66-.18*dark+.06*noise(5, 44)+.10*pits, .1, 1), nx, ny, 1-.35*np.clip(pits, 0, 1))
 
 
+
+def carton():
+    y, x = np.mgrid[0:SIZE, 0:SIZE]/SIZE
+    flute = np.sin(x*2*np.pi*110+noise(6, 51)*.4)
+    fibre = noise(420, 52, .8)*.5+noise(150, 53)*.5
+    nx, ny = bend((flute*.00004+fibre*.000008).astype('f4'), .7)
+    speck = np.clip(noise(240, 54, .8)-2.1, 0, 1)
+    return save('carton', .7, 1+.012*flute+.030*fibre+.035*noise(5, 55)-.30*speck, np.clip(.88+.03*noise(8, 56), .1, 1), nx, ny)
+
+
+def crust():
+    deep, mid, fine = noise(9, 61), noise(34, 62), noise(170, 63)
+    cracks = np.exp(-(noise(22, 64)/.05)**2)
+    nx, ny = bend((mid*.0006+fine*.00012-cracks*.0004).astype('f4'), .3)
+    return save('crust', .3, np.clip(1+.20*deep+.12*mid+.07*fine+.22*cracks, .3, 1.8), np.clip(.55+.09*mid+.05*fine, .1, 1), nx, ny, 1-.3*cracks)
+
+
 if __name__ == '__main__':
     data = json.loads((OUT/'layers.json').read_text())
-    for make in (zinc, powder, mould, weave, cork, stone, fins):
+    for make in (zinc, powder, mould, weave, cork, stone, carton, crust, fins):
         layer = make()
         data['layers'] = [l for l in data['layers'] if l['name'] != layer['name']]+[layer]
         print(layer['name'], layer['rough'])

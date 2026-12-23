@@ -1,1 +1,1 @@
-{"name": "rack", "levels": 3, "zone": "Interiores", "triangles": [2884, 2664, 684], "vertices": [4832, 4464, 1368], "low": [-0.302, 0.0, -0.502], "high": [0.302, 2.05, 0.533], "materials": ["chrome", "glow", "lacquer", "plastic", "steel"]}
+{"name": "rack", "levels": 3, "zone": "Interiores", "triangles": [22408, 11443, 1014], "vertices": [36183, 20506, 1909], "textures": [1024, 512, 0], "lamps": [], "low": [-0.305, 0.0, -0.519], "high": [0.305, 2.054, 0.528], "materials": ["chrome", "displays", "galvanised", "glow", "labels", "lacquer", "plastic", "rubber", "steel"]}

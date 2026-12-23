@@ -453,6 +453,28 @@
    "rough": 0.637
   },
   {
+   "name": "carton",
+   "source": "tools/haneul/procedural.py",
+   "units": 1.47,
+   "mean": [
+    0.36,
+    0.36,
+    0.36
+   ],
+   "rough": 0.88
+  },
+  {
+   "name": "crust",
+   "source": "tools/haneul/procedural.py",
+   "units": 0.63,
+   "mean": [
+    0.36,
+    0.36,
+    0.36
+   ],
+   "rough": 0.55
+  },
+  {
    "name": "fins",
    "source": "tools/haneul/procedural.py",
    "units": 0.84,
