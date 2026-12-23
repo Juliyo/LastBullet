@@ -1,9 +1,9 @@
 # Inventario de props
 
-143 modelos hechos en Blender con `tools/haneul/`, 132 de ellos en el mapa, y 2006 copias.
+143 modelos hechos en Blender con `tools/haneul/`, 132 de ellos en el mapa, y 1933 copias.
 Medidas en metros: ancho × alto × fondo. Triángulos por nivel de detalle, de cerca a lejos.
 
-Todo a la vez y al máximo detalle serían 3,5 millones de triángulos.
+Todo a la vez y al máximo detalle serían 3,3 millones de triángulos.
 
 ## Cubiertas
 
@@ -11,7 +11,7 @@ Todo a la vez y al máximo detalle serían 3,5 millones de triángulos.
 |---|---|---|---|---|
 | `antenna` | 2,74 × 6,20 × 2,55 | 1172 / 672 / 488 | aluminium, concrete, galvanised, plastic, rubber | 5 |
 | `blower` | 2,10 × 2,02 × 1,50 | 3884 / 1544 / 408 | aluminium, concrete, galvanised, lacquer, steel | 6 |
-| `cabinet` | 0,88 × 2,07 × 0,55 | 2000 / 1328 / 448 | chrome, concrete, galvanised, lacquer, plastic | 28 |
+| `cabinet` | 0,88 × 2,07 × 0,55 | 2000 / 1328 / 448 | chrome, concrete, galvanised, lacquer, plastic | 24 |
 | `chiller` | 4,74 × 2,26 × 2,18 | 22916 / 6220 / 1796 | aluminium, black_glass, chequer, chrome, concrete, glow, lacquer, plastic, rubber, rust, steel | 9 |
 | `condenser` | 1,14 × 0,88 × 0,73 | 5360 / 2156 / 712 | aluminium, concrete, galvanised, lacquer, plastic, rubber | 32 |
 | `condenser2` | 1,16 × 1,50 × 0,73 | 8320 / 2848 / 904 | aluminium, concrete, galvanised, lacquer, plastic, rubber | 23 |
@@ -72,7 +72,7 @@ Todo a la vez y al máximo detalle serían 3,5 millones de triángulos.
 | `planter` | 2,72 × 1,21 × 1,19 | 2496 / 750 / 236 | blades, cast, gravel, oval | 38 |
 | `planter_box` | 1,45 × 1,33 × 0,91 | 2800 / 1320 / 122 | gravel, lacquer, oak, oval, plastic | 17 |
 | `planter_low` | 2,56 × 0,87 × 1,12 | 1560 / 466 / 154 | blades, gravel, oval, terrazzo | 21 |
-| `pot` | 1,34 × 1,39 × 1,46 | 2028 / 968 / 130 | gravel, oval, plaster, plastic | 74 |
+| `pot` | 1,34 × 1,39 × 1,46 | 2028 / 968 / 130 | gravel, oval, plaster, plastic | 76 |
 | `pots` | 1,28 × 0,77 × 0,69 | 2356 / 1110 / 312 | blades, gravel, oval, plaster | 4 |
 | `shop_books` | 1,55 × 0,48 × 0,11 | 110 / 46 / 14 | lacquer, panels | 1 |
 | `shop_bread` | 1,55 × 0,48 × 0,11 | 110 / 46 / 14 | lacquer, panels | 1 |
@@ -100,58 +100,58 @@ Todo a la vez y al máximo detalle serían 3,5 millones de triángulos.
 | `bakery` | 2,00 × 0,90 × 0,57 | 2344 / 1248 / 424 | glow, lacquer, oak, plaster, steel | 4 |
 | `bed` | 1,69 × 0,67 × 1,15 | 2136 / 1240 / 368 | chrome, fabric, lacquer, rubber, steel, vinyl | 15 |
 | `bridge_crane` | 17,04 × 3,14 × 1,90 | 2392 / 1552 / 344 | labels, lacquer, steel | 1 |
-| `cabinet_low` | 2,10 × 1,05 × 0,39 | 652 / 588 / 172 | chrome, labels, lacquer | 15 |
+| `cabinet_low` | 2,10 × 1,05 × 0,39 | 652 / 588 / 172 | chrome, labels, lacquer | 20 |
 | `cafe_bar` | 2,57 × 1,36 × 0,58 | 2768 / 1834 / 232 | chrome, gloss, lacquer, oak, plastic, steel, terrazzo | 5 |
 | `cafe_set` | 1,50 × 0,89 × 0,68 | 1196 / 660 / 350 | gloss, lacquer, oak | 18 |
 | `ceiling_duct` | 3,00 × 0,63 × 0,45 | 1356 / 540 / 176 | aluminium, galvanised, steel | 37 |
 | `chair` | 0,40 × 0,80 × 0,41 | 136 / 136 / 72 | lacquer, oak | 7 |
 | `clock` | 0,34 × 0,34 × 0,04 | 382 / 126 / 38 | labels, plastic | 40 |
-| `console` | 2,20 × 1,18 × 0,95 | 1266 / 754 / 210 | lacquer, plastic, screens | 16 |
-| `crate` | 1,25 × 1,24 × 1,25 | 1568 / 928 / 256 | boards, labels, plywood, steel | 20 |
+| `console` | 2,20 × 1,18 × 0,95 | 1266 / 754 / 210 | lacquer, plastic, screens | 17 |
+| `crate` | 1,25 × 1,24 × 1,25 | 1568 / 928 / 256 | boards, labels, plywood, steel | 33 |
 | `desk` | 1,43 × 1,14 × 0,67 | 994 / 754 / 224 | chrome, gloss, lacquer, plastic, screens | 8 |
-| `directory` | 0,86 × 1,95 × 0,42 | 220 / 92 / 28 | lacquer, screens, steel | 8 |
-| `drill` | 0,42 × 1,72 × 0,79 | 1188 / 652 / 196 | chrome, lacquer, plastic, steel | 11 |
+| `directory` | 0,86 × 1,95 × 0,42 | 220 / 92 / 28 | lacquer, screens, steel | 3 |
+| `drill` | 0,42 × 1,72 × 0,79 | 1188 / 652 / 196 | chrome, lacquer, plastic, steel | 7 |
 | `drip` | 0,55 × 1,93 × 0,53 | 1024 / 580 / 264 | chrome, glow, plastic, rubber, steel | 10 |
-| `drum` | 0,59 × 0,89 × 0,59 | 964 / 500 / 284 | chipped, steel | 15 |
-| `floor_table` | 1,78 × 0,56 × 1,18 | 1688 / 752 / 344 | fabric, gloss, oak | 8 |
-| `folding` | 1,88 × 1,68 × 0,22 | 588 / 324 / 300 | fabric, rubber, steel | 6 |
+| `drum` | 0,59 × 0,89 × 0,59 | 964 / 500 / 284 | chipped, steel | 12 |
+| `floor_table` | 1,78 × 0,56 × 1,18 | 1688 / 752 / 344 | fabric, gloss, oak | 9 |
+| `folding` | 1,88 × 1,68 × 0,22 | 588 / 324 / 300 | fabric, rubber, steel | 2 |
 | `handrail` | 2,40 × 0,10 × 0,10 | 580 / 264 / 148 | oak, steel | 4 |
 | `kitchen` | 1,43 × 1,08 × 0,69 | 1596 / 1068 / 340 | black_glass, chrome, granite, lacquer, steel | 2 |
 | `lamp_bay` | 0,48 × 0,66 × 0,48 | 508 / 220 / 96 | aluminium, glow, steel | 65 |
 | `lamp_line` | 2,40 × 0,57 × 0,07 | 96 / 88 / 56 | glow, lacquer, steel | 57 |
 | `lamp_pendant` | 0,40 × 1,12 × 0,40 | 564 / 316 / 164 | glow, lacquer, rubber | 72 |
-| `lathe_machine` | 2,21 × 1,60 × 1,40 | 2130 / 1654 / 114 | black_glass, chrome, glow, lacquer, plastic, screens, steel | 10 |
+| `lathe_machine` | 2,21 × 1,60 × 1,40 | 2130 / 1654 / 114 | black_glass, chrome, glow, lacquer, plastic, screens, steel | 6 |
 | `led_safe` | 1,30 × 0,36 × 0,07 | 110 / 46 / 14 | plastic, screens | sin colocar |
 | `led_server` | 1,30 × 0,36 × 0,07 | 110 / 46 / 14 | plastic, screens | 1 |
-| `lockers` | 1,20 × 1,80 × 0,48 | 712 / 648 / 360 | chrome, lacquer | 23 |
+| `lockers` | 1,20 × 1,80 × 0,48 | 712 / 648 / 360 | chrome, lacquer | 13 |
 | `medicine` | 1,44 × 1,14 × 0,50 | 1296 / 1168 / 300 | chrome, glow, lacquer, plastic, steel | 11 |
 | `notices` | 1,60 × 0,82 × 0,03 | 46 / 46 / 14 | aluminium, labels | 25 |
 | `pallet` | 1,21 × 0,15 × 0,80 | 968 / 968 / 264 | boards | 2 |
-| `pallet_goods` | 1,70 × 0,84 × 1,12 | 1402 / 1402 / 410 | boards, labels, plaster | 9 |
+| `pallet_goods` | 1,70 × 0,84 × 1,12 | 1402 / 1402 / 410 | boards, labels, plaster | 14 |
 | `poster_a` | 0,84 × 1,62 × 0,03 | 46 / 46 / 14 | aluminium, screens | 23 |
 | `poster_b` | 0,84 × 1,62 × 0,03 | 46 / 46 / 14 | aluminium, screens | 33 |
 | `poster_c` | 0,84 × 1,62 × 0,03 | 46 / 46 / 14 | aluminium, screens | 26 |
 | `queue` | 1,90 × 0,80 × 0,07 | 110 / 46 / 14 | plastic, screens | sin colocar |
-| `rack` | 0,60 × 2,05 × 1,04 | 2884 / 2664 / 684 | chrome, glow, lacquer, plastic, steel | 73 |
-| `rail` | 1,36 × 1,44 × 0,48 | 6324 / 1072 / 260 | chrome, fabric, steel | 19 |
+| `rack` | 0,60 × 2,05 × 1,04 | 2884 / 2664 / 684 | chrome, glow, lacquer, plastic, steel | 35 |
+| `rail` | 1,36 × 1,44 × 0,48 | 6324 / 1072 / 260 | chrome, fabric, steel | 9 |
 | `reception` | 2,10 × 1,40 × 0,34 | 790 / 470 / 150 | glow, lacquer, oak, panels, plastic, screens | 7 |
 | `seats` | 2,20 × 0,79 × 0,94 | 3948 / 2156 / 588 | aluminium, lacquer, vinyl | 8 |
-| `shelf_low` | 2,00 × 1,18 × 0,57 | 7156 / 6516 / 96 | fabric, gloss, lacquer, oak, plastic | 22 |
-| `sideboard` | 1,43 × 0,99 × 0,46 | 772 / 644 / 204 | black_glass, chrome, gloss, oak, plastic | 14 |
+| `shelf_low` | 2,00 × 1,18 × 0,57 | 7156 / 6516 / 96 | fabric, gloss, lacquer, oak, plastic | 19 |
+| `sideboard` | 1,43 × 0,99 × 0,46 | 772 / 644 / 204 | black_glass, chrome, gloss, oak, plastic | 12 |
 | `sofa` | 2,20 × 0,81 × 0,95 | 1340 / 668 / 172 | chrome, fabric | 27 |
 | `sprinklers` | 3,00 × 0,25 × 0,38 | 520 / 364 / 212 | chrome, galvanised, lacquer | 22 |
-| `steel_shelf` | 2,56 × 1,71 × 0,47 | 2604 / 2140 / 604 | gloss, gravel, labels, lacquer, plaster, plastic, plywood | 18 |
+| `steel_shelf` | 2,56 × 1,71 × 0,47 | 2604 / 2140 / 604 | gloss, gravel, labels, lacquer, plaster, plastic, plywood | 8 |
 | `switchboard` | 0,50 × 1,32 × 0,15 | 306 / 182 / 86 | chrome, galvanised, labels, lacquer | 30 |
-| `table_goods` | 1,62 × 1,09 × 0,76 | 3268 / 2644 / 96 | fabric, gloss, lacquer, oak, plastic | 22 |
-| `ups` | 1,05 × 0,58 × 1,07 | 1068 / 1004 / 84 | black_glass, chequer, glow, lacquer, rubber | 14 |
-| `vitrine` | 2,57 × 1,11 × 0,46 | 2004 / 1460 / 240 | black_glass, chrome, fabric, gloss, glow, lacquer, plastic, steel | 25 |
-| `workbench` | 2,00 × 1,75 × 0,94 | 2332 / 1792 / 292 | chrome, lacquer, oak, plastic, plywood, steel | 13 |
+| `table_goods` | 1,62 × 1,09 × 0,76 | 3268 / 2644 / 96 | fabric, gloss, lacquer, oak, plastic | 25 |
+| `ups` | 1,05 × 0,58 × 1,07 | 1068 / 1004 / 84 | black_glass, chequer, glow, lacquer, rubber | 16 |
+| `vitrine` | 2,57 × 1,11 × 0,46 | 2004 / 1460 / 240 | black_glass, chrome, fabric, gloss, glow, lacquer, plastic, steel | 20 |
+| `workbench` | 2,00 × 1,75 × 0,94 | 2332 / 1792 / 292 | chrome, lacquer, oak, plastic, plywood, steel | 9 |
 
 ## Obra
 
 | Prop | Medidas | Triángulos | Materiales | Copias |
 |---|---|---|---|---|
-| `barrow` | 1,87 × 0,60 × 0,64 | 1090 / 474 / 214 | chipped, gravel, rubber, steel | 7 |
+| `barrow` | 1,87 × 0,60 × 0,64 | 1090 / 474 / 214 | chipped, gravel, rubber, steel | 8 |
 | `buckets` | 0,66 × 0,30 × 0,66 | 780 / 384 / 228 | gravel, plastic | 3 |
 | `cement` | 1,21 × 0,73 × 0,84 | 4208 / 2480 / 912 | boards, fabric, plastic | 7 |
 | `crane` | 40,56 × 36,03 × 3,56 | 6136 / 5192 / 1664 | black_glass, concrete, lacquer, names, steel | 1 |

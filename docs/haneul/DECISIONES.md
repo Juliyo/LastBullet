@@ -30,3 +30,4 @@
 | 26 | La luz indirecta se aclara en las sombras profundas | No es física, pero en un juego no puede haber salas donde no se vea a nadie |
 | 27 | Los puntos de paso de las escaleras suben 2,4 como mucho | Los bots descartan lo que esté a más de 3,55 por encima: se quedaban al pie de las 40 escaleras. Hay una prueba que lo vigila |
 | 28 | Los bots comprueban los atajos con el cuerpo entero, saltan piezas bajas y salen de un vaivén a los 6 s | Chocaban con los puntales de la obra, en pie o caídos |
+| 29 | Los conjuntos que rellenan el centro de las salas miden menos de 1,25 m | Los altos cerraban la vista y quitaban la amplitud pedida; los tabiques no se tocan porque la geometría está aprobada |

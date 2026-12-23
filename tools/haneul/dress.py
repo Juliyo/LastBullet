@@ -748,20 +748,20 @@ def rooms():
     on_wall('led_server', X(1400), 6.8, Z(700), (0, -1), tries=[(e, 0) for e in range(-14, 15, 2)])
 
 
-# What fills the middle of a bay that has nothing yet, by turns.
+# What fills the middle of a bay that has nothing yet, by turns. Nothing here
+# reaches the eyes of a pilot: the rooms have to feel wide. What is tall stands
+# against the walls.
+LOW = 1.25
 MIDDLES = {
-    'galerias': ([('rail', 0, 0, 0), ('rail', 0, 1.3, 0), ('table_goods', 2.2, .6, 90)], [('shelf_low', 0, 0, 0), ('shelf_low', 1.9, 0, 0), ('pot', 3.3, 0, 0)],
-                 [('sofa', 0, 0, 0), ('pot', 1.7, 0, 0), ('directory', -2.0, .2, 0)], [('vitrine', 0, 0, 0), ('vitrine', 0, 1.9, 180)]),
+    'galerias': ([('table_goods', 0, 0, 0), ('table_goods', 2.4, 0, 0)], [('shelf_low', 0, 0, 0), ('pot', 1.7, 0, 0)], [('sofa', 0, 0, 0), ('pot', 1.7, 0, 0)], [('vitrine', 0, 0, 0)]),
     'invernadero': ([('sofa', 0, 0, 0), ('pot', 1.7, 0, 0)], [('planter_low', 0, 0, 0), ('bench_long', 0, 1.3, 0)]),
     'cafe': ([('cafe_set', 0, 0, 0), ('cafe_set', 2.3, .3, 90)], [('cafe_set', 0, 0, 0), ('pot', 1.6, 0, 0)], [('sideboard', 0, 0, 0), ('pot', 1.5, 0, 0)]),
-    'viviendas': ([('floor_table', 0, 0, 0), ('sideboard', 0, -1.9, 0), ('pot', 1.6, -1.8, 0)], [('sofa', 0, 0, 0), ('floor_table', 0, 1.8, 0)], [('bed', 0, 0, 0), ('sideboard', 2.0, 0, 0)]),
-    'datos': ([(n, i*.6, j*2.6, j*180) for j in range(2) for i, n in enumerate(['rack']*5)], [('console', 0, 0, 0), ('cabinet_low', 2.2, 0, 0)], [('ups', 0, 0, 0), ('ups', 1.6, 0, 0), ('cabinet', 2.8, 0, 0)],
-              [('rack', i*.6, 0, 0) for i in range(6)]),
-    'clinica': ([('seats', 0, 0, 0), ('seats', 0, -1.1, 180), ('pot', 1.9, -.5, 0)], [('bed', 0, 0, 0), ('drip', .9, -.6, 0), ('folding', 1.9, 0, 90)], [('desk', 0, 0, 0), ('medicine', 2.0, -.3, 0), ('chair', 0, 1.1, 180)],
-                [('medicine', 0, 0, 0), ('lockers', 1.4, 0, 0), ('lockers', 2.4, 0, 0)]),
-    'taller': ([('workbench', 0, 0, 0), ('drill', 2.0, 0, 0), ('drum', -1.6, 0, 0)], [('steel_shelf', 0, 0, 0), ('steel_shelf', 2.5, 0, 0)], [('pallet_goods', 0, 0, 0), ('crate', 1.8, .1, 0), ('barrow', .5, 1.8, 30)],
-               [('lathe_machine', 0, 0, 0), ('lockers', 0, -1.6, 180), ('drum', 2.3, 0, 0)]),
-    'anexo': ([('steel_shelf', 0, 0, 0), ('crate', 2.2, 0, 0)], [('pallet_goods', 0, 0, 0), ('drum_cable', 1.7, 0, 0), ('drum', 2.8, 0, 0)], [('crate', 0, 0, 0), ('crate', 1.4, .1, 5), ('drum', 0, 1.4, 0)])}
+    'viviendas': ([('floor_table', 0, 0, 0), ('pot', 1.6, 0, 0)], [('sofa', 0, 0, 0), ('floor_table', 0, 1.8, 0)], [('bed', 0, 0, 0), ('sideboard', 2.0, 0, 0)]),
+    'datos': ([('ups', 0, 0, 0), ('ups', 1.6, 0, 0)], [('console', 0, 0, 0)], [('cabinet_low', 0, 0, 0), ('cabinet_low', 0, .5, 180)]),
+    'clinica': ([('seats', 0, 0, 0), ('seats', 0, -1.1, 180), ('pot', 1.9, -.5, 0)], [('bed', 0, 0, 0), ('drip', .9, -.6, 0)], [('desk', 0, 0, 0), ('chair', 0, 1.1, 180)], [('medicine', 0, 0, 0)]),
+    'taller': ([('pallet_goods', 0, 0, 0), ('drum', 1.6, 0, 0)], [('crate', 0, 0, 0), ('crate', 1.4, .1, 5)], [('pallet_goods', 0, 0, 0), ('barrow', .5, 1.8, 30)]),
+    'anexo': ([('crate', 0, 0, 0), ('drum', 1.4, 0, 0)], [('pallet_goods', 0, 0, 0), ('drum_cable', 1.7, 0, 0)], [('crate', 0, 0, 0), ('drum', 0, 1.4, 0)])}
+assert all(p[0] == 'drip' or p[0] == 'pot' or INFO[p[0]]['high'][1] < LOW for kinds in MIDDLES.values() for k in kinds for p in k)
 
 
 def middles():

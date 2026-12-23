@@ -26,7 +26,7 @@ De la primera ronda a la última (1–10).
 |---|---|---|
 | 1 | Interiores casi negros en obra, servidores y taller | Más respuesta de la luz indirecta en las sombras profundas |
 | 1 | Cercos negros alrededor de pilares y puertas | La oclusión de pantalla ya no cuenta lo que está muy por delante |
-| 1 | Salas vacías, sobre todo en la clínica | Conjuntos propios de cada edificio en 92 vanos sin muebles |
+| 1 | Salas vacías, sobre todo en la clínica | Conjuntos propios de cada edificio, todos bajos, en 97 vanos sin muebles |
 | 2 | Armarios de servidores a la intemperie | Los muebles de pared exigen un techo encima |
 | 2 | Manchas de borde duro en techos | Mezcla más suave entre las dos muestras de la textura |
 | 2 | Pilares y núcleos con textura de hormigón roto | El canto de una losa sin romper lleva su acabado; los núcleos, el de su edificio |
@@ -48,6 +48,6 @@ De la primera ronda a la última (1–10).
 | Edificios en pie solos durante 40 s | ninguno pierde piezas |
 | Escaleras subidas a pie | 40 de 40 |
 | Tirolinas, cuerdas y plataformas | 14 de 14 |
-| Enlaces de la malla de los bots recorridos con un piloto | 49.315, ninguno atascado |
+| Enlaces de la malla de los bots recorridos con un piloto | 48.884, ninguno atascado |
 | Partida en red en Haneul | correcta |
 | Partidas completas de bots, cuatro niveles | Haneul y Distrito, 8 de 8; en Haneul, 11 parones de más de 15 s, cuando antes de arreglar las escaleras eran 111 |

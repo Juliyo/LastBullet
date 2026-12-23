@@ -41,11 +41,16 @@ Frente al Haneul anterior, al nivel de la calle y contando los muebles altos:
 | | Antes | Ahora |
 |---|---|---|
 | Suelo | 12.854 m² | 14.957 m² (+16 %) |
-| Suelo bajo techo | 2.188 m² | 6.423 m² (casi el triple) |
-| Distancia media despejada, al aire | 9,5 m | 11,3 m (+19 %) |
-| Distancia media despejada, bajo techo | 7,1 m | 7,6 m (+7 %) |
-| Tirada más larga típica, bajo techo | 25,5 m | 29,3 m (+15 %) |
-| Tirada más larga típica, al aire | 33,3 m | 33,3 m (igual) |
+| Suelo bajo techo | 2.188 m² | 6.457 m² (casi el triple) |
+| Anchura libre típica de una sala | 4,3 m | 6,2 m (+44 %) |
+| Anchura libre típica al aire | 13,5 m | 16,9 m (+25 %) |
+| Tirada recta más larga típica, bajo techo | 25,5 m | 31,0 m (+22 %) |
+| Distancia media despejada, bajo techo | 7,1 m | 7,9 m (+11 %) |
+| Distancia media despejada, al aire | 9,5 m | 11,4 m (+20 %) |
+
+La anchura libre es la del círculo vacío más grande en el que cabe cada punto.
+En el centro de las salas solo se añaden muebles de menos de 1,25 m, para ver y
+disparar por encima; lo alto que se añade va contra las paredes.
 
 ## Limitaciones
 
