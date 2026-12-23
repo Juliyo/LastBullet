@@ -138,6 +138,10 @@ if(LB_CLIENT)
     FetchContent_MakeAvailable(raylib)
     target_compile_definitions(raylib PRIVATE SUPPORT_FILEFORMAT_JPG=1 SUPPORT_FILEFORMAT_MP3=1)
 
+    add_executable(LastBulletCompareImages EXCLUDE_FROM_ALL tools/compare_images.cpp)
+    target_link_libraries(LastBulletCompareImages PRIVATE raylib)
+    lb_warnings(LastBulletCompareImages)
+
     add_library(lb_animation STATIC src/client/assets.cpp src/client/motion.cpp src/client/pilot.cpp src/client/outfit.cpp
         src/client/skeleton.cpp)
     target_link_libraries(lb_animation PUBLIC lb_sim raylib PRIVATE nlohmann_json::nlohmann_json)
