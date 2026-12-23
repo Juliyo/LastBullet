@@ -145,6 +145,11 @@ def _geometry(which):
     return build
 
 
+def level_name(name, level):
+    """Not NAME2: that is the name of a variant."""
+    return f'{name}_{level}' if level else name
+
+
 def look(name, level, v, t, own, size, marks, edges, ground=True, reach=.5):
     """The occlusion of every vertex; and, on disk, the pictures of the unwrap."""
     scene = cycles()
@@ -191,7 +196,7 @@ def look(name, level, v, t, own, size, marks, edges, ground=True, reach=.5):
             out[what] = a.reshape(size, size, 4)[:, :, :3]
             bpy.data.images.remove(image)
         RAW.mkdir(parents=True, exist_ok=True)
-        np.savez(RAW/f'{name}{level or ""}.npz', seen=out['seen'].astype('f2'), at=(out['at']-100).astype('f4'), normal=(out['normal']*2-1).astype('f2'),
+        np.savez(RAW/f'{level_name(name, level)}.npz', seen=out['seen'].astype('f2'), at=(out['at']-100).astype('f4'), normal=(out['normal']*2-1).astype('f2'),
                  marks=json.dumps(marks))
     for thing in (o, floor):
         if thing:

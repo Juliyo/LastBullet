@@ -669,7 +669,7 @@ const StaticModel *Renderer::heistModel(const Frame &f, const std::string &name,
     }
     const Vector3 size = Vector3Subtract(whole->bounds.max, whole->bounds.min);
     const float seen = Vector3Length(size) * .5f / std::max(1.f, (at - vv(f.camera.position)).length());
-    const std::string which = name + (seen > .15f ? "" : seen > .042f ? "1" : "2");
+    const std::string which = levelName(name, seen > .15f ? 0 : seen > .042f ? 1 : 2);
     const StaticModel *m = models->get("art/" + haneulFolder + "/props/" + which + ".glb");
     if (m && byDay && !ownMaps.contains(m))
     {

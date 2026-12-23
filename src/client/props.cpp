@@ -56,7 +56,7 @@ void Props::read(const MapData &now, const Structure *built)
         const int levels = m.value("levels", 1);
         for (int l = 0; l < 3; l++)
         {
-            model.levels[size_t(l)] = l < levels ? models.get("art/haneul/props/" + model.name + (l ? std::to_string(l) : "") + ".glb") : nullptr;
+            model.levels[size_t(l)] = l < levels ? models.get("art/haneul/props/" + levelName(model.name, l) + ".glb") : nullptr;
         }
         if (!model.levels[0])
         {
@@ -133,7 +133,7 @@ void Props::dress(Model &kind) const
 {
     for (size_t l = 0; l < 3; l++)
     {
-        const std::string name = kind.name + (l ? std::to_string(l) : "");
+        const std::string name = levelName(kind.name, int(l));
         kind.own[l] = maps ? maps(name, false) : Vector4{0, 0, 0, -1};
         kind.scan[l] = maps ? maps(name, true) : Vector4{0, 0, 0, -1};
     }
@@ -178,10 +178,9 @@ BoundingBox Props::stage(const std::string &name, Vec3 at, float yaw)
     {
         Model model;
         model.name = which;
-        const std::string stem = "art/haneul/props/" + which;
         for (int l = 0; l < 3; l++)
         {
-            const std::string file = stem + (l ? std::to_string(l) : "") + ".glb";
+            const std::string file = "art/haneul/props/" + levelName(which, l) + ".glb";
             model.levels[size_t(l)] = std::filesystem::exists(models.art().parent_path() / file) ? models.get(file) : nullptr;
         }
         if (!model.levels[0])

@@ -10,7 +10,7 @@ jugador, con derrumbes incluidos:
 
 | Media | 1 % peor | 0,1 % peor | Peor fotograma |
 |---|---|---|---|
-| **278 fps** (3,6 ms) | **131 fps** (7,7 ms) | 80 fps | 28,5 ms |
+| **276 fps** (3,6 ms) | **120 fps** (8,3 ms) | 69 fps | 39,4 ms |
 
 ## Mapa entero (32 vistas de control)
 
@@ -31,17 +31,18 @@ que en partida, donde el paso se reparte.
 
 | Escena | Media | Percentil 99 | Peor | Fotogramas sobre 11,1 ms |
 |---|---|---|---|---|
-| Un pilar | 5,8 ms | 9,4 ms | 21,1 ms | 4 de 718 |
-| Ala de la clínica, con su puente | 9,5 ms | **14,2 ms** | 15,9 ms | 337 de 1.558 |
-| Obra | 7,6 ms | 10,8 ms | 14,2 ms | 5 de 898 |
-| Invernadero | 9,2 ms | **13,1 ms** | 18,7 ms | 84 de 1.078 |
-| Nave del taller, desde dentro | 8,1 ms | **11,5 ms** | 17,6 ms | 17 de 1.198 |
-| Nave del taller, desde fuera | 8,3 ms | **11,6 ms** | 13,4 ms | 20 de 1.318 |
-| Puente de la clínica | 4,9 ms | 7,6 ms | 8,8 ms | 0 de 838 |
+| Un pilar | 6,3 ms | **12,2 ms** | 27,9 ms | 30 de 718 |
+| Ala de la clínica, con su puente | 10,4 ms | **15,6 ms** | 17,4 ms | 509 de 1.558 |
+| Obra | 8,2 ms | **11,5 ms** | 15,5 ms | 18 de 898 |
+| Invernadero | 9,3 ms | **12,9 ms** | 19,0 ms | 95 de 1.078 |
+| Nave del taller, desde dentro | 8,2 ms | **11,4 ms** | 18,7 ms | 14 de 1.198 |
+| Nave del taller, desde fuera | 8,4 ms | 11,1 ms | 13,3 ms | 13 de 1.318 |
+| Puente de la clínica | 4,9 ms | 7,6 ms | 9,5 ms | 0 de 838 |
 
-En esta prueba forzada, el percentil 99 no llega a 90 fps en cuatro escenas: la
-clínica se queda en unos 70, el invernadero en 76 y la nave en 86. Antes de la
-pasada AAA solo fallaba la clínica (78).
+En esta prueba forzada, el percentil 99 no llega a 90 fps en cinco escenas: la
+clínica se queda en unos 64, el invernadero en 78, el pilar en 82 y la obra y la
+nave en 87. Antes de la pasada AAA solo fallaba la clínica (78). De una pasada a
+otra las cifras cambian hasta un 10 %, y más en el pilar; estas son las de la última.
 
 La nave tenía un tirón de 60 ms: al fallar sus apoyos se partía de golpe en unos
 1.500 cuerpos. Ahora se abren 160 grietas como mucho por edificio y

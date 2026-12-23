@@ -16,9 +16,17 @@ $env:PYTHONIOENCODING = 'utf-8'
 $env:LB_PYTHON = (Get-Command $Python).Source   # build.py finishes the maps with it: Blender's own has no PIL
 Push-Location $root
 try {
-    $names = [regex]::Matches((Get-Content -Raw tools\haneul\catalogue.py), "(?m)^    '(\w+)': dict") | ForEach-Object { $_.Groups[1].Value }
-    if ($Only) { $names = $Only -split ',' }
     $blenderArguments = '-b', '--factory-startup', '--python-exit-code', '1', '--python'
+    if ($Only) {
+        $names = $Only -split ','
+    } else {
+        # Asked of the catalogue itself: part of it is put together as it loads.
+        $file = Join-Path ([IO.Path]::GetTempPath()) "haneul-names-$PID.txt"
+        & $Blender @blenderArguments tools\haneul\build.py -- --names $file | Out-Null
+        if ($LASTEXITCODE) { throw 'Blender failed' }
+        $names = @(Get-Content $file)
+        Remove-Item $file
+    }
     if ($Blend) {
         & $Blender @blenderArguments tools\haneul\build.py -- @names --blend (Join-Path $root 'build\Haneul.blend') | Out-Null
         if ($LASTEXITCODE) { throw 'Blender failed' }
@@ -43,12 +51,15 @@ try {
         $running = foreach ($k in 0..($Jobs - 1)) {
             $part = @(for ($i = $k; $i -lt $names.Count; $i += $Jobs) { $names[$i] })
             if ($part) {
-                Start-Process $Blender -ArgumentList ($blenderArguments + 'tools\haneul\build.py' + '--' + $part) -PassThru -NoNewWindow `
+                Start-Process $Blender -ArgumentList ($blenderArguments + 'tools\haneul\build.py' + '--' + $part + '--no-maps') -PassThru -NoNewWindow `
                     -RedirectStandardOutput (Join-Path ([IO.Path]::GetTempPath()) "haneul-$k.log")
             }
         }
         $running | ForEach-Object { $null = $_.Handle; $_.WaitForExit() }
         if ($running | Where-Object { $_.ExitCode }) { throw "A prop failed: see haneul-*.log in $([IO.Path]::GetTempPath())" }
+        # At the end and only once: it already takes every core, and much memory.
+        & $Python tools\haneul\maps.py @names
+        if ($LASTEXITCODE) { throw 'maps.py failed' }
         Write-Host "$($names.Count) props"
     }
     if (!$Only) {

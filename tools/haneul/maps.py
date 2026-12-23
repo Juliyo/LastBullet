@@ -172,7 +172,7 @@ def compose(name):
 
 
 if __name__ == '__main__':
-    names = [n+s for n in sys.argv[1:] for s in ('', '1') if (RAW/f'{n}{s}.npz').exists()]
+    names = [n+s for n in sys.argv[1:] for s in ('', '_1') if (RAW/f'{n}{s}.npz').exists()]
     with ProcessPoolExecutor(min(8, max(1, len(names)))) as pool:
         done = list(pool.map(compose, names))
     print(len(done), 'maps')

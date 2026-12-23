@@ -10,6 +10,12 @@
 #include <functional>
 #include <vector>
 
+// The file of a level of detail. Not NAME2: that is the name of a variant.
+inline std::string levelName(const std::string &name, int level)
+{
+    return level ? name + "_" + std::to_string(level) : name;
+}
+
 namespace lb::gfx
 {
 class Effects;

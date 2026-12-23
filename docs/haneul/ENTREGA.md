@@ -64,5 +64,5 @@ disparar por encima; lo alto que se añade va contra las paredes.
 - Hay props modelados que no se han colocado; están marcados en el inventario.
 - Siete props pasan de 40.000 triángulos de cerca: los cuatro árboles (56.000–62.000), la enfriadora (60.000), la grúa (54.000) y la estantería metálica (45.000). De lejos usan versiones ligeras.
 - Las plantas altas de la clínica y el pasillo de la última planta de las galerías siguen desnudos.
-- En la prueba forzada de derrumbes, cuatro de las siete escenas bajan de 90 fps en su 1 % peor. En partida, el 1 % peor es de 131 fps.
+- En la prueba forzada de derrumbes, cinco de las siete escenas bajan de 90 fps en su 1 % peor. En partida, el 1 % peor es de 120 fps.
 - Las notas de calidad son propias, sin nadie de fuera que las haya contrastado.

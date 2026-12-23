@@ -60,3 +60,5 @@
 | 56 | La bóveda vacía se ve abierta y suelta monedas al salir la caja; el emblema del cobro es ámbar en reposo, verde cuando espera una caja y del color del equipo que cobra | Dice de lejos qué está en juego |
 | 57 | La ficha es una estatuilla de una pieza del traje de cada clase, en el color de su equipo, y se queda de pie | Tumbada solo se veía la base. El golpe la balancea y, si se lanza, sigue dando vueltas en el aire |
 | 58 | Las cuatro piezas salen de un solo programa (`heist.py`) para Haneul y Distrito | Distrito usa el mismo modelo sin mapas propios, porque su shader no los lee |
+| 59 | Los niveles de detalle se llaman `rack_1`, `rack_2`; `rack2` es solo la variante | Diez ficheros servían para las dos cosas y uno pisaba al otro: esas variantes salían simplificadas de cerca |
+| 60 | La exportación pregunta los nombres al catálogo y compone los mapas al final, una sola vez | Se saltaba 43 modelos, y siete copias a la vez agotaban la memoria |

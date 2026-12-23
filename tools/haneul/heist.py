@@ -10,6 +10,7 @@ Metres, y up. The fronts look towards +Z.
 """
 import json
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -394,7 +395,12 @@ def cast(build, triangles):
     # Only the largest pieces: what was inside is not seen.
     v[:, 1] -= v[:, 1].min()
     kept.parent.mkdir(parents=True, exist_ok=True)
-    np.savez(kept, v=v, f=f)
+    part = kept.with_name(f'{os.getpid()}_{kept.name}')  # other copies of Blender may want it too
+    np.savez(part, v=v, f=f)
+    try:
+        os.replace(part, kept)
+    except PermissionError:
+        part.unlink()  # one of them was faster: it is the same statue
     return v, f
 
 
