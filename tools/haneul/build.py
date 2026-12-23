@@ -50,6 +50,7 @@ def main():
             info['triangles'].append(len(t)//3)
             info['vertices'].append(len(v))
             if level == 0:
+                info['lamps'] = p.lamps
                 low, high = v['p'].min(0)/kit.UNIT, v['p'].max(0)/kit.UNIT
                 info.update(low=[round(float(c), 3) for c in low], high=[round(float(c), 3) for c in high],
                             materials=sorted({kit.PROPS_MATERIAL(int(m)) for m in v['m'][:, 0]}))
@@ -57,6 +58,8 @@ def main():
             (OUT/'list'/f'{name}.json').write_text(json.dumps(info))
             print(f'{name:22} {info["triangles"]} triangles, {time.time()-start:.1f} s', flush=True)
     if not blend:
+        lit = {f.stem: json.loads(f.read_text()).get('lamps') for f in sorted((OUT/'list').glob('*.json'))}
+        (OUT/'lights.json').write_text(json.dumps({k: v for k, v in lit.items() if v}, indent=1)+'\n')
         python = os.environ.get('LB_PYTHON', 'python')
         subprocess.run([python, str(Path(__file__).with_name('maps.py')), *names], check=True, env={k: v for k, v in os.environ.items() if k != 'PYTHONHOME'})
     if blend:

@@ -428,23 +428,97 @@ void aged(inout Skin s, int id, vec4 mark, vec3 g, float mid, float fine, float 
 
 // The towers below and around: storeys of glass and spandrels, by drawing.
 const int TOWER = 60;
+// What is behind a pane: a room of `size`, by where the look through it ends.
+vec3 room(vec2 at, vec3 way, vec2 cell, vec3 size, float who) {
+    vec3 from = vec3(at, 0.);
+    vec3 far = (mix(vec3(0.), size, step(0., way)) - from) / (sign(way) * max(abs(way), vec3(1e-4)));
+    float t = min(far.x, min(far.y, far.z));
+    vec3 hit = from + way * t;
+    vec3 wall = mix(vec3(.42, .40, .37), mix(vec3(.30, .36, .40), vec3(.46, .38, .29), hash1(cell + 5.)), .6), c;
+    float deep = hit.z / size.z;
+    bool lit = who > .45;
+    if (t == far.y) {
+        float strip = step(abs(fract(hit.z / 3.) - .5), .13) * step(abs(fract(hit.x / 3.2) - .5), .34);
+        c = way.y > 0. ? vec3(.50) + (lit ? 3.4 : 0.) * strip * vec3(1., .93, .82) : vec3(.17, .16, .15);
+    } else {
+        c = wall * (.75 + .25 * hit.y / size.y);
+        // Desks, shelves and people come to this from down there: a dark lower part.
+        float shelf = step(hit.y / size.y, .16 + .3 * hash1(floor(vec2((t == far.z ? hit.x : hit.z) * .9, who * 9.)))); 
+        c = mix(c, vec3(.07, .065, .06), shelf * .75);
+    }
+    return c * (lit ? .42 : .13) * mix(1.35, .55, deep);
+}
 Skin tower(int kind, vec3 tint, vec2 uv) {
     vec2 size = kind == 0 ? vec2(3.2, 8.4) : vec2(6.4, 7.8), cell = floor(uv / size), at = uv - cell * size;
-    float px = max(fwidth(uv.x), fwidth(uv.y)), away = smoothstep(.6, 3., px);
-    float who = hash1(cell), floor_ = hash1(vec2(cell.y, 3.));
-    vec2 low = kind == 0 ? vec2(.16, 1.7) : vec2(1.3, 2.2), high = size - (kind == 0 ? vec2(.16, .3) : vec2(1.3, 1.6));
-    vec2 in_ = smoothstep(low - px, low + px, at) * (1. - smoothstep(high - px, high + px, at));
-    float pane = mix(in_.x * in_.y, kind == 0 ? .68 : .36, away);
+    float px = max(fwidth(uv.x), fwidth(uv.y)), away = smoothstep(.5, 2.2, px);
+    float who = hash1(cell), floor_ = hash1(vec2(cell.y, 3.)), house = hash1(tint.rg * 91.);
+    // The look from the pane inwards: along it, up, and in.
+    vec3 g = normalize(fragNormal), dx = dFdx(fragPosition), dy = dFdy(fragPosition), look = normalize(fragPosition - viewPos);
+    vec2 ux = dFdx(uv), uy = dFdy(uv);
+    vec3 r1 = cross(dy, g), r2 = cross(g, dx), T = normalize((r1 * ux.x + r2 * uy.x) * sign(dot(dx, r1)) + 1e-9);
+    vec3 way = vec3(dot(look, T), look.y, max(-dot(look, g), .06));
     Skin s = wear(vec4(tint, kind == 0 ? 15. : 1.), uv, 1.);
-    groove(s, at.y - .1, px, .12, vec2(0., -1.));
-    float blind = step(.80, who) * smoothstep(high.y - (high.y - low.y) * fract(who * 7.) - px, high.y - (high.y - low.y) * fract(who * 7.) + px, at.y);
-    vec3 inside = mix(vec3(.016, .024, .030), vec3(.34, .34, .32), blind * (1. - away) * .8);
-    inside = mix(inside, vec3(.05, .06, .07), away);
-    s.albedo = mix(s.albedo * (.9 + .16 * floor_), inside, pane);
-    s.rough = mix(s.rough, .07 + .1 * who * (1. - away) + .12 * away, pane);
-    s.metal *= 1. - pane;
-    s.bump = mix(s.bump, normalize(vec3((who - .5) * .02, (floor_ - .5) * .02, 1.)), pane);
-    s.open *= 1. - .5 * pane * (1. - smoothstep(low.y, low.y + .7, at.y)) * (1. - away);
+    if (kind == 0) { // a curtain wall: mullions, a pane, and opaque glass over the slab
+        float bar = max(1. - smoothstep(.09, .09 + px, min(at.x, size.x - at.x)), 1. - smoothstep(.07, .07 + px, min(abs(at.y - 2.1), min(at.y, size.y - at.y))));
+        float spandrel = 1. - smoothstep(2.1 - px, 2.1 + px, at.y);
+        float drop = step(.62, who) * .62 * fract(who * 13.), blind = smoothstep(size.y * (1. - drop) - px, size.y * (1. - drop) + px, at.y);
+        vec2 suite = vec2(floor(cell.x / 3.), cell.y);
+        vec3 inside = room(vec2(at.x + mod(cell.x, 3.) * size.x, at.y - 1.4), way, suite, vec3(size.x * 3., 7., 11.), hash1(suite + 2.));
+        inside = mix(inside, vec3(.42, .41, .38), blind * .85);
+        inside = mix(inside * mix(vec3(.55, .66, .70), tint * 1.6, .35), vec3(.055, .068, .076), away);
+        vec3 glass = mix(inside, tint * .34 + .01, spandrel * (1. - .45 * away));
+        s.albedo = mix(vec3(0.), mix(vec3(.10, .11, .12), tint * .55, .4), max(bar * (1. - away), .05 * away));
+        s.glow = glass * (1. - bar * (1. - away)) * .75;
+        s.albedo += (1. - bar) * vec3(.012);
+        s.rough = mix(.055 + .05 * who * (1. - away) + .16 * away, .38, bar * (1. - away));
+        s.metal = 0.;
+        s.open = mix(1., .82, bar);
+        s.bump = normalize(vec3((who - .5) * .022, (hash1(cell + 9.) - .5) * .016, 1.));
+        groove(s, min(at.x, size.x - at.x) - .11, px, .03, vec2(1., 0.));
+        return s;
+    }
+    // Windows in a wall: each with its reveal, its frame, its sill and what the rain leaves under it.
+    vec2 low = vec2(1.05, 2.1), high = size - vec2(1.05, 1.35);
+    if (house > .62) { low.x = .55; high.x = size.x - .55; low.y = 2.6; }
+    float gap = band(at.x, low.x, high.x, px) * band(at.y, low.y, high.y, px);
+    vec2 back = at + way.xy / way.z * .42;                 // on the glass, set back
+    float pane = band(back.x, low.x, high.x, px) * band(back.y, low.y, high.y, px);
+    s.albedo *= .93 + .10 * floor_;
+    groove(s, at.y - .1, px, .10, vec2(0., -1.));
+    float under = band(at.x, low.x - .1, high.x + .1, px) * (1. - smoothstep(0., 2., low.y - at.y)) * step(at.y, low.y);
+    float run = smoothstep(.40, .75, surfaceNoise(vec2(uv.x * 2.6, uv.y * .22)));
+    s.albedo *= 1. - (.30 * run * under + .12 * surfaceNoise(uv * vec2(.35, .06))) * (1. - .6 * away);
+    float sill = band(at.x, low.x - .16, high.x + .16, px) * band(at.y, low.y - .22, low.y, px) * (1. - away);
+    s.albedo = mix(s.albedo, vec3(.50, .49, .47), sill);
+    s.open *= 1. - .55 * band(at.x, low.x - .1, high.x + .1, px) * band(at.y, low.y - .5, low.y - .22, px) * (1. - away);
+    // Some hang the outer half of their cooler by the window.
+    vec2 box_ = at - vec2(low.x + .2, .32);
+    float cooler = step(.74, hash1(cell + 31.)) * (1. - away) * band(box_.x, 0., 1.9, px) * band(box_.y, 0., 1.35, px);
+    if (cooler > 0.) {
+        float ring = length(box_ - vec2(.72, .67));
+        vec3 body = vec3(.62, .62, .59) * (.9 + .1 * box_.y);
+        body = mix(body, vec3(.07), (1. - smoothstep(.50, .50 + px, ring)) * (.55 + .45 * step(.5, fract(ring * 9.))));
+        s.albedo = mix(s.albedo, body, cooler);
+        s.rough = mix(s.rough, .5, cooler);
+    }
+    vec2 half_ = vec2(abs(back.x - size.x * .5), min(back.y - low.y, high.y - back.y));
+    float frame = max(max(1. - smoothstep(.07, .07 + px, half_.x), smoothstep(size.x * .5 - low.x - .15 - px, size.x * .5 - low.x - .15 + px, half_.x)), 1. - smoothstep(.13, .13 + px, half_.y));
+    vec3 inside = room(vec2(back.x, back.y - 1.), way, cell, vec3(size.x, 7., 8.), who);
+    float drop = step(.45, who) * .75 * fract(who * 17.), blind = smoothstep(high.y - (high.y - low.y) * drop - px, high.y - (high.y - low.y) * drop + px, back.y);
+    inside = mix(inside, mix(vec3(.45, .43, .39), vec3(.30, .34, .36), fract(who * 5.)) * .8, blind);
+    inside = mix(inside, vec3(.055, .064, .070), away);
+    // The reveal, lit as its wall but darker; then the window at its end.
+    s.albedo = mix(s.albedo, s.albedo * .62, gap * (1. - away));
+    s.open *= 1. - .35 * gap * (1. - away);
+    float opened = gap * mix(pane, .92, away);
+    vec3 dark = house > .4 ? vec3(.055, .06, .065) : vec3(.52, .52, .50);
+    float glazed = opened * (1. - frame * (1. - away));
+    s.albedo = mix(s.albedo, dark, opened * frame * (1. - away));
+    s.albedo = mix(s.albedo, vec3(.012), glazed);
+    s.glow = inside * .75 * glazed;
+    s.rough = mix(s.rough, .06 + .06 * who * (1. - away) + .16 * away, glazed);
+    s.metal *= 1. - opened;
+    s.bump = mix(s.bump, normalize(vec3((who - .5) * .022, (floor_ - .5) * .016, 1.)), opened);
     return s;
 }
 

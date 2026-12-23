@@ -230,6 +230,7 @@ def lamp_post(p):
     p.pipe([(0, 3.8, 0), (0, 4.05, 0), (.75, 4.05, 0)], .03, 'lacquer', DARKSTEEL, 10, .2)
     p.box((.80, 4.04, 0), (.62, .06, .2), 'lacquer', DARKSTEEL, .015)
     p.box((.80, 4.005, 0), (.52, .01, .15), 'glow', 'fff1d8', 0, glow=1.2)
+    p.lamp((.8, 3.95, 0), colour=(2.2, 1.8, 1.2), reach=6., cone=.3)
 
 
 def bollard(p):
@@ -396,6 +397,7 @@ def lantern(p):
     """Of paper, from the eaves."""
     p.cyl((0, -.12, 0), Y, .004, .24, 'steel', '3b3833', 6, 0)
     p.lathe((0, -.62, 0), Y, [(0, .09), (.03, .14), (.12, .185), (.20, .19), (.28, .185), (.37, .14), (.40, .09)], 'glow', 'ffe2b0', 22, glow=.55)
+    p.lamp((0, -.5, 0), colour=(2.2, 1.25, .55), reach=3.4, cone=-2.)
     for y in (-.62, -.22):
         p.cyl((0, y, 0), Y, .095, .03, 'oak', '4a2e1c', 18, .004)
     if p.detail == 0:

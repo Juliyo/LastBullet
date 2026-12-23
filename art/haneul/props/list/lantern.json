@@ -1,1 +1,1 @@
-{"name": "lantern", "levels": 3, "zone": "Exterior", "triangles": [1836, 374, 150], "vertices": [2229, 464, 190], "low": [-0.193, -0.635, -0.191], "high": [0.193, 0.0, 0.191], "materials": ["glow", "oak", "steel"]}
+{"name": "lantern", "levels": 3, "zone": "Exterior", "triangles": [1280, 282, 131], "vertices": [1722, 368, 173], "textures": [1024, 512, 0], "lamps": [{"at": [0.0, -1.05, 0.0], "toward": [0, -1, 0], "colour": [2.2, 1.25, 0.55], "range": 7.14, "cone": -2.0}], "low": [-0.192, -0.635, -0.191], "high": [0.192, 0.0, 0.191], "materials": ["glow", "oak", "steel"]}

@@ -614,6 +614,7 @@ def lamp_line(p):
         p.cyl((x, -.25, 0), Y, .004, .5, 'steel', STEEL, 6, 0)
     p.box((0, -.53, 0), (2.4, .07, .07), 'lacquer', '2b3134', .006)
     p.box((0, -.567, 0), (2.36, .008, .05), 'glow', 'fff3e0', 0, glow=2.2)
+    p.lamp((0, -.62, 0), colour=(3.6, 3.3, 2.9), reach=6.2)
 
 
 def lamp_pendant(p):
@@ -622,6 +623,7 @@ def lamp_pendant(p):
     p.lathe((0, -1.12, 0), Y, [(0, .20), (.02, .20), (.14, .12), (.22, .045), (.25, .04)], 'lacquer', '2f4b3a', 26, caps=False)
     p.lathe((0, -1.12, 0), Y, [(.005, .19), (.13, .11), (.20, .04)], 'lacquer', 'efeadb', 26, caps=False)
     p.lathe((0, -1.07, 0), Y, [(0, .01), (.02, .04), (.07, .045), (.11, .02)], 'glow', 'ffe2b0', 14, glow=3.)
+    p.lamp((0, -1.1, 0), colour=(4.4, 3.0, 1.7), reach=5., cone=.35)
 
 
 def lamp_bay(p):
@@ -633,6 +635,7 @@ def lamp_bay(p):
         p.box((math.cos(a)*.13, -.48, math.sin(a)*.13), (.06, .14, .006), 'aluminium', 'aeb4b7', 0, turn(y=-math.degrees(a)))
     p.lathe((0, -.66, 0), Y, [(0, .24), (.02, .24), (.10, .12)], 'aluminium', 'c3c9cc', 26, caps=False)
     p.cyl((0, -.65, 0), Y, .22, .01, 'glow', 'fff0d8', 26, 0, glow=2.6)
+    p.lamp((0, -.7, 0), colour=(4.6, 4.1, 3.4), reach=6.8, cone=.2)
 
 
 def ceiling_duct(p):

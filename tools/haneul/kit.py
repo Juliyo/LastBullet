@@ -58,6 +58,7 @@ class Prop:
         self.marks = []         # what maps.py draws: see there
         self.fine = False       # True while making what is too thin for a map of its own
         self.size = 1024        # of that map
+        self.lamps = []         # lights it gives in the game
 
     # -- the parts ----------------------------------------------------------
     def _slot(self, mat, tint, glow, frame, at, kind='box', uv=None, start=0, normals=None):
@@ -331,6 +332,10 @@ class Prop:
         v['uv'][np.isin(v['m'][:, 0], [i for i in range(100)])] *= UNIT
         self.mapped = size if (own[:, 2] > 0).any() else 0
         return v, t, own
+
+    def lamp(self, at, toward=(0, -1, 0), colour=(4, 3.7, 3.2), reach=6., cone=.05):
+        """A light of its own: metres, and the cosine of the edge of its cone (-2: all round)."""
+        self.lamps.append(dict(at=[round(c*UNIT, 3) for c in at], toward=list(toward), colour=list(colour), range=round(reach*UNIT, 2), cone=cone))
 
     # -- marks: only drawn, never modelled ----------------------------------
     def seam(self, a, b, width=.004, depth=.0015):

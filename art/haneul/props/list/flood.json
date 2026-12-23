@@ -1,1 +1,1 @@
-{"name": "flood", "levels": 3, "zone": "Obra", "triangles": [364, 212, 112], "vertices": [470, 362, 222], "low": [-0.485, -0.002, -0.562], "high": [0.498, 2.106, 0.301], "materials": ["glow", "lacquer", "steel"]}
+{"name": "flood", "levels": 3, "zone": "Obra", "triangles": [330, 196, 99], "vertices": [454, 384, 197], "textures": [1024, 512, 0], "lamps": [{"at": [0.0, 4.137, 0.42], "toward": [0, -0.35, 1], "colour": [7.5, 6.6, 5.2], "range": 16.8, "cone": 0.55}], "low": [-0.485, -0.002, -0.562], "high": [0.498, 2.106, 0.301], "materials": ["glow", "lacquer", "steel"]}
