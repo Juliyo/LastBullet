@@ -290,7 +290,8 @@ const StaticModel *ModelLibrary::get(const std::string &relative)
     bool station = relative.starts_with("props/");
     // Imported meshes carry embedded textures and tangent frames.
     const bool outfit = relative.starts_with("art/outfits/");
-    const bool equipment = outfit || relative.starts_with("art/equipment/");
+    const bool hero = relative.starts_with("art/fp/");
+    const bool equipment = outfit || hero || relative.starts_with("art/equipment/");
     const bool district = relative.starts_with("art/alameda/");
     const bool imported = equipment || district || relative.starts_with("art/props/");
     bool kit = relative.starts_with("art/") && !imported;
@@ -328,7 +329,8 @@ const StaticModel *ModelLibrary::get(const std::string &relative)
         if (IsModelValid(model))
         {
             result = std::make_unique<StaticModel>();
-            result->surface = outfit ? StaticModel::Surface::Outfit
+            result->surface = hero ? (relative.starts_with("art/fp/Arms") ? StaticModel::Surface::HeroSkin : StaticModel::Surface::Hero)
+                              : outfit ? StaticModel::Surface::Outfit
                               : equipment ? StaticModel::Surface::Equipment
                               : district  ? StaticModel::Surface::Alameda
                               : kit       ? StaticModel::Surface::Prop
@@ -353,13 +355,13 @@ const StaticModel *ModelLibrary::get(const std::string &relative)
                     {
                         continue;
                     }
-                    if ((map == MATERIAL_MAP_ALBEDO || map == MATERIAL_MAP_NORMAL) && t.mipmaps <= 1)
+                    if ((hero || map == MATERIAL_MAP_ALBEDO || map == MATERIAL_MAP_NORMAL) && t.mipmaps <= 1)
                     {
                         GenTextureMipmaps(&t);
                         SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);
                         if (equipment || district)
                         {
-                            SetTextureFilter(t, TEXTURE_FILTER_ANISOTROPIC_4X);
+                            SetTextureFilter(t, hero ? TEXTURE_FILTER_ANISOTROPIC_8X : TEXTURE_FILTER_ANISOTROPIC_4X);
                             SetTextureWrap(t, TEXTURE_WRAP_REPEAT);
                         }
                     }
@@ -372,6 +374,11 @@ const StaticModel *ModelLibrary::get(const std::string &relative)
                 if (m.maps[MATERIAL_MAP_NORMAL].texture.id <= rlGetTextureIdDefault())
                 {
                     m.maps[MATERIAL_MAP_NORMAL].texture = textures.flatNormal();
+                }
+                if (hero)
+                {
+                    m.maps[MATERIAL_MAP_SPECULAR].texture = m.maps[MATERIAL_MAP_ROUGHNESS].texture;
+                    continue;
                 }
                 // Packed occlusion, roughness and metal are not what the specular slot expects.
                 m.maps[MATERIAL_MAP_SPECULAR].texture = textures.gray();

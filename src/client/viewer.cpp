@@ -27,7 +27,7 @@ struct Stage
     Fighter &f;
     Vec3 ahead;
     float dt = 0;
-    bool shoot = false;
+    bool shoot = false, inspect = false;
     float turn = 0; // of the pilot, from the way the stage faces
 
     // Speeds follow the wish as the motor's do on the ground.
@@ -134,10 +134,13 @@ const Act kActs[] = {
              s.f.arsenal.switching = .25f;
          }
      }},
+    {"inspect", "Inspeccionar", 4.6f, true, false, [](Stage &s, float t) { s.inspect = s.at(t, .5f); }},
     {"grenade", "Granada", 1.6f, true, true,
      [](Stage &s, float t) { s.f.gear = t > .3f && t < 1.2f ? Gear::Grenade : Gear::Weapon; }},
     {"gadget", "Dispositivo", 1.6f, true, true,
      [](Stage &s, float t) { s.f.gear = t > .3f && t < 1.2f ? Gear::Gadget : Gear::Weapon; }},
+    {"haul", "Telequinesis", 2.2f, true, true,
+     [](Stage &s, float t) { s.f.holding = t > .3f && t < 1.7f ? Fighter::kBarrel : -1; }},
     {"revive", "Reanimar", 1.8f, true, true,
      [](Stage &s, float t) {
          s.f.task = t > .2f && t < 1.4f ? Task::Revive : Task::None;
@@ -282,6 +285,10 @@ void Application::runViewer()
             m.airJumpUsed = false;
         }
         f.arsenal.tick(dt);
+        if (s.inspect)
+        {
+            renderer->inspect();
+        }
         if (s.shoot && f.arsenal.ready())
         {
             f.arsenal.consume();

@@ -11,12 +11,14 @@
 #include "client/motion.hpp"
 #include "client/outfit.hpp"
 #include "client/ruins.hpp"
+#include "client/viewmodel.hpp"
 #include "runtime/graphics/model_batch.hpp"
 #include "sim/ragdoll.hpp"
 #include "sim/world.hpp"
 
 #include <array>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -52,6 +54,11 @@ inline const char* cityFolder(const Frame& frame)
         : "art/distrito/";
 }
 
+// The colour of each squad, as a hue.
+inline constexpr float kTeamHues[8] = {.64f, .075f, .14f, .33f, 0, .8f, .5f, .92f};
+// The first person is drawn this small, close to the eye.
+inline constexpr float kViewShrink = .425f;
+
 // Where the pilot of the main menu stands in each arena.
 inline Vec3 heroStand(Arena arena)
 {
@@ -85,9 +92,22 @@ class Renderer
     Vec3 followBody(int slot, Vec3 fallback) const;
     void resetMatch();
     // Local weapon feedback.
-    void kick(float amount)
+    void kick(float amount, Weapon weapon = Weapon::Pistol)
     {
+        viewModel.shot(weapon);
+        ejected += amount > 0;
         recoil = std::clamp(recoil + amount, 0.f, 1.f);
+    }
+    // Where the end of the local barrel is on screen, from the eye; none in
+    // third person or with weapons that do not say.
+    std::optional<Vec3> muzzle() const
+    {
+        return gunMuzzle;
+    }
+    // Turns the weapon over to look at it; anything else puts an end to it.
+    void inspect()
+    {
+        viewModel.inspect();
     }
     void setQuality(int quality); // 0 low, 1 medium, 2 high, 3 ultra
     // Lines of the 3D scene, 0 for the display's own; the width follows its shape.
@@ -175,6 +195,9 @@ class Renderer
     Texture staticShadowColor{}, staticShadowDepth{};
     unsigned nearShadowFbo = 0; // around the player, in Haneul
     Texture nearShadowColor{}, nearShadowDepth{};
+    unsigned ownShadowFbo = 0; // the arms and the weapon in the player's hands
+    Texture ownShadowColor{}, ownShadowDepth{};
+    float ownSun = 1; // how much of the sun gets to the player's face
     const MapData *staticShadowMap = nullptr;
     int cutCables = 0; // when the static shadows were drawn
     struct Dressed
@@ -235,6 +258,20 @@ class Renderer
     }
 
   private:
+    ViewModel viewModel;
+    std::optional<Weapon> inHands; // drawn now; the one before for an instant after a change
+    float putAway = 0;             // seconds of that instant
+    std::optional<Vec3> gunMuzzle; // from the eye, seen where the weapon shows it
+    int ejected = 0;               // cases that have yet to come out
+    void drawCases(const Frame &f, const StaticModel *gun, const Mat3 &camera, const ViewPose &pose, const GunMoves &moves);
+    std::array<std::unique_ptr<std::optional<GunMoves>>, kWeaponCount> gunMoves{};
+    const GunMoves *movesOf(Weapon weapon);
+    void drawOwn(const Frame &f, const ViewPose &pose, const StaticModel *gun, const GunMoves *moves, const std::function<void()> &more);
+    // Telekinesis: `off` from its place, `rise` from 0 to 1.
+    void drawFist(const Frame &f, Vec3 off, float rise, float roll);
+    bool drawFirstPerson(const Frame &f, const WeaponFit &fit, bool healer);
+    // A model of art/fp: rigid pieces that move as the pose says, or on bones.
+    void drawHero(const StaticModel *m, const Matrix &transform, const ViewPose *pose, const Matrix *place, bool glass, Shader shader);
     bool shellOut = false;
     Vec3 lastForward; // view model inertia follows the look direction
     float lagYaw = 0, lagPitch = 0;

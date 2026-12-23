@@ -30,7 +30,7 @@ mat4 skin() {
         return transpose(mat4(texelFetch(chunkMap, cell, 0), texelFetch(chunkMap, cell + ivec2(1, 0), 0),
                               texelFetch(chunkMap, cell + ivec2(2, 0), 0), vec4(0., 0., 0., 1.)));
     }
-    if (surface != 6) return mat4(1.);
+    if (surface != 6 && surface != 11) return mat4(1.);
     ivec2 pair = ivec2(vertexTexCoord2 + .5);
     return joints[pair.x / 128] * vertexColor.r + joints[pair.x % 128] * vertexColor.g
          + joints[pair.y / 128] * vertexColor.b + joints[pair.y % 128] * vertexColor.a;
@@ -218,6 +218,11 @@ uniform vec4 tint;                   // overlay colour (rgb) and strength (a)
 uniform float ghost;                 // share of the pixels left out, for cloaks
 uniform float teamHue;               // < 0: keep the original blue soldier
 uniform vec4 rim;                    // fresnel rim colour (rgb) and strength (a): soldiers read from afar
+uniform vec3 aimWay;                 // where the local pilot looks, for the sight
+uniform float ownView;               // the arms of the local pilot: their own shadows
+uniform float ownSun;                // whether the sun gets to the pilot's face
+uniform mat4 ownVP;
+uniform sampler2D ownShadow;
 uniform int debugMask;               // LASTBULLET_DEBUG: 1 shadows, 2 relief, 4 normal maps
 out vec4 finalColor;
 
@@ -235,7 +240,7 @@ vec3 hsv2rgb(vec3 c) {
     return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
 }
 
-float shadowFactor(vec3 n) {
+float shadowFactor(vec3 n, vec3 at) {
     // Normal offset: look the shadow up from a point lifted off the surface
     // along its geometric normal, by a few shadow texels and more at grazing
     // sun. A depth bias alone left regular stripes of self-shadowing (acne)
@@ -243,7 +248,7 @@ float shadowFactor(vec3 n) {
     vec3 g = normalize(fragNormal);
     float nl = clamp(dot(g, sunDir), 0.0, 1.0);
     float texelWorld = 2.0 * shadowTexel / length(vec3(lightVP[0][0], lightVP[1][0], lightVP[2][0]));
-    vec4 lifted = lightVP * vec4(fragPosition + g * texelWorld * (1.0 + 2.5 * sqrt(1.0 - nl * nl)), 1.0);
+    vec4 lifted = lightVP * vec4(at + g * texelWorld * (1.0 + 2.5 * sqrt(1.0 - nl * nl)), 1.0);
     vec3 p = lifted.xyz / lifted.w * 0.5 + 0.5;
     if (p.x <= 0.0 || p.x >= 1.0 || p.y <= 0.0 || p.y >= 1.0 || p.z >= 1.0) return 1.0;
     float bias = 0.00025;
@@ -254,6 +259,22 @@ float shadowFactor(vec3 n) {
             lit += p.z - bias > d ? 0.0 : 1.0;
         }
     return lit / 25.0;
+}
+
+float sunHere(vec3 n) {
+    vec3 g = normalize(fragNormal), at = fragPosition;
+    float own = 1.;
+    if (ownView > 0.) {
+        // Looked up from beyond the pilot's own head, which would shade it all.
+        at += sunDir * 2.6;
+        float texel = 1. / float(textureSize(ownShadow, 0).x), size = 2. * texel / length(vec3(ownVP[0][0], ownVP[1][0], ownVP[2][0]));
+        float nl = clamp(dot(g, sunDir), 0., 1.);
+        vec4 l = ownVP * vec4(fragPosition + g * size * (1. + 2.5 * sqrt(1. - nl * nl)), 1.);
+        vec3 p = l.xyz / l.w * .5 + .5;
+        own = ownSun;
+        if (all(greaterThan(p.xy, vec2(.004))) && all(lessThan(p.xy, vec2(.996))) && p.z < 1.) own *= penumbra(ownShadow, p, texel, .0008, leaning(ownVP, g));
+    }
+    return own <= 0. ? 0. : own * (byDay != 0 ? sunlight(at, g) : shadowFactor(n, at));
 }
 
 float distributionGGX(float nh, float r) {
@@ -591,6 +612,7 @@ uvec2 lightsHere() {
     return uvec2(a.x | a.y << 8 | a.z << 16 | a.w << 24, b.x | b.y << 8 | b.z << 16 | b.w << 24);
 }
 void main() {
+    bool hero = surface >= 10;
     bool equipment = surface == 5 || surface == 6;
     bool district = surface == 7;
     int finish = district ? int(floor(fragPaint.a*255.+.5)) : 0;
@@ -611,7 +633,7 @@ void main() {
         return;
     }
     vec4 base = texture(texture0, fragTexCoord) * colDiffuse;
-    if (surface != 2 && !equipment && base.a < (district ? .16 : .4)) discard;
+    if (surface != 2 && !equipment && !hero && base.a < (district ? .16 : .4)) discard;
     if (district) base.rgb *= fragPaint.rgb;
     if (ghost > 0. && fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))) < ghost) discard;
     // 0 original items, 1 architecture, 2 GLB kit, 3 pressure suit, 4 helmet.
@@ -667,13 +689,13 @@ void main() {
 
     vec3 n = dot(fragNormal, fragNormal) > 1e-8 ? normalize(fragNormal) : vec3(0.0, 1.0, 0.0);
     if (!gl_FrontFacing) n = -n;
-    vec4 normalMap = (surface <= 1 || equipment || district) ? texture(texture2, fragTexCoord) : vec4(.5,.5,1.,0.);
+    vec4 normalMap = (surface <= 1 || equipment || hero || district) ? texture(texture2, fragTexCoord) : vec4(.5,.5,1.,0.);
     if (finish == 64) {
         vec2 flow = vec2(.021, -.009)*time;
         vec2 wave = texture(texture2,fragTexCoord*.31+flow).xy + texture(texture2,fragTexCoord-flow).xy - 1.;
         normalMap = vec4(wave*.27+.5,1.,.04);
     }
-    if ((debugMask & 4) == 0 && (surface <= 1 || equipment || district) && dot(fragTangent.xyz, fragTangent.xyz) > 0.01) {
+    if ((debugMask & 4) == 0 && (surface <= 1 || equipment || hero || district) && dot(fragTangent.xyz, fragTangent.xyz) > 0.01) {
         vec3 t = normalize(fragTangent.xyz - n * dot(n, fragTangent.xyz));
         vec3 b = cross(n, t) * (fragTangent.w < 0.0 ? -1.0 : 1.0);
         vec3 tn = normalMap.xyz * 2.0 - 1.0;
@@ -735,6 +757,37 @@ void main() {
             f0 = vec3(.034);
             selfLight *= .18;
         }
+    }
+    float open = 1., fuzz = 0., flesh = 0.;
+    if (surface == 10 && fragPaint.b < .5) {
+        // The pane of a sight: a trace of reflection, and a reticle far away
+        // along the look, so that it is always where the shot goes.
+        vec3 look = normalize(fragPosition - viewPos), up = normalize(vec3(0., 1., 0.) - aimWay * aimWay.y), side = cross(aimWay, up);
+        vec2 at = vec2(dot(look, side), dot(look, up)) / max(dot(look, aimWay), .01);
+        float px = fwidth(at.x) + fwidth(at.y), far = length(at);
+        float mark = 1. - smoothstep(.0016, .0016 + px, far);
+        mark = max(mark, (1. - smoothstep(.0007, .0007 + px, abs(far - .021))) * smoothstep(.0045, .0060, min(abs(at.x), abs(at.y))));
+        mark = max(mark, (1. - smoothstep(.0007, .0007 + px, min(abs(at.x), abs(at.y)))) * step(.021, far) * step(far, .027));
+        float facing_ = abs(dot(look, normalize(fragNormal))), sheen = .04 + .5 * pow(1. - facing_, 5.);
+        vec3 tone = vec3(4.2, .42, .07);
+        float solid_ = clamp(sheen + mark * .95, 0., 1.);
+        finalColor = vec4(mix(skyAmbient * vec3(.55, .75, .9), tone, mark), solid_);
+        return;
+    }
+    if (hero) {
+        // tools/personajes/glb.py: occlusion, roughness, metal; squad, cloth, skin.
+        vec3 packed_ = texture(texture1, fragTexCoord).rgb, kinds = texture(emissionMap, fragTexCoord).rgb;
+        open = packed_.r;
+        rough = packed_.g;
+        shell = kinds.r;
+        fuzz = kinds.g;
+        flesh = kinds.b;
+        if (teamHue >= 0.) albedo *= mix(vec3(1.), pow(team, vec3(1.9)) * 1.1, shell);
+        f0 = mix(vec3(flesh > .4 ? .028 : .04), albedo, packed_.b);
+        albedo *= 1. - packed_.b;
+        // The relief that is too fine for a pixel becomes roughness.
+        vec3 bend = fwidth(n);
+        rough = sqrt(sqrt(min(1., rough*rough*rough*rough + min(.12, dot(bend, bend)*.30))));
     }
     if (equipment) {
         // Packed by import_equipment.py. Alpha is material data on this
@@ -1064,7 +1117,8 @@ void main() {
     // Hemispheric ambient with a cheap cavity term from the normal map.
     float hemi = n.y * 0.5 + 0.5;
     vec3 color = albedo * mix(groundAmbient, skyAmbient, hemi), mirrored = vec3(0.);
-    if (byDay != 0) color = indirect(fragPosition, normalize(fragNormal), n, v, albedo, clamp(rough, .08, 1.), f0, 1., mirrored);
+    if (byDay != 0) color = indirect(fragPosition, normalize(fragNormal), n, v, albedo, clamp(rough, .08, 1.), f0, open, mirrored);
+    else if (hero) color *= open;
 
     // Specular ambient: a rough reflection of the sky and ground colours.
     vec3 r = reflect(-v, n);
@@ -1079,10 +1133,29 @@ void main() {
         vec3 reflection = hdr.rgb * (hdr.a * 26.) + vec3(.034,.073,.12);
         env = mix(groundAmbient*.68, reflection, smoothstep(-.23,.38,r.y));
     }
-    color += byDay != 0 ? mirrored : env * fresnel * (1.0 - rough) * 1.6;
+    float sun = sunHere(n);
+    color += byDay != 0 ? mirrored : hero ? env * (f0 + (max(vec3(1. - rough), f0) - f0) * pow(1. - nv, 5.)) * open : env * fresnel * (1.0 - rough) * 1.6;
+    if (hero) {
+        // Loose fibres catch the light at the edges of cloth; skin lets some through.
+        float edge = pow(1. - nv, 3.5);
+        vec3 around = color / max(albedo, vec3(.05));
+        color += fuzz * edge * around * (albedo * .55 + .035);
+        if (flesh > 0.) {
+            float reach = dot(n, sunDir), lit_ = clamp((reach + .45) / 1.45, 0., 1.) - max(reach, 0.);
+            vec3 sunny = sunColor * sun;
+            color += flesh * albedo * sunny * max(lit_, 0.) * vec3(.62, .17, .09) / PI * open;
+        }
+        color += fuzz * edge * albedo * sunColor * max(dot(n, sunDir), 0.) * .12;
+    }
     if (finish == 128) color += albedo * skyAmbient * .32;
 
-    color += shade(albedo, n, v, sunDir, sunColor * ((debugMask & 1) != 0 ? 1. : byDay != 0 ? sunlight(fragPosition, normalize(fragNormal)) : shadowFactor(n)), rough, f0);
+    color += shade(albedo, n, v, sunDir, sunColor * ((debugMask & 1) != 0 ? 1. : sun), rough, f0);
+    if (ownView > 0.) {
+        // What the ground and the walls around throw back on what is held up.
+        vec3 bath = byDay != 0 ? probeLight(probesAround(fragPosition, vec3(0., 1., 0.)), vec3(0., 1., 0.)) : mix(groundAmbient, skyAmbient, .75);
+        vec3 side = normalize(cross(aimWay, vec3(0., 1., 0.)));
+        color += shade(albedo, n, v, normalize(vec3(0., .75, 0.) - aimWay * .55 - side * .55), bath * 2.3, max(rough, .3), f0) * open;
+    }
 
     uvec2 lamps = lightsHere();
     while ((lamps.x | lamps.y) != 0u) {
@@ -1115,7 +1188,7 @@ void main() {
         color *= 1.-.72*contact;
     }
     color += selfLight;
-    vec3 emission = surface == 2 ? vec3(0.) : texture(emissionMap, fragTexCoord).rgb;
+    vec3 emission = surface == 2 || hero ? vec3(0.) : texture(emissionMap, fragTexCoord).rgb;
     color += pow(emission, vec3(2.2)) * emissiveGain;
     if (teamHue >= 0. && surface != 0) {
         color += rim.rgb * rim.a * pow(clamp(1.0 - nv,0.,1.), 3.0);
