@@ -253,6 +253,12 @@ Después de compilar con `-Package`, `test-portable.ps1` comprueba la suma
 del ZIP y lo extrae fuera del proyecto. Usa exclusivamente los ejecutables
 extraídos para jugar con dos clientes y un servidor en cada mapa y modo.
 
+`.\build\LastBullet.exe --viewer` abre el visor de personajes: cada clase y arma en
+primera y tercera persona, todas sus acciones, cámara orbital y velocidad ajustable.
+Con `--stage` lo hace en un plató vacío, con zona al sol, techo para la sombra y escalones;
+con `--character-shots CARPETA` guarda hojas de contacto de cada acción y termina.
+Decisiones, licencias y estado de cada elemento, en `docs/personajes/`.
+
 **F3** muestra datos de depuración y **F12** guarda la vista y su cámara en
 `screenshots.txt`. Puedes reproducir cámaras con `LASTBULLET_CAM` y
 `--shots`. Para grabar las demos en MP4 a 60 fps necesitas Python 3 y FFmpeg
@@ -274,6 +280,12 @@ distribuyen bajo [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 tratamiento en el renderizador. En el paquete, `licenses/` contiene las
 licencias de Bullet, raylib, GLFW, ENet y nlohmann/json. Las de las fuentes
 se encuentran en `assets/ui/`.
+
+Parte de los movimientos de los pilotos (`art/tp/`) procede de
+[The 100STYLE Dataset](https://zenodo.org/record/8127870), de Ian Mason, bajo
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), adaptada al esqueleto del
+juego; el resto, de la Universal Animation Library de
+[Quaternius](https://quaternius.com) (CC0). Detalle en `art/tp/LICENCIA.txt`.
 
 Los props de las calles de Distrito (`art/props/`) son CC0 (dominio
 público): barriles, cajas, bolsas, generadores y demás de

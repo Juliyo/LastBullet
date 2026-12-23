@@ -27,7 +27,7 @@ struct Stage
     Fighter &f;
     Vec3 ahead;
     float dt = 0;
-    bool shoot = false, inspect = false;
+    bool shoot = false, inspect = false, won = false;
     float turn = 0; // of the pilot, from the way the stage faces
 
     // Speeds follow the wish as the motor's do on the ground.
@@ -146,6 +146,7 @@ const Act kActs[] = {
          s.f.task = t > .2f && t < 1.4f ? Task::Revive : Task::None;
          s.f.taskTicks = uint16_t(std::max(0.f, t - .2f) * kTickRate);
      }},
+    {"celebrate", "Celebrar", 4, false, true, [](Stage &s, float t) { s.won = t > .3f; }},
 };
 constexpr int kActCount = int(std::size(kActs));
 
@@ -207,8 +208,19 @@ Place find(const MapData &map, const PhysicsWorld &physics, bool lit, bool far)
                 const Vec3 eye = at + Vec3{0, 3, 0};
                 const auto wall = physics.raycast(eye, eye + forwardFrom(float(q) * kPi / 4) * 12.f);
                 round = std::min(round, wall.hit ? wall.distance : 12.f);
+                // And floor that goes on, to walk any way.
+                for (float d = 4; d <= 28 && !far; d += 4)
+                {
+                    const Vec3 p = at + forwardFrom(float(q) * kPi / 4) * d;
+                    const auto below = physics.raycast(p + Vec3{0, 3, 0}, p - Vec3{0, 1, 0});
+                    if (!below.hit || std::abs(below.point.y - at.y) > .3f)
+                    {
+                        round = std::min(round, d * .4f);
+                        break;
+                    }
+                }
             }
-            if (const float score = far ? clear + round * .1f : clear + round * 1.5f; score > best.clear)
+            if (const float score = far ? clear + round * .1f : clear * .5f + round * 5.f; score > best.clear)
             {
                 best = {at, ahead, score};
             }
@@ -221,8 +233,13 @@ Place find(const MapData &map, const PhysicsWorld &physics, bool lit, bool far)
 void Application::runViewer()
 {
     const bool script = !options.characterShots.empty();
+    if (options.stage)
+    {
+        map = std::make_shared<const MapData>(emptyStage());
+        menuPhysics = std::make_unique<PhysicsWorld>(*map);
+    }
     GameSettings game = settings.game;
-    game.mode = heistArena(map->arena) ? GameMode::Heist : GameMode::Classic;
+    game.mode = heistArena(map->arena) || options.stage ? GameMode::Heist : GameMode::Classic;
     game.bots = 0;
     game.lobby = false;
     session = std::make_unique<HostSession>(map, game, "Modelo", false);
@@ -236,7 +253,8 @@ void Application::runViewer()
     std::array<Place, 4> places; // in the sun and in the shade, then the same from afar
     for (size_t i = 0; i < (script ? 4 : 2); i++)
     {
-        places[i] = find(*map, session->physics(), i % 2 == 0, i > 1);
+        places[i] = options.stage ? Place{{i % 2 ? 75.f : 0.f, 0, 40}, {0, 0, -1}, 60}
+                                  : find(*map, session->physics(), i % 2 == 0, i > 1);
     }
     int place = 0, act = 0, hold = 2, skin = 0;
     bool eyes = true, paused = false, help = true, hud = false;
@@ -268,6 +286,8 @@ void Application::runViewer()
         Stage s{f, places[size_t(place)].ahead, dt};
         f.motor.sprinting = false;
         kActs[act].play(s, t);
+        w.match.phase = s.won ? Phase::Intermission : Phase::Playing;
+        w.match.winner = s.won ? me : -1;
         f.yaw = yaw = yawTowards(s.ahead) + s.turn + aside;
         pitch = f.pitch;
         auto &m = f.motor;

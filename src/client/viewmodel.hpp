@@ -21,14 +21,6 @@ enum class GunPart : uint8_t
     Frame, Magazine, Bolt, Slide, Lever, Hammer, Rocket, Shell, Vent, Handle, Trigger, Selector, Release, Cover, Belt, Pin
 };
 
-// A value that follows another as a weight on a spring does. Exact for any
-// frame time, so that it feels the same at 60 and at 300 frames.
-struct Spring
-{
-    float value = 0, speed = 0;
-    // `beats` a second; `damping` 1 comes back without passing over.
-    void follow(float target, float beats, float damping, float dt);
-};
 struct Spring3
 {
     Spring x, y, z;

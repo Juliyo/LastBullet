@@ -20,30 +20,6 @@ SkinTransform fit(Vec3 bind, Vec3 pivot, Mat3 basis)
     return {pivot - basis * bind, basis};
 }
 
-// The shortest rotation taking direction u onto v.
-Mat3 between(Vec3 u, Vec3 v)
-{
-    u = u.normalized();
-    v = v.normalized();
-    const Vec3 w = u.cross(v);
-    const float c = u.dot(v);
-    if (c < -.9999f)
-    {
-        return Mat3::rotationY(kPi);
-    }
-    const Mat3 k{{{0, -w.z, w.y}, {w.z, 0, -w.x}, {-w.y, w.x, 0}}};
-    Mat3 r = k * k;
-    const float f = 1 / (1 + c);
-    for (int i = 0; i < 3; i++)
-    {
-        for (int j = 0; j < 3; j++)
-        {
-            r.m[i][j] = (i == j ? 1.f : 0.f) + k.m[i][j] + r.m[i][j] * f;
-        }
-    }
-    return r;
-}
-
 Mat3 scaled(Mat3 m, float k)
 {
     for (auto &row : m.m)
@@ -71,12 +47,33 @@ Vec3 elbowOf(Vec3 a, Vec3 b, Vec3 pole, float upper, float lower)
     const float height = std::sqrt(std::max(0.f, upper * upper - along * along));
     return a + axis * along + bend.normalized() * height;
 }
+// The left hand of a reload, in shares of it: off the handguard to the old
+// magazine, down with it, to the belt for another, in, and then the bolt if
+// the weapon was empty. How far it is towards each place.
+struct Reach
+{
+    float feed = 0, pull = 0, belt = 0, bolt = 0;
+};
+Reach reaching(float t, bool dry)
+{
+    auto ramp = [&](float a, float b) {
+        const float x = std::clamp((t - a) / (b - a), 0.f, 1.f);
+        return x * x * (3 - 2 * x);
+    };
+    const float end = dry ? .70f : .80f; // the new one is in
+    Reach r;
+    r.feed = ramp(.02f, .13f) * (1 - ramp(end + .04f, end + .16f));
+    r.pull = ramp(.17f, .27f) * (1 - ramp(end - .12f, end - .02f));
+    r.belt = ramp(.26f, .40f) * (1 - ramp(.47f, end - .10f));
+    r.bolt = dry ? ramp(.75f, .84f) * (1 - ramp(.90f, .99f)) : 0;
+    return r;
+}
 } // namespace
 
-OutfitPose dress(const AnimationLibrary &lib, Build build, const LocalPose &locals, float legYaw, float pitch,
-                 Vec3 feet, Mat3 facing, const rig::Pose &pose, Mat3 carry, const WeaponFit *gun, float reload,
-                 float follow, float lowered)
+OutfitPose dress(const AnimationLibrary &lib, Build build, const LocalPose &locals, const Stance &stance, const Gait &gait,
+                 Vec3 feet, Mat3 facing, const rig::Pose &pose, Mat3 carry, const WeaponFit *gun, float reload)
 {
+    const float pitch = gait.pitch, follow = gait.crouch, lowered = gait.lowered;
     OutfitPose result;
     auto &j = result.joint;
     const auto &rig = lib.rig(build);
@@ -92,16 +89,18 @@ OutfitPose dress(const AnimationLibrary &lib, Build build, const LocalPose &loca
     // The body: the clips, the legs turned to where the pilot goes and the
     // spine bent to where it looks.
     BodyPose g;
-    lib.forward(rig, locals, g);
-    if (std::abs(legYaw) > 1e-4f)
+    lib.stand(rig, locals, stance, g);
+    if (follow <= .01f)
     {
-        // The hips turn with the legs and the spine winds back up over all
-        // three vertebrae, so no one joint of the waist twists the clothes.
-        lib.turn(g, id.pelvis, Mat3::rotationY(legYaw), g[size_t(id.pelvis)].origin);
-        lib.turn(g, id.spine1, Mat3::rotationY(-.4f * legYaw), g[size_t(id.spine1)].origin);
-        lib.turn(g, id.spine2, Mat3::rotationY(-.35f * legYaw), g[size_t(id.spine2)].origin);
-        lib.turn(g, id.spine3, Mat3::rotationY(-.25f * legYaw), g[size_t(id.spine3)].origin);
+        lib.plant(stance, g);
     }
+    // A round pushes the shoulders back; a hit, the chest away from it.
+    const float jolt = .035f * gait.recoil;
+    lib.turn(g, id.spine2, Mat3::rotationZ(-.20f * gait.blow.x) * Mat3::rotationX(-.24f * gait.blow.z),
+             g[size_t(id.spine2)].origin);
+    lib.turn(g, id.neck, Mat3::rotationZ(-.16f * gait.blow.x) * Mat3::rotationX(-.2f * gait.blow.z + jolt * .5f),
+             g[size_t(id.neck)].origin);
+    lib.turn(g, id.spine3, Mat3::rotationX(jolt), g[size_t(id.spine3)].origin);
     lib.turn(g, id.spine2, Mat3::rotationX(.2f * pitch), g[size_t(id.spine2)].origin);
     lib.turn(g, id.spine3, Mat3::rotationX(.25f * pitch), g[size_t(id.spine3)].origin);
     lib.turn(g, id.neck, Mat3::rotationX(.45f * pitch), g[size_t(id.neck)].origin);
@@ -119,7 +118,7 @@ OutfitPose dress(const AnimationLibrary &lib, Build build, const LocalPose &loca
             const Vec3 v = (goal - o).normalized(), want = lerp(u, v, t);
             if (want.lengthSq() > 1e-4f)
             {
-                lib.turn(g, bone, between(u, want), o);
+                lib.turn(g, bone, shortest(u, want), o);
             }
         };
         const Vec3 hips = (g[size_t(id.thigh[0])].origin + g[size_t(id.thigh[1])].origin) * .5f;
@@ -215,10 +214,10 @@ OutfitPose dress(const AnimationLibrary &lib, Build build, const LocalPose &loca
                 const float l1 = (g[size_t(lower)].origin - a).length();
                 const float l2 = (g[size_t(hand)].origin - g[size_t(lower)].origin).length();
                 const Vec3 joint = elbowOf(a, target, pole, l1, l2);
-                const Mat3 r1 = between(g[size_t(lower)].origin - a, joint - a);
+                const Mat3 r1 = shortest(g[size_t(lower)].origin - a, joint - a);
                 lib.turn(g, upper, r1, a);
                 const Vec3 elbow = g[size_t(lower)].origin;
-                const Mat3 r2 = between(g[size_t(hand)].origin - elbow, target - elbow);
+                const Mat3 r2 = shortest(g[size_t(hand)].origin - elbow, target - elbow);
                 lib.turn(g, lower, r2, elbow);
                 lib.turn(g, hand, transpose(r2 * r1), g[size_t(hand)].origin);
             };
@@ -251,17 +250,53 @@ OutfitPose dress(const AnimationLibrary &lib, Build build, const LocalPose &loca
             }
         }
         const Frame3 &palm = g[size_t(id.hand[1])];
+        const bool loading = gait.reload >= 0;
+        const Reach left = loading ? reaching(gait.reload, gait.dry) : Reach{};
+        // Shouldered, the barrel looks where the pilot does whatever the legs
+        // and the trunk are at; carried, it only follows them.
+        if (shouldered > .01f)
+        {
+            const Vec3 barrel = (palm.basis * lib.grip(build)).column(2);
+            const float up = pitch + .05f * gait.recoil;
+            const Vec3 sight{0, std::sin(up), -std::cos(up)};
+            const Mat3 fix = shortest(barrel, lerp(barrel.normalized(), sight, shouldered));
+            for (int side = 0; side < 2; side++)
+            {
+                lib.turn(g, id.clavicle[side], fix, mid);
+            }
+        }
+        // Tipped to see the magazine while it changes; down and up again with
+        // another weapon.
+        if (loading || gait.draw > 0)
+        {
+            const float tilt = std::max(left.feed, left.bolt), low = gait.draw * gait.draw * (3 - 2 * gait.draw);
+            const Mat3 dip = Mat3::rotationX(.20f * tilt - .95f * low) * Mat3::rotationY(.16f * tilt - .25f * low);
+            for (int side = 0; side < 2; side++)
+            {
+                lib.turn(g, id.clavicle[side], dip, mid);
+            }
+            const Vec3 barrel = (palm.basis * lib.grip(build)).column(2).normalized();
+            const float angle = -.42f * tilt + .05f * std::sin(gait.reload * 60) * left.pull * (1 - left.belt);
+            const float c = std::cos(angle), s = std::sin(angle);
+            auto about = [&](Vec3 v) { return v * c + barrel.cross(v) * s + barrel * (barrel.dot(v) * (1 - c)); };
+            lib.turn(g, id.hand[1], columns(about({1, 0, 0}), about({0, 1, 0}), about({0, 0, 1})), palm.origin);
+        }
+        // The kick goes back into the shoulder: both hands with it.
         const Mat3 aim = facing * (palm.basis * lib.grip(build));
+        const Vec3 kick = aim * Vec3{0, .12f, -1} * (.035f * height * gait.recoil);
         const float weaponSize = 2.23f * gun->scale;
         const Mat3 trigger = stretch(aim * Mat3::rotationX(radians(gun->rake)), {hands, hands, hands});
-        const Vec3 grip = toWorld(palm.origin) - trigger * wrist(HandPose::Trigger);
+        const Vec3 grip = toWorld(palm.origin) + kick - trigger * wrist(HandPose::Trigger);
         result.weapon = fit(gun->grip, grip, stretch(aim, {weaponSize, weaponSize, weaponSize}));
         const Vec3 rest = gun->support.lengthSq() > .0001f ? gun->support : gun->grip + Vec3{.026f, -.043f, .044f};
-        Vec3 point = lerp(rest, gun->feed, reload);
-        point.y -= .10f * reload;
+        Vec3 point = lerp(rest, gun->feed + Vec3{0, -.05f - .16f * left.pull, 0}, left.feed);
+        point = lerp(point, gun->grip + Vec3{.05f, .075f, .13f}, left.bolt);
+        // The next magazine waits on the left of the belt.
+        const Vec3 belt = toWorld(g[size_t(id.thigh[0])].origin + g[size_t(id.pelvis)].basis * transpose(rig.bind[size_t(id.pelvis)].basis) * Vec3{-.10f, .12f, -.13f});
+        const float turned = std::max(left.feed, left.bolt);
         j[kGloveR] = {grip, trigger};
-        j[kGloveL] = {result.weapon.point(point),
-                      stretch(aim * Mat3::rotationX(.09f - .24f * reload) * Mat3::rotationZ(reload * .85f),
+        j[kGloveL] = {lerp(result.weapon.point(point), belt, left.belt),
+                      stretch(aim * Mat3::rotationX(.09f - .24f * turned - .7f * left.belt) * Mat3::rotationZ(turned * .85f),
                               {hands, hands, hands})};
         const int upper = id.upper[0], lower = id.lower[0], hand = id.hand[0];
         const Vec3 a = g[size_t(upper)].origin;
@@ -271,9 +306,26 @@ OutfitPose dress(const AnimationLibrary &lib, Build build, const LocalPose &loca
         l1 *= k;
         l2 *= k;
         const Vec3 joint = elbowOf(a, b, g[size_t(lower)].origin - a, l1, l2);
-        lib.turn(g, upper, scaled(between(g[size_t(lower)].origin - a, joint - a), k), a);
+        lib.turn(g, upper, scaled(shortest(g[size_t(lower)].origin - a, joint - a), k), a);
         const Vec3 elbow = g[size_t(lower)].origin;
-        lib.turn(g, lower, between(g[size_t(hand)].origin - elbow, b - elbow), elbow);
+        lib.turn(g, lower, shortest(g[size_t(hand)].origin - elbow, b - elbow), elbow);
+    }
+    else if (gait.dance)
+    {
+        // Free hands: the arms are the clip's own and each glove goes where
+        // its hand is, the fingers along its fingers.
+        for (int side = 0; side < 2; side++)
+        {
+            const Vec3 wristAt = g[size_t(id.hand[side])].origin;
+            const Vec3 along = (g[size_t(id.middle[side])].origin - wristAt).normalized();
+            Vec3 thumb = g[size_t(id.index[side])].origin - g[size_t(id.pinky[side])].origin;
+            thumb = (thumb - along * thumb.dot(along)).normalized();
+            // The right glove holds a grip, its thumb up; the left one was
+            // made under a handguard, its palm up.
+            const Vec3 up = side ? thumb : along.cross(thumb);
+            const Mat3 basis = stretch(facing * columns(up.cross(along), up, along), {hands, hands, hands});
+            j[side ? kGloveR : kGloveL] = {toWorld(wristAt) - basis * wrist(side ? HandPose::Trigger : HandPose::Support), basis};
+        }
     }
     else
     {
@@ -471,9 +523,9 @@ OutfitPose dress(const AnimationLibrary &lib, Build build, const LocalPose &loca
                     break;
                 }
             }
-            lib.turn(g, upper, scaled(between(g[size_t(lower)].origin - a, joint - a), k), a);
+            lib.turn(g, upper, scaled(shortest(g[size_t(lower)].origin - a, joint - a), k), a);
             const Vec3 elbow = g[size_t(lower)].origin;
-            lib.turn(g, lower, between(g[size_t(hand)].origin - elbow, b - elbow), elbow);
+            lib.turn(g, lower, shortest(g[size_t(hand)].origin - elbow, b - elbow), elbow);
         }
 
     }

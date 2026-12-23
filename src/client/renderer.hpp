@@ -149,7 +149,9 @@ class Renderer
         PilotMotion motion;
         BodyMotion body;        // the clothes' skeleton
         LocalPose locals{};
+        int health = 0;
         bool armed = false;
+        float owed = 0; // time its clothes have not moved yet: far away, not every frame
         Mount mount;
         Vec3 fallVelocity, lastVelocity;
         float pendingFall = 0;
@@ -348,6 +350,7 @@ class Renderer
     void placeAuras(const Frame &f);
     void drawViewModel(const Frame &f);
     VertexAnimation::Instance &instance(Actor &actor, size_t clip);
+    Gait gaitOf(const Frame &f, int slot) const; // how it moves, for its clothes
     void poseActors(const Frame &f);
     void shadowPass(const Frame &f);
     void setLights(const Frame &f, const Effects &effects);

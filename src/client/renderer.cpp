@@ -1837,6 +1837,19 @@ VertexAnimation::Instance &Renderer::instance(Actor &actor, size_t clip)
     return *mesh;
 }
 
+Gait Renderer::gaitOf(const Frame &f, int slot) const
+{
+    const auto &a = actors[size_t(slot)];
+    const auto &match = f.state->match;
+    const auto &fighter = f.state->fighters[size_t(slot)];
+    Gait g = a.motion.gait(a.armed);
+    // The squad that won celebrates, if it stands still.
+    g.dance = match.phase == Phase::Intermission && match.winner >= 0 && match.mode == GameMode::Heist &&
+              f.state->fighters[size_t(match.winner)].squad == fighter.squad && g.speed < .6f && g.flight < .1f;
+    g.armed = g.armed && !g.dance;
+    return g;
+}
+
 void Renderer::poseActors(const Frame &f)
 {
     // Atraco has no bodies on the floor: the fallen are figures.
@@ -1925,13 +1938,33 @@ void Renderer::poseActors(const Frame &f)
             a.clip = set + 1;
             clips[size_t(a.clip)]->pose(instance(actors.front(), size_t(a.clip)), 0, 0, 0);
             const bool busy = f.state->match.hauling(i) || fighter.holding >= 0;
+            if (fighter.health < a.health)
+            {
+                // Away from whoever hurt it, if that is known; else back.
+                const int by = fighter.lastAttacker;
+                Vec3 away = Mat3::rotationY(-fighter.yaw) * Vec3{0, 0, 1};
+                if (by >= 0 && by < kMaxPlayers && by != i && f.state->fighters[size_t(by)].active)
+                {
+                    away = (motor.position - f.state->fighters[size_t(by)].motor.position).flat().normalized();
+                }
+                a.motion.struck(Mat3::rotationY(fighter.yaw) * away * std::clamp(float(a.health - fighter.health) / 45.f, .25f, 1.f));
+            }
+            a.health = fighter.health;
             a.mount = a.motion.animate(tracks, fighter, motor.grounded || waiting, busy, f.physics, f.time, f.dt, i,
                                        a.rig);
             a.armed = !busy && fighter.task == Task::None &&
                       (fighter.gear == Gear::Weapon || fighter.gear == Gear::Beam);
             if (bodies.ready())
             {
-                a.locals = a.body.update(bodies, fighter.build, a.motion.gait(a.armed), motor.position, f.time, f.dt, i);
+                // Past forty metres every other frame, past eighty one in three.
+                const float away = distance(motor.position, vv(f.camera.position));
+                const int every = away > 170 ? 3 : away > 85 ? 2 : 1;
+                a.owed += f.dt;
+                if (every == 1 || a.owed > float(every - 1) * f.dt + .5f * f.dt || a.owed > .05f)
+                {
+                    a.locals = a.body.update(bodies, fighter.build, gaitOf(f, i), motor.position, f.time, a.owed, i, f.physics);
+                    a.owed = 0;
+                }
             }
             a.fitted = true;
             continue;
@@ -1987,7 +2020,7 @@ void Renderer::drawMenuHero(const Frame &f, Shader shader, bool shadowPass)
         const gfx::Clip *still = bodies.ready() ? bodies.clip("Idle_Loop") : nullptr;
         if (!still) { drawPilot(hero, shader); return; }
         const LocalPose locals = bodies.sample(*still, f.reducedMotion ? 0.f : f.time / still->length, true);
-        auto suit = dress(bodies, Build::Medium, locals, 0, 0, origin, Mat3::rotationY(1.165f), hero,
+        auto suit = dress(bodies, Build::Medium, locals, {}, {}, origin, Mat3::rotationY(1.165f), hero,
                           Mat3::rotationY(1.165f), &gun);
         if (drawOutfit(hero, Build::Medium, shader, suit))
         {
@@ -2064,16 +2097,15 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
             const bool busy = f.state->match.hauling(i) || fighter.holding >= 0;
             OutfitPose suit;
             const auto &gun = weaponFit(w,healer);
+            const bool parade = gaitOf(f, i).dance; // its hands are empty
             bool clothed = false;
             if (a.fitted && heist)
             {
-                const bool armed = !busy && fighter.task == Task::None &&
+                const bool armed = !busy && !parade && fighter.task == Task::None &&
                                    (fighter.gear == Gear::Weapon || healer);
                 const float reload = std::sin(kPi * std::clamp(fighter.arsenal.reloading / spec(w).reloadTime,0.f,1.f));
-                suit = dress(bodies, fighter.build, a.locals, a.body.legYaw(), a.motion.gait(armed).pitch,
-                             fighter.motor.position, Mat3::rotationY(-fighter.yaw), a.rig, a.mount.rotation,
-                             armed ? &gun : nullptr, reload, a.motion.gait(armed).crouch,
-                             a.motion.gait(armed).lowered);
+                suit = dress(bodies, fighter.build, a.locals, a.body.feet(), gaitOf(f, i), fighter.motor.position,
+                             Mat3::rotationY(-fighter.yaw), a.rig, a.mount.rotation, armed ? &gun : nullptr, reload);
                 clothed = drawOutfit(a.rig, fighter.build, shader, suit);
             }
             if (!clothed)
@@ -2090,7 +2122,7 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
                 // Follow the same rotations as the animated hands. Looking only
                 // at the fighter's yaw would make the rifle float during a sprint.
                 const Mat3 basis = a.mount.rotation * Mat3::rotationY(kPi);
-                if (fighter.task != Task::None)
+                if (fighter.task != Task::None || parade)
                 {
                     // At work the hands are empty, held out in front.
                 }
@@ -2204,10 +2236,9 @@ void Renderer::drawMates(const Frame &f)
             const auto &gun = weaponFit(mate.arsenal.current, mate.gear == Gear::Beam);
             const bool armed = !s.match.hauling(i) && mate.holding < 0 && mate.task == Task::None &&
                                (mate.gear == Gear::Weapon || mate.gear == Gear::Beam);
-            auto suit = dress(bodies, mate.build, a.locals, a.body.legYaw(), a.motion.gait(armed).pitch,
-                              mate.motor.position, Mat3::rotationY(-mate.yaw), a.rig, a.mount.rotation,
-                              armed ? &gun : nullptr, 0, a.motion.gait(armed).crouch,
-                              a.motion.gait(armed).lowered);
+            const bool parade = gaitOf(f, i).dance;
+            auto suit = dress(bodies, mate.build, a.locals, a.body.feet(), gaitOf(f, i), mate.motor.position,
+                              Mat3::rotationY(-mate.yaw), a.rig, a.mount.rotation, armed && !parade ? &gun : nullptr);
             if(drawOutfit(a.rig,mate.build,xray,suit)) continue;
             drawPilot(a.rig, xray, bulk, int(mate.build));
         }

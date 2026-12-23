@@ -1,0 +1,15 @@
+anim.bin / anim.json
+
+Parte de estos movimientos procede de:
+  The 100STYLE Dataset - Ian Mason
+  https://zenodo.org/record/8127870
+  Licencia Creative Commons Attribution 4.0 International (CC BY 4.0)
+  https://creativecommons.org/licenses/by/4.0/
+  Cita: Ian Mason, Sebastian Starke, Taku Komura, "Real-Time Style Modelling of
+  Human Locomotion via Feature-Wise Transformations and Local Motion Phases" (2022).
+
+Cambios respecto al original: elegida una zancada de cada captura, llevada al
+esqueleto del juego, cerrada en bucle, promediada con su simétrica y con la
+dirección media del pecho y la cabeza corregida (tools/personajes/mocap.py).
+
+El resto de clips procede de la Universal Animation Library de Quaternius (CC0 1.0).
