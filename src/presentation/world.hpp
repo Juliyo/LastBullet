@@ -32,10 +32,19 @@ struct CoinMotion
 
 inline constexpr float kCoinSize = 0.15f;
 
+struct CasingMotion
+{
+    Vec3 velocity{}, spin{};
+    Mat3 basis{};
+    float size = 1, gravity = 0;
+    float angle = 0, age = 0;
+};
+
 using Registry = ecs::Registry<
     Position,
     Lifetime,
-    CoinMotion
+    CoinMotion,
+    CasingMotion
 >;
 
 struct World
@@ -53,6 +62,9 @@ struct World
         Vec3 eye,
         std::string_view cityFolder,
         gfx::ModelBatch& out) const;
+
+    void spawnCasing(Vec3 position, const CasingMotion& motion);
+    void prepareCasings(float dt, gfx::ModelBatch& out);
 
 private:
     std::deque<ecs::Entity> coinOrder{};

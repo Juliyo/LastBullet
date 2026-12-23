@@ -86,6 +86,7 @@ lb_warnings(lb_runtime)
 add_library(lb_presentation STATIC EXCLUDE_FROM_ALL
     src/presentation/world.hpp
     src/presentation/world.cpp
+    src/presentation/casings.cpp
 )
 target_link_libraries(lb_presentation PUBLIC lb_runtime)
 lb_warnings(lb_presentation)
