@@ -1,0 +1,1 @@
+{"name": "cafe_bar", "levels": 3, "zone": "Interiores", "triangles": [2768, 1834, 232], "vertices": [3296, 2806, 424], "low": [-1.285, 0.0, -0.215], "high": [1.285, 1.365, 0.365], "materials": ["chrome", "gloss", "lacquer", "oak", "plastic", "steel", "terrazzo"]}

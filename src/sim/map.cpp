@@ -207,7 +207,8 @@ void readBuildings(MapData &map, const json &slabs, const json &sites)
         s.back = Finish(within(o.at(8), int(Finish::Crate) + 1));
         s.rim = Finish(within(o.at(9), int(Finish::Crate) + 1));
         s.grain = o.at(10).get<float>();
-        s.loose = o.at(11).get<int>() != 0;
+        s.loose = (o.at(11).get<int>() & 1) != 0;
+        s.hidden = (o.at(11).get<int>() & 2) != 0;
         for (size_t c = 12; c < o.size(); c++)
         {
             s.clips.push_back(vector3(o.at(c)));

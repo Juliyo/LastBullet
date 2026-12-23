@@ -244,6 +244,7 @@ void Props::draw(Shader shader, int surfaceLoc, int instancedLoc, const std::arr
     const int surface = int(StaticModel::Surface::Fitted), on = 1, off = 0;
     rlSetUniform(surfaceLoc, &surface, RL_SHADER_UNIFORM_INT, 1);
     rlSetUniform(instancedLoc, &on, RL_SHADER_UNIFORM_INT, 1);
+    rlDisableBackfaceCulling(); // leaves and thin sheets
     rlSetUniformMatrix(shader.locs[SHADER_LOC_MATRIX_MVP], MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection()));
     const int slot = rlGetLocationAttrib(shader.id, "instanceTransform");
     size_t from = 0;
@@ -279,6 +280,7 @@ void Props::draw(Shader shader, int surfaceLoc, int instancedLoc, const std::arr
     }
     rlDisableVertexBuffer();
     rlDisableVertexArray();
+    rlEnableBackfaceCulling();
     rlSetUniform(instancedLoc, &off, RL_SHADER_UNIFORM_INT, 1);
     rlDisableShader();
 }

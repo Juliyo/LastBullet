@@ -1,0 +1,1 @@
+{"name": "lamp_line", "levels": 3, "zone": "Interiores", "triangles": [96, 88, 56], "vertices": [156, 144, 108], "low": [-1.2, -0.571, -0.035], "high": [1.2, 0.0, 0.035], "materials": ["glow", "lacquer", "steel"]}

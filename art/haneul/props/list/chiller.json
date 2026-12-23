@@ -1,0 +1,1 @@
+{"name": "chiller", "levels": 3, "zone": "Cubiertas", "triangles": [22916, 6220, 1796], "vertices": [28700, 9341, 2917], "low": [-2.345, 0.0, -1.09], "high": [2.39, 2.26, 1.09], "materials": ["aluminium", "black_glass", "chequer", "chrome", "concrete", "glow", "lacquer", "plastic", "rubber", "rust", "steel"]}

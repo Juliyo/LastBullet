@@ -28,7 +28,9 @@ UNIT = 2.1
 _known = json.loads((ROOT/'art'/'haneul'/'mat'/'materials.json').read_text())
 MATERIAL = {m['name']: i for i, m in enumerate(_known['materials'])}
 MATERIAL.update(tower=60, slab_tower=61)
-MATERIAL.update({n: 100+i for i, n in enumerate(_known.get('pictures', []))})
+_pictures = json.loads((ROOT/'art'/'haneul'/'mat'/'pictures.json').read_text())
+MATERIAL.update({s['name']: 100+i for i, s in enumerate(_pictures['sheets'])})
+REGIONS = _pictures['regions']        # sheet, and its corners there
 X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 IDENT = Matrix.Identity(3)
 
@@ -54,16 +56,17 @@ class Prop:
         self.slots = []         # material, tint, glow, kind of mapping, frame, origin, shift
 
     # -- the parts ----------------------------------------------------------
-    def _slot(self, mat, tint, glow, frame, at, kind='box', uv=None):
+    def _slot(self, mat, tint, glow, frame, at, kind='box', uv=None, start=0, normals=None):
         shift = (self.random.uniform(0, 9), self.random.uniform(0, 9))
-        self.slots.append((MATERIAL[mat], tint, glow, kind, frame.copy(), Vector(at), shift, uv))
+        self.slots.append((MATERIAL[mat], tint, glow, kind, frame.copy(), Vector(at), shift, uv, start, normals))
         return len(self.slots)-1
 
-    def shape(self, verts, faces, mat, tint='ffffff', bevel=0, glow=0, frame=IDENT, at=(0, 0, 0), kind='box', uv=None):
+    def shape(self, verts, faces, mat, tint='ffffff', bevel=0, glow=0, frame=IDENT, at=(0, 0, 0), kind='box', uv=None, normals=None):
         if self.detail == 2:
             bevel = 0
         v, f, s = self.groups.setdefault(round(bevel, 4), ([], [], []))
-        slot, start = self._slot(mat, tint, glow, frame, at, kind, uv), len(v)
+        start = len(v)
+        slot = self._slot(mat, tint, glow, frame, at, kind, uv, start, normals)
         v.extend(Vector(p) for p in verts)
         for face in faces:
             f.append([start+i for i in face])
@@ -103,8 +106,9 @@ class Prop:
         section = section if self.detail == 0 else 4
         self.lathe(at, axis, [(w*math.sin(i*2*math.pi/section), r+w*math.cos(i*2*math.pi/section)) for i in range(section)], mat, tint, sides, closed=True)
 
-    def pipe(self, points, r, mat, tint='ffffff', sides=12, bend=None, square=None, caps=True):
-        """Follows the points, rounding the corners. `square`: width and height of a duct."""
+    def pipe(self, points, r, mat, tint='ffffff', sides=12, bend=None, square=None, caps=True, thin=1.):
+        """Follows the points, rounding the corners. `square`: width and height of a
+        duct. `thin`: what is left of its width at the end."""
         pts, bend = [Vector(p) for p in points], bend or r*2.2
         path, steps = [pts[0]], [5, 3, 1][self.detail]
         for i in range(1, len(pts)-1):
@@ -130,7 +134,8 @@ class Prop:
             d = (path[min(i+1, len(path)-1)]-path[max(i-1, 0)]).normalized()
             side = (side-d*side.dot(d)).normalized()
             lift = side.cross(d)
-            v += [p+side*x+lift*y for x, y in section]
+            w = 1+(thin-1)*i/(len(path)-1)
+            v += [p+(side*x+lift*y)*w for x, y in section]
             if i:
                 q = (i-1)*n
                 f += [(q+k, q+(k+1) % n, q+n+(k+1) % n, q+n+k) for k in range(n)]
@@ -146,6 +151,28 @@ class Prop:
             c = [corners[i] for i in (1, 0, 3, 2)]
             self.shape(c, [(0, 1, 2, 3)], mat, tint, 0, glow, kind='own', uv=[uv[i] for i in (1, 0, 3, 2)])
 
+    def picture(self, name, at, size, rot=IDENT, glow=0, tint='ffffff', double=False):
+        """A part of the sheets of pictures.py, upright in the plane x, y of `rot`."""
+        sheet, u0, v0, u1, v1 = REGIONS[name]
+        at, x, y = Vector(at), rot @ X*(size[0]/2), rot @ Y*(size[1]/2)
+        self.plate([at-x-y, at+x-y, at+x+y, at-x+y], _pictures['sheets'][sheet]['name'], tint, glow, ((u0, v1), (u1, v1), (u1, v0), (u0, v0)), double)
+
+    def leaves(self, spots, name, count, tint='ffffff', bend=0.):
+        """Many leaves at once: (where its stem is, along it, across it, length,
+        which way its light comes from) and the regions name0, name1... of them."""
+        v, f, uv, n = [], [], [], []
+        sheet = REGIONS[name+'0'][0]
+        for at, along, across, size, normal in spots:
+            _, u0, v0, u1, v1 = REGIONS[f'{name}{self.random.randrange(count)}']
+            w = size*(u1-u0)/(v1-v0)/2
+            k = len(v)
+            tip = along*size+normal*(bend*size)
+            v += [at-across*w, at+across*w, at+across*w+tip, at-across*w+tip]
+            uv += [(u0, v1), (u1, v1), (u1, v0), (u0, v0)]
+            n += [normal]*4
+            f.append((k, k+1, k+2, k+3))
+        self.shape(v, f, _pictures['sheets'][sheet]['name'], tint, 0, -1, kind='own', uv=uv, normals=n)
+
     def outline(self, points, thick, at, rot, mat, tint='ffffff', bevel=.004, glow=0):
         """A flat shape in x, y pushed out along z."""
         at, n = Vector(at), len(points)
@@ -160,7 +187,7 @@ class Prop:
 
     # -- to the game --------------------------------------------------------
     def _uv(self, slot, p, n):
-        mat, _, _, kind, frame, at, shift, _ = self.slots[slot]
+        _, _, _, kind, frame, at, shift = self.slots[slot][:7]
         back = frame.transposed()
         q, m = back @ (p-at), back @ n
         if kind == 'cyl' and abs(m.y) < .7:
@@ -183,7 +210,7 @@ class Prop:
                 face.material_index = slot
             bm = bmesh.new()
             bm.from_mesh(data)
-            bmesh.ops.recalc_face_normals(bm, faces=[f for f in bm.faces if self.slots[f.material_index][3] != 'own'])
+            bmesh.ops.recalc_face_normals(bm, faces=[f for f in bm.faces if self.slots[f.material_index][3] not in ('own', 'open')])
             for edge in bm.edges:
                 edge.smooth = edge.calc_face_angle(0) < .62
             for face in bm.faces:
@@ -210,8 +237,10 @@ class Prop:
                     c, n = result.vertices[loop.vertex_index].co, loop.normal
                     p, n = Vector((c.x, c.z, -c.y)), Vector((n.x, n.z, -n.y))
                     if slot[3] == 'own':
-                        near = min(range(len(slot[7])), key=lambda j: (self._own[tri.material_index][j]-p).length)
-                        uv = list(slot[7][near])
+                        k = loop.vertex_index-slot[8]          # nothing is bevelled here: still in their order
+                        uv = list(slot[7][k])
+                        if slot[9]:
+                            n = slot[9][k]
                     else:
                         uv = [w*scale for w in self._uv(tri.material_index, p, flat)]
                     polar.append(uv)
@@ -228,16 +257,7 @@ class Prop:
                 bpy.data.objects.remove(obj)
         return corners
 
-    def own_plates(self):
-        """Where the corners of the flat pictures are, to find each one again."""
-        self._own = {}
-        for bevel, (vs, faces, slots) in self.groups.items():
-            for face, slot in zip(faces, slots):
-                if self.slots[slot][3] == 'own':
-                    self._own[slot] = [vs[i] for i in face]
-
     def table(self, ground=True, reach=.5, scale=UNIT, collection=None, occlusion=True):
-        self.own_plates()
         corners = self.mesh(collection, scale=scale)
         rows, triangles = {}, []
         for p, n, uv, slot in corners:
@@ -280,10 +300,9 @@ class Prop:
 
 
 def write_glb(path, v, triangles):
-    """One primitive, everything interleaved apart, 16-bit indices."""
-    assert len(v) < 65535, (path, len(v))
+    """Meshes of 16-bit indices, as many as it takes, everything apart."""
     assert np.isfinite(v['p']).all() and np.isfinite(v['uv']).all(), path
-    data, views, access = bytearray(), [], []
+    data, views, access, primitives = bytearray(), [], [], []
 
     def add(a, kind, scalar, target=34962, **more):
         raw = np.ascontiguousarray(a).tobytes()
@@ -291,11 +310,18 @@ def write_glb(path, v, triangles):
         access.append(dict(bufferView=len(views)-1, componentType=scalar, type=kind, count=len(a), **more))
         data.extend(raw+bytes(-len(raw) % 4))
         return len(access)-1
-    at = dict(POSITION=add(v['p'], 'VEC3', 5126, min=v['p'].min(0).tolist(), max=v['p'].max(0).tolist()), NORMAL=add(v['n'], 'VEC3', 5126),
-              TEXCOORD_0=add(v['uv'], 'VEC2', 5126), TEXCOORD_1=add(v['m'], 'VEC2', 5126), COLOR_0=add(v['c'], 'VEC4', 5121, normalized=True))
-    index = add(triangles.astype('<u2'), 'SCALAR', 5123, 34963)
+    rest = triangles
+    while len(rest):
+        some = len(rest)
+        while len(np.unique(rest[:some])) > 65535:
+            some = some*3//4//3*3
+        used, index = np.unique(rest[:some], return_inverse=True)
+        w, rest = v[used], rest[some:]
+        at = dict(POSITION=add(w['p'], 'VEC3', 5126, min=w['p'].min(0).tolist(), max=w['p'].max(0).tolist()), NORMAL=add(w['n'], 'VEC3', 5126),
+                  TEXCOORD_0=add(w['uv'], 'VEC2', 5126), TEXCOORD_1=add(w['m'], 'VEC2', 5126), COLOR_0=add(w['c'], 'VEC4', 5121, normalized=True))
+        primitives.append(dict(attributes=at, indices=add(index.astype('<u2'), 'SCALAR', 5123, 34963)))
     text = json.dumps(dict(asset=dict(version='2.0', generator='LastBullet Haneul kit'), scene=0, scenes=[dict(nodes=[0])],
-                           nodes=[dict(name=Path(path).stem, mesh=0)], meshes=[dict(primitives=[dict(attributes=at, indices=index)])],
+                           nodes=[dict(name=Path(path).stem, mesh=0)], meshes=[dict(primitives=primitives)],
                            accessors=access, bufferViews=views, buffers=[dict(byteLength=len(data))]), separators=(',', ':')).encode()
     text += b' '*(-len(text) % 4)
     Path(path).parent.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,1 @@
+{"name": "drum_cable", "levels": 3, "zone": "Obra", "triangles": [4692, 836, 244], "vertices": [5439, 894, 324], "low": [-0.547, 0.0, -0.402], "high": [0.547, 1.1, 0.402], "materials": ["boards", "rubber", "steel"]}

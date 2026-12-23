@@ -88,7 +88,7 @@ void Radiance::prepare(const MapData &map, const Structure &structure, Daylight 
     for (size_t i = 0; i < slabs.size(); i++)
     {
         const Slab &s = slabs[i];
-        if (s.stuff == Stuff::Glass || s.loose)
+        if (s.stuff == Stuff::Glass || s.loose || s.hidden)
         {
             continue; // the light goes through
         }

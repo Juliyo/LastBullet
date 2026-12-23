@@ -117,7 +117,11 @@ vec3 indirect(vec3 at, vec3 g, vec3 n, vec3 v, vec3 albedo, float rough, vec3 f0
     mirrored = env * (f0 * ab.x + ab.y) * hollow;
     // Colour that light picks up inside a hollow, not grey.
     vec3 bounced = max(vec3(open), ((open * (2.04 * albedo - .33) + (-4.8 * albedo + .64)) * open + (2.76 * albedo + .69)) * open);
-    return albedo * probeLight(a, n) * bounced;
+    // Eyes get used to the dark, so what is in deep shade is shown brighter.
+    vec3 light = probeLight(a, n);
+    float lift = 1. + 2.3 * exp(-5. * dot(light, vec3(.3, .6, .1)));
+    mirrored *= mix(lift, 1., shown);
+    return albedo * light * bounced * lift;
 }
 
 // Blue haze that swallows the city below and the far towers.
@@ -200,12 +204,13 @@ uniform float strainView;
 uniform sampler2DArray layerColour; // colour over its mean, roughness
 uniform sampler2DArray layerRelief; // normal
 uniform sampler2DArray layerDepth;  // occlusion, height
-uniform sampler2DArray pictureColour, pictureRelief, pictureWear; // the same for what has its own
+uniform sampler2DArray pictureColour, pictureRelief; // the same for what has its own
 uniform vec4 materials[64];         // layer, pattern per unit, metal, relief
 uniform vec4 polish[64];            // roughness: times, plus
 uniform vec4 looks[176];            // sixteen looks of eleven finishes: colour, material
 uniform vec4 accents[16];           // colour, pattern
 uniform vec4 stuffs[6];
+uniform vec2 pictureWorn[16];       // roughness, metal
 uniform sampler2D lightGrid;
 uniform vec3 gridFrom, gridScale;
 uniform int bodyCount;
@@ -276,6 +281,15 @@ void groove(inout Skin s, float away, float px, float wide, vec2 across) {
 float hash1(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float band(float up, float a, float b, float px) { return smoothstep(a - px, a + px, up) * (1. - smoothstep(b - px, b + px, up)); }
 
+// Open floors are never of one colour: old patches, water marks, the way people take.
+void trodden(inout Skin s, vec2 p) {
+    float wide = noise3(p * .045 + 3.), mid = noise3(p * .17 + 17.), fine = noise3(p * .9 + 5.);
+    float patch_ = smoothstep(.50, .62, wide * .7 + mid * .3), mark = smoothstep(.56, .60, mid * .75 + fine * .25);
+    float rim = mark * (1. - smoothstep(.60, .66, mid * .75 + fine * .25));
+    s.albedo *= (1. - .20 * patch_) * (1. - .10 * mark - .10 * rim) * (.90 + .16 * fine);
+    s.rough = clamp(s.rough - .10 * mark, .05, 1.);
+}
+
 const float STOREY = 9.5, SLAB = .8;
 Skin building(int kind, int look, vec3 at, bool level, vec2 uv, vec3 facing) {
     vec4 accent = accents[look];
@@ -326,7 +340,7 @@ Skin building(int kind, int look, vec3 at, bool level, vec2 uv, vec3 facing) {
             float tone = hash1(cell + floor(at.y / STOREY) * 7.);
             s.albedo *= .95 + .08 * tone;
             s.rough += .06 * (tone - .5);
-            float block = hash1(floor(vec2(uv.x / 19., at.y / STOREY)) + floor(facing.xz * 2. + .5) * 5.);
+            float block = hash1(floor(vec2(uv.x / 19., at.y / STOREY)) + floor(facing.xz * 1.7 + .5) * 5.);
             if (kind == 1 && block > .80) s.albedo = mix(s.albedo, accent.rgb * (s.albedo / max(looks[look * 11 + 1].rgb, vec3(.01))), 1.);
             groove(s, min(in_.x, size.x - in_.x) == in_.x ? in_.x : in_.x - size.x, px, .07, vec2(1., 0.));
             groove(s, min(in_.y, size.y - in_.y) == in_.y ? in_.y : in_.y - size.y, px, .07, vec2(0., -1.));
@@ -391,7 +405,7 @@ Skin tower(int kind, vec3 tint, vec2 uv) {
     float pane = mix(in_.x * in_.y, kind == 0 ? .68 : .36, away);
     Skin s = wear(vec4(tint, kind == 0 ? 15. : 1.), uv, 1.);
     groove(s, at.y - .1, px, .12, vec2(0., -1.));
-    float blind = step(.62, who) * smoothstep(high.y - (high.y - low.y) * fract(who * 7.) - px, high.y - (high.y - low.y) * fract(who * 7.) + px, at.y);
+    float blind = step(.80, who) * smoothstep(high.y - (high.y - low.y) * fract(who * 7.) - px, high.y - (high.y - low.y) * fract(who * 7.) + px, at.y);
     vec3 inside = mix(vec3(.016, .024, .030), vec3(.34, .34, .32), blind * (1. - away) * .8);
     inside = mix(inside, vec3(.05, .06, .07), away);
     s.albedo = mix(s.albedo * (.9 + .16 * floor_), inside, pane);
@@ -414,7 +428,7 @@ uvec2 lightsHere() {
 void main() {
     vec3 g = normalize(fragNormal);
     vec3 v = normalize(viewPos - fragPosition);
-    if (!gl_FrontFacing) g = -g;
+    if (!gl_FrontFacing && !(surface != 8 && fragMaterial.y < 0.)) g = -g; // leaves carry the normal of their crown
     vec2 uv = fragTexCoord;
     float alpha = 1.;
     Skin s;
@@ -422,7 +436,7 @@ void main() {
     if (surface == 8) {
         vec3 axis = abs(normalize(cross(dFdx(localPosition), dFdy(localPosition))));
         bool level = axis.y > max(axis.x, axis.z);
-        uv = level ? localPosition.xz : axis.x > axis.z ? vec2(localPosition.z, -localPosition.y) : vec2(localPosition.x, -localPosition.y);
+        uv = level ? localPosition.xz : axis.x > axis.z * 1.2 ? vec2(localPosition.z, -localPosition.y) : vec2(localPosition.x, -localPosition.y);
         int kind = int(fragPaint.a * 255. + .5), look = clamp(chunkTone - 17, 0, 15);
         float harm = chunkState.x, height = 0.;
         if (chunkState.z > .5) kind = 31 + int(chunkState.z + .5);
@@ -435,6 +449,7 @@ void main() {
         } else if (kind == 0) {
             s = wear(looks[look * 11], uv, 1.);
             s.albedo *= .9 + .18 * noise3(uv * .2);
+            if (level && g.y > .5) trodden(s, uv);
         } else if (kind < 11) s = building(kind, look, localPosition, level, uv, g);
         else if (kind >= 32 && kind < 38) {
             s = wear(stuffs[kind - 32], uv, 1.);
@@ -473,6 +488,7 @@ void main() {
         else if (id < 100) {
             s = wear(vec4(tint, float(id)), uv, 1.);
             s.albedo *= .92 + .14 * noise3(fragPosition.xz * .4 + fragPosition.y * .3);
+            if (g.y > .97 && fragMaterial.y == 0.) trodden(s, fragPosition.xz);
             s.open *= fragPaint.a;
             // Hands and boots take the paint off the corners; dust stays in the hollows.
             s.albedo *= mix(.72, 1., smoothstep(.1, .8, fragPaint.a));
@@ -481,9 +497,9 @@ void main() {
             float layer = float(id - 100);
             vec4 c = texture(pictureColour, vec3(uv, layer));
             if (c.a < .42) discard;
-            vec3 wear_ = texture(pictureWear, vec3(uv, layer)).rgb;
+            vec2 worn = pictureWorn[int(layer)];
             vec2 n = texture(pictureRelief, vec3(uv, layer)).xy * 2. - 1.;
-            s = Skin(c.rgb * tint, wear_.g, wear_.b, wear_.r * fragPaint.a, .5, vec3(n, sqrt(max(0., 1. - dot(n, n)))), c.rgb * max(fragMaterial.y, 0.));
+            s = Skin(c.rgb * tint, worn.x, worn.y, fragPaint.a, .5, vec3(n, sqrt(max(0., 1. - dot(n, n)))), c.rgb * max(fragMaterial.y, 0.));
         }
     }
     // The frame of the pattern on this surface, from how both change on screen.

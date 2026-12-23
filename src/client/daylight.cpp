@@ -211,6 +211,45 @@ Plane read(const std::filesystem::path &file, int parts, int size = 0)
 }
 
 using Levels = std::vector<std::vector<uint8_t>>;
+// How much of it is left after cutting it out.
+float covered(const Plane &p, float times)
+{
+    size_t in = 0;
+    for (size_t i = 3; i < p.data.size(); i += 4)
+    {
+        in += float(p.data[i]) * times > 107;
+    }
+    return float(in) / float(p.data.size() / 4);
+}
+// The levels of a picture with holes. Leaves would thin out with distance:
+// each level is made to cover as much as the first.
+Levels pictureLevels(Plane p)
+{
+    Levels out;
+    const float goal = covered(p, 1);
+    while (true)
+    {
+        out.push_back(packed(p, false));
+        if (p.size <= 4)
+        {
+            return out;
+        }
+        p = halved(p, true);
+        if (goal < .995f)
+        {
+            float low = 1, high = 5;
+            for (int i = 0; i < 7; i++)
+            {
+                const float mid = (low + high) * .5f;
+                (covered(p, mid) < goal ? low : high) = mid;
+            }
+            for (size_t i = 3; i < p.data.size(); i += 4)
+            {
+                p.data[i] = uint8_t(std::min(255.f, float(p.data[i]) * low));
+            }
+        }
+    }
+}
 struct Surface
 {
     Levels colour, relief, depth;
@@ -318,7 +357,7 @@ DayScene::~DayScene()
     rest();
     if (const auto *gl = opened ? gl33::functions() : nullptr)
     {
-        for (unsigned *t : {&colour, &relief, &depth, &pictures, &pictureRelief, &pictureWear, &environment, &cube, &links, &grade})
+        for (unsigned *t : {&colour, &relief, &depth, &pictures, &pictureRelief, &environment, &cube, &links, &grade})
         {
             if (*t)
             {
@@ -454,6 +493,52 @@ void DayScene::loadSurfaces()
 
 void DayScene::loadPictures()
 {
+    const auto folder = art / "haneul" / "mat";
+    const auto data = parsed(folder / "pictures.json");
+    const auto &sheets = data.at("sheets");
+    const int count = int(sheets.size());
+    std::vector<std::future<std::pair<Levels, Levels>>> hands;
+    for (const auto &s : sheets)
+    {
+        worn.push_back({s.at("rough"), s.at("metal")});
+        hands.push_back(std::async(std::launch::async, [stem = folder / ("pic_" + std::string(s.at("name")))] {
+            const Plane c = read(stem.string() + ".png", 4);
+            Plane n{c.size, 2, std::vector<uint8_t>(size_t(c.size * c.size * 2), uint8_t(128))};
+            if (std::filesystem::exists(stem.string() + "_n.jpg"))
+            {
+                const Plane from = read(stem.string() + "_n.jpg", 3, c.size);
+                for (size_t i = 0; i < size_t(c.size * c.size); i++)
+                {
+                    n.data[i * 2] = from.data[i * 3];
+                    n.data[i * 2 + 1] = from.data[i * 3 + 1];
+                }
+            }
+            Levels relief;
+            while (true)
+            {
+                relief.push_back(packed(n, true));
+                if (n.size <= 4)
+                {
+                    break;
+                }
+                n = halved(n, false);
+            }
+            return std::pair{pictureLevels(c), relief};
+        }));
+    }
+    const auto &gl = *gl33::functions();
+    for (int l = 0; l < count; l++)
+    {
+        const auto [c, n] = hands[size_t(l)].get();
+        if (!l)
+        {
+            pictures = arrayOf(gl, gl33::Bc3Srgb, 1024, count, int(c.size()), gl33::ClampToEdge);
+            pictureRelief = arrayOf(gl, gl33::Bc5, 1024, count, int(n.size()), gl33::ClampToEdge);
+        }
+        fill(gl, pictures, gl33::Bc3Srgb, 1024, l, c);
+        fill(gl, pictureRelief, gl33::Bc5, 1024, l, n);
+    }
+    gl.bindTexture(gl33::Texture2DArray, 0);
 }
 
 void DayScene::loadSky()
@@ -736,7 +821,6 @@ void DayScene::describe(Shader shader) const
     unit("layerDepth", DepthUnit);
     unit("pictureColour", PictureUnit);
     unit("pictureRelief", PictureReliefUnit);
-    unit("pictureWear", PictureWearUnit);
     unit("grade", GradeUnit);
     if (!opened)
     {
@@ -751,6 +835,10 @@ void DayScene::describe(Shader shader) const
         SetShaderValue(shader, GetShaderLocation(shader, "probeFrom"), &light.origin, SHADER_UNIFORM_VEC3);
         SetShaderValue(shader, GetShaderLocation(shader, "probeStep"), &step, SHADER_UNIFORM_VEC3);
         SetShaderValue(shader, GetShaderLocation(shader, "probeSize"), size, SHADER_UNIFORM_IVEC3);
+    }
+    if (const int at = GetShaderLocation(shader, "pictureWorn"); at >= 0)
+    {
+        SetShaderValueV(shader, at, worn.data(), SHADER_UNIFORM_VEC2, int(std::min<size_t>(worn.size(), 16)));
     }
     if (const int at = GetShaderLocation(shader, "materials"); at >= 0)
     {
@@ -790,7 +878,6 @@ void DayScene::bind() const
     put(DepthUnit, gl33::Texture2DArray, depth);
     put(PictureUnit, gl33::Texture2DArray, pictures);
     put(PictureReliefUnit, gl33::Texture2DArray, pictureRelief);
-    put(PictureWearUnit, gl33::Texture2DArray, pictureWear);
     put(GradeUnit, gl33::Texture3D, grade);
     gl.activeTexture(gl33::Unit0);
 }

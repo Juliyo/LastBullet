@@ -37,7 +37,7 @@ NAMES = list(MATERIALS)
 LOOSE = {'concrete', 'cast', 'plaster', 'screed', 'coating', 'terrazzo', 'broken', 'gravel', 'grass', 'chipped', 'rust', 'fabric'}
 
 # How much of the stains of the picture is left.
-STRENGTH = {'coating': .34, 'terrazzo': .8, 'lacquer': .5, 'plastic': .35, 'gloss': .4, 'black_glass': .3, 'cast': .8, 'chipped': .8, 'paving': .7}
+STRENGTH = {'galvanised': .3, 'coating': .34, 'terrazzo': .8, 'lacquer': .5, 'plastic': .35, 'gloss': .4, 'black_glass': .3, 'cast': .8, 'chipped': .8, 'paving': .7}
 
 RAW, FACADE, ACCENT, INTERIOR, TILES, BOARDS, CEILING, ROOF, PANE, METAL, CRATE = range(11)
 # How the outer walls are put together: large panels, plain render with bands,
@@ -45,7 +45,7 @@ RAW, FACADE, ACCENT, INTERIOR, TILES, BOARDS, CEILING, ROOF, PANE, METAL, CRATE 
 PANELS, RENDER, CLADDING, TIMBER, RIBBED, BRICKS, BARE = range(7)
 
 
-def look(pattern, accent, facade, ground, inner, floor, roof, ceiling=('ceiling', 'e6e6e2'), boards=('boards', 'b08a5e'),
+def look(pattern, accent, facade, ground, inner, floor, roof, ceiling=('ceiling', 'e6e6e2'), boards=('boards', 'aa9478'),
          metal=('lacquer', '5b6368'), raw=('concrete', 'a6a39d'), crate=('plywood', 'b98f5f')):
     return dict(pattern=pattern, accent=accent,
                 finishes=[raw, facade, ground, inner, floor, boards, ceiling, roof, ('black_glass', '27343b'), metal, crate])
@@ -56,21 +56,21 @@ LOOKS = {
     'galerias': look(PANELS, '1c9fb2', ('cast', 'd6dad6'), ('granite', '6d7274'), ('wall', 'e4e4df'), ('terrazzo', 'd3d0c8'), GREEN),
     'invernadero': look(PANELS, '1c9fb2', ('panel', 'dfe3e3'), ('granite', '6d7274'), ('wall', 'e8e9e6'), ('terrazzo', 'd6d3ca'),
                         ('screed', 'b4b8b5'), metal=('lacquer', 'dfe3e2')),
-    'viviendas': look(RENDER, 'b4543c', ('plaster', 'd9cdb8'), ('brick', '9a5a45'), ('wall', 'ddd6c8'), ('boards', 'b58f62'), GREEN),
-    'hanok': look(TIMBER, '7a4a2c', ('plaster', 'e2dccd'), ('oak', '6b4027'), ('plaster', 'ded7c6'), ('deck', 'a9744a'),
-                  ('deck', '9c7350'), ceiling=('oak', '8a5a38'), metal=('lacquer', '3b3833')),
+    'viviendas': look(RENDER, 'b4543c', ('plaster', 'd9cdb8'), ('brick', '9a5a45'), ('wall', 'ddd6c8'), ('boards', 'ac9678'), GREEN),
+    'hanok': look(TIMBER, '74503a', ('plaster', 'e2dccd'), ('oak', '664a38'), ('plaster', 'ded7c6'), ('deck', 'a08468'),
+                  ('deck', '8c7a68'), ceiling=('oak', '80634c'), metal=('lacquer', '3b3833')),
     'datos': look(CLADDING, 'd8a312', ('cladding', '596067'), ('panel', '39424a'), ('wall', 'c3ccd2'), ('rubber', '5c666d'),
                   ('screed', 'a3a7a5'), metal=('lacquer', '2f3a44')),
-    'casetas': look(RIBBED, 'd8a312', ('sheet', 'd4d7d3'), ('sheet', 'c9ccc8'), ('plywood', 'c39b6b'), ('chequer', '8c9196'),
+    'casetas': look(RIBBED, 'd8a312', ('sheet', 'd4d7d3'), ('sheet', 'c9ccc8'), ('plywood', 'b8a184'), ('chequer', '8c9196'),
                     ('sheet', '9aa19f')),
     'clinica': look(PANELS, '1560a0', ('cast', 'dce2e2'), ('tiles', 'e0e6e6'), ('wall', 'e3e9e8'), ('tiles', 'c9d6d3'), GREEN),
     'anexo': look(PANELS, '1560a0', ('panel', '8fb9cc'), ('cast', 'b9c0c0'), ('wall', 'dfe5e4'), ('concrete', 'a5a8a6'), ('screed', 'b0b4b1')),
     'taller': look(BARE, 'd4552a', ('board', 'b5b1a8'), ('concrete', '8b8983'), ('cast', 'c9c6bd'), ('concrete', '9a9890'), GREEN,
                    ceiling=('board', 'a7a49c')),
-    'cafe': look(BRICKS, 'd4552a', ('brick', 'b98d72'), ('granite', '55534f'), ('plaster', 'e1d8c8'), ('oak', 'a87d52'), GREEN),
+    'cafe': look(BRICKS, 'd4552a', ('brick', 'b98d72'), ('granite', '55534f'), ('plaster', 'e1d8c8'), ('oak', 'a48c70'), GREEN),
     'obra': look(BARE, 'dcae12', ('board', 'aaa79f'), ('concrete', '9b9891'), ('board', 'a8a59d'), ('concrete', '9c9a93'),
                  ('concrete', 'a09d96'), ceiling=('board', 'a19e96')),
-    'pasarela': look(BARE, '1c9fb2', ('lacquer', 'd5d9d8'), ('lacquer', '5d666b'), ('lacquer', 'd5d9d8'), ('deck', 'a9744a'), ('chequer', '9aa0a3')),
+    'pasarela': look(BARE, '1c9fb2', ('lacquer', 'd5d9d8'), ('lacquer', '5d666b'), ('lacquer', 'd5d9d8'), ('deck', 'a08468'), ('chequer', '9aa0a3')),
 }
 # What the broken faces show: concrete, brick, plaster, glass, steel, wood.
 STUFF = [('broken', 'a8a49c'), ('brick', '9c5a44'), ('plaster', 'd2cec4'), ('black_glass', '6f8f96'), ('steel', '6e7479'), ('plywood', 'a37c50')]

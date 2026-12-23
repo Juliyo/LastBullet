@@ -32,7 +32,6 @@ class DayScene
         DepthUnit,
         PictureUnit,
         PictureReliefUnit,
-        PictureWearUnit,
         GradeUnit
     };
     static constexpr int kMaterials = 64, kLooks = 16, kFinishes = 11;
@@ -77,7 +76,8 @@ class DayScene
     std::filesystem::path art;
     bool opened = false;
     unsigned colour = 0, relief = 0, depth = 0;            // arrays: surfaces
-    unsigned pictures = 0, pictureRelief = 0, pictureWear = 0; // and what has its own
+    unsigned pictures = 0, pictureRelief = 0; // and what has its own
+    std::vector<Vector2> worn;                // of each picture: roughness, metal
     unsigned environment = 0, cube = 0, links = 0, grade = 0;
     Texture seen{};
     std::vector<Material> materials;

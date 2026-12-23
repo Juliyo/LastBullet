@@ -21,6 +21,7 @@ LOBBY, PLANT, HANOK, WORKS, DEPOT, CAFE = range(4, 10)
 
 boxes, grounds, slabs, sites, transits, nodes = [], [], [], [], [], []
 buildings, ground_pieces, art = [], [], []
+furniture, ways = [], []     # what furnish() leaves, for its models; the doors
 overlaps = []
 
 
@@ -314,6 +315,7 @@ def wall(b, p, q, out, y, h, fill, doors, cut, light=False, carries=False):
     start, end = -cut[0], length+cut[1]
     top = min(5.6, h-.5)
     spans, at = [], start
+    ways.extend((p[0]+d[0]*c, y, p[1]+d[1]*c) for c in doors)
     for c in sorted(doors):
         spans += [(at, c-2.8, 0), (c-2.8, c+2.8, 1)]
         at = c+2.8
@@ -560,6 +562,7 @@ def partitions(b, v, level, y, h, here):
             for i in range(n):          # doors towards one end of their stretch, by turns
                 c = s*SCALE+size*(i+(.5 if n > 1 or size < 9 else .3 if round(at) % 2 else .7))/n
                 c = min(max(c, s*SCALE+3.3), e*SCALE-3.3)
+                ways.append((c-780*SCALE, y, Z(at)) if axis == 'x' else (X(at), y, c-1080*SCALE))
                 first.append((at_, c-2.4, 0))
                 if tall > 5.8:
                     first.append((c-2.4, c+2.4, 5.2))
@@ -622,7 +625,9 @@ def furnish(b, v, level, y, here):
                 continue
             if any(abs((z if a == 'x' else x)-at) < m*1.15 for l, a, at, _, s, e in b.rooms if abs(l-level) < 1 and s-m < (x if a == 'x' else z) < e+m):
                 continue
-            w, h, d, stuff, face = kinds[(i+2*j+int(level)//38) % 3]
+            kind = (i+2*j+int(level)//38) % 3
+            w, h, d, stuff, face = kinds[kind]
+            furniture.append((len(slabs), b, kind, X(x), y, Z(z), (i+j) % 2))
             if (i+j) % 2:
                 slab(b.site, b.tone, (X(x)-w/2, y, Z(z)-d/2), (1, 0, 0), (0, 1, 0), (w, h, d), stuff, face, grain=6.)
             else:
@@ -963,11 +968,13 @@ WORN = [(mall, 'galerias'), (atrium, 'invernadero'), (flats, 'viviendas'), (low_
         (tower, 'cafe'), (summit, 'obra')]
 
 
-def bake(out):
+def bake(out, dress=None):
     erect()
     worn = {b.site: 16+WEARS.index(name) for b, name in WORN}
     for s in slabs:
         s[1] = worn.get(s[0], 16+WEARS.index('hanok' if s[1] == HANOK else 'pasarela'))
+    if dress:
+        dress()
     for poly, corners in overlaps:
         for x, y in corners:
             if not inside(poly, x, y):

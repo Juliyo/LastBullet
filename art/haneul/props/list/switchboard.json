@@ -1,0 +1,1 @@
+{"name": "switchboard", "levels": 3, "zone": "Interiores", "triangles": [306, 182, 86], "vertices": [432, 286, 166], "low": [-0.25, -0.36, 0.005], "high": [0.25, 0.96, 0.157], "materials": ["chrome", "galvanised", "labels", "lacquer"]}

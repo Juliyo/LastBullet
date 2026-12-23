@@ -33,6 +33,7 @@ enum : unsigned
     Linear = 0x2601,
     LinearMipmapLinear = 0x2703,
     Repeat = 0x2901,
+    ClampToEdge = 0x812F,
     Clamp = 0x812F,
     Red = 0x1903,
     Rgb = 0x1907,

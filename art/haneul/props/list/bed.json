@@ -1,0 +1,1 @@
+{"name": "bed", "levels": 3, "zone": "Interiores", "triangles": [2136, 1240, 368], "vertices": [2472, 1851, 700], "low": [-0.85, 0.0, -0.575], "high": [0.835, 0.667, 0.575], "materials": ["chrome", "fabric", "lacquer", "rubber", "steel", "vinyl"]}

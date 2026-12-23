@@ -55,6 +55,7 @@ struct Slab
     Finish rim = Finish::Raw;                       // the slab's own four edges
     float grain = 2.4f;
     bool loose = false; // furniture: held by nothing
+    bool hidden = false; // a prop is drawn in its place
     int site = 0;       // the building it belongs to: nothing holds on to another one
     int tone = 0;       // whose colours it wears
     std::vector<Vec3> clips = {}; // {a, b, c} keeps what has a*x + b*y <= c, along u and v

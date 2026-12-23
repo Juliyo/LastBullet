@@ -1,0 +1,1 @@
+{"name": "shelf_low", "levels": 3, "zone": "Interiores", "triangles": [7156, 6516, 96], "vertices": [9758, 9477, 192], "low": [-1.0, 0.0, -0.285], "high": [1.0, 1.176, 0.285], "materials": ["fabric", "gloss", "lacquer", "oak", "plastic"]}

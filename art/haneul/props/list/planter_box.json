@@ -1,0 +1,1 @@
+{"name": "planter_box", "levels": 3, "zone": "Exterior", "triangles": [2800, 1320, 122], "vertices": [3784, 1914, 244], "low": [-0.717, 0.01, -0.494], "high": [0.736, 1.337, 0.418], "materials": ["gravel", "lacquer", "oak", "oval", "plastic"]}

@@ -1,0 +1,1 @@
+{"name": "lockers", "levels": 3, "zone": "Interiores", "triangles": [712, 648, 360], "vertices": [1128, 1072, 720], "low": [-0.6, 0.0, -0.225], "high": [0.6, 1.8, 0.253], "materials": ["chrome", "lacquer"]}

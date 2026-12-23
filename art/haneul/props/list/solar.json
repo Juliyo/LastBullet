@@ -1,0 +1,1 @@
+{"name": "solar", "levels": 3, "zone": "Cubiertas", "triangles": [1144, 552, 168], "vertices": [1715, 839, 336], "low": [-1.04, 0.0, -0.795], "high": [1.04, 1.002, 0.828], "materials": ["aluminium", "black_glass", "concrete", "galvanised"]}

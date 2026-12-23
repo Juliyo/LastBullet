@@ -1,0 +1,1 @@
+{"name": "bridge_crane", "levels": 3, "zone": "Interiores", "triangles": [2392, 1552, 344], "vertices": [2954, 2436, 632], "low": [-8.52, -1.948, -0.95], "high": [8.52, 1.19, 0.95], "materials": ["labels", "lacquer", "steel"]}

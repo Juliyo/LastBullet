@@ -1,0 +1,1 @@
+{"name": "paint_arrow", "levels": 1, "zone": "Exterior", "triangles": [2], "vertices": [4], "low": [-0.8, 0.006, -0.8], "high": [0.8, 0.006, 0.8], "materials": ["paints"]}

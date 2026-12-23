@@ -1,0 +1,1 @@
+{"name": "shop_books", "levels": 3, "zone": "Exterior", "triangles": [110, 46, 14], "vertices": [124, 68, 28], "low": [-0.775, -0.239, 0.005], "high": [0.775, 0.239, 0.117], "materials": ["lacquer", "panels"]}

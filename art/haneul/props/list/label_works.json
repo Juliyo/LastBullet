@@ -1,0 +1,1 @@
+{"name": "label_works", "levels": 3, "zone": "Exterior", "triangles": [46, 46, 14], "vertices": [68, 68, 28], "low": [-0.8, -0.2, -0.0], "high": [0.8, 0.2, 0.013], "materials": ["aluminium", "labels"]}

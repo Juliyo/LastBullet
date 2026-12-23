@@ -102,6 +102,10 @@ Vec3 jag(Vec3 p)
 // or those that only a break uncovers.
 void carve(const Structure::Chunk &chunk, const Slab &slab, int i, bool inside, Sculptor &solid, Sculptor &glass)
 {
+    if (slab.hidden)
+    {
+        return; // see Props
+    }
     const Vec3 n = slab.u.cross(slab.v);
     const int raw = kRawKind + int(slab.stuff);
     const bool pane = slab.stuff == Stuff::Glass;

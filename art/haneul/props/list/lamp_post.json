@@ -1,0 +1,1 @@
+{"name": "lamp_post", "levels": 3, "zone": "Exterior", "triangles": [568, 272, 120], "vertices": [693, 389, 209], "low": [-0.16, 0.0, -0.16], "high": [1.11, 4.08, 0.16], "materials": ["galvanised", "glow", "lacquer"]}

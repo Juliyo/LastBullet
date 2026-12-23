@@ -1,0 +1,1 @@
+{"name": "bench", "levels": 3, "zone": "Exterior", "triangles": [1816, 776, 224], "vertices": [2224, 1150, 416], "low": [-0.9, 0.0, -0.303], "high": [0.9, 0.8, 0.27], "materials": ["galvanised", "lacquer", "oak"]}

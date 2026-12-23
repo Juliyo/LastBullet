@@ -1,0 +1,1 @@
+{"name": "medicine", "levels": 3, "zone": "Interiores", "triangles": [1296, 1168, 300], "vertices": [1825, 1713, 600], "low": [-0.72, 0.0, -0.248], "high": [0.72, 1.138, 0.248], "materials": ["chrome", "glow", "lacquer", "plastic", "steel"]}

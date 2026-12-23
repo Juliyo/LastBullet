@@ -31,7 +31,7 @@ constexpr float kViewGun = 1.3f;
 // Its own lens, narrower than the camera's: large and with little
 // distortion, the same on every field of view and through the aim zoom.
 constexpr float kViewLens = 50.f;
-constexpr float kNear = .1f, kFar = 620;
+constexpr float kNear = .1f, kFar = 1300;
 // Depth offset, in normalized device units, between stacked coplanar props.
 // About 1 cm at 20 m with the near plane above; far below a wall's thickness.
 constexpr float kLayerBias = 5e-6f;
@@ -3417,7 +3417,7 @@ void Renderer::postProcess(const Frame &f)
         EndTextureMode();
     }
     float texel[2] = {1.f / float(width), 1.f / float(height)};
-    float exposure = byDay ? 1.36f : 1.15f, strength = byDay ? .055f : .08f;
+    float exposure = byDay ? 1.02f : 1.15f, strength = byDay ? .055f : .08f;
     SetShaderValue(composite, GetShaderLocation(composite, "texel"), texel, SHADER_UNIFORM_VEC2);
     SetShaderValue(composite, GetShaderLocation(composite, "exposure"), &exposure, SHADER_UNIFORM_FLOAT);
     SetShaderValue(composite, GetShaderLocation(composite, "bloomStrength"), &strength, SHADER_UNIFORM_FLOAT);
