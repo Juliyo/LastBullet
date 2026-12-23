@@ -1,1 +1,1 @@
-{"name": "bin", "levels": 3, "zone": "Exterior", "triangles": [3058, 1589, 303], "vertices": [3796, 2272, 518], "textures": [1024, 512, 0], "lamps": [], "low": [-0.34, 0.0, -0.21], "high": [0.34, 0.887, 0.21], "materials": ["chrome", "galvanised", "lacquer", "plastic", "rubber", "steel"]}
+{"name": "bin", "levels": 3, "zone": "Exterior", "triangles": [3136, 1608, 307], "vertices": [3814, 2271, 520], "textures": [1024, 512, 0], "lamps": [], "low": [-0.34, 0.0, -0.21], "high": [0.34, 0.887, 0.21], "materials": ["chrome", "galvanised", "lacquer", "plastic", "rubber", "steel"]}

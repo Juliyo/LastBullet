@@ -469,12 +469,46 @@ void Bot::walkTo(Vec3 goal, float tolerance)
     {
         objective = goal;
         objectiveTimer = .9f;
-        if (distance(goal, me().motor.position) > tolerance && !followPathTo(goal) && !followRandomPath() &&
-            world->physics().structure())
+        if (distance(goal, me().motor.position) > tolerance && !followPathTo(goal))
         {
-            planAgain = now + rng.range(.3f, .6f);
+            // On a remnant of a few steps there may still be somewhere to stroll to.
+            const bool stroll = followRandomPath();
+            if (world->physics().structure() && (!stroll || planner().cut(me().motor.position)))
+            {
+                noWay();
+            }
         }
     }
+}
+
+// What fell may leave a pilot on a remnant with no way out of it. After a few
+// seconds, a leap to the nearest place with one, down to another roof if need
+// be; and if there is none, away from there, for falling is better than staying.
+void Bot::noWay()
+{
+    planAgain = now + rng.range(.3f, .6f);
+    if (now - cutLast > 4)
+    {
+        cutSince = now;
+        cutTries = 0;
+    }
+    cutLast = now;
+    if (now - cutSince < 4 + 2 * float(cutTries) || escapeTime > 0)
+    {
+        return;
+    }
+    const Vec3 at = me().motor.position;
+    if (const auto to = planner().landing(at, cutTries % 5 * 3))
+    {
+        const Vec3 way = (*to - at).flat();
+        escapeDir = way.normalized();
+        escapeTime = std::clamp(way.length() / tuning::runSpeed + .1f, .35f, 1.6f);
+    }
+    else if (cutTries >= 5)
+    {
+        beginEscape(at, 1.6f);
+    }
+    cutTries++;
 }
 
 // Only one pilot of the squad does each job; the others cover.
@@ -534,7 +568,7 @@ void Bot::followHeist()
             }
             else if (world->physics().structure())
             {
-                planAgain = now + rng.range(.3f, .6f);
+                noWay();
             }
         }
     };

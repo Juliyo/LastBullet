@@ -1,1 +1,1 @@
-{"name": "coping", "levels": 3, "zone": "Cubiertas", "triangles": [475, 285, 106], "vertices": [704, 489, 174], "textures": [1024, 512, 0], "lamps": [], "low": [-1.197, -0.092, -0.259], "high": [1.25, 0.034, 0.264], "materials": ["aluminium", "boards", "galvanised"]}
+{"name": "coping", "levels": 3, "zone": "Cubiertas", "triangles": [482, 290, 108], "vertices": [705, 496, 176], "textures": [1024, 512, 0], "lamps": [], "low": [-1.197, -0.092, -0.259], "high": [1.25, 0.034, 0.264], "materials": ["aluminium", "boards", "galvanised"]}

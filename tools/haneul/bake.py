@@ -207,12 +207,16 @@ def seen(v, t):
     tri = v['p'][t.reshape(-1, 3)].astype('f8')
     cross = np.cross(tri[:, 1]-tri[:, 0], tri[:, 2]-tri[:, 0])
     size = np.linalg.norm(cross, axis=1)
-    count = np.clip((size/2/.02**2).astype(int), 6, 60)
+    count = np.clip((size/2/.02**2).astype(int), 12, 60)
     which = np.repeat(np.arange(len(tri)), count)
     dice = np.random.default_rng(1)
     a, b = dice.random(len(which)), dice.random(len(which))
     over = a+b > 1
     a, b = np.where(over, 1-a, a)*.98+.007, np.where(over, 1-b, b)*.98+.007
+    # Six of each always near its corners and sides: a label must not take away the wall it only half covers.
+    turn = np.arange(len(which))-np.repeat(np.cumsum(count)-count, count)
+    for k, (p, q) in enumerate(((.03, .03), (.94, .03), (.03, .94), (.485, .03), (.03, .485), (.485, .485))):
+        a, b = np.where(turn == k, p, a), np.where(turn == k, q, b)
     normal = cross/np.maximum(size, 1e-12)[:, None]
     # The winding of a leaf or a sheet may be either: its corners say which side it shows.
     shown = v['n'][t.reshape(-1, 3)].sum(1)

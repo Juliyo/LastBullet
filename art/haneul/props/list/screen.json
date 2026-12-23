@@ -1,1 +1,1 @@
-{"name": "screen", "levels": 3, "zone": "Cubiertas", "triangles": [3734, 925, 272], "vertices": [6099, 1686, 544], "textures": [1024, 512, 0], "lamps": [], "low": [-1.26, -0.005, -0.72], "high": [1.26, 2.013, 0.12], "materials": ["galvanised", "lacquer", "plastic"]}
+{"name": "screen", "levels": 3, "zone": "Cubiertas", "triangles": [3852, 930, 272], "vertices": [6147, 1683, 544], "textures": [1024, 512, 0], "lamps": [], "low": [-1.26, -0.005, -0.72], "high": [1.26, 2.013, 0.12], "materials": ["galvanised", "lacquer", "plastic"]}

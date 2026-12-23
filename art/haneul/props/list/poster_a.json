@@ -1,1 +1,1 @@
-{"name": "poster_a", "levels": 3, "zone": "Interiores", "triangles": [312, 163, 36], "vertices": [499, 289, 72], "textures": [1024, 512, 0], "lamps": [], "low": [-0.42, -0.81, -0.0], "high": [0.42, 0.81, 0.039], "materials": ["aluminium", "chrome", "plastic", "screens"]}
+{"name": "poster_a", "levels": 3, "zone": "Interiores", "triangles": [316, 167, 36], "vertices": [508, 289, 72], "textures": [1024, 512, 0], "lamps": [], "low": [-0.42, -0.81, -0.0], "high": [0.42, 0.81, 0.039], "materials": ["aluminium", "chrome", "plastic", "screens"]}

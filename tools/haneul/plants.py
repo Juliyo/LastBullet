@@ -58,7 +58,7 @@ def soil(p, y, r, square=None):
         p.leaves(spots, 'chip', 3, 'ffffff')
 
 
-def monstera(p, at, h=1.0, n=13):
+def monstera(p, at=(0, 0, 0), h=1.0, n=13):
     at = Vector(at)
     for i in range(n):
         a, t = i*2.4+.3, (i+.5)/n

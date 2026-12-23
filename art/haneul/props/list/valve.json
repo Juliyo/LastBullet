@@ -1,1 +1,1 @@
-{"name": "valve", "levels": 3, "zone": "Cubiertas", "triangles": [13251, 3778, 1129], "vertices": [15509, 4536, 1219], "textures": [1024, 512, 0], "lamps": [], "low": [-0.255, 0.064, -0.482], "high": [0.255, 0.687, 0.062], "materials": ["chrome", "foil", "galvanised", "lacquer", "plates"]}
+{"name": "valve", "levels": 3, "zone": "Cubiertas", "triangles": [13491, 3873, 1146], "vertices": [15651, 4546, 1220], "textures": [1024, 512, 0], "lamps": [], "low": [-0.255, 0.064, -0.482], "high": [0.255, 0.687, 0.062], "materials": ["chrome", "foil", "galvanised", "lacquer", "plates"]}

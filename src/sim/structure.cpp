@@ -571,12 +571,13 @@ struct Structure::Impl
                 }
             }
             const float sole = float(boxes[size_t(a)].first.y()), footing = foundation(ca.centre);
-            if (sole < plan.ground + .06f || (sole < footing + .06f && sole > footing - 1.f))
+            const bool low = sole < plan.ground + .06f && bears(boxes[size_t(a)].first, boxes[size_t(a)].second);
+            if (low || (footing > plan.ground && sole < footing + .06f && sole > footing - 1.f))
             {
                 const btVector3 lo = boxes[size_t(a)].first, hi = boxes[size_t(a)].second;
                 const float dx = hi.x() - lo.x(), dz = hi.z() - lo.z();
                 const bool wide = dx > dz;
-                bond(a, -1, {ca.centre.x, sole < plan.ground + .06f ? plan.ground : footing, ca.centre.z}, {0, -1, 0},
+                bond(a, -1, {ca.centre.x, low ? plan.ground : footing, ca.centre.z}, {0, -1, 0},
                      turned(a) * (wide ? Vec3{1, 0, 0} : Vec3{0, 0, 1}),
                      std::max(dx, dz), std::min(dx, dz), 1.5f);
             }
@@ -1387,6 +1388,14 @@ struct Structure::Impl
             }
         }
         return plan.ground;
+    }
+    // What reaches the height of the ground only stands where there is some: a bridge, by its ends.
+    bool bears(const btVector3 &lo, const btVector3 &hi) const
+    {
+        constexpr float near = .1f;
+        return plan.grounds.empty() || std::any_of(plan.grounds.begin(), plan.grounds.end(), [&](const auto &g) {
+                   return hi.x() > g[0] - near && lo.x() < g[1] + near && hi.z() > g[2] - near && lo.z() < g[3] + near;
+               });
     }
     // Whether there is ground below, and for `margin` around.
     bool founded(Vec3 at, float margin) const

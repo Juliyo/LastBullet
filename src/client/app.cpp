@@ -2011,8 +2011,107 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
             effects->update(kTickDt);
         }
     };
+    // What the match is played with, from close and from a little further.
+    auto pieces = [&](size_t safe, size_t till) {
+        const auto was = w.fighters;
+        const auto round = heist;
+        for (auto &l : heist.loot)
+        {
+            l.status = LootStatus::Waiting;
+            l.carrier = l.owner = -1;
+            l.timer = 300;
+            l.vault = uint8_t(safe);
+        }
+        heist.loot[1].vault = uint8_t(safe + 1);
+        const auto &vault = map->vaults[safe], &station = map->stations[till];
+        // The two in it stand far away; the fallen, in front of the vault.
+        for (auto &p : w.fighters)
+        {
+            p.motor = {};
+            p.motor.grounded = true;
+            p.motor.position = map->spawns.back().position;
+        }
+        auto around = [&](const std::string &name, const Machine &m, float away, float high, float aim, float fov) {
+            const Vec3 front = (m.stand - m.position).flat().normalized(), side = front.cross({0, 1, 0});
+            overlook(name.c_str(), rv(m.position + front * away + side * (away * .55f) + Vec3{0, high, 0}), rv(m.position + Vec3{0, aim, 0}), fov);
+        };
+        resetPresentation();
+        loot.status = LootStatus::Locked;
+        around("vault-shut.png", vault, 4.6f, 3.4f, 1.3f, 50);
+        loot.status = LootStatus::Loose;
+        loot.position = vault.stand + Vec3{0, .5f, 0};
+        for (int k = 0; k < 60; k++)
+        {
+            around(k == 10 ? "vault-burst.png" : k == 59 ? "vault-open.png" : "vault-settle.png", vault, 5.6f, 4.2f, 1.f, 58);
+        }
+        const Vec3 front = (vault.stand - vault.position).flat().normalized(), side = front.cross({0, 1, 0});
+        overlook("box.png", rv(loot.position + front * 1.7f + side * 1.3f + Vec3{0, 1.1f, 0}), rv(loot.position), 45);
+        loot.station = {uint8_t(till), uint8_t(till)};
+        around("station-awaiting.png", station, 5.4f, 3.6f, 2.f, 55);
+        loot.status = LootStatus::Transfer;
+        loot.owner = 2;
+        loot.used = 0;
+        loot.timer = 600;
+        around("station-paying.png", station, 5.4f, 3.6f, 2.f, 55);
+        around("station-far.png", station, 14, 5.f, 2.f, 55);
+        loot.status = LootStatus::Waiting;
+        loot.owner = -1;
+        around("station-idle.png", station, 3.4f, 3.4f, 2.6f, 55);
+        // A row of statuettes, one per squad, and the three builds.
+        const int squads = squadCount(map->arena);
+        for (int i = 0, n = 0; i < kMaxPlayers && n < 4; i++)
+        {
+            if (i == me)
+            {
+                continue;
+            }
+            auto &p = w.fighters[size_t(i)];
+            become(p, Build(n % 3));
+            p.squad = uint8_t(n % squads);
+            p.skin = heist::skins[p.squad];
+            p.motor.position = vault.stand + front * 1.f + side * (float(n) * 1.7f - 2.55f);
+            p.yaw = yawTowards(front);
+            p.health = 0;
+            p.respawn = 5;
+            n++;
+        }
+        for (int k = 0; k < 160; k++)
+        {
+            overlook(k == 159 ? "fallen.png" : k == 12 ? "fallen-hit.png" : "fallen-settle.png", rv(vault.stand + front * 4.9f + side * .8f + Vec3{0, 2.1f, 0}), rv(vault.stand + front * 1.f + Vec3{0, .7f, 0}), 66);
+        }
+        // In the hand, and over somebody else's.
+        become(self, Build::Medium);
+        self.holding = me == 0 ? 1 : 0;
+        const Vec3 here = station.stand + (station.stand - station.position).flat().normalized() * 3.f;
+        first("hold-figure.png", here, station.position + Vec3{0, 2, 0});
+        self.holding = -1;
+        loot.status = LootStatus::Carried;
+        loot.carrier = int8_t(me);
+        first("hold-box.png", here, station.position + Vec3{0, 2, 0});
+        auto &other = w.fighters[size_t(me == 5 ? 6 : 5)];
+        become(other, Build::Heavy);
+        other.motor = {};
+        other.motor.grounded = true;
+        other.motor.position = station.stand;
+        other.yaw = yawTowards((station.stand - station.position).flat());
+        loot.carrier = int8_t(&other - w.fighters.data());
+        resetPresentation();
+        for (int k = 0; k < 12; k++)
+        {
+            around(k == 11 ? "carried.png" : "carried-settle.png", station, 9.f, 3.2f, 2.4f, 48);
+        }
+        w.fighters = was;
+        heist = round;
+        effects->clear();
+        resetPresentation();
+    };
     if (map->arena == Arena::Haneul)
     {
+        pieces(0, 0);
+        if (std::getenv("LB_PIECES"))
+        {
+            return;
+        }
         overlook("roofs.png", {-230, 150, 210}, {0, 0, -10}, 54);
         overlook("north.png", {-72, 5, -204}, {-20, 12, -170}, 74);
         overlook("yard.png", {48, 4, -150}, {10, 14, -166}, 74);
@@ -2040,6 +2139,11 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
             }
             overlook(k == 13 ? "coins.png" : "coins-start.png", {-122, 4, -18}, {-129.5f, 2.2f, -22.2f}, 42);
         }
+        return;
+    }
+    pieces(3, 1);
+    if (std::getenv("LB_PIECES"))
+    {
         return;
     }
     overlook("district.png", {-150, 92, 150}, {0, 8, 0}, 54);

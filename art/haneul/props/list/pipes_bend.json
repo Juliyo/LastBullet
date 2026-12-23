@@ -1,1 +1,1 @@
-{"name": "pipes_bend", "levels": 3, "zone": "Cubiertas", "triangles": [9251, 2877, 1067], "vertices": [10365, 3356, 1234], "textures": [1024, 512, 0], "lamps": [], "low": [-0.6, 0.0, -0.51], "high": [0.92, 1.279, 0.53], "materials": ["foil", "galvanised", "lacquer", "rubber"]}
+{"name": "pipes_bend", "levels": 3, "zone": "Cubiertas", "triangles": [9459, 2940, 1080], "vertices": [10513, 3422, 1238], "textures": [1024, 512, 0], "lamps": [], "low": [-0.6, 0.0, -0.51], "high": [0.92, 1.279, 0.53], "materials": ["foil", "galvanised", "lacquer", "rubber"]}

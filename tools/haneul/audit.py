@@ -42,14 +42,14 @@ def main():
         fills[name] = fills.get(name, 0)+float((face/np.maximum(r2, 6)*(r2 < 60**2)).clip(0, 3).sum())/len(walk)
         copies[name] = copies.get(name, 0)+1
     out = {}
-    for name, a in first.items():
+    for name, a in {**last, **first}.items():
         file = ART/f'props/list/{name}.json'
         info = json.loads(file.read_text('utf8')) if file.exists() else {}
         mean = sum(a['notas'].values())/5
         before = old.get(name, {})
         out[name] = dict(zona=info.get('zone', ''), copias=copies.get(name, 0), clase=a['clase'], motivo=a['motivo'],
                          impacto=before.get('impacto', round(fills.get(name, 0)*(10-mean)*10, 2)),
-                         nota_inicial=a['notas'], triangulos_inicial=before.get('triangulos_inicial', info.get('triangles')),
+                         nota_inicial=a['notas'] if name in first else None, triangulos_inicial=before.get('triangulos_inicial', info.get('triangles')) if name in first else None,
                          triangulos=info.get('triangles'), texturas=info.get('textures', 'capas comunes de art/haneul/mat, sin mapa propio'),
                          lods=info.get('levels'), estado='pendiente' if a['clase'] != 'CONSERVAR' else 'conservado')
         if name in last:

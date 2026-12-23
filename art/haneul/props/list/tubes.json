@@ -1,1 +1,1 @@
-{"name": "tubes", "levels": 3, "zone": "Obra", "triangles": [8237, 4480, 2306], "vertices": [7853, 4774, 2325], "textures": [1024, 512, 0], "lamps": [], "low": [-1.565, 0.0, -0.55], "high": [1.547, 0.71, 0.55], "materials": ["boards", "fabric", "paper", "plastic", "steel"]}
+{"name": "tubes", "levels": 3, "zone": "Obra", "triangles": [8476, 4595, 2420], "vertices": [7903, 4777, 2402], "textures": [1024, 512, 0], "lamps": [], "low": [-1.565, 0.0, -0.55], "high": [1.547, 0.71, 0.55], "materials": ["boards", "fabric", "paper", "plastic", "steel"]}

@@ -1,1 +1,1 @@
-{"name": "label_safety", "levels": 3, "zone": "Exterior", "triangles": [360, 168, 87], "vertices": [424, 208, 112], "textures": [1024, 512, 0], "lamps": [], "low": [-0.8, -0.2, 0.0], "high": [0.8, 0.2, 0.013], "materials": ["aluminium", "labels", "rubber", "steel"]}
+{"name": "label_safety", "levels": 3, "zone": "Exterior", "triangles": [360, 168, 88], "vertices": [424, 208, 112], "textures": [1024, 512, 0], "lamps": [], "low": [-0.8, -0.2, 0.0], "high": [0.8, 0.2, 0.013], "materials": ["aluminium", "labels", "rubber", "steel"]}

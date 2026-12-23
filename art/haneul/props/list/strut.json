@@ -1,1 +1,1 @@
-{"name": "strut", "levels": 3, "zone": "Obra", "triangles": [4054, 1216, 149], "vertices": [5425, 1699, 216], "textures": [1024, 512, 0], "lamps": [], "low": [-0.125, 0.0, -0.075], "high": [0.125, 2.95, 0.075], "materials": ["cast", "galvanised", "lacquer", "plastic", "steel"]}
+{"name": "strut", "levels": 3, "zone": "Obra", "triangles": [5173, 1537, 152], "vertices": [6305, 2017, 220], "textures": [1024, 512, 0], "lamps": [], "low": [-0.125, 0.0, -0.075], "high": [0.125, 2.95, 0.075], "materials": ["cast", "galvanised", "lacquer", "plastic", "steel"]}

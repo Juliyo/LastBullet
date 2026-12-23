@@ -49,6 +49,8 @@ El repositorio solo contiene el resultado cocinado (`art/haneul/mat`, `Sky.jpg`,
 ## Hecho para el proyecto
 
 - Los modelos de `art/haneul/props` (`tools/haneul/{kit,roof,street,indoor,works}.py`), el suelo, los cables y la ciudad lejana (`ground.py`).
+- Las capas `zinc`, `powder`, `mould`, `weave`, `cork`, `stone`, `carton`, `crust` y `fins` (`procedural.py`) y las marcas de uso (`marks.py`): dibujadas por programa.
+- Los mapas propios de cada prop (`art/haneul/props/map`): horneados con Cycles desde su propio modelo.
 - Las láminas `pic_*.png` (rótulos, carteles, pantallas, etiquetas): `pictures.py`. Las marcas son inventadas.
 - Las letras coreanas: trazadas por `hangul.py`, sin ninguna fuente detrás.
 - La luz (`Light.bin`) la calcula el propio juego.

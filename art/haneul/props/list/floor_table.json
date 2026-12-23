@@ -1,1 +1,1 @@
-{"name": "floor_table", "levels": 3, "zone": "Interiores", "triangles": [12837, 4708, 703], "vertices": [11454, 5172, 924], "textures": [1024, 512, 0], "lamps": [], "low": [-0.853, -0.008, -0.577], "high": [0.851, 0.493, 0.57], "materials": ["ceramic", "gloss", "oak", "paper", "weave"]}
+{"name": "floor_table", "levels": 3, "zone": "Interiores", "triangles": [13073, 4924, 708], "vertices": [11586, 5210, 931], "textures": [1024, 512, 0], "lamps": [], "low": [-0.853, -0.008, -0.577], "high": [0.851, 0.493, 0.57], "materials": ["ceramic", "gloss", "oak", "paper", "weave"]}

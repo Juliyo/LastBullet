@@ -1,1 +1,1 @@
-{"name": "shop_books", "levels": 3, "zone": "Exterior", "triangles": [1573, 756, 133], "vertices": [1766, 980, 206], "textures": [1024, 512, 0], "lamps": [], "low": [-0.777, -0.241, -0.0], "high": [0.777, 0.37, 0.324], "materials": ["galvanised", "glow", "lacquer", "panels"]}
+{"name": "shop_books", "levels": 3, "zone": "Exterior", "triangles": [1632, 797, 138], "vertices": [1790, 1008, 210], "textures": [1024, 512, 0], "lamps": [], "low": [-0.777, -0.241, -0.0], "high": [0.777, 0.37, 0.324], "materials": ["galvanised", "glow", "lacquer", "panels"]}

@@ -140,6 +140,9 @@ class Renderer
     int daySurface = -1;
     std::unique_ptr<Props> furnishing;
     int dayInstanced = -1;
+    int dayOwn = -1, dayScan = -1;
+    // Where the pieces of the match have their own maps, by model.
+    std::map<const StaticModel *, std::array<Vector4, 2>> ownMaps;
     std::unique_ptr<DayScene> haneul; // its textures and its light
     bool byDay = false;               // this frame is lit by them
     std::unique_ptr<TextureCache> textures;
@@ -269,6 +272,10 @@ class Renderer
     unsigned lightGrid = 0, lampTable = 0;
     std::vector<DayScene::Fixture> fixtures; // the panels of light of the ceilings
     const MapData *fixedMap = nullptr;
+    // The box, the vaults, the stations and the statuettes (tools/haneul/heist.py),
+    // as finely as they are seen from here.
+    const StaticModel *heistModel(const Frame &f, const std::string &name, Vec3 at);
+    const MapData *piecesOf = nullptr; // the map whose pieces are already read
     void drawStatic(const StaticModel *m, const Matrix &transform, Shader shader, const Mechanism *action = nullptr,
                     int only = -1, Texture screen = {});
     void drawBatch(const ModelBatch& batch, Shader shader);

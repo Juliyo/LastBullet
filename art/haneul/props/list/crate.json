@@ -1,1 +1,1 @@
-{"name": "crate", "levels": 3, "zone": "Interiores", "triangles": [4746, 1355, 445], "vertices": [6725, 2434, 917], "textures": [1024, 512, 0], "lamps": [], "low": [-0.621, 0.0, -0.621], "high": [0.621, 1.263, 0.621], "materials": ["boards", "labels", "plates", "plywood", "steel"]}
+{"name": "crate", "levels": 3, "zone": "Interiores", "triangles": [5035, 1462, 462], "vertices": [6813, 2517, 936], "textures": [1024, 512, 0], "lamps": [], "low": [-0.621, 0.0, -0.621], "high": [0.621, 1.263, 0.621], "materials": ["boards", "labels", "plates", "plywood", "steel"]}

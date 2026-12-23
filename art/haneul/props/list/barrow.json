@@ -1,1 +1,1 @@
-{"name": "barrow", "levels": 3, "zone": "Obra", "triangles": [5252, 2407, 1208], "vertices": [5577, 2859, 1242], "textures": [1024, 512, 0], "lamps": [], "low": [-1.122, -0.003, -0.328], "high": [0.833, 0.627, 0.328], "materials": ["concrete", "lacquer", "plastic", "rubber", "steel"]}
+{"name": "barrow", "levels": 3, "zone": "Obra", "triangles": [5482, 2494, 1232], "vertices": [5827, 2955, 1263], "textures": [1024, 512, 0], "lamps": [], "low": [-1.122, -0.003, -0.328], "high": [0.833, 0.627, 0.328], "materials": ["concrete", "lacquer", "plastic", "rubber", "steel"]}

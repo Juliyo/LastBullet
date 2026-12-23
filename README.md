@@ -182,14 +182,15 @@ regenerarlos con Blender 4.5 desde la raíz del proyecto
 blender -b --factory-startup --python-exit-code 1 --python tools/build_props.py
 blender -b --factory-startup --python-exit-code 1 --python tools/build_vertice.py
 blender -b --factory-startup --python-exit-code 1 --python tools/build_distrito.py
-blender -b --factory-startup --python-exit-code 1 --python tools/build_figure.py
 ```
 
 Haneul se rehace entero con `.\scripts\export-haneul.ps1`: los edificios salen de
 `tools/azoteas_layout.py`, los props de `tools/haneul/` y su colocación, de
-`tools/haneul/dress.py`. Con `-Blend` guarda además `build/Haneul.blend`, con los
-props por colecciones. La guía de estilo, las licencias, las decisiones y las
-limitaciones están en `docs/haneul/`.
+`tools/haneul/dress.py`. La caja del botín, las bóvedas, los puntos de cobro y las
+estatuillas de Atraco están en `tools/haneul/heist.py`, que las escribe para los dos
+mapas. Con `-Blend` guarda además `build/Haneul.blend`, con los props por
+colecciones. La guía de estilo, las licencias, las decisiones y las limitaciones
+están en `docs/haneul/`.
 
 Las escenas editables se guardan en `build/Landing.blend`,
 `build/Vertice.blend` y `build/Distrito.blend`. Los planos de Vértice y

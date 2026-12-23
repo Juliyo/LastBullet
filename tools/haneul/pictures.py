@@ -18,7 +18,7 @@ from hangul import word
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT/'art'/'haneul'/'mat'
-SIDE = 1024
+SIDE, K = 1024, 4
 REGIONS, SHEETS = {}, []
 NAVY, WHITE, YELLOW, INK = '#12304f', '#f1f1ec', '#f2c21a', '#17191b'
 
@@ -28,31 +28,56 @@ def latin(size, bold=True):
     return f
 
 
+class Pen:
+    """Draws K times larger than it is told to, so that what comes out of it has smooth edges."""
+    def __init__(self, im):
+        self.to = ImageDraw.Draw(im)
+
+    def __getattr__(self, what):
+        call = getattr(self.to, what)
+
+        def draw(where, *rest, **more):
+            flat = [c for p in where for c in (p if isinstance(p, (tuple, list)) else (p,))]
+            if what in ('rectangle', 'ellipse', 'arc', 'pieslice', 'rounded_rectangle'):      # their last pixel is in
+                flat = [flat[0]*K, flat[1]*K, max(flat[0]*K, (flat[2]+1)*K-1), max(flat[1]*K, (flat[3]+1)*K-1)]
+            else:
+                flat = [(c+.5)*K for c in flat]
+            if what == 'line' or 'width' in more:
+                more['width'] = round(more.get('width', 1)*K)
+            if what == 'rounded_rectangle':
+                more = {**more, 'radius': more.get('radius', rest[0] if rest else 0)*K}
+                rest = rest[1:]
+            return call(flat, *rest, **more)
+        return draw
+
+
 class Sheet:
     def __init__(self, name, rough, metal=0., back=(0, 0, 0, 0)):
-        self.name, self.im, self.relief = name, Image.new('RGBA', (SIDE, SIDE), back), None
-        self.draw = ImageDraw.Draw(self.im)
+        self.name, self.im, self.relief = name, Image.new('RGBA', (SIDE*K, SIDE*K), back), None
+        self.draw = Pen(self.im)
         SHEETS.append(dict(name=name, rough=rough, metal=metal))
 
     def region(self, name, x, y, w, h):
         REGIONS[name] = [len(SHEETS)-1, x/SIDE, y/SIDE, (x+w)/SIDE, (y+h)/SIDE]
 
     def hangul(self, text, x, y, size, colour, w=.105, centre=False):
-        m = word(text, size, w)
-        self.im.paste(Image.new('RGBA', m.size, colour), (int(x-(m.width/2 if centre else 0)), int(y)), m)
-        return m.width
+        m = word(text, size*K, w)
+        self.im.paste(Image.new('RGBA', m.size, colour), (int(x*K-(m.width/2 if centre else 0)), int(y*K)), m)
+        return m.width/K
 
     def latin(self, text, x, y, size, colour, spread=0, bold=True, centre=False):
-        f = latin(size, bold)
+        f, x, y, spread = latin(size*K, bold), x*K, y*K, spread*K
         wide = sum(f.getlength(c)+spread for c in text)-spread
         if centre:
             x -= wide/2
         for c in text:
-            self.draw.text((x, y), c, font=f, fill=colour)
+            self.draw.to.text((x, y), c, font=f, fill=colour)
             x += f.getlength(c)+spread
-        return wide
+        return wide/K
 
     def save(self):
+        if self.im.width > SIDE*2:                      # kept at twice the size it was thought at
+            self.im = self.im.convert('RGBa').resize((SIDE*2, SIDE*2), Image.BOX).convert('RGBA')
         a = np.asarray(self.im).astype(np.float32)
         # Under the cut-out goes the colour next to it, or the edges would show a halo.
         solid = a[..., 3:] > 100
@@ -226,7 +251,8 @@ def screens():
             for j in range(14):
                 if px[i, j] > 90:
                     dd.ellipse((i*4, j*4, i*4+2, j*4+2), fill=255)
-        s.im.paste(Image.new('RGBA', big.size, c), (768+max(0, (256-big.width)//2), 768+k*64+4), dots)
+        dots = dots.resize((big.width*K, big.height*K), Image.BICUBIC)
+        s.im.paste(Image.new('RGBA', dots.size, c), ((768+max(0, (256-big.width)//2))*K, (768+k*64+4)*K), dots)
         s.region(f'led{k}', 768, 768+k*64, 256, 64)
     s.save()
 
@@ -305,14 +331,15 @@ def paints():
     """Paint on the floor and soot on the walls, worn at the edges."""
     s = Sheet('paints', .55)
     d = s.draw
-    # Arrow, number of each zone, a stripe, a crossing, a parking of trolleys.
-    arrow(d, 128, 128, 116, 0, '#efeee6')
-    s.region('paint_arrow', 0, 0, 256, 256)
+    # A stripe, an arrow, number of each zone, a crossing, a parking of trolleys.
     d.rectangle((256, 0, 767, 255), fill=YELLOW)
     for k in range(-3, 12):
         d.polygon([(256+k*64, 255), (256+k*64+32, 255), (256+k*64+32+255, 0), (256+k*64+255, 0)], fill='#202224')
-    d.rectangle((768, 0, 1023, 255), fill=(0, 0, 0, 0))
+    for x in (0, 768):                             # what went over its ends
+        d.rectangle((x, 0, x+255, 255), fill=(0, 0, 0, 0))
     s.region('paint_hazard', 256, 0, 512, 256)
+    arrow(d, 128, 128, 116, 0, '#efeee6')
+    s.region('paint_arrow', 0, 0, 256, 256)
     d.ellipse((780, 12, 1012, 244), outline='#efeee6', width=20)
     s.hangul('안전', 814, 84, 74, '#efeee6')
     s.region('paint_ring', 768, 0, 256, 256)
@@ -328,22 +355,13 @@ def paints():
     s.region('paint_cross', 0, 768, 512, 256)
     rng = np.random.default_rng(3)
     a = np.asarray(s.im).astype(np.float32).copy()
-    noise = np.zeros((SIDE, SIDE), np.float32)
+    side = s.im.width
+    noise = np.zeros((side, side), np.float32)
     for size, w in ((16, .2), (64, .3), (256, .3), (1024, .2)):
-        noise += w*np.asarray(Image.fromarray((rng.random((size, size))*255).astype(np.uint8)).resize((SIDE, SIDE), Image.BICUBIC))/255
+        noise += w*np.asarray(Image.fromarray((rng.random((size, size))*255).astype(np.uint8)).resize((side, side), Image.BICUBIC))/255
     a[..., 3] *= noise > .43
     a[..., :3] *= (.8+.3*noise)[..., None]
     s.im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
-    s.draw = ImageDraw.Draw(s.im)
-    # Water marks and footprints of rust, soft ones by dots.
-    c = np.zeros((256, 512), np.float32)
-    yy, xx = np.mgrid[0:256, 0:512]
-    c = np.exp(-((xx-256)/170.)**2*1.6-((yy-128)/85.)**2*1.6)+(noise[:256, :512]-.5)*1.3
-    a = np.asarray(s.im).copy()
-    a[768:, 512:, :3] = np.array([52, 47, 42])
-    a[768:, 512:, 3] = np.clip((c-.30)*420, 0, 255)*(rng.random((256, 512)) < np.clip(c*1.1, 0, .95))
-    s.im = Image.fromarray(a)
-    s.region('stain', 512, 768, 512, 256)
     s.save()
 
 
@@ -630,9 +648,9 @@ def plates():
     # Wrappers round bottles, 288 x 96.
     for i, (c, a, big) in enumerate((('#1f6f8f', '#f2f4f0', '하늘'), ('#d8562b', '#fbe9c8', '달빛'), ('#2f7a4a', '#eef4e2', '새봄'), ('#f0ece0', '#7a2f22', '별마루'))):
         x, y = 448+i % 2*288, 352+i//2*96
-        own = Image.new('RGBA', (288, 96), c)
-        ImageDraw.Draw(own).ellipse((150, -40, 270, 80), fill=a)
-        s.im.paste(own, (x, y))
+        own = Image.new('RGBA', (288*K, 96*K), c)
+        Pen(own).ellipse((150, -40, 270, 80), fill=a)
+        s.im.paste(own, (x*K, y*K))
         s.hangul(big, x+14, y+16, 44, a)
         lines(d, x+16, y+70, 100, 2, 9, rng, a)
         bars(d, x+236, y+58, 40, 28, rng)

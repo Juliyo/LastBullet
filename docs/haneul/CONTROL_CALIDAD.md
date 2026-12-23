@@ -9,16 +9,16 @@ para comparar una ronda con otra, no como opinión externa.
 
 ## Notas
 
-De la primera ronda a la última (1–10).
+De la entrega anterior a la pasada AAA (1–10).
 
 | Zona | Escala | Materiales | Luz | Densidad | Composición | Estilo | Lectura |
 |---|---|---|---|---|---|---|---|
-| Norte (galerías e invernadero) | 9→9 | 7→9 | 7→9 | 6→8 | 8→9 | 7→9 | 8→9 |
-| Oeste (viviendas y patio) | 9→9 | 7→8 | 8→9 | 5→8 | 8→9 | 7→9 | 8→9 |
-| Este (centro de datos) | 9→9 | 7→8 | 5→8 | 5→8 | 7→8 | 6→9 | 7→8 |
-| Clínica | 9→9 | 7→8 | 5→8 | 5→**7** | 7→8 | 6→8 | 8→9 |
-| Sur (taller y café) | 9→9 | 6→8 | 5→**7** | 6→8 | 7→8 | 6→8 | 7→8 |
-| Obra | 9→9 | 7→8 | 4→**6** | 7→8 | 8→9 | 8→9 | 7→8 |
+| Norte (galerías e invernadero) | 9→9 | 9→9 | 9→9 | 8→8 | 9→9 | 9→9 | 9→9 |
+| Oeste (viviendas y patio) | 9→9 | 8→9 | 9→9 | 8→8 | 9→9 | 9→9 | 9→9 |
+| Este (centro de datos) | 9→9 | 8→8 | 8→8 | 8→8 | 8→8 | 9→9 | 8→8 |
+| Clínica | 9→9 | 8→8 | 8→8 | 7→**7** | 8→8 | 8→8 | 9→9 |
+| Sur (taller y café) | 9→9 | 8→8 | 7→8 | 8→8 | 8→8 | 8→8 | 8→8 |
+| Obra | 9→9 | 8→8 | 6→8 | 8→9 | 9→9 | 9→9 | 8→9 |
 
 ## Rondas
 
@@ -37,9 +37,8 @@ De la primera ronda a la última (1–10).
 
 ## Por debajo de 8
 
-- **Clínica, densidad (7).** Las plantas altas tienen paños largos de pared con poco más que un cartel. Más muebles estrechaban los pasos.
-- **Taller, luz (7).** El hormigón visto de suelo, paredes y techo deja un interior gris; solo le dan color los muebles.
-- **Obra, luz (6).** Bajo el forjado sigue en penumbra frente al sol de fuera. Las luces de tajo se ven encendidas, pero no iluminan a su alrededor.
+- **Clínica, densidad (7).** Las plantas altas siguen con paños largos de pared lisa y pocos muebles. Más muebles estrechaban los pasos.
+- **Galerías, pasillo de la última planta.** Es la vista más desnuda del norte: suelo, zócalo y techo, sin un solo punto de interés.
 
 ## Comprobaciones
 
@@ -48,6 +47,8 @@ De la primera ronda a la última (1–10).
 | Edificios en pie solos durante 40 s | ninguno pierde piezas |
 | Escaleras subidas a pie | 40 de 40 |
 | Tirolinas, cuerdas y plataformas | 14 de 14 |
-| Enlaces de la malla de los bots recorridos con un piloto | 48.884, ninguno atascado |
+| Enlaces de la malla de los bots recorridos con un piloto | 48.246, ninguno atascado |
 | Partida en red en Haneul | correcta |
-| Partidas completas de bots, cuatro niveles | Haneul y Distrito, 8 de 8; en Haneul, 11 parones de más de 15 s, cuando antes de arreglar las escaleras eran 111 |
+| Partidas completas de bots, cuatro niveles | Haneul y Distrito, 8 de 8; en Haneul, 11 parones de más de 15 s, todos con salida |
+| Puente de la clínica, 21 puntos de carga | cae en 20 |
+| Pruebas automáticas | 29 de 29 |

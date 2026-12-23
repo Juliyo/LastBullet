@@ -38,7 +38,7 @@ game="$work/LastBullet"
 for file in LastBullet LastBulletServer art/icons/LastBullet.png LEEME.txt \
             assets/maps/landing.json art/vertice/vertice.json art/distrito/distrito.json \
             art/haneul/haneul.json art/haneul/Ground0.glb \
-            art/distrito/Cashbox.glb assets/models.json art/arsenal/Rifle.glb art/arsenal/Burst.glb \
+            art/distrito/loot_box.glb assets/models.json art/arsenal/Rifle.glb art/arsenal/Burst.glb \
             art/arsenal/Shotgun.glb art/props/Sedan.glb art/colliders/Sedan.json art/anim/ual.bin \
             art/outfits/Medium.rig.json art/sounds/announcer/start.wav art/sounds/crowd/murmur.wav; do
     if [[ ! -f $game/$file ]]; then

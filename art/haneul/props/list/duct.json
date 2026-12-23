@@ -1,1 +1,1 @@
-{"name": "duct", "levels": 3, "zone": "Cubiertas", "triangles": [2944, 1255, 164], "vertices": [4506, 1996, 272], "textures": [1024, 512, 0], "lamps": [], "low": [-1.195, -0.035, -0.435], "high": [1.195, 0.735, 0.435], "materials": ["chrome", "galvanised", "plastic", "plates", "rubber"]}
+{"name": "duct", "levels": 3, "zone": "Cubiertas", "triangles": [2983, 1287, 164], "vertices": [4535, 2033, 272], "textures": [1024, 512, 0], "lamps": [], "low": [-1.195, -0.035, -0.435], "high": [1.195, 0.735, 0.435], "materials": ["chrome", "galvanised", "plastic", "plates", "rubber"]}

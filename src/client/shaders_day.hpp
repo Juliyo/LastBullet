@@ -142,6 +142,11 @@ vec3 hazed(vec3 color, vec3 at) {
     thick = 1. - (1. - thick) * (1. - deep * .97);
     vec3 tint = mix(skyAt(normalize(vec3(way.x, max(way.y, .015) + .02, way.z)), 3.), vec3(.86, .95, 1.06), .6);
     tint += sunColor * .012 * pow(max(dot(way, sunDir), 0.), 5.);
+    // The well of the unfinished tower: no haze in it, and soon no light.
+    if (at.y < 71. && at.x > -21.3 && at.x < 15.8 && at.z > -83.6 && at.z < -46.9) {
+        float left = clamp((at.y - 38.) / 32., 0., 1.);
+        return color * left * left;
+    }
     return mix(color, tint, clamp(thick, 0., .985));
 }
 )GLSL";
@@ -307,6 +312,7 @@ void marked(inout Skin s, vec2 uv, int sheet, float first, float count, vec2 cel
     bool upright = sheet == WALL_MARKS;
     int which = int(first + hash1(c + seed + 3.7) * (count - .001));
     if (loose.x + loose.y > 1.) size *= .75 + .5 * h / chance;
+    if (upright && which == 10) size *= .32; // stickers are the size of a hand
     vec2 in_ = uv - (c + .5) * cell - (vec2(hash1(c + seed + 7.1), hash1(c + seed + 11.9)) - .5) * loose;
     float a = hash1(c + seed + 17.3) * 6.2832, k = upright ? 1. : cos(a), l = upright ? 0. : sin(a);
     mat2 turn = mat2(k, l, -l, k);
@@ -377,14 +383,16 @@ Skin building(int kind, int look, vec3 at, bool level, vec2 uv, vec3 facing) {
             s.bump.xy *= 1. - .6 * wet;
             groove(s, (fract(uv.x / 8.4 + .5) - .5) * 8.4, px, .05, vec2(1., 0.));
             groove(s, (fract(uv.y / 12.6 + .5) - .5) * 12.6, px, .05, vec2(0., 1.));
-            marked(s, uv, FLOOR_MARKS, 4., 7., vec2(11.), vec2(5.), 6., .55, 3.);
-            marked(s, uv, FLOOR_MARKS, 14., 2., vec2(26.), vec2(18.), 2.1, .5, 29.);
+            if (pattern != 3) { // neither mortar nor drains on a roof of boards
+                marked(s, uv, FLOOR_MARKS, 4., 7., vec2(11.), vec2(5.), 6., .55, 3.);
+                marked(s, uv, FLOOR_MARKS, 14., 2., vec2(26.), vec2(18.), 2.1, .5, 29.);
+            }
         } else {
             // Where people walk, the shine goes.
             float worn = smoothstep(.40, .75, surfaceNoise(uv * .17 + 23.) * .6 + mid * .4);
             s.rough = clamp(s.rough + .16 * worn - .04, .05, 1.);
             s.albedo *= (.93 + .10 * broad) * (1. - .10 * worn);
-            bool rough_ = pattern == 6;
+            bool rough_ = pattern == 6 && kind != 5; // boards get neither mortar nor drains
             marked(s, uv, FLOOR_MARKS, 0., rough_ ? 12. : 4.9, vec2(9.), vec2(4.), 4.6, rough_ ? .5 : .32, 7.);
             if (rough_) marked(s, uv, FLOOR_MARKS, 14., 2., vec2(24.), vec2(16.), 2., .4, 31.);
         }
@@ -435,7 +443,7 @@ Skin building(int kind, int look, vec3 at, bool level, vec2 uv, vec3 facing) {
         s.albedo *= 1. - .32 * splash;
         s.albedo *= .93 + .13 * broad;
         float storey = floor(at.y / STOREY) * 13. + dot(floor(facing.xz * 1.7 + .5), vec2(5., 9.));
-        marked(s, vec2(uv.x, -up), WALL_MARKS, kind == 1 ? 3. : 4., kind == 1 ? 6. : 7., vec2(12., 9.5), vec2(6., 3.), 4.6, pattern == 6 ? .5 : .36, storey);
+        if (up < 8.62) marked(s, vec2(uv.x, -up), WALL_MARKS, kind == 1 ? 3. : 4., kind == 1 ? 6. : 7., vec2(12., 9.5), vec2(6., 3.), 4.6, pattern == 6 ? .5 : .36, storey);
     } else if (kind == 3) { // inner walls: a skirting, a rail and a lower part that takes the knocks
         float rail = band(up, 2.55, 2.75, px);
         if (pattern != 6 && pattern != 3) {
@@ -451,7 +459,7 @@ Skin building(int kind, int look, vec3 at, bool level, vec2 uv, vec3 facing) {
         s.albedo *= .95 + .08 * broad;
         float storey = floor(at.y / STOREY) * 13. + dot(floor(facing.xz * 1.7 + .5), vec2(5., 9.));
         bool rough_ = pattern == 6 || pattern == 2;
-        marked(s, vec2(uv.x, -up), WALL_MARKS, 0., rough_ ? 12. : 4.9, vec2(8.4, 9.5), vec2(4., 3.4), 3.4, rough_ ? .55 : .42, storey);
+        if (up < 8.62) marked(s, vec2(uv.x, -up), WALL_MARKS, 0., rough_ ? 12. : 4.9, vec2(8.4, 9.5), vec2(4., 3.4), 3.4, rough_ ? .55 : .42, storey);
         marked(s, vec2(uv.x, 9.5 - (up - .78)), WALL_MARKS, 12., 1., vec2(6.9, 19.), vec2(.9, 0.), .46, .62, storey + 41.);
         marked(s, vec2(uv.x, 9.5 - (up - 7.7)), WALL_MARKS, rough_ ? 15. : 13., 1., vec2(17., 19.), vec2(.9, 0.), rough_ ? 2. : 1.6, .55, storey + 47.);
         marked(s, vec2(uv.x, 9.5 - (up - 3.05)), WALL_MARKS, 14., 1., vec2(13., 19.), vec2(.9, 0.), .62, .45, storey + 53.);
@@ -510,7 +518,7 @@ vec3 room(vec2 at, vec3 way, vec2 cell, vec3 size, float who) {
 Skin tower(int kind, vec3 tint, vec2 uv) {
     vec2 size = kind == 0 ? vec2(3.2, 8.4) : vec2(6.4, 7.8), cell = floor(uv / size), at = uv - cell * size;
     float px = max(fwidth(uv.x), fwidth(uv.y)), away = smoothstep(.5, 2.2, px);
-    float who = hash1(cell), floor_ = hash1(vec2(cell.y, 3.)), house = hash1(tint.rg * 91.);
+    float who = hash1(cell), floor_ = hash1(vec2(cell.y, 3.)), house = hash1(floor(tint.rg * 64. + .37)); // a whole number: the colour differs a hair from pixel to pixel
     // The look from the pane inwards: along it, up, and in.
     vec3 g = normalize(fragNormal), dx = dFdx(fragPosition), dy = dFdy(fragPosition), look = normalize(fragPosition - viewPos);
     vec2 ux = dFdx(uv), uy = dFdy(uv);

@@ -55,15 +55,21 @@ std::string cityPart(const Frame &f, const std::string &name)
 {
     if (f.map->arena == Arena::Haneul)
     {
-        for (const char *own : {"Ground", "Skyline", "Cable", "Figure3"})
+        for (const char *own : {"Ground", "Skyline", "Cable"})
         {
-            if (name.starts_with(own) && name != "Station")
+            if (name.starts_with(own))
             {
                 return "art/" + haneulFolder + "/" + name + ".glb";
             }
         }
     }
     return cityFolder(f) + name + ".glb";
+}
+// The statuette that a pilot leaves: their build, in the colour of the squad.
+std::string statueOf(const Fighter &p)
+{
+    static constexpr const char *builds[kBuildCount] = {"light", "medium", "heavy"};
+    return std::string("statue_") + builds[size_t(p.build)] + "_" + "abcd"[p.squad % 4];
 }
 // Bodies left on the floor: how many, how long they lie, and the final sink.
 constexpr size_t kMaxCorpses = 12;
@@ -214,6 +220,8 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     day.locs[SHADER_LOC_MAP_HEIGHT] = GetShaderLocation(day, "chunkMap");
     daySurface = GetShaderLocation(day, "surface");
     dayInstanced = GetShaderLocation(day, "instanced");
+    dayOwn = GetShaderLocation(day, "ownAt");
+    dayScan = GetShaderLocation(day, "scanAt");
     haneul = std::make_unique<DayScene>(root.parent_path() / "art");
     // Samplers of different kinds may not share a unit, used or not.
     for (Shader s : {lit, day, daySky, composite, depth})
@@ -255,7 +263,7 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     }
     for (const char *file : {frag.path, gas.path, fire.path, dome.path, pad.path, cloak.path,
                              "art/equipment/Gloves.glb", "art/landing/Sleeve.glb",
-                             "art/equipment/Tablet.glb", "art/equipment/Paddle.glb", "art/equipment/Loot.glb",
+                             "art/equipment/Tablet.glb", "art/equipment/Paddle.glb",
                              "art/equipment/Case.glb", "art/equipment/Cartridge.glb", "art/equipment/RocketShell.glb"})
     {
         if (!models->get(file))
@@ -647,6 +655,29 @@ void Renderer::spreadLights(const std::vector<Vector4> &lamps)
     }
 }
 
+const StaticModel *Renderer::heistModel(const Frame &f, const std::string &name, Vec3 at)
+{
+    if (f.map->arena != Arena::Haneul)
+    {
+        return models->get("art/distrito/" + name + ".glb");
+    }
+    const std::string stem = "art/" + haneulFolder + "/props/" + name;
+    const StaticModel *whole = models->get(stem + ".glb");
+    if (!whole)
+    {
+        return nullptr;
+    }
+    const Vector3 size = Vector3Subtract(whole->bounds.max, whole->bounds.min);
+    const float seen = Vector3Length(size) * .5f / std::max(1.f, (at - vv(f.camera.position)).length());
+    const std::string which = name + (seen > .15f ? "" : seen > .042f ? "1" : "2");
+    const StaticModel *m = models->get("art/" + haneulFolder + "/props/" + which + ".glb");
+    if (m && byDay && !ownMaps.contains(m))
+    {
+        ownMaps[m] = {haneul->own(which, false), haneul->own(which, true)};
+    }
+    return m;
+}
+
 void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader shader, const Mechanism *action,
                           int only, Texture screen)
 {
@@ -662,6 +693,11 @@ void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader 
     if (shader.id == day.id)
     {
         SetShaderValue(day, daySurface, &surface, SHADER_UNIFORM_INT);
+        static constexpr std::array<Vector4, 2> none{Vector4{0, 0, 0, -1}, {0, 0, 0, -1}};
+        const auto own = ownMaps.find(m);
+        const auto &where = own == ownMaps.end() ? none : own->second;
+        SetShaderValue(day, dayOwn, &where[0], SHADER_UNIFORM_VEC4);
+        SetShaderValue(day, dayScan, &where[1], SHADER_UNIFORM_VEC4);
     }
     else if (shader.id == lit.id || shader.id == depth.id)
     {
@@ -1109,21 +1145,74 @@ void Renderer::drawFittings(Shader shader)
 void Renderer::drawCity(const Frame &f, Shader shader, bool shadowPass, Layer layer)
 {
     auto part = [&](const std::string &name) { return models->get(cityPart(f, name)); };
+    if (piecesOf != f.map && !f.map->vaults.empty())
+    {
+        // All at once, so that the first to fall does not stop the picture.
+        piecesOf = f.map;
+        std::vector<std::string> names{"loot_box", "vault_shut", "vault_open", "cash_station", "station_mark", "station_mark_on"};
+        for (char s : {'a', 'b', 'c', 'd'})
+        {
+            names.push_back(std::string("station_mark_") + s);
+            for (const char *build : {"light", "medium", "heavy"})
+            {
+                names.push_back(std::string("statue_") + build + "_" + s);
+            }
+        }
+        for (const auto &name : names)
+        {
+            for (float away : {1.f, 15.f, 100.f}) // its three levels
+            {
+                heistModel(f, name, vv(f.camera.position) + Vec3{away, 0, 0});
+            }
+        }
+    }
     // What stands on a floor that can break moves; the rest never does.
     auto machines = [&](bool loose) {
-        for (auto [list, name] : {std::pair{&f.map->vaults, "Vault"}, std::pair{&f.map->stations, "Station"}})
+        const auto *match = f.state && f.state->match.mode == GameMode::Heist ? &f.state->match.heist : nullptr;
+        auto place = [&](const Machine &m, const std::string &name) {
+            const Vec3 front = (m.stand - m.position).flat().normalized();
+            const Vec3 at = m.position - Vec3{0, city->drop(m.loose), 0};
+            drawStatic(heistModel(f, name, at), compose(at, Mat3::rotationY(std::atan2(front.x, front.z)), {1, 1, 1}), shader);
+        };
+        for (size_t i = 0; i < f.map->vaults.size(); i++)
         {
-            for (const auto &m : *list)
+            if ((f.map->vaults[i].loose >= 0) != loose)
             {
-                if ((m.loose >= 0) != loose)
-                {
-                    continue;
-                }
-                Vec3 front = (m.stand - m.position).flat().normalized();
-                drawStatic(part(name), compose(m.position - Vec3{0, city->drop(m.loose), 0},
-                                               Mat3::rotationY(std::atan2(front.x, front.z)), {1, 1, 1}),
-                           shader);
+                continue;
             }
+            // Those that have nothing in them stand open.
+            const bool shut = !match || shadowPass || std::any_of(match->loot.begin(), match->loot.end(), [&](const Loot &l) {
+                return l.vault == i && (l.status == LootStatus::Waiting || l.status == LootStatus::Locked);
+            });
+            place(f.map->vaults[i], shut ? "vault_shut" : "vault_open");
+        }
+        for (size_t i = 0; i < f.map->stations.size(); i++)
+        {
+            if ((f.map->stations[i].loose >= 0) != loose)
+            {
+                continue;
+            }
+            place(f.map->stations[i], "cash_station");
+            if (shadowPass)
+            {
+                continue;
+            }
+            // Its lights: of whoever is being paid; green where the box is awaited.
+            std::string mark = "station_mark";
+            for (size_t k = 0; match && k < match->loot.size(); k++)
+            {
+                const Loot &l = match->loot[k];
+                if (l.status == LootStatus::Transfer && l.station[l.used] == i && l.owner >= 0)
+                {
+                    mark = std::string("station_mark_") + "abcd"[l.owner % 4];
+                    break;
+                }
+                if ((l.status == LootStatus::Loose || l.status == LootStatus::Carried) && (l.station[0] == i || l.station[1] == i))
+                {
+                    mark = "station_mark_on";
+                }
+            }
+            place(f.map->stations[i], mark);
         }
     };
     if (!f.map->building.slabs.empty())
@@ -1333,7 +1422,7 @@ void Renderer::drawGadgets(const Frame &f, Shader shader)
         }
         Vec3 at = p.motor.position;
         const Mat3 pose = fallenPose(i, at, Mat3::rotationY(-p.yaw));
-        drawStatic(part("Figure" + std::to_string(p.squad)), compose(at, pose, {1.15f, 1.15f, 1.15f}), shader);
+        drawStatic(heistModel(f, statueOf(p), at), compose(at, pose, {1, 1, 1}), shader);
     }
 }
 
@@ -1478,14 +1567,14 @@ void Renderer::drawLoot(const Frame &f, Shader shader)
                      Vec3{0, .1f, 0};
             }
         }
-        drawStatic(models->get("art/equipment/Loot.glb"), compose(at, turn, {1.9f, 1.9f, 1.9f}), shader);
+        drawStatic(heistModel(f, "loot_box", at), compose(at, turn, {1, 1, 1}), shader);
     }
 }
 
-// The figure of a fallen pilot: a helmet on a heavy base. The server only
-// moves its centre, so its tilt is played here: knocked over by the hit, it
-// topples, rocks and comes to rest on its side; thrown, it tumbles end over
-// end along its flight. Once a frame, whatever the number of passes.
+// The statuette of a fallen pilot, on a heavy base. The server only
+// moves its centre, so its tilt is played here: the hit rocks it, and its
+// weight brings it back on its foot; thrown, it tumbles end over end along
+// its flight. Once a frame, whatever the number of passes.
 void Renderer::updateFallen(const Frame &f)
 {
     if (!f.state)
@@ -1495,8 +1584,6 @@ void Renderer::updateFallen(const Frame &f)
     const auto &s = *f.state;
     const float dt = std::clamp(f.dt, 0.f, .05f);
     const Vec3 up{0, 1, 0};
-    // Lying, the wide base keeps the helmet end a little lower: about 106 degrees.
-    constexpr float rest = 1.84f;
     for (int i = 0; i < kMaxPlayers; i++)
     {
         const auto &p = s.fighters[size_t(i)];
@@ -1543,22 +1630,13 @@ void Renderer::updateFallen(const Frame &f)
                 Vec3 fall = up.cross(axis);
                 if (fall.lengthSq() < 1e-6f)
                 {
-                    fall = up.cross(Vec3{std::cos(float(i)), 0, std::sin(float(i))}); // balanced: any side
+                    fall = up.cross(Vec3{std::cos(float(i)), 0, std::sin(float(i))}); // upright: any side
                 }
                 fall = fall.normalized();
                 float rate = g.spin.dot(fall);
-                if (tilt < rest)
-                {
-                    rate += 9.f * std::max(.15f, std::sin(tilt)) * h; // gravity tips it further
-                }
-                else if (rate > 0)
-                {
-                    rate *= -.3f; // hits the floor and rocks back a little
-                }
-                if (tilt > rest - .15f)
-                {
-                    rate *= std::exp(-3 * h);
-                }
+                // All its weight is in the disc: it swings back, less each time.
+                rate -= 34.f * std::sin(std::min(tilt, 1.7f)) * h;
+                rate *= std::exp(-2.6f * h);
                 // The floor takes the rest of the spin.
                 g.spin = fall * rate + (g.spin - fall * g.spin.dot(fall)) * std::exp(-5 * h);
             }
@@ -1566,15 +1644,6 @@ void Renderer::updateFallen(const Frame &f)
             if (angle > 1e-5f)
             {
                 g.orient = aboutAxis(g.spin.normalized(), angle) * g.orient;
-            }
-            if (!flying)
-            {
-                const float over = std::acos(std::clamp(g.orient.column(1).y, -1.f, 1.f)) - rest;
-                const Vec3 fall = up.cross(g.orient.column(1));
-                if (over > 0 && fall.lengthSq() > 1e-6f)
-                {
-                    g.orient = aboutAxis(fall.normalized(), -over) * g.orient;
-                }
             }
             // Keep it a rotation.
             Vec3 y = g.orient.column(1).normalized();
@@ -1586,8 +1655,8 @@ void Renderer::updateFallen(const Frame &f)
 }
 
 // Where to draw a figure so its lowest point rests on the floor under it.
-// Its parts, scaled by 1.15: the base disc (radius .64, .23 tall), the
-// helmet (a ball of .44 around 1.15) and the crest at 1.79.
+// Its parts: the disc (radius .49, .13 tall), the chest (a ball of .33 around
+// 1.25) and the head (one of .14 around 1.54).
 Mat3 Renderer::fallenPose(int slot, Vec3 &at, Mat3 upright) const
 {
     const auto &g = fallen[size_t(slot)];
@@ -1598,8 +1667,8 @@ Mat3 Renderer::fallenPose(int slot, Vec3 &at, Mat3 upright) const
     const Vec3 u = g.orient.column(1);
     const float flat = std::sqrt(std::max(0.f, 1 - u.y * u.y));
     constexpr float middle = .69f;
-    float low = std::min({-middle * u.y - .64f * flat, (.23f - middle) * u.y - .64f * flat,
-                          (1.15f - middle) * u.y - .44f, (1.79f - middle) * u.y});
+    float low = std::min({-middle * u.y - .49f * flat, (.13f - middle) * u.y - .49f * flat,
+                          (1.25f - middle) * u.y - .33f * flat - .12f * (1 - flat), (1.54f - middle) * u.y - .14f});
     // Turn about its middle, then lift it so it sits on the floor.
     at = at + Vec3{0, -low, 0} - u * middle;
     return g.orient;
@@ -2302,7 +2371,7 @@ void Renderer::drawProjectiles(const Frame &f, Shader shader)
 }
 
 // Where the telekinesis puts the load and the fist, in front of the eye.
-constexpr float holdAhead = 1.25f, holdSide = .2f, holdBelow = .12f, holdLoot = .62f, holdFigure = .32f,
+constexpr float holdAhead = 1.25f, holdSide = .2f, holdBelow = .12f, holdLoot = .325f, holdFigure = .36f,
                 holdBarrel = .36f;
 constexpr float fistAhead = .5f, fistSide = .1f, fistBelow = .07f, fistRake = 8, fistTurn = -20,
                 fistSize = .0135f;
@@ -2342,8 +2411,8 @@ void Renderer::drawViewModel(const Frame &f)
         const float t = f.reducedMotion ? 0.f : f.time;
         float speed = f.reducedMotion ? 0.f : std::min(1.f, me.motor.velocity.flat().length() / tuning::runSpeed);
         const bool loot = me.holding < 0, figure = !loot && me.holding < Fighter::kBarrel;
-        std::string name = loot     ? "Cashbox"
-                           : figure ? "Figure" + std::to_string(me.squad)
+        std::string name = loot     ? "loot_box"
+                           : figure ? statueOf(f.state->fighters[size_t(me.holding)])
                                     : "Barrel" + std::to_string(
                                                      f.map->barrels[size_t(me.holding - Fighter::kBarrel)].kind);
         const float size = loot ? holdLoot : figure ? holdFigure : holdBarrel;
@@ -2377,13 +2446,13 @@ void Renderer::drawViewModel(const Frame &f)
         // Lower and closer while it comes in.
         const Vec3 entry = above * (-.45f * (1 - rise)) + ahead * (-.25f * (1 - rise));
         const Vec3 at = eye + ahead * holdAhead + side * (holdSide - holdYaw * 2.4f + strideX * 1.6f - lean * .05f) -
-                        above * (holdBelow - .025f * std::sin(t * 2.3f) + run + holdPitch * 2.4f - lift * .06f) +
+                        above * (holdBelow - (loot ? .17f : 0.f) - .025f * std::sin(t * 2.3f) + run + holdPitch * 2.4f - lift * .06f) +
                         entry * 1.6f;
         const Mat3 turn = fromColumns(side * -1.f, above, ahead) *
                           Mat3::rotationY(.25f * std::sin(t * .9f) + holdYaw * 3 + (1 - rise) * 1.2f) *
                           Mat3::rotationX(.08f * std::sin(t * 1.7f) - holdPitch * 2.5f + lift * .15f) *
                           Mat3::rotationZ(-lean * .22f + strideX * 4);
-        drawStatic(models->get(loot ? "art/equipment/Loot.glb" : cityFolder(f) + name + ".glb"),
+        drawStatic(loot || figure ? heistModel(f, name, eye) : models->get(cityFolder(f) + name + ".glb"),
                    compose(at, turn, {size, size, size}), lit);
         // The fist follows less than the load and clenches a touch as it settles.
         const Vec3 fist = eye + ahead * fistAhead +

@@ -1,1 +1,1 @@
-{"name": "fence_wood", "levels": 3, "zone": "Exterior", "triangles": [3780, 850, 439], "vertices": [4459, 1386, 785], "textures": [1024, 512, 0], "lamps": [], "low": [-0.95, -0.0, -0.07], "high": [0.95, 1.153, 0.07], "materials": ["oak", "steel", "stone"]}
+{"name": "fence_wood", "levels": 3, "zone": "Exterior", "triangles": [3789, 858, 439], "vertices": [4465, 1402, 787], "textures": [1024, 512, 0], "lamps": [], "low": [-0.95, -0.0, -0.07], "high": [0.95, 1.153, 0.07], "materials": ["oak", "steel", "stone"]}

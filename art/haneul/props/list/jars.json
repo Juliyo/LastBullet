@@ -1,1 +1,1 @@
-{"name": "jars", "levels": 3, "zone": "Exterior", "triangles": [17831, 8825, 4356], "vertices": [16391, 8806, 3778], "textures": [1024, 512, 0], "lamps": [], "low": [-0.994, 0.0, -0.48], "high": [0.99, 0.835, 0.475], "materials": ["ceramic", "stone"]}
+{"name": "jars", "levels": 3, "zone": "Exterior", "triangles": [17857, 8832, 4360], "vertices": [16399, 8805, 3778], "textures": [1024, 512, 0], "lamps": [], "low": [-0.994, 0.0, -0.48], "high": [0.99, 0.835, 0.475], "materials": ["ceramic", "stone"]}

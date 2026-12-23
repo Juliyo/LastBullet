@@ -41,6 +41,7 @@ void Props::read(const MapData &now, const Structure *built)
     changes = ~uint64_t(0);
     kinds.clear();
     copies.clear();
+    sites.clear();
     const auto folder = models.art();
     std::ifstream in(folder / haneulFolder / "props.json");
     if (now.arena != Arena::Haneul || !in)
@@ -117,6 +118,12 @@ void Props::read(const MapData &now, const Structure *built)
         const Model &kind = kinds[size_t(copy.model)];
         copy.middle = through(copy.at, kind.middle);
         copy.radius = kind.radius * size;
+        if (copy.chunk >= 0)
+        {
+            const size_t site = size_t(now.building.slabs[size_t(built->chunks()[size_t(copy.chunk)].slab)].site);
+            sites.resize(std::max(sites.size(), site + 1));
+            sites[site].copies.push_back(int(copies.size()));
+        }
         copies.push_back(copy);
     }
     TraceLog(LOG_INFO, "HANEUL: %d props of %d kinds", int(copies.size()), int(kinds.size()));
@@ -209,42 +216,45 @@ void Props::follow(const MapData &now, const Structure *built, Effects *effects,
     {
         read(now, built);
     }
-    if (!built || (built->changes() == changes && !falling))
+    if (!built)
     {
         return;
     }
     const bool first = changes == ~uint64_t(0);
     changes = built->changes();
-    falling = false;
     int dust = 0;
-    for (Copy &c : copies)
+    for (size_t s = 0; s < sites.size(); s++)
     {
-        if (c.chunk < 0)
+        // The last step is still on its way to be shown for a few frames.
+        constexpr int settle = 24;
+        const uint32_t stamp = built->stamp(int(s));
+        sites[s].awake = first || stamp != sites[s].stamp ? settle : std::max(0, sites[s].awake - 1);
+        sites[s].stamp = stamp;
+        for (size_t k = 0; sites[s].awake && k < sites[s].copies.size(); k++)
         {
-            continue;
+            Copy &c = copies[size_t(sites[s].copies[k])];
+            const int state = built->state(c.chunk);
+            const bool gone = state == Structure::Gone;
+            const Model &kind = kinds[size_t(c.model)];
+            if (gone && !c.gone && !first && effects && ++dust <= 6)
+            {
+                const float r = std::min(c.radius * .5f, 2.2f);
+                effects->collapse(c.middle, Mat3{}, {r, r * .7f, r}, false, true);
+            }
+            c.gone = gone;
+            c.moving = state >= 0;
+            if (c.moving)
+            {
+                const auto pose = built->pose(c.chunk, alpha);
+                const Vec3 rest = built->chunks()[size_t(c.chunk)].centre;
+                c.now = MatrixMultiply(c.at, matrixOf(pose.basis, pose.position - pose.basis * rest));
+            }
+            else if (!gone)
+            {
+                c.now = c.at;
+            }
+            c.middle = through(c.now, kind.middle);
         }
-        const int state = built->state(c.chunk);
-        const bool gone = state == Structure::Gone;
-        const Model &kind = kinds[size_t(c.model)];
-        if (gone && !c.gone && !first && effects && ++dust <= 6)
-        {
-            const float r = std::min(c.radius * .5f, 2.2f);
-            effects->collapse(c.middle, Mat3{}, {r, r * .7f, r}, false, true);
-        }
-        c.gone = gone;
-        c.moving = state >= 0;
-        if (c.moving)
-        {
-            falling = true;
-            const auto pose = built->pose(c.chunk, alpha);
-            const Vec3 rest = built->chunks()[size_t(c.chunk)].centre;
-            c.now = MatrixMultiply(c.at, matrixOf(pose.basis, pose.position - pose.basis * rest));
-        }
-        else if (!gone)
-        {
-            c.now = c.at;
-        }
-        c.middle = through(c.now, kind.middle);
     }
 }
 

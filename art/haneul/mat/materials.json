@@ -678,7 +678,7 @@
    ],
    "relief": 0.6,
    "loose": 0,
-   "strength": 1.0,
+   "strength": 0.5,
    "bare": [
     "55504a",
     0

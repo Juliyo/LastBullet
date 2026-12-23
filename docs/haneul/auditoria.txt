@@ -142,3 +142,10 @@ ups: 5 4 2 3 5 | REHACER | caja gris
 vending: 7 6 4 4 6 | REHACER | sin cristal ni interior iluminado
 vitrine: 7 5 3 4 6 | REHACER | sin vidrio ni bisagras
 workbench: 7 6 4 4 6 | REHACER | herramientas de palo
+loot_box: 5 3 2 4 4 | REHACER | caja de cartón, sin relación con lo que vale
+vault_shut: 4 3 2 3 4 | REHACER | cubo con una rueda dibujada, sin nada dentro ni cambio al abrirse
+vault_open: 4 3 2 3 4 | REHACER | no existía: la bóveda vacía se veía igual que la llena
+cash_station: 4 3 2 3 4 | REHACER | cajón bajo con una pantalla de barras; no se reconocía de lejos
+statue_light_a: 3 2 2 4 3 | REHACER | casco sobre una peana, igual para todas las clases, y tumbado
+statue_medium_a: 3 2 2 4 3 | REHACER | la misma pieza que las demás clases
+statue_heavy_a: 3 2 2 4 3 | REHACER | la misma pieza que las demás clases

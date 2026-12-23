@@ -1,1 +1,1 @@
-{"name": "cone", "levels": 3, "zone": "Exterior", "triangles": [1846, 1085, 394], "vertices": [1915, 1307, 378], "textures": [1024, 512, 0], "lamps": [], "low": [-0.19, -0.0, -0.19], "high": [0.19, 0.724, 0.19], "materials": ["plastic", "rubber"]}
+{"name": "cone", "levels": 3, "zone": "Exterior", "triangles": [1851, 1096, 394], "vertices": [1928, 1320, 378], "textures": [1024, 512, 0], "lamps": [], "low": [-0.19, -0.0, -0.19], "high": [0.19, 0.724, 0.19], "materials": ["plastic", "rubber"]}

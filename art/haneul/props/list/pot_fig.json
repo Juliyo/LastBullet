@@ -1,1 +1,1 @@
-{"name": "pot_fig", "levels": 3, "zone": "Exterior", "triangles": [2920, 874, 348], "vertices": [2394, 871, 404], "textures": [1024, 512, 0], "lamps": [], "low": [-0.35, 0.0, -0.366], "high": [0.375, 1.572, 0.365], "materials": ["bark", "foliage", "granite", "gravel"]}
+{"name": "pot_fig", "levels": 3, "zone": "Exterior", "triangles": [2972, 884, 348], "vertices": [2463, 878, 404], "textures": [1024, 512, 0], "lamps": [], "low": [-0.35, 0.0, -0.366], "high": [0.375, 1.572, 0.365], "materials": ["bark", "foliage", "granite", "gravel"]}

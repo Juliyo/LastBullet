@@ -1173,8 +1173,8 @@ def steel_shelf(p):
                 else:
                     for j in range(2):
                         p.lathe((c, y+.055+j*.112, 0), Z, [(-.15, .035), (-.148, .15*.36), (-.145, .054), (-.14, .040), (.14, .040), (.145, .054), (.148, .054), (.15, .035)], 'plastic', ('d9a92b', '2f7a4b')[j], 28)
-                        for q in range(steps(p, 12, 5, 0)):
-                            p.ring((c, y+.055+j*.112, -.13+q*.26/steps(p, 11, 4, 1)), Z, .044, .011, 'rubber', ('1d1f21', 'b2261d')[j], 16, 4)
+                        for q in range(steps(p, 7, 4, 0)):
+                            p.ring((c, y+.055+j*.112, -.13+q*.26/steps(p, 6, 3, 1)), Z, .044, .015, 'rubber', ('1d1f21', 'b2261d')[j], 14, 4)
                     b = .26
                     c = x+.13
                 x += b+r.uniform(.03, .06)
@@ -1736,7 +1736,15 @@ def clock(p):
     """Case, rim, dial set back, hands of their own, dome of glass."""
     p.lathe((0, 0, 0), Z, [(0, .155), (.004, .166), (.030, .170), (.040, .168), (.044, .160), (.043, .155), (.026, .152)], 'plastic', '22282b', 56, caps=False)
     p.lathe((0, 0, 0), Z, [(.025, .153), (.0255, .0006)], 'paper', 'e6e4dc', 48, caps=False)
-    p.picture('clock', (0, 0, .0262), (.215, .215))
+    p.fine = True
+    for k in range((60, 12, 12)[p.detail]):
+        a, big = k*TAU/60*(1 if p.detail == 0 else 5), k % 5 == 0 or p.detail > 0
+        l = .026 if big else .010
+        p.box((math.sin(a)*(.142-l/2), math.cos(a)*(.142-l/2), .0262), (.0062 if big else .0020, l, .0008), 'plastic', '17191b', 0, turn(z=-math.degrees(a)))
+    for a, l, w, z, c in ((304, .080, .0095, .0290, '17191b'), (10, .118, .0066, .0310, '17191b'), (188, .128, .0022, .0330, 'b2261d')):
+        v = Vector((math.sin(math.radians(a)), math.cos(math.radians(a)), 0))
+        p.box(v*(l/2-.012)+Vector((0, 0, z)), (w, l+.024, .0010), 'lacquer', c, 0, turn(z=-a))
+    p.lathe((0, 0, .026), Z, [(0, .008), (.008, .008), (.0092, .006), (.0092, .0006)], 'chrome', 'c8ccd0', 18, caps=False)
 
 
 def notices(p):

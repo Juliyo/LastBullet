@@ -41,7 +41,7 @@ NAMES = list(MATERIALS)
 LOOSE = {'concrete', 'cast', 'plaster', 'screed', 'coating', 'terrazzo', 'broken', 'gravel', 'grass', 'chipped', 'rust', 'fabric'}
 
 # How much of the stains of the picture is left.
-STRENGTH = {'coating': .34, 'terrazzo': .8, 'black_glass': .3, 'paper': .3, 'cast': .8, 'chipped': .8, 'paving': .7}
+STRENGTH = {'coating': .34, 'terrazzo': .8, 'black_glass': .3, 'paper': .3, 'cast': .8, 'chipped': .8, 'paving': .7, 'vinyl': .5}
 
 RAW, FACADE, ACCENT, INTERIOR, TILES, BOARDS, CEILING, ROOF, PANE, METAL, CRATE = range(11)
 # How the outer walls are put together: large panels, plain render with bands,

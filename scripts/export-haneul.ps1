@@ -1,16 +1,19 @@
 # Makes everything in art/haneul again, from the scripts to the files the
-# game reads. About five minutes; -Only takes the names of a few props.
+# game reads. The maps of each prop are baked on the way (Cycles and maps.py),
+# so allow some fifteen minutes; -Only takes the names of a few props.
 #   .\scripts\export-haneul.ps1                 models, ground, city and layout
 #   .\scripts\export-haneul.ps1 -Only bench,tank
 #   .\scripts\export-haneul.ps1 -Textures D:\cc0   cooks the materials too
+#   .\scripts\export-haneul.ps1 -Materials        only the layers made here, before the props
 #   .\scripts\export-haneul.ps1 -Blend            build\Haneul.blend, by collections
 # docs\haneul\LICENCIAS.md says where the textures come from.
-param([string[]]$Only = @(), [string]$Textures, [switch]$Blend, [switch]$LayoutOnly,
+param([string[]]$Only = @(), [string]$Textures, [switch]$Materials, [switch]$Blend, [switch]$LayoutOnly,
       [string]$Blender = "$env:LOCALAPPDATA\LastBullet\tools\blender-4.5.9-windows-x64\blender.exe",
       [string]$Python = 'python', [int]$Jobs = 7)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $env:PYTHONIOENCODING = 'utf-8'
+$env:LB_PYTHON = (Get-Command $Python).Source   # build.py finishes the maps with it: Blender's own has no PIL
 Push-Location $root
 try {
     $names = [regex]::Matches((Get-Content -Raw tools\haneul\catalogue.py), "(?m)^    '(\w+)': dict") | ForEach-Object { $_.Groups[1].Value }
@@ -27,6 +30,13 @@ try {
         if ($LASTEXITCODE) { throw 'textures.py failed' }
         & $Python tools\haneul\pictures.py $Textures
         if ($LASTEXITCODE) { throw 'pictures.py failed' }
+    }
+    if ($Textures -or $Materials) {
+        # The layers drawn here, the marks of use, and the table that names them all.
+        foreach ($step in 'procedural.py', 'marks.py', 'materials.py') {
+            & $Python "tools\haneul\$step"
+            if ($LASTEXITCODE) { throw "$step failed" }
+        }
     }
     if (!$LayoutOnly) {
         # The props, shared out among several copies of Blender.

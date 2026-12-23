@@ -1,1 +1,1 @@
-{"name": "seats", "levels": 3, "zone": "Interiores", "triangles": [17212, 6968, 1461], "vertices": [15944, 8756, 2132], "textures": [1024, 512, 0], "lamps": [], "low": [-1.102, 0.0, -0.475], "high": [1.102, 0.809, 0.475], "materials": ["aluminium", "lacquer", "plastic", "rubber", "vinyl"]}
+{"name": "seats", "levels": 3, "zone": "Interiores", "triangles": [17813, 7301, 1524], "vertices": [15873, 8876, 2212], "textures": [1024, 512, 0], "lamps": [], "low": [-1.102, 0.0, -0.475], "high": [1.102, 0.809, 0.475], "materials": ["aluminium", "lacquer", "plastic", "rubber", "vinyl"]}

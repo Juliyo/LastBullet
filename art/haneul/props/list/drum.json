@@ -1,1 +1,1 @@
-{"name": "drum", "levels": 3, "zone": "Interiores", "triangles": [3580, 1831, 737], "vertices": [3401, 1908, 662], "textures": [1024, 512, 0], "lamps": [], "low": [-0.296, 0.0, -0.296], "high": [0.296, 0.88, 0.296], "materials": ["galvanised", "lacquer", "paper", "plates"]}
+{"name": "drum", "levels": 3, "zone": "Interiores", "triangles": [3593, 1833, 740], "vertices": [3398, 1908, 662], "textures": [1024, 512, 0], "lamps": [], "low": [-0.296, 0.0, -0.296], "high": [0.296, 0.88, 0.296], "materials": ["galvanised", "lacquer", "paper", "plates"]}

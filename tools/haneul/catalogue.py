@@ -1,5 +1,7 @@
 """Every prop of Haneul: how it is made, where it belongs."""
+import plants
 import roof
+import heist
 import street
 import indoor
 import works
@@ -38,7 +40,7 @@ PROPS = {
     'hedge': dict(make=street.hedge, zone='Exterior'),
     'grasses': dict(make=street.grasses, zone='Exterior'),
     'meadow': dict(make=street.meadow, zone='Exterior'),
-    'monstera': dict(make=street.monstera, zone='Exterior'),
+    'monstera': dict(make=plants.monstera, zone='Exterior'),
     'planter': dict(make=street.planter, zone='Exterior'),
     'planter_box': dict(make=street.planter_box, zone='Exterior'),
     'planter_low': dict(make=street.planter_low, zone='Exterior'),
@@ -82,7 +84,6 @@ PROPS = {
     'paint_works': dict(make=street.paint_works, zone='Exterior', ground=False, levels=1),
     'paint_ring': dict(make=street.paint_ring, zone='Exterior', ground=False, levels=1),
     'paint_cross': dict(make=street.paint_cross, zone='Exterior', ground=False, levels=1),
-    'stain': dict(make=street.stain, zone='Exterior', ground=False, levels=1),
     'vending': dict(make=street.vending, zone='Exterior'),
     'fence_wood': dict(make=street.fence_wood, zone='Exterior'),
     'lantern': dict(make=street.lantern, zone='Exterior', ground=False),
@@ -187,3 +188,5 @@ SISTERS = {
 for name, (first, make) in SISTERS.items():
     PROPS[name] = dict(PROPS[first], make=make)
 
+# What the match is played with: the game itself puts them where they go.
+PROPS.update(heist.PROPS)

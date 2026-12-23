@@ -1,1 +1,1 @@
-{"name": "shrub", "levels": 3, "zone": "Exterior", "triangles": [6977, 2144, 461], "vertices": [12298, 3979, 925], "textures": [1024, 512, 0], "lamps": [], "low": [-0.533, -0.003, -0.564], "high": [0.523, 0.962, 0.475], "materials": ["bark", "oval"]}
+{"name": "shrub", "levels": 3, "zone": "Exterior", "triangles": [7495, 2202, 464], "vertices": [12700, 4035, 928], "textures": [1024, 512, 0], "lamps": [], "low": [-0.533, -0.003, -0.564], "high": [0.523, 0.962, 0.475], "materials": ["bark", "oval"]}

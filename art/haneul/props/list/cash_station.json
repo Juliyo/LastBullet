@@ -1,0 +1,1 @@
+{"name": "cash_station", "levels": 3, "zone": "Atraco", "triangles": [4771, 2726, 1134], "vertices": [6652, 4687, 1938], "textures": [1024, 512, 0], "lamps": [], "low": [-0.508, 0.0, -0.368], "high": [0.508, 2.011, 0.376], "materials": ["chrome", "galvanised", "gloss", "lacquer", "plastic", "rubber", "steel"]}

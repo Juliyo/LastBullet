@@ -16,6 +16,7 @@ import bpy
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kit
 import catalogue
+import heist
 
 OUT = kit.ROOT/'art'/'haneul'/'props'
 
@@ -46,6 +47,8 @@ def main():
                 break
             v, t, own = p.finish(entry.get('ground', True))
             kit.write_glb(OUT/f'{name}{level or ""}.glb', v, t, own)
+            if level == 0 and entry.get('zone') == 'Atraco':
+                heist.for_distrito(name, v, t)
             info.setdefault('textures', []).append(p.mapped)
             info['triangles'].append(len(t)//3)
             info['vertices'].append(len(v))

@@ -1,1 +1,1 @@
-{"name": "sofa", "levels": 3, "zone": "Interiores", "triangles": [10515, 2811, 526], "vertices": [8092, 2748, 655], "textures": [1024, 512, 0], "lamps": [], "low": [-1.1, -0.002, -0.465], "high": [1.121, 0.828, 0.464], "materials": ["lacquer", "weave"]}
+{"name": "sofa", "levels": 3, "zone": "Interiores", "triangles": [11025, 3038, 532], "vertices": [8284, 2864, 662], "textures": [1024, 512, 0], "lamps": [], "low": [-1.1, -0.002, -0.465], "high": [1.121, 0.828, 0.464], "materials": ["lacquer", "weave"]}

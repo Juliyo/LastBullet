@@ -66,10 +66,19 @@ class Props
     ModelLibrary &models;
     std::vector<Model> kinds;
     std::vector<Copy> copies;
+    // The copies that hang from each building, and for how many more frames
+    // they are looked at after the last thing that moved in it.
+    struct Site
+    {
+        std::vector<int> copies;
+        uint32_t stamp = 0;
+        int awake = 0;
+    };
+    std::vector<Site> sites;
     const MapData *map = nullptr;
     const Structure *structure = nullptr;
     uint64_t changes = ~uint64_t(0);
-    bool falling = false, staged = false;
+    bool staged = false;
     unsigned buffer = 0;
     size_t room = 0;
     int count = 0;

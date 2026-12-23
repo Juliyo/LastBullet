@@ -21,6 +21,10 @@ class NavGraph
     {
         return nodes[size_t(n)].position;
     }
+    bool standing(int n) const // there is still a floor under it
+    {
+        return !ruins || nodes[size_t(n)].standing;
+    }
     // Closest node the agent can walk to in a straight line.
     int closestNode(const PhysicsWorld &physics, Vec3 at) const;
     // A* over node indices. Uses a zero heuristic on maps with shortcuts.
@@ -117,6 +121,10 @@ class PathPlanner
     std::optional<Path> random(Vec3 from, Random &rng) const;
     // A waypoint around a place, to keep moving while guarding it.
     std::optional<Path> around(Vec3 from, Vec3 centre, float radius, Random &rng) const;
+    // Cut off on a remnant: a place within a jump with somewhere to go from
+    // it. They are tried a few at a time, from the nearest on.
+    bool cut(Vec3 from) const; // hardly anywhere can be reached from here
+    std::optional<Vec3> landing(Vec3 from, int skip) const;
     // Walking distance from a position to a waypoint.
     float cost(Vec3 from, int node) const;
 

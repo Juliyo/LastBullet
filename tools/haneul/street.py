@@ -177,20 +177,6 @@ def meadow(p):
         p.leaves(spots, 'flowers', 6, 'f4f1ea')
 
 
-def monstera(p, at=(0, 0, 0), h=1.1, n=15):
-    """Large leaves on long stems: what survives indoors."""
-    at = Vector(at)
-    spots = []
-    for i in range(n if p.detail < 2 else n*2//3):
-        a, lean = i*2.4, .25+.75*i/n
-        tip = at+Vector((math.cos(a)*lean*h*.42, h*(.98-.45*lean), math.sin(a)*lean*h*.42))
-        if p.detail < 2:
-            p.pipe([at+Vector((math.cos(a)*.03, 0, math.sin(a)*.03)), at.lerp(tip, .55)+Y*h*.12, tip], .008, 'plastic', '5d7a45', 6, .2)
-        out = Vector((math.cos(a), -.35, math.sin(a))).normalized()
-        spots.append((tip-out*.05, out, out.cross(Y).normalized(), .34*h*p.random.uniform(.8, 1.1), (Y+out*.3).normalized()))
-    p.leaves(spots, 'oval', 6, 'a2aa8c')
-
-
 # ---------------------------------------------------------------- its vessels --
 def soil(p, at, size):
     p.box(at, size, 'gravel', '4a3d32', 0)
@@ -664,7 +650,6 @@ def paint_info(p): paint(p, 'paint_word0', 1.8, 1.8)
 def paint_works(p): paint(p, 'paint_word3', 1.8, 1.8)
 def paint_ring(p): paint(p, 'paint_ring', 2.2, 2.2)
 def paint_cross(p): paint(p, 'paint_cross', 4.8, 2.4)
-def stain(p): paint(p, 'stain', 2.2, 1.1)
 
 
 def vending(p):

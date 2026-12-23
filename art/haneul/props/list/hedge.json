@@ -1,1 +1,1 @@
-{"name": "hedge", "levels": 3, "zone": "Exterior", "triangles": [13311, 3568, 720], "vertices": [25436, 6532, 1200], "textures": [1024, 512, 0], "lamps": [], "low": [-0.66, -0.029, -0.284], "high": [0.661, 0.687, 0.286], "materials": ["bark", "fabric", "oval"]}
+{"name": "hedge", "levels": 3, "zone": "Exterior", "triangles": [13952, 3601, 720], "vertices": [26359, 6571, 1200], "textures": [1024, 512, 0], "lamps": [], "low": [-0.66, -0.029, -0.284], "high": [0.661, 0.687, 0.286], "materials": ["bark", "fabric", "oval"]}

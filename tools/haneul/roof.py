@@ -126,7 +126,7 @@ def chiller(p):
                 section(p, q(a, -.76, 0), q(a, .76, 0), 'C', .05, .085, .003, 'galvanised', zinc, X*-a)
             for y in (-.75, .75):
                 p.box(q(0, y, 0), (1.27, .035, .085), 'galvanised', zinc, .002, r)
-            n = steps(p, 6, 4, 0)
+            n = steps(p, 4, 3, 0)
             for k in range(n):                    # the bends of its tubes
                 y = .66-k*1.32/max(1, n-1)
                 p.pipe([q(.655, y+.028, .012), q(.695, y+.028, .012), q(.695, y-.028, .012), q(.655, y-.028, .012)], .0075, 'steel', copper, bend=.03)
@@ -141,7 +141,7 @@ def chiller(p):
         panel(p, (x, top+.055, 0), (1.394, d-.004), .004, 'lacquer', AMBER, [(0, 0, .60)], turn(x=-90))
         throat(p, (x, top+.17, 0), Y, .575, .20, 'galvanised', 'aeb4b7', .035)
         p.lathe((x, top+.055, 0), Y, [(0, .635), (.010, .635), (.012, .600), (.012, .582)], 'galvanised', 'aeb4b7', caps=False)
-        fan(p, (x, top+.07, 0), Y, .555, 7, 'lacquer', 'c5cac9', .20, (42, 20), .80, .45, x)
+        fan(p, (x, top+.07, 0), Y, .555, 7, 'lacquer', 'c5cac9', .20, (28, 14), .80, .45, x)
         p.cyl((x, top-.10, 0), Y, .10, .20, 'lacquer', '3a4043', bevel=.012)
         for k in range(steps(p, 14, 0)):
             a = k*TAU/14
@@ -149,7 +149,7 @@ def chiller(p):
         for a in (0, 1, 2):
             v = Vector((math.cos(a*TAU/3+.5), 0, math.sin(a*TAU/3+.5)))
             p.beam(Vector((x, top-.05, 0))+v*.09, Vector((x, top-.05, 0))+v*.60, .035, .012, 'galvanised', zinc, .001)
-        guard(p, (x, top+.178, 0), Y, .595, 9, 6, .0026, .035, 'lacquer', '2b3033', .14)
+        guard(p, (x, top+.178, 0), Y, .595, 7, 5, .0030, .035, 'lacquer', '2b3033', .14)
         for a in range(8):
             v = Vector((math.cos(a*TAU/8+.4), 0, math.sin(a*TAU/8+.4)))
             p.bolts([Vector((x, top+.068, 0))+v*.618], Y, .006)

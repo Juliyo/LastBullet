@@ -686,7 +686,13 @@ void Application::renderProving()
     {
         roof.push_back({1.5f + .8f * float(roof.size()), p});
     }
-    std::vector<Act> hall3;
+    std::vector<Act> hall3, span;
+    // The covered bridge: a charge only opens a hole; three across cut both trusses.
+    span.push_back({1.5f, {38.75f, .3f, 106}});
+    for (float x : {34.75f, 38.75f, 42.75f})
+    {
+        span.push_back({4.f + .1f * float(span.size()), {x, .3f, 119}});
+    }
     for (Vec3 p : {Vec3{18.75f, 3, 169.25f}, Vec3{-5.5f, 3, 169.25f}, Vec3{18.75f, 3, 190}, Vec3{-5.5f, 3, 190}})
     {
         hall3.push_back({1.5f + 1.f * float(hall3.size()), p + Vec3{1.6f, 0, 0}});
@@ -703,6 +709,7 @@ void Application::renderProving()
         {"planta", 7, {-66, 13.5f, -183}, {-62, 13.5f, -191}, {-35, 11, -194}, false, {}},
         {"taller", 7, {-2, 4, 174}, {14, 5, 176}, {42, 11, 183}, false, {}},
         {"nave", 20, {38, 4, 206}, {35, 5, 203}, {8, 10, 176}, false, hall3},
+        {"puente", 14, {96, 10, 122}, {90, 7, 118}, {38, -2, 112}, false, span},
         {"exterior", 22, {78, 50, 246}, {70, 44, 238}, {8, 12, 178}, false, hall3},
     };
     const bool above = map->arena == Arena::Haneul, away = map->arena != Arena::Proving;

@@ -391,61 +391,7 @@ save('Skyline')
 
 
 # ----------------------------------------------------------- moving pieces --
-# Vault. On the floor, its door towards +Z.
-box(Y*1.35, (2.46, 2.7, 2.46), STEEL, .08)
-for y in (.16, 2.54):
-    box(Y*y, (2.6, .32, 2.6), INK, .05)
-for x in SIDES:
-    for z in SIDES:
-        box((x*1.18, 1.35, z*1.18), (.26, 2.7, .26), GOLD_METAL, .03)
-    box((x*1.25, 1.35, 0), (.06, 1.3, 1.5), INK, 0)
-    for i in range(3):
-        box((x*1.28, .95+i*.4, 0), (.04, .12, 1.2), GOLD, 0)
-front = Vector((0, 1.38, 1.22))
-cyl(front, Z, .98, .16, GUNMETAL, .03, 32)
-cyl(front+Z*.07, Z, .84, .12, CHROME, .03, 32)
-loop(front+Z*.12, Z, .9, .035, GOLD, 32)
-for i in range(8):
-    q = Matrix.Rotation(i*pi/4, 3, 'Z')
-    box(front+q @ X*.68+Z*.13, (.2, .11, .07), GOLD_METAL, 0, q)
-for i in range(3):
-    q = Matrix.Rotation(i*pi/3, 3, 'Z')
-    box(front+Z*.17, (.95, .08, .07), GOLD_METAL, 0, q)
-cyl(front+Z*.2, Z, .17, .1, INK, .02, 20)
-for x in SIDES:
-    box((x*.95, 2.1, 1.25), (.34, .2, .06), HOT, 0)
-save('Vault')
-
-# Cash station. Back against the wall, screen towards +Z.
-box(Y*1.45, (2.1, 2.9, 1.3), INK, .06)
-box(Y*.2, (2.2, .4, 1.4), STEEL, .04)
-box(Y*2.75, (2.2, .3, 1.4), STEEL, .04)
-for x in SIDES:
-    box((x*1.02, 1.45, 0), (.16, 2.7, 1.36), CHROME, .03)
-    box((x*1.06, 1.45, .5), (.08, 2.2, .1), ICE, 0)
-box((0, 2.05, .66), (1.5, .86, .06), finish('0e3c4c', 6), 0)
-for i, w in enumerate((1.2, .7, 1.0)):
-    box((-.66+w*.5, 2.3-i*.22, .70), (w, .09, .02), ICE if i else GOLD, 0)
-box((0, 1.28, .7), (1.5, .2, .34), CHROME, .03)
-box((0, .86, .67), (1.2, .5, .08), BLACK, 0)
-box((0, .86, .70), (1.0, .07, .06), GOLD, 0)
-box((0, .5, .68), (1.5, .1, .04), STRIPE, 0)
-save('Station')
-
-# The loot: an armoured case. Origin at its centre.
-box((0, 0, 0), (.84, .62, .66), STEEL, .05)
-for x in SIDES:
-    for z in SIDES:
-        box((x*.36, 0, z*.28), (.16, .70, .16), GOLD_METAL, .02)
-    box((x*.43, 0, 0), (.04, .3, .34), GOLD, 0)
-for z in SIDES:
-    box((0, .02, z*.34), (.42, .34, .05), INK, 0)
-    box((0, .02, z*.37), (.30, .22, .03), GOLD, 0)
-    box((0, .02, z*.39), (.07, .30, .02), INK, 0)
-for y in SIDES:
-    box((0, y*.33, 0), (.60, .05, .42), GOLD, 0)
-beam((-.2, .42, 0), (.2, .42, 0), .07, .07, CHROME, 0)
-save('Cashbox')
+# The vaults, the stations, the box and the statuettes: tools/haneul/heist.py.
 
 # -------------------------------------------------------------------- trees --
 # The trees of the planters, standing on the planter's top at the origin.
@@ -484,22 +430,6 @@ for kind, (body, mark) in enumerate(((finish('c4322a'), GOLD), (finish('e07a1c')
             for k in range(3):
                 box(q @ (X*((k-1)*.09)+Z*.49)+Y*(.44+(.02 if k == 1 else -.02)), (.05, .2 if k == 1 else .13, .02), mark, 0, q)
     save(f'Barrel{kind}')
-
-# --------------------------------------------------------- figures, trophies --
-# What is left of a pilot: a helmet on a base, all in the squad's colour, so that
-# whose it is reads from across the map.
-for s in range(3):
-    cyl((0, .10, 0), Y, .56, .20, PAINT[s], .03, 28)
-    cyl((0, .22, 0), Y, .50, .06, NEON[s], 0, 28)
-    cyl((0, .30, 0), Y, .42, .12, PAINT[s], .02, 28)
-    rings((0, .34, 0), Y, [(0, .16), (.12, .13), (.22, .20), (.34, .34), (.42, .38)], PAINT[s], 24)
-    box((0, .84, -.02), (.92, .26, .46), PAINT[s], .08)
-    for x in SIDES:
-        rings((x*.46, .80, 0), X*x, [(-.02, .20), (.10, .19), (.18, .10)], NEON[s], 16)
-    rings((0, 1.0, 0), Y, [(-.06, .2), (.06, .31), (.22, .36), (.38, .33), (.50, .22), (.56, .08)], PAINT[s], 24)
-    rings((0, 1.18, .10), Y, [(-.11, .24), (0, .30), (.13, .28)], NEON[s], 24)
-    box((0, 1.50, -.04), (.07, .12, .5), NEON[s], .02)
-    save(f'Figure{s}')
 
 # ------------------------------------------------------------------ gadgets --
 rings((0, 0, 0), Y, [(0, 1.62), (.10, 1.58), (.18, 1.46), (.19, 1.3)], GUNMETAL, 32)

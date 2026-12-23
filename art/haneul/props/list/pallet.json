@@ -1,1 +1,1 @@
-{"name": "pallet", "levels": 3, "zone": "Interiores", "triangles": [2817, 943, 243], "vertices": [3795, 1732, 489], "textures": [1024, 512, 0], "lamps": [], "low": [-0.602, 0.0, -0.4], "high": [0.601, 0.154, 0.4], "materials": ["boards", "steel"]}
+{"name": "pallet", "levels": 3, "zone": "Interiores", "triangles": [2964, 949, 245], "vertices": [3840, 1739, 491], "textures": [1024, 512, 0], "lamps": [], "low": [-0.602, 0.0, -0.4], "high": [0.601, 0.154, 0.4], "materials": ["boards", "steel"]}

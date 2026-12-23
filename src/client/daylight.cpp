@@ -505,7 +505,7 @@ void DayScene::loadPictures()
     {
         worn.push_back({s.at("rough"), s.at("metal")});
         hands.push_back(std::async(std::launch::async, [stem = folder / ("pic_" + std::string(s.at("name")))] {
-            const Plane c = read(stem.string() + ".png", 4);
+            const Plane c = read(stem.string() + ".png", 4, 2048);
             Plane n{c.size, 2, std::vector<uint8_t>(size_t(c.size * c.size * 2), uint8_t(128))};
             if (std::filesystem::exists(stem.string() + "_n.jpg"))
             {
@@ -535,11 +535,11 @@ void DayScene::loadPictures()
         const auto [c, n] = hands[size_t(l)].get();
         if (!l)
         {
-            pictures = arrayOf(gl, gl33::Bc3Srgb, 1024, count, int(c.size()), gl33::ClampToEdge);
-            pictureRelief = arrayOf(gl, gl33::Bc5, 1024, count, int(n.size()), gl33::ClampToEdge);
+            pictures = arrayOf(gl, gl33::Bc3Srgb, 2048, count, int(c.size()), gl33::ClampToEdge);
+            pictureRelief = arrayOf(gl, gl33::Bc5, 2048, count, int(n.size()), gl33::ClampToEdge);
         }
-        fill(gl, pictures, gl33::Bc3Srgb, 1024, l, c);
-        fill(gl, pictureRelief, gl33::Bc5, 1024, l, n);
+        fill(gl, pictures, gl33::Bc3Srgb, 2048, l, c);
+        fill(gl, pictureRelief, gl33::Bc5, 2048, l, n);
     }
     gl.bindTexture(gl33::Texture2DArray, 0);
 }

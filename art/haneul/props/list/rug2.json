@@ -1,1 +1,1 @@
-{"name": "rug2", "levels": 3, "zone": "Interiores", "triangles": [10999, 2170, 72], "vertices": [10565, 2671, 98], "textures": [1024, 512, 0], "lamps": [], "low": [-1.356, 0.0, -0.9], "high": [1.356, 0.021, 0.9], "materials": ["weave"]}
+{"name": "rug2", "levels": 3, "zone": "Interiores", "triangles": [11061, 2198, 72], "vertices": [10625, 2701, 98], "textures": [1024, 512, 0], "lamps": [], "low": [-1.356, 0.0, -0.9], "high": [1.356, 0.021, 0.9], "materials": ["weave"]}

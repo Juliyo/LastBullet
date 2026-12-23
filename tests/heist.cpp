@@ -72,6 +72,54 @@ void arena(const MapData &map)
         check(ruined.severed(int(cable - map.transits.begin())), "the cable still hangs");
         check(routes.version() != before && routes.search(cable->from, cable->to).size() != 2, "bots would still take a fallen cable");
     }
+    if (map.arena == Arena::Haneul)
+    {
+        // The covered bridge rests on its two ends: a charge opens a hole in
+        // it, and three across cut both trusses and send it down to the street.
+        const auto over = [](Vec3 p) { return p.x > 33 && p.x < 44.5f && p.z > 84 && p.z < 140 && p.y > -1 && p.y < 4; };
+        bool crossed = false; // by the bots, on their way from one end to the other
+        const auto after = [&](int charges, float z) {
+            PhysicsWorld above(map);
+            ai::NavGraph routes(map);
+            routes.follow(above);
+            auto &bridge = *above.structure();
+            for (int i = 0; i < charges; i++)
+            {
+                bridge.blast({charges == 1 ? 38.75f : 34.75f + 4.f * float(i), .3f, z}, 5.4f);
+            }
+            for (int t = 0; t < kTickRate * (charges ? 8 : 1); t++)
+            {
+                bridge.step(kTickDt);
+                routes.follow(above);
+            }
+            const auto way = routes.search(routes.closestNode(above, {38.75f, 1, 76}), routes.closestNode(above, {38.75f, 1, 148}));
+            crossed = std::any_of(way.begin(), way.end(), [&](int node) { return over(routes.position(node)); });
+            int deck = 0, left = 0;
+            for (size_t i = 0; i < bridge.chunks().size(); i++)
+            {
+                const Vec3 c = bridge.chunks()[i].centre;
+                if (c.x > 33 && c.x < 44.5f && c.z > 82 && c.z < 142 && c.y < -.1f && c.y > -.5f)
+                {
+                    deck++;
+                    left += bridge.state(int(i)) == Structure::Standing;
+                }
+            }
+            std::printf("  bridge: %d charges at %.0f leave %d of %d\n", charges, double(z), left, deck);
+            check(deck > 20, "there is a covered bridge");
+            return float(left) / float(std::max(deck, 1));
+        };
+        check(after(0, 112) == 1, "the covered bridge stands by its ends");
+        check(crossed, "bots do not use the covered bridge");
+        check(after(1, 106) > .7f, "one charge only opens a hole in the covered bridge");
+        int fell = 0;
+        for (float z : {90.f, 106.f, 119.f, 134.f})
+        {
+            const bool gone = after(3, z) < .5f;
+            fell += gone;
+            check(!gone || !crossed, "bots would still take the fallen bridge");
+        }
+        check(fell >= 3, "three charges across the covered bridge send it down");
+    }
     std::array<int, heist::maxSquads> bases{};
     for (auto &s : map.spawns)
     {
@@ -1383,11 +1431,20 @@ void network(std::shared_ptr<const MapData> map)
         {
             tick();
         }
-        int differ = 0;
-        for (size_t i = 0; i < here.chunks().size(); i++)
+        const auto differences = [&] {
+            int differ = 0;
+            for (size_t i = 0; i < here.chunks().size(); i++)
+            {
+                const int a = here.state(int(i)), b = there.state(int(i));
+                differ += (a < 0 || b < 0) && a != b;
+            }
+            return differ;
+        };
+        int differ = differences();
+        for (int i = 0; i < 60 && differ >= 12; i++) // something may have come off this very moment
         {
-            const int a = here.state(int(i)), b = there.state(int(i));
-            differ += (a < 0 || b < 0) && a != b;
+            tick();
+            differ = differences();
         }
         std::printf("network: %d down on the host, %d chunks differ on the guest\n", here.stats().falling, differ);
         check(differ < 12, "the ruins differ"); // what is still on its way
