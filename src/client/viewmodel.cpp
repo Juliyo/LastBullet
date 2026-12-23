@@ -151,6 +151,10 @@ std::optional<GunMoves> loadMoves(const std::filesystem::path &file)
         out.cycleTime = j.value("cycleTime", out.cycleTime);
         out.holdsOpen = j.value("holdsOpen", out.holdsOpen);
         out.aimAhead = j.value("aimAhead", out.aimAhead);
+        if (j.contains("further"))
+        {
+            out.further = vec3(j["further"]);
+        }
         if (j.contains("fit"))
         {
             const auto &f = j["fit"];
@@ -521,7 +525,7 @@ ViewPose ViewModel::update(const ViewInput &in, const GunMoves &moves)
     ViewPose out;
     out.scale = fit.scale * 1.3f;
     out.hand = moves.hand;
-    const Vec3 rest{-fit.hip.x, fit.hip.y, fit.hip.z};
+    const Vec3 rest = Vec3{-fit.hip.x, fit.hip.y, fit.hip.z} + moves.further;
     const Vec3 aimed{-fit.sight.x * out.scale, -fit.sight.y * out.scale, std::min(fit.sight.z, fit.hip.z) + moves.aimAhead};
     Vec3 at = lerp(rest, aimed, in.aim);
     const float walk = stride * soft * (1 - .55f * run), foot = .5f - .5f * std::cos(2 * phase), swing = std::sin(phase);

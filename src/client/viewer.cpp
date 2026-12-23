@@ -154,9 +154,13 @@ struct Hold
 {
     Build build;
     bool secondary;
+    int weapon = -1; // out of the classic modes, that no class carries
+    bool beam = false;
 };
 constexpr Hold kHolds[] = {{Build::Light, false},  {Build::Light, true},  {Build::Medium, false},
-                           {Build::Medium, true}, {Build::Heavy, false}, {Build::Heavy, true}};
+                           {Build::Medium, true}, {Build::Heavy, false}, {Build::Heavy, true},
+                           {Build::Medium, true, int(Weapon::Pistol)}, {Build::Medium, false, int(Weapon::Assault)},
+                           {Build::Medium, false, -1, true}};
 
 // A straight, level stretch that starts in the sun or in the shade: an open
 // one to move about in, or the longest there is, to look from afar.
@@ -266,13 +270,18 @@ void Application::runViewer()
     auto reset = [&]() {
         const Place &p = places[size_t(place)];
         equipPilot(f, kHolds[hold].build, kHolds[hold].secondary);
+        if (kHolds[hold].weapon >= 0)
+        {
+            f.arsenal.loadout(Weapon(kHolds[hold].weapon));
+            f.arsenal.switching = 0;
+        }
         f.motor = {};
         f.motor.grounded = true;
         f.motor.position = start = p.at;
         floor = p.at.y;
         f.yaw = yaw = yawTowards(p.ahead);
         f.pitch = pitch = 0;
-        f.gear = Gear::Weapon;
+        f.gear = kHolds[hold].beam ? Gear::Beam : Gear::Weapon;
         f.task = Task::None;
         f.aiming = false;
         f.squad = uint8_t(skin % std::max(1, squadCount(map->arena)));

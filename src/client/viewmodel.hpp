@@ -80,6 +80,7 @@ struct GunMoves
     Vec3 muzzle{0, .1f, .6f};
     std::optional<Vec3> port; // empty cases fly out of here
     bool holdsOpen = true;    // the bolt stays back on an empty magazine
+    Vec3 further;             // from where its table holds it at the hip: left, up, ahead
     float aimAhead = 0;       // held further from the eye when aiming
     std::optional<Vec3> size; // scale and optical centre (left, up) when its model is not the one others see
     WeaponFit fitted(WeaponFit fit) const;
