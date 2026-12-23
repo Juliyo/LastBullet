@@ -85,8 +85,8 @@
    "legibilidad": 8,
    "luz": 8
   },
-  "triangulos_final": 27963,
-  "texturas_final": 2048,
+  "triangulos": 27963,
+  "texturas": 2048,
   "nota": "recarga con golpe al retén"
  },
  "fusil": {
@@ -132,8 +132,8 @@
    "legibilidad": 8,
    "luz": 8
   },
-  "triangulos_final": 26477,
-  "texturas_final": 2048,
+  "triangulos": 26477,
+  "texturas": 2048,
   "nota": "cerrojo manual tras cada disparo"
  },
  "escopeta": {
@@ -162,8 +162,8 @@
    "legibilidad": 8,
    "luz": 8
   },
-  "triangulos_final": 21990,
-  "texturas_final": 2048,
+  "triangulos": 21990,
+  "texturas": 2048,
   "nota": "palanca tras cada disparo y cartuchos de tres en tres"
  },
  "ametralladora": {
