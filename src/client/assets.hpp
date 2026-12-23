@@ -76,7 +76,9 @@ struct StaticModel
         Outfit,
         Alameda,
         Building,
-        Fitted // made for the shader of Haneul
+        Fitted, // made for the shader of Haneul
+        Hero,   // the pilots' own: occlusion, roughness, metal and what each part is
+        HeroSkin // the same, on bones
     };
     Surface surface = Surface::Actor;
 };

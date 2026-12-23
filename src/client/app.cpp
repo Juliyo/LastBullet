@@ -282,6 +282,10 @@ void Application::latchInput(bool active)
     zipLatch |= IsKeyPressed(KEY_E);
     zipReach = IsKeyPressed(KEY_E) ? .4f : IsKeyDown(KEY_E) ? std::max(0.f, zipReach - GetFrameTime()) : 0.f;
     reloadLatch |= IsKeyPressed(KEY_R);
+    if (IsKeyPressed(KEY_F))
+    {
+        renderer->inspect();
+    }
     const auto &s=session->state();
     int slot=session->localSlot();
     const bool heist=s.match.mode==GameMode::Heist;
@@ -670,6 +674,10 @@ void Application::present(const GameEvent &e)
         Vec3 fwd = forwardFrom(f->yaw, f->pitch), right = rightFrom(f->yaw), upv = right.cross(fwd);
         bool local = e.actor == me;
         Vec3 muzzle = local ? e.a + fwd * .75f + right * .17f - upv * .16f : e.a + fwd * .9f + right * .3f - upv * .4f;
+        if (const auto tip = local && !spectator ? renderer->muzzle() : std::nullopt)
+        {
+            muzzle = e.a + *tip;
+        }
         effects->muzzle(muzzle, fwd, w == Weapon::Rocket || w == Weapon::Sniper);
         if (w == Weapon::Shotgun)
         {
@@ -714,7 +722,7 @@ void Application::present(const GameEvent &e)
         audio->play(shootCue(w), e.a, local ? .7f : 1.f);
         if (local)
         {
-            renderer->kick(w == Weapon::Assault || w == Weapon::Machine || w == Weapon::Smg ? .35f : w == Weapon::Carbine ? .45f : 1.f);
+            renderer->kick(w == Weapon::Assault || w == Weapon::Machine || w == Weapon::Smg ? .35f : w == Weapon::Carbine ? .45f : 1.f, w);
             viewKick += spec(w).recoil;
             if (w == Weapon::Rocket || w == Weapon::Shotgun)
             {
@@ -1671,6 +1679,21 @@ int Application::run()
                         watchGraph = std::make_unique<ai::NavGraph>(session->map());
                         watchPilot = std::make_unique<ai::Bot>(session->localSlot(), ai::Difficulty::Hard,
                                                                *watchGraph, 77);
+                    }
+                    // LASTBULLET_HOLD: the same weapon all along, to compare runs.
+                    static const char *held = std::getenv("LASTBULLET_HOLD");
+                    if (auto *host = watchPilot && held && heistArena(map->arena) ? dynamic_cast<HostSession *>(session.get()) : nullptr)
+                    {
+                        auto &f = host->simulation().state().fighters[size_t(session->localSlot())];
+                        const int wanted = std::clamp(std::atoi(held), 0, 5);
+                        const auto &b = spec(Build(wanted / 2));
+                        const Weapon arm = wanted % 2 ? b.secondary : b.primary;
+                        if (f.alive() && (f.build != Build(wanted / 2) || f.arsenal.current != arm))
+                        {
+                            f.build = f.wanted = Build(wanted / 2);
+                            f.arm = uint8_t(wanted % 2);
+                            f.arsenal.loadout(arm);
+                        }
                     }
                     while (accumulator >= kTickDt && steps < 5)
                     {

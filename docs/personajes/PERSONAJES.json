@@ -1,7 +1,7 @@
 {
  "brazos_fp": {
   "vista": "primera persona",
-  "estado": "pendiente",
+  "estado": "terminado",
   "inicial": {
    "malla": 4,
    "texturas": 3,
@@ -14,11 +14,24 @@
   },
   "triangulos_inicial": 10572,
   "texturas_inicial": "1024",
-  "nota_inicial": "siete poses rígidas del mismo guante; sin dedos ni antebrazo articulados; en reposo casi no se ven"
+  "nota_inicial": "siete poses rígidas del mismo guante; sin dedos ni antebrazo articulados; en reposo casi no se ven",
+  "final": {
+   "malla": 8,
+   "texturas": 8,
+   "materiales": 9,
+   "deformacion": 8,
+   "animaciones": 8,
+   "transiciones": 8,
+   "legibilidad": 8,
+   "luz": 9
+  },
+  "triangulos": 20140,
+  "texturas": 2048,
+  "nota": "tres guantes por clase con trama, pespuntes y ante visibles de cerca; dedos cerrados contra el arma; queda alguna arista de punto donde se juntan dos dedos"
  },
  "carabina": {
   "vista": "primera persona",
-  "estado": "pendiente",
+  "estado": "terminado",
   "inicial": {
    "malla": 6,
    "texturas": 5,
@@ -31,7 +44,20 @@
   },
   "triangulos_inicial": 19733,
   "texturas_inicial": "512-1024",
-  "nota_inicial": "el cargador nunca se ve salir; gatillo y cerrojo quietos"
+  "nota_inicial": "el cargador nunca se ve salir; gatillo y cerrojo quietos",
+  "final": {
+   "malla": 8,
+   "texturas": 8,
+   "materiales": 8,
+   "deformacion": 8,
+   "animaciones": 8,
+   "transiciones": 8,
+   "legibilidad": 8,
+   "luz": 9
+  },
+  "triangulos": 29853,
+  "texturas": 2048,
+  "nota": "cargador, cerrojo, palanca, gatillo y casquillos se mueven; dos recargas, inspección y cambio; el cargador nuevo entra en cuadro solo en su último tramo"
  },
  "subfusil": {
   "vista": "primera persona",

@@ -20,7 +20,6 @@ namespace
 constexpr float kSoldierScale = rig::scale;
 // Preserve the original view-model framing while increasing depth precision
 // at the opposite end of the courtyard (notably the LCDs and decals).
-constexpr float kViewShrink = .425f;
 // The weapons in first person, a size up so they fill the gloves' grip.
 // Third person keeps the fit table's scale.
 constexpr float kViewGun = 1.3f;
@@ -75,7 +74,6 @@ std::string statueOf(const Fighter &p)
 constexpr size_t kMaxCorpses = 12;
 constexpr float kCorpseLife = 12.f, kCorpseSink = 2.f;
 // Original blue, then orange, yellow and green teams, then extra colours.
-constexpr float kTeamHues[8] = {.64f, .075f, .14f, .33f, 0, .8f, .5f, .92f};
 
 // Fully saturated colour of a hue in 0..1.
 Vec3 hueColor(float h)
@@ -313,14 +311,14 @@ Renderer::~Renderer()
             p.reset();
         }
     }
-    for (unsigned fbo : {shadowFbo, staticShadowFbo, nearShadowFbo})
+    for (unsigned fbo : {shadowFbo, staticShadowFbo, nearShadowFbo, ownShadowFbo})
     {
         if (fbo)
         {
             rlUnloadFramebuffer(fbo); // also releases the attached depth texture
         }
     }
-    for (Texture t : {shadowColor, staticShadowColor, nearShadowColor})
+    for (Texture t : {shadowColor, staticShadowColor, nearShadowColor, ownShadowColor})
     {
         if (t.id)
         {
@@ -357,14 +355,14 @@ void Renderer::setQuality(int q)
     {
         return;
     }
-    for (unsigned fbo : {shadowFbo, staticShadowFbo, nearShadowFbo})
+    for (unsigned fbo : {shadowFbo, staticShadowFbo, nearShadowFbo, ownShadowFbo})
     {
         if (fbo)
         {
             rlUnloadFramebuffer(fbo); // also releases the attached depth texture
         }
     }
-    for (Texture t : {shadowColor, staticShadowColor, nearShadowColor})
+    for (Texture t : {shadowColor, staticShadowColor, nearShadowColor, ownShadowColor})
     {
         if (t.id)
         {
@@ -372,7 +370,7 @@ void Renderer::setQuality(int q)
         }
     }
     shadowSize = size;
-    auto target = [&](unsigned &fbo, Texture &color, Texture &depthMap) {
+    auto target = [&](unsigned &fbo, Texture &color, Texture &depthMap, int size) {
         fbo = rlLoadFramebuffer();
         rlEnableFramebuffer(fbo);
         color = {rlLoadTexture(nullptr, size, size, RL_PIXELFORMAT_UNCOMPRESSED_GRAYSCALE, 1), size, size, 1,
@@ -386,11 +384,12 @@ void Renderer::setQuality(int q)
         }
         rlDisableFramebuffer();
     };
-    target(shadowFbo, shadowColor, shadowDepth);
-    target(staticShadowFbo, staticShadowColor, staticShadowDepth);
+    target(shadowFbo, shadowColor, shadowDepth, size);
+    target(staticShadowFbo, staticShadowColor, staticShadowDepth, size);
+    target(ownShadowFbo, ownShadowColor, ownShadowDepth, quality >= 1 ? 1536 : 768);
     if (quality >= 1)
     {
-        target(nearShadowFbo, nearShadowColor, nearShadowDepth);
+        target(nearShadowFbo, nearShadowColor, nearShadowDepth, size);
     }
     else
     {
@@ -1772,6 +1771,10 @@ void Renderer::resetMatch()
     }
     lastForward = {};
     lagPitch = lagYaw = lower = recoil = bob = sway = 0;
+    viewModel.reset();
+    inHands.reset();
+    putAway = 0;
+    ejected = 0;
     casings.clear();
     shellOut = false;
     viewSprint = viewWork = viewGear = viewDash = 0;
@@ -2370,11 +2373,9 @@ void Renderer::drawProjectiles(const Frame &f, Shader shader)
     }
 }
 
-// Where the telekinesis puts the load and the fist, in front of the eye.
+// Where the telekinesis puts the load in front of the eye.
 constexpr float holdAhead = 1.25f, holdSide = .2f, holdBelow = .12f, holdLoot = .325f, holdFigure = .36f,
                 holdBarrel = .36f;
-constexpr float fistAhead = .5f, fistSide = .1f, fistBelow = .07f, fistRake = 8, fistTurn = -20,
-                fistSize = .0135f;
 
 void Renderer::drawHand(HandPose pose, Vec3 at, Mat3 basis, float size, Vec3 elbow, float tuck)
 {
@@ -2393,6 +2394,7 @@ void Renderer::drawHand(HandPose pose, Vec3 at, Mat3 basis, float size, Vec3 elb
 
 void Renderer::drawViewModel(const Frame &f)
 {
+    gunMuzzle.reset();
     if (f.local < 0 || !f.viewModel || f.scoped)
     {
         return;
@@ -2455,19 +2457,8 @@ void Renderer::drawViewModel(const Frame &f)
         drawStatic(loot || figure ? heistModel(f, name, eye) : models->get(cityFolder(f) + name + ".glb"),
                    compose(at, turn, {size, size, size}), lit);
         // The fist follows less than the load and clenches a touch as it settles.
-        const Vec3 fist = eye + ahead * fistAhead +
-                          side * (fistSide - holdYaw * .8f + strideX * .7f) -
-                          above * (fistBelow + run * 1.4f + holdPitch * .8f - breathe * .4f + strideY * .6f) + entry;
-        const float rake = radians(fistRake) + holdPitch * 1.5f - lift * .1f + (1 - rise) * .5f;
-        const float wristRoll = -holdYaw * 2.2f + lean * .12f + .06f * std::sin(t * 1.3f) * (f.reducedMotion ? 0.f : 1.f);
-        const Mat3 hold = fromColumns(side * -1.f, above, ahead) *
-                          fromColumns({1, 0, 0}, {0, std::cos(rake), std::sin(rake)},
-                                      {0, -std::sin(rake), std::cos(rake)}) *
-                          Mat3::rotationY(radians(fistTurn) + holdYaw * 1.5f) * Mat3::rotationZ(wristRoll);
-        float hue = kTeamHues[me.skin % std::size(kTeamHues)], noHue = -1;
-        SetShaderValue(lit, loc.teamHue, &hue, SHADER_UNIFORM_FLOAT);
-        drawHand(HandPose::Grip, fist, hold, fistSize*100, eye + side*.3f - above*.37f);
-        SetShaderValue(lit, loc.teamHue, &noHue, SHADER_UNIFORM_FLOAT);
+        drawFist(f, {(holdYaw * .8f - strideX * .7f) * 1.4f, -(run * 1.4f + holdPitch * .8f - breathe * .4f + strideY * .6f) * 1.4f, 0},
+                 rise, holdYaw * 2.2f - lean * .12f);
         // A faint shimmer under the load, where the hand holds it up.
         const Color tone = skinColor(me.skin);
         BeginBlendMode(BLEND_ADDITIVE);
@@ -2499,6 +2490,10 @@ void Renderer::drawViewModel(const Frame &f)
         gun.hip = v->hip;
         gun.toe = v->toe;
         gun.cant = v->cant;
+    }
+    if (drawFirstPerson(f, gun, healer))
+    {
+        return;
     }
     const auto *model = models->get(gun.path);
     if (!model)
