@@ -1134,6 +1134,7 @@ void Renderer::drawCity(const Frame &f, Shader shader, bool shadowPass, Layer la
         // The far map leaves none out: it is the light's frustum that counts there.
         static const std::array<Vector4, 6> everything{Vector4{0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}};
         const bool main = shader.id != depth.id;
+        furnishing->wires = wires && main;
         furnishing->draw(main ? day : depth, main ? daySurface : depthSurface, main ? dayInstanced : depthInstanced,
                          culling ? frustum : everything, culling ? viewEye : Vec3{0, 60, 0}, shadowPass, layer != Layer::Dynamic,
                          layer != Layer::Static);
@@ -2727,6 +2728,11 @@ void Renderer::drawViewModel(const Frame &f)
     SetShaderValue(lit, loc.ghost, &solid, SHADER_UNIFORM_FLOAT);
     rlEnableBackfaceCulling();
     rlSetMatrixProjection(previous);
+}
+
+Vec3 Renderer::sunDirection(const MapData &map)
+{
+    return sunOver(map);
 }
 
 void Renderer::shadowPass(const Frame &f)

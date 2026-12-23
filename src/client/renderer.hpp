@@ -224,6 +224,12 @@ class Renderer
         float toe = 0, cant = 0;
     };
     std::array<std::optional<ViewFit>, std::size(guns)> viewFits{};
+    bool wires = false; // developer check: the meshes of the props
+    static Vec3 sunDirection(const MapData &map);
+    Props &furniture()
+    {
+        return *furnishing;
+    }
 
   private:
     bool shellOut = false;

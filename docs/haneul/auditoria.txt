@@ -1,0 +1,144 @@
+# prop: silueta detalle_medio detalle_fino materiales credibilidad | clase | por qué
+condenser: 7 6 3 3 6 | REHACER | la unidad exterior típica se reconoce, pero la carcasa es una caja lisa sin juntas, sin aspas tras la rejilla ni placa
+condenser2: 7 6 3 3 6 | REHACER | igual que la pequeña: caja blanca sin despiece ni desgaste
+chiller: 7 6 4 4 6 | REHACER | armazón creíble, pero baterías negras sin aletas y ventiladores vacíos
+blower: 6 5 3 3 5 | REHACER | voluta con facetas, correa sin poleas, bancada simple
+duct: 5 4 2 1 4 | REHACER | dos cajas negras con aspas de listón pegadas
+duct_leg: 5 3 2 2 5 | REHACER | tres listones negros
+duct_elbow: 7 5 3 3 6 | REHACER | buena curva, sin engatillado ni bridas atornilladas
+duct_mouth: 6 5 3 3 6 | REHACER | capota plana, lamas sin marco
+turbine: 7 6 3 4 6 | REHACER | extractor eólico facetado sobre un dado liso
+tank: 7 6 3 3 6 | REHACER | depósito de plástico amarillo sin marcas, bancada mínima
+antenna: 6 5 3 3 6 | MEJORAR | proporción correcta, faltan abrazaderas y cable
+dish: 7 4 2 3 5 | REHACER | disco liso sin nervios ni soporte orientable
+pipes: 6 5 3 3 6 | REHACER | tubos sin aislamiento, abrazaderas ni bridas
+pipes_bend: 7 5 3 3 6 | REHACER | extremos abiertos sin conexión
+valve: 7 6 5 4 6 | MEJORAR | la mejor de cubiertas; falta material y volante con radios
+railing: 7 5 3 3 6 | REHACER | postes negros sin soldadura ni pletinas
+screen: 6 5 2 3 5 | REHACER | listones blancos sin estructura
+solar: 6 5 3 4 6 | REHACER | placa sin células visibles por detrás ni carriles
+cabinet: 7 6 4 4 6 | REHACER | armario eléctrico liso, tubos sin prensaestopas
+hatch: 6 5 3 4 6 | MEJORAR | falta bisagra, candado y remate
+tray: 6 5 3 3 6 | REHACER | canal macizo sin perforar
+coping: 5 3 1 2 5 | MEJORAR | perfil correcto pero negro y sin juntas
+bench: 7 5 3 4 6 | REHACER | listones y patas sin tornillos ni canto
+bench_long: 6 4 2 4 6 | REHACER | bloque de granito con tarima
+tree_old: 7 7 5 5 6 | MEJORAR | copa creíble, tronco pobre y sin alcorque
+tree_young: 7 7 5 5 6 | MEJORAR | igual, sin tutores
+shrub: 7 7 6 5 7 | MEJORAR | hojas muy oscuras y uniformes
+shrub_low: 7 7 6 5 7 | MEJORAR | hojas muy oscuras y uniformes
+hedge: 6 6 5 4 6 | MEJORAR | demasiado oscuro y prismático
+grasses: 7 7 6 5 7 | MEJORAR | color plano
+meadow: 6 6 5 5 6 | MEJORAR | ralo
+monstera: 7 6 4 5 6 | MEJORAR | hojas sin variación
+planter: 6 4 2 4 6 | REHACER | caja hueca
+planter_box: 6 4 2 4 6 | REHACER | caja de madera sin lamas
+planter_low: 6 4 2 5 6 | REHACER | caja de terrazo sin albardilla
+pot: 6 5 3 4 6 | REHACER | planta repetida 76 veces en la misma maceta blanca
+pots: 7 6 4 4 6 | MEJORAR | falta borde y platos
+lamp_post: 6 4 2 2 6 | REHACER | poste negro sin registro ni óptica
+bollard: 6 4 2 3 6 | REHACER | cilindro con franja
+bin: 7 5 2 3 6 | REHACER | bocas pintadas en vez de huecos
+sign_stand: 7 5 3 4 6 | MEJORAR | caballete sin bisagras
+cone: 8 6 3 4 7 | MEJORAR | falta desgaste y textura de goma
+extinguisher: 7 6 4 4 7 | SUSTITUIR | existe uno coreano escaneado de Poly Haven
+sign_gallery: 6 4 2 3 5 | REHACER | caja de luz lisa
+sign_court: 6 4 2 3 5 | REHACER | caja de luz lisa
+sign_data: 6 4 2 3 5 | REHACER | caja de luz lisa
+sign_clinic: 6 4 2 3 5 | REHACER | caja de luz lisa
+sign_works: 6 4 2 3 5 | REHACER | caja de luz lisa
+sign_cafe: 6 4 2 3 5 | REHACER | caja de luz lisa
+hang_info: 7 5 3 4 6 | REHACER | panel plano sin perfil
+hang_exit: 7 5 3 4 6 | REHACER | panel plano sin perfil
+hang_stairs: 7 5 3 4 6 | REHACER | panel plano sin perfil
+hang_rest: 7 5 3 4 6 | REHACER | panel plano sin perfil
+hang_store: 7 5 3 4 6 | REHACER | panel plano sin perfil
+hang_server: 7 5 3 4 6 | REHACER | panel plano sin perfil
+hang_wait: 7 5 3 4 6 | REHACER | panel plano sin perfil
+shop_books: 6 4 2 3 5 | REHACER | caja de luz lisa
+shop_paper: 6 4 2 3 5 | REHACER | caja de luz lisa
+shop_glasses: 6 4 2 3 5 | REHACER | caja de luz lisa
+shop_flowers: 6 4 2 3 5 | REHACER | caja de luz lisa
+shop_bread: 6 4 2 3 5 | REHACER | caja de luz lisa
+label_volt: 6 4 2 4 6 | MEJORAR | placa sin tornillos ni pliegue
+label_works: 6 4 2 4 6 | MEJORAR | placa sin tornillos ni pliegue
+label_keep: 6 4 2 4 6 | MEJORAR | placa sin tornillos ni pliegue
+label_safety: 6 4 2 4 6 | MEJORAR | placa sin tornillos ni pliegue
+led_safe: 7 5 4 5 6 | MEJORAR | falta carcasa y visera
+led_server: 7 5 4 5 6 | MEJORAR | falta carcasa y visera
+poster_a: 7 5 3 5 7 | MEJORAR | marco sin cristal ni fijación
+poster_b: 7 5 3 5 7 | MEJORAR | marco sin cristal ni fijación
+poster_c: 7 5 3 5 7 | MEJORAR | marco sin cristal ni fijación
+paint_exit: 8 7 6 7 8 | CONSERVAR | pintura gastada sobre el suelo
+paint_stairs: 8 7 6 7 8 | CONSERVAR | pintura gastada sobre el suelo
+paint_info: 8 7 6 7 8 | CONSERVAR | pintura gastada sobre el suelo
+paint_works: 8 7 6 7 8 | CONSERVAR | pintura gastada sobre el suelo
+paint_arrow: 5 5 6 6 4 | MEJORAR | flecha y rayas se solapan en una figura rota
+paint_cross: 8 7 6 7 8 | CONSERVAR | pintura gastada sobre el suelo
+paint_ring: 8 7 6 7 8 | CONSERVAR | pintura gastada sobre el suelo
+paint_hazard: 8 7 6 7 8 | CONSERVAR | pintura gastada sobre el suelo
+stain: 5 5 5 5 5 | MEJORAR | mancha de motas, sin charco ni halo
+crate: 7 6 3 5 7 | REHACER | caras interpoladas a negro, sin clavos ni testeros
+bakery: 6 5 3 4 6 | REHACER | mostrador de caja, sin vidrio
+barrow: 7 5 3 3 5 | REHACER | cuba de cuatro planos con pintura desconchada en exceso
+bed: 7 6 3 4 6 | REHACER | colchón rígido, bastidor simple
+bridge_crane: 7 6 4 4 6 | MEJORAR | buen volumen, faltan testeros y carteles
+buckets: 6 4 2 3 6 | REHACER | conos truncados sin asa
+cabinet_low: 5 3 2 2 5 | REHACER | caja azul con tres surcos
+cafe_bar: 7 6 4 5 6 | REHACER | máquina de café de bloques
+cafe_set: 7 5 3 4 6 | REHACER | sillas de listones y tablero
+ceiling_duct: 6 5 3 4 6 | REHACER | tubo sin costura helicoidal ni manguitos
+cement: 7 5 3 4 6 | REHACER | sacos como cajas redondeadas
+chair: 7 4 2 3 5 | REHACER | 136 triángulos, tablas y cuadradillos
+clock: 5 4 3 4 5 | REHACER | la esfera es un papel cuadrado sobre un disco
+console: 7 5 3 4 6 | REHACER | mesa de tableros y tres pantallas
+crane: 8 7 5 5 7 | MEJORAR | silueta buena, faltan plataformas, escalera y cables
+debris_net: 7 5 3 4 6 | REHACER | red de tiras rectas
+desk: 7 5 3 4 6 | REHACER | tableros y cajonera lisa
+directory: 7 5 3 5 6 | MEJORAR | falta marco, ranura y anclaje
+drill: 6 5 3 3 5 | SUSTITUIR | hay taladros de columna escaneados en Poly Haven
+drip: 7 6 4 4 7 | MEJORAR | faltan ruedas y bolsa con líquido
+drum: 8 6 3 2 6 | REHACER | la pintura desconchada lo cubre entero
+drum_cable: 8 6 3 5 7 | MEJORAR | falta grano por tablas y pernos
+fence: 7 5 3 3 6 | REHACER | valla de listones amarillos
+fence_wood: 7 6 3 4 6 | MEJORAR | madera sin testas
+flood: 7 6 3 4 6 | REHACER | focos de caja
+floor_table: 7 6 3 4 6 | REHACER | cojines como ladrillos
+folding: 7 5 3 4 6 | REHACER | tela rígida
+formwork: 6 5 3 4 6 | REHACER | tableros sin canto ni travesaños
+generator: 6 5 3 3 6 | SUSTITUIR | carcasa de caja; rehacer si no hay escaneo adecuado
+handrail: 6 4 2 4 6 | MEJORAR | soportes mínimos
+jars: 8 6 3 4 7 | MEJORAR | falta esmalte variado y bandas
+kitchen: 7 6 3 4 6 | REHACER | muebles de caja
+lamp_bay: 7 6 3 4 6 | REHACER | aletas sueltas y reflector con facetas
+lamp_line: 6 4 2 3 6 | REHACER | listón con cables
+lamp_pendant: 7 5 2 4 7 | REHACER | cono sin portalámparas ni bombilla
+lantern: 8 6 4 5 7 | MEJORAR | farol correcto, papel sin arrugas
+lathe_machine: 6 5 3 3 5 | REHACER | máquina de cajas lisas
+lockers: 7 6 3 3 6 | REHACER | rejillas pintadas
+medicine: 6 5 3 3 6 | REHACER | cajas blancas
+mixer: 7 6 4 3 6 | REHACER | bombo desconchado entero
+notices: 7 5 4 5 7 | MEJORAR | papeles planos sin chinchetas
+pallet: 8 6 3 5 7 | MEJORAR | falta clavos y roturas
+pallet_goods: 7 6 4 5 7 | MEJORAR | cajas perfectas sin film
+queue: 7 5 3 5 7 | CONSERVAR | sin colocar en el mapa
+rack: 7 6 4 3 6 | REHACER | lateral negro, puerta sin malla
+rail: 7 5 3 3 5 | REHACER | ropa de cartón
+rebar: 7 6 4 5 6 | REHACER | barras lisas sin corrugas ni ataduras
+reception: 7 5 3 3 6 | REHACER | caja blanca y azul
+scaffold: 7 6 3 3 6 | REHACER | tubos sin grapas ni bases
+seats: 7 6 3 4 6 | REHACER | asientos de bloque
+shelf_low: 7 6 3 4 6 | REHACER | libros iguales, tableros sin canto
+sideboard: 7 5 3 4 6 | REHACER | caja de roble con tele
+site_hut: 7 6 3 4 6 | MEJORAR | caseta creíble, falta detalle de puerta y cantos
+sofa: 7 5 2 3 5 | REHACER | bloques sin costuras ni arrugas
+sprinklers: 6 5 3 3 6 | REHACER | dos tubos sin rociadores visibles
+steel_shelf: 8 7 4 4 7 | MEJORAR | buena; faltan ranuras de montantes y cajas variadas
+strut: 6 5 3 3 6 | REHACER | puntal liso sin agujeros ni rosca
+switchboard: 6 5 3 4 6 | REHACER | cuadro liso
+table_goods: 7 5 3 4 6 | REHACER | botellas y cajas de bloque
+tubes: 7 5 3 4 7 | MEJORAR | extremos macizos, sin copa
+ups: 5 4 2 3 5 | REHACER | caja gris
+vending: 7 6 4 4 6 | REHACER | sin cristal ni interior iluminado
+vitrine: 7 5 3 4 6 | REHACER | sin vidrio ni bisagras
+workbench: 7 6 4 4 6 | REHACER | herramientas de palo

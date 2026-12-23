@@ -3,8 +3,10 @@ import roof
 import street
 import indoor
 import works
+import studio
 
 PROPS = {
+    'studio': dict(make=studio.backdrop, zone='Estudio', levels=1),
     'condenser': dict(make=roof.condenser, zone='Cubiertas'),
     'condenser2': dict(make=roof.condenser2, zone='Cubiertas'),
     'chiller': dict(make=roof.chiller, zone='Cubiertas'),

@@ -1,0 +1,3827 @@
+{
+ "solar": {
+  "zona": "Cubiertas",
+  "copias": 27,
+  "clase": "REHACER",
+  "motivo": "placa sin células visibles por detrás ni carriles",
+  "impacto": 3.96,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   1144,
+   552,
+   168
+  ],
+  "triangulos": [
+   1144,
+   552,
+   168
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "tree_young": {
+  "zona": "Exterior",
+  "copias": 15,
+  "clase": "MEJORAR",
+  "motivo": "igual, sin tutores",
+  "impacto": 3.29,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 7,
+   "detalle_fino": 5,
+   "materiales": 5,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   16760,
+   3572,
+   960
+  ],
+  "triangulos": [
+   16760,
+   3572,
+   960
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "crane": {
+  "zona": "Obra",
+  "copias": 1,
+  "clase": "MEJORAR",
+  "motivo": "silueta buena, faltan plataformas, escalera y cables",
+  "impacto": 3.23,
+  "nota_inicial": {
+   "silueta": 8,
+   "detalle_medio": 7,
+   "detalle_fino": 5,
+   "materiales": 5,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   6136,
+   5192,
+   1664
+  ],
+  "triangulos": [
+   6136,
+   5192,
+   1664
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "pot": {
+  "zona": "Exterior",
+  "copias": 76,
+  "clase": "REHACER",
+  "motivo": "planta repetida 76 veces en la misma maceta blanca",
+  "impacto": 3.13,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   2028,
+   968,
+   130
+  ],
+  "triangulos": [
+   2028,
+   968,
+   130
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "chiller": {
+  "zona": "Cubiertas",
+  "copias": 9,
+  "clase": "REHACER",
+  "motivo": "armazón creíble, pero baterías negras sin aletas y ventiladores vacíos",
+  "impacto": 3.07,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 4,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   22916,
+   6220,
+   1796
+  ],
+  "triangulos": [
+   22916,
+   6220,
+   1796
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "antenna": {
+  "zona": "Cubiertas",
+  "copias": 5,
+  "clase": "MEJORAR",
+  "motivo": "proporción correcta, faltan abrazaderas y cable",
+  "impacto": 2.59,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   1172,
+   672,
+   488
+  ],
+  "triangulos": [
+   1172,
+   672,
+   488
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "tray": {
+  "zona": "Cubiertas",
+  "copias": 59,
+  "clase": "REHACER",
+  "motivo": "canal macizo sin perforar",
+  "impacto": 2.58,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   2680,
+   544,
+   204
+  ],
+  "triangulos": [
+   2680,
+   544,
+   204
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "pipes": {
+  "zona": "Cubiertas",
+  "copias": 28,
+  "clase": "REHACER",
+  "motivo": "tubos sin aislamiento, abrazaderas ni bridas",
+  "impacto": 2.52,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   2152,
+   304,
+   140
+  ],
+  "triangulos": [
+   2152,
+   304,
+   140
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "lamp_line": {
+  "zona": "Interiores",
+  "copias": 57,
+  "clase": "REHACER",
+  "motivo": "listón con cables",
+  "impacto": 2.52,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   96,
+   88,
+   56
+  ],
+  "triangulos": [
+   96,
+   88,
+   56
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "lamp_post": {
+  "zona": "Exterior",
+  "copias": 27,
+  "clase": "REHACER",
+  "motivo": "poste negro sin registro ni óptica",
+  "impacto": 2.48,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 2,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   568,
+   272,
+   120
+  ],
+  "triangulos": [
+   568,
+   272,
+   120
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "ceiling_duct": {
+  "zona": "Interiores",
+  "copias": 37,
+  "clase": "REHACER",
+  "motivo": "tubo sin costura helicoidal ni manguitos",
+  "impacto": 2.44,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   1356,
+   540,
+   176
+  ],
+  "triangulos": [
+   1356,
+   540,
+   176
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "duct": {
+  "zona": "Cubiertas",
+  "copias": 37,
+  "clase": "REHACER",
+  "motivo": "dos cajas negras con aspas de listón pegadas",
+  "impacto": 1.99,
+  "nota_inicial": {
+   "silueta": 5,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 1,
+   "credibilidad": 4
+  },
+  "triangulos_inicial": [
+   768,
+   176,
+   36
+  ],
+  "triangulos": [
+   768,
+   176,
+   36
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "planter": {
+  "zona": "Exterior",
+  "copias": 38,
+  "clase": "REHACER",
+  "motivo": "caja hueca",
+  "impacto": 1.86,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   2496,
+   750,
+   236
+  ],
+  "triangulos": [
+   2496,
+   750,
+   236
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "rack": {
+  "zona": "Interiores",
+  "copias": 35,
+  "clase": "REHACER",
+  "motivo": "lateral negro, puerta sin malla",
+  "impacto": 1.82,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 4,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   2884,
+   2664,
+   684
+  ],
+  "triangulos": [
+   2884,
+   2664,
+   684
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "tank": {
+  "zona": "Cubiertas",
+  "copias": 12,
+  "clase": "REHACER",
+  "motivo": "depósito de plástico amarillo sin marcas, bancada mínima",
+  "impacto": 1.8,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   3952,
+   2176,
+   1202
+  ],
+  "triangulos": [
+   3952,
+   2176,
+   1202
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "poster_b": {
+  "zona": "Interiores",
+  "copias": 33,
+  "clase": "MEJORAR",
+  "motivo": "marco sin cristal ni fijación",
+  "impacto": 1.4,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 5,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   46,
+   46,
+   14
+  ],
+  "triangulos": [
+   46,
+   46,
+   14
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "cabinet": {
+  "zona": "Cubiertas",
+  "copias": 24,
+  "clase": "REHACER",
+  "motivo": "armario eléctrico liso, tubos sin prensaestopas",
+  "impacto": 1.37,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 4,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   2000,
+   1328,
+   448
+  ],
+  "triangulos": [
+   2000,
+   1328,
+   448
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "cabinet_low": {
+  "zona": "Interiores",
+  "copias": 20,
+  "clase": "REHACER",
+  "motivo": "caja azul con tres surcos",
+  "impacto": 1.36,
+  "nota_inicial": {
+   "silueta": 5,
+   "detalle_medio": 3,
+   "detalle_fino": 2,
+   "materiales": 2,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   652,
+   588,
+   172
+  ],
+  "triangulos": [
+   652,
+   588,
+   172
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "planter_low": {
+  "zona": "Exterior",
+  "copias": 21,
+  "clase": "REHACER",
+  "motivo": "caja de terrazo sin albardilla",
+  "impacto": 1.31,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 5,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   1560,
+   466,
+   154
+  ],
+  "triangulos": [
+   1560,
+   466,
+   154
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "turbine": {
+  "zona": "Cubiertas",
+  "copias": 25,
+  "clase": "REHACER",
+  "motivo": "extractor eólico facetado sobre un dado liso",
+  "impacto": 1.3,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   1912,
+   1022,
+   400
+  ],
+  "triangulos": [
+   1912,
+   1022,
+   400
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "sofa": {
+  "zona": "Interiores",
+  "copias": 27,
+  "clase": "REHACER",
+  "motivo": "bloques sin costuras ni arrugas",
+  "impacto": 1.18,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   1340,
+   668,
+   172
+  ],
+  "triangulos": [
+   1340,
+   668,
+   172
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "poster_c": {
+  "zona": "Interiores",
+  "copias": 26,
+  "clase": "MEJORAR",
+  "motivo": "marco sin cristal ni fijación",
+  "impacto": 1.1,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 5,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   46,
+   46,
+   14
+  ],
+  "triangulos": [
+   46,
+   46,
+   14
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "debris_net": {
+  "zona": "Obra",
+  "copias": 31,
+  "clase": "REHACER",
+  "motivo": "red de tiras rectas",
+  "impacto": 1.07,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   536,
+   536,
+   264
+  ],
+  "triangulos": [
+   536,
+   536,
+   264
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "bridge_crane": {
+  "zona": "Interiores",
+  "copias": 1,
+  "clase": "MEJORAR",
+  "motivo": "buen volumen, faltan testeros y carteles",
+  "impacto": 1.03,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 4,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   2392,
+   1552,
+   344
+  ],
+  "triangulos": [
+   2392,
+   1552,
+   344
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "fence": {
+  "zona": "Obra",
+  "copias": 46,
+  "clase": "REHACER",
+  "motivo": "valla de listones amarillos",
+  "impacto": 1.01,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   748,
+   392,
+   280
+  ],
+  "triangulos": [
+   748,
+   392,
+   280
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "vitrine": {
+  "zona": "Interiores",
+  "copias": 20,
+  "clase": "REHACER",
+  "motivo": "sin vidrio ni bisagras",
+  "impacto": 0.99,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   2004,
+   1460,
+   240
+  ],
+  "triangulos": [
+   2004,
+   1460,
+   240
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "console": {
+  "zona": "Interiores",
+  "copias": 17,
+  "clase": "REHACER",
+  "motivo": "mesa de tableros y tres pantallas",
+  "impacto": 0.97,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   1266,
+   754,
+   210
+  ],
+  "triangulos": [
+   1266,
+   754,
+   210
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "condenser": {
+  "zona": "Cubiertas",
+  "copias": 32,
+  "clase": "REHACER",
+  "motivo": "la unidad exterior típica se reconoce, pero la carcasa es una caja lisa sin juntas, sin aspas tras la rejilla ni placa",
+  "impacto": 0.93,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   5360,
+   2156,
+   712
+  ],
+  "triangulos": [
+   5360,
+   2156,
+   712
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "planter_box": {
+  "zona": "Exterior",
+  "copias": 17,
+  "clase": "REHACER",
+  "motivo": "caja de madera sin lamas",
+  "impacto": 0.9,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   2800,
+   1320,
+   122
+  ],
+  "triangulos": [
+   2800,
+   1320,
+   122
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "poster_a": {
+  "zona": "Interiores",
+  "copias": 23,
+  "clase": "MEJORAR",
+  "motivo": "marco sin cristal ni fijación",
+  "impacto": 0.9,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 5,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   46,
+   46,
+   14
+  ],
+  "triangulos": [
+   46,
+   46,
+   14
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "tree_old": {
+  "zona": "Exterior",
+  "copias": 1,
+  "clase": "MEJORAR",
+  "motivo": "copa creíble, tronco pobre y sin alcorque",
+  "impacto": 0.89,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 7,
+   "detalle_fino": 5,
+   "materiales": 5,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   28960,
+   6622,
+   1832
+  ],
+  "triangulos": [
+   28960,
+   6622,
+   1832
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "meadow": {
+  "zona": "Exterior",
+  "copias": 34,
+  "clase": "MEJORAR",
+  "motivo": "ralo",
+  "impacto": 0.88,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 6,
+   "detalle_fino": 5,
+   "materiales": 5,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   532,
+   184,
+   60
+  ],
+  "triangulos": [
+   532,
+   184,
+   60
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "lamp_pendant": {
+  "zona": "Interiores",
+  "copias": 72,
+  "clase": "REHACER",
+  "motivo": "cono sin portalámparas ni bombilla",
+  "impacto": 0.88,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 2,
+   "materiales": 4,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   564,
+   316,
+   164
+  ],
+  "triangulos": [
+   564,
+   316,
+   164
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "dish": {
+  "zona": "Cubiertas",
+  "copias": 10,
+  "clase": "REHACER",
+  "motivo": "disco liso sin nervios ni soporte orientable",
+  "impacto": 0.86,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   1412,
+   788,
+   428
+  ],
+  "triangulos": [
+   1412,
+   788,
+   428
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "strut": {
+  "zona": "Obra",
+  "copias": 45,
+  "clase": "REHACER",
+  "motivo": "puntal liso sin agujeros ni rosca",
+  "impacto": 0.86,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   376,
+   252,
+   100
+  ],
+  "triangulos": [
+   376,
+   252,
+   100
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "duct_leg": {
+  "zona": "Cubiertas",
+  "copias": 46,
+  "clase": "REHACER",
+  "motivo": "tres listones negros",
+  "impacto": 0.84,
+  "nota_inicial": {
+   "silueta": 5,
+   "detalle_medio": 3,
+   "detalle_fino": 2,
+   "materiales": 2,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   448,
+   320,
+   96
+  ],
+  "triangulos": [
+   448,
+   320,
+   96
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "crate": {
+  "zona": "Interiores",
+  "copias": 33,
+  "clase": "REHACER",
+  "motivo": "caras interpoladas a negro, sin clavos ni testeros",
+  "impacto": 0.79,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 5,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   1568,
+   928,
+   256
+  ],
+  "triangulos": [
+   1568,
+   928,
+   256
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "notices": {
+  "zona": "Interiores",
+  "copias": 25,
+  "clase": "MEJORAR",
+  "motivo": "papeles planos sin chinchetas",
+  "impacto": 0.78,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 4,
+   "materiales": 5,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   46,
+   46,
+   14
+  ],
+  "triangulos": [
+   46,
+   46,
+   14
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "table_goods": {
+  "zona": "Interiores",
+  "copias": 25,
+  "clase": "REHACER",
+  "motivo": "botellas y cajas de bloque",
+  "impacto": 0.75,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   3268,
+   2644,
+   96
+  ],
+  "triangulos": [
+   3268,
+   2644,
+   96
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "shelf_low": {
+  "zona": "Interiores",
+  "copias": 19,
+  "clase": "REHACER",
+  "motivo": "libros iguales, tableros sin canto",
+  "impacto": 0.73,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   7156,
+   6516,
+   96
+  ],
+  "triangulos": [
+   7156,
+   6516,
+   96
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "bed": {
+  "zona": "Interiores",
+  "copias": 15,
+  "clase": "REHACER",
+  "motivo": "colchón rígido, bastidor simple",
+  "impacto": 0.71,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   2136,
+   1240,
+   368
+  ],
+  "triangulos": [
+   2136,
+   1240,
+   368
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "blower": {
+  "zona": "Cubiertas",
+  "copias": 6,
+  "clase": "REHACER",
+  "motivo": "voluta con facetas, correa sin poleas, bancada simple",
+  "impacto": 0.67,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   3884,
+   1544,
+   408
+  ],
+  "triangulos": [
+   3884,
+   1544,
+   408
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "sprinklers": {
+  "zona": "Interiores",
+  "copias": 22,
+  "clase": "REHACER",
+  "motivo": "dos tubos sin rociadores visibles",
+  "impacto": 0.64,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   520,
+   364,
+   212
+  ],
+  "triangulos": [
+   520,
+   364,
+   212
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "condenser2": {
+  "zona": "Cubiertas",
+  "copias": 23,
+  "clase": "REHACER",
+  "motivo": "igual que la pequeña: caja blanca sin despiece ni desgaste",
+  "impacto": 0.6,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   8320,
+   2848,
+   904
+  ],
+  "triangulos": [
+   8320,
+   2848,
+   904
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "steel_shelf": {
+  "zona": "Interiores",
+  "copias": 8,
+  "clase": "MEJORAR",
+  "motivo": "buena; faltan ranuras de montantes y cajas variadas",
+  "impacto": 0.59,
+  "nota_inicial": {
+   "silueta": 8,
+   "detalle_medio": 7,
+   "detalle_fino": 4,
+   "materiales": 4,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   2604,
+   2140,
+   604
+  ],
+  "triangulos": [
+   2604,
+   2140,
+   604
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "bench": {
+  "zona": "Exterior",
+  "copias": 26,
+  "clase": "REHACER",
+  "motivo": "listones y patas sin tornillos ni canto",
+  "impacto": 0.58,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   1816,
+   776,
+   224
+  ],
+  "triangulos": [
+   1816,
+   776,
+   224
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "switchboard": {
+  "zona": "Interiores",
+  "copias": 30,
+  "clase": "REHACER",
+  "motivo": "cuadro liso",
+  "impacto": 0.58,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   306,
+   182,
+   86
+  ],
+  "triangulos": [
+   306,
+   182,
+   86
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "extinguisher": {
+  "zona": "Exterior",
+  "copias": 55,
+  "clase": "SUSTITUIR",
+  "motivo": "existe uno coreano escaneado de Poly Haven",
+  "impacto": 0.55,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 4,
+   "materiales": 4,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   810,
+   438,
+   174
+  ],
+  "triangulos": [
+   810,
+   438,
+   174
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "lockers": {
+  "zona": "Interiores",
+  "copias": 13,
+  "clase": "REHACER",
+  "motivo": "rejillas pintadas",
+  "impacto": 0.54,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   712,
+   648,
+   360
+  ],
+  "triangulos": [
+   712,
+   648,
+   360
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "medicine": {
+  "zona": "Interiores",
+  "copias": 11,
+  "clase": "REHACER",
+  "motivo": "cajas blancas",
+  "impacto": 0.54,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   1296,
+   1168,
+   300
+  ],
+  "triangulos": [
+   1296,
+   1168,
+   300
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "scaffold": {
+  "zona": "Obra",
+  "copias": 8,
+  "clase": "REHACER",
+  "motivo": "tubos sin grapas ni bases",
+  "impacto": 0.54,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   976,
+   656,
+   400
+  ],
+  "triangulos": [
+   976,
+   656,
+   400
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "ups": {
+  "zona": "Interiores",
+  "copias": 16,
+  "clase": "REHACER",
+  "motivo": "caja gris",
+  "impacto": 0.52,
+  "nota_inicial": {
+   "silueta": 5,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   1068,
+   1004,
+   84
+  ],
+  "triangulos": [
+   1068,
+   1004,
+   84
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "floor_table": {
+  "zona": "Interiores",
+  "copias": 9,
+  "clase": "REHACER",
+  "motivo": "cojines como ladrillos",
+  "impacto": 0.49,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   1688,
+   752,
+   344
+  ],
+  "triangulos": [
+   1688,
+   752,
+   344
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "sideboard": {
+  "zona": "Interiores",
+  "copias": 12,
+  "clase": "REHACER",
+  "motivo": "caja de roble con tele",
+  "impacto": 0.48,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   772,
+   644,
+   204
+  ],
+  "triangulos": [
+   772,
+   644,
+   204
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "lamp_bay": {
+  "zona": "Interiores",
+  "copias": 65,
+  "clase": "REHACER",
+  "motivo": "aletas sueltas y reflector con facetas",
+  "impacto": 0.46,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   508,
+   220,
+   96
+  ],
+  "triangulos": [
+   508,
+   220,
+   96
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "reception": {
+  "zona": "Interiores",
+  "copias": 7,
+  "clase": "REHACER",
+  "motivo": "caja blanca y azul",
+  "impacto": 0.45,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   790,
+   470,
+   150
+  ],
+  "triangulos": [
+   790,
+   470,
+   150
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "duct_elbow": {
+  "zona": "Cubiertas",
+  "copias": 9,
+  "clase": "REHACER",
+  "motivo": "buena curva, sin engatillado ni bridas atornilladas",
+  "impacto": 0.43,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   1096,
+   536,
+   96
+  ],
+  "triangulos": [
+   1096,
+   536,
+   96
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "stain": {
+  "zona": "Exterior",
+  "copias": 8,
+  "clase": "MEJORAR",
+  "motivo": "mancha de motas, sin charco ni halo",
+  "impacto": 0.43,
+  "nota_inicial": {
+   "silueta": 5,
+   "detalle_medio": 5,
+   "detalle_fino": 5,
+   "materiales": 5,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   2
+  ],
+  "triangulos": [
+   2
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 1,
+  "estado": "pendiente"
+ },
+ "cafe_set": {
+  "zona": "Interiores",
+  "copias": 18,
+  "clase": "REHACER",
+  "motivo": "sillas de listones y tablero",
+  "impacto": 0.38,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   1196,
+   660,
+   350
+  ],
+  "triangulos": [
+   1196,
+   660,
+   350
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "pallet_goods": {
+  "zona": "Interiores",
+  "copias": 14,
+  "clase": "MEJORAR",
+  "motivo": "cajas perfectas sin film",
+  "impacto": 0.38,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 4,
+   "materiales": 5,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   1402,
+   1402,
+   410
+  ],
+  "triangulos": [
+   1402,
+   1402,
+   410
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "sign_gallery": {
+  "zona": "Exterior",
+  "copias": 2,
+  "clase": "REHACER",
+  "motivo": "caja de luz lisa",
+  "impacto": 0.37,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   198,
+   134,
+   38
+  ],
+  "triangulos": [
+   198,
+   134,
+   38
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "site_hut": {
+  "zona": "Obra",
+  "copias": 2,
+  "clase": "MEJORAR",
+  "motivo": "caseta creíble, falta detalle de puerta y cantos",
+  "impacto": 0.37,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   1766,
+   806,
+   230
+  ],
+  "triangulos": [
+   1766,
+   806,
+   230
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "sign_court": {
+  "zona": "Exterior",
+  "copias": 2,
+  "clase": "REHACER",
+  "motivo": "caja de luz lisa",
+  "impacto": 0.36,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   198,
+   134,
+   38
+  ],
+  "triangulos": [
+   198,
+   134,
+   38
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "sign_clinic": {
+  "zona": "Exterior",
+  "copias": 2,
+  "clase": "REHACER",
+  "motivo": "caja de luz lisa",
+  "impacto": 0.36,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   198,
+   134,
+   38
+  ],
+  "triangulos": [
+   198,
+   134,
+   38
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "workbench": {
+  "zona": "Interiores",
+  "copias": 9,
+  "clase": "REHACER",
+  "motivo": "herramientas de palo",
+  "impacto": 0.36,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 4,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   2332,
+   1792,
+   292
+  ],
+  "triangulos": [
+   2332,
+   1792,
+   292
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "lathe_machine": {
+  "zona": "Interiores",
+  "copias": 6,
+  "clase": "REHACER",
+  "motivo": "máquina de cajas lisas",
+  "impacto": 0.35,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   2130,
+   1654,
+   114
+  ],
+  "triangulos": [
+   2130,
+   1654,
+   114
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "desk": {
+  "zona": "Interiores",
+  "copias": 8,
+  "clase": "REHACER",
+  "motivo": "tableros y cajonera lisa",
+  "impacto": 0.33,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   994,
+   754,
+   224
+  ],
+  "triangulos": [
+   994,
+   754,
+   224
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "screen": {
+  "zona": "Cubiertas",
+  "copias": 3,
+  "clase": "REHACER",
+  "motivo": "listones blancos sin estructura",
+  "impacto": 0.32,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 5,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   924,
+   444,
+   168
+  ],
+  "triangulos": [
+   924,
+   444,
+   168
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "shrub": {
+  "zona": "Exterior",
+  "copias": 16,
+  "clase": "MEJORAR",
+  "motivo": "hojas muy oscuras y uniformes",
+  "impacto": 0.3,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 7,
+   "detalle_fino": 6,
+   "materiales": 5,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   4124,
+   1542,
+   128
+  ],
+  "triangulos": [
+   4124,
+   1542,
+   128
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "rail": {
+  "zona": "Interiores",
+  "copias": 9,
+  "clase": "REHACER",
+  "motivo": "ropa de cartón",
+  "impacto": 0.3,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   6324,
+   1072,
+   260
+  ],
+  "triangulos": [
+   6324,
+   1072,
+   260
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "lantern": {
+  "zona": "Exterior",
+  "copias": 30,
+  "clase": "MEJORAR",
+  "motivo": "farol correcto, papel sin arrugas",
+  "impacto": 0.29,
+  "nota_inicial": {
+   "silueta": 8,
+   "detalle_medio": 6,
+   "detalle_fino": 4,
+   "materiales": 5,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   1836,
+   374,
+   150
+  ],
+  "triangulos": [
+   1836,
+   374,
+   150
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "sign_works": {
+  "zona": "Exterior",
+  "copias": 2,
+  "clase": "REHACER",
+  "motivo": "caja de luz lisa",
+  "impacto": 0.27,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   198,
+   134,
+   38
+  ],
+  "triangulos": [
+   198,
+   134,
+   38
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "seats": {
+  "zona": "Interiores",
+  "copias": 8,
+  "clase": "REHACER",
+  "motivo": "asientos de bloque",
+  "impacto": 0.27,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   3948,
+   2156,
+   588
+  ],
+  "triangulos": [
+   3948,
+   2156,
+   588
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "cafe_bar": {
+  "zona": "Interiores",
+  "copias": 5,
+  "clase": "REHACER",
+  "motivo": "máquina de café de bloques",
+  "impacto": 0.25,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 4,
+   "materiales": 5,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   2768,
+   1834,
+   232
+  ],
+  "triangulos": [
+   2768,
+   1834,
+   232
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "formwork": {
+  "zona": "Obra",
+  "copias": 5,
+  "clase": "REHACER",
+  "motivo": "tableros sin canto ni travesaños",
+  "impacto": 0.24,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   1232,
+   1232,
+   336
+  ],
+  "triangulos": [
+   1232,
+   1232,
+   336
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "bench_long": {
+  "zona": "Exterior",
+  "copias": 9,
+  "clase": "REHACER",
+  "motivo": "bloque de granito con tarima",
+  "impacto": 0.22,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   660,
+   276,
+   84
+  ],
+  "triangulos": [
+   660,
+   276,
+   84
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "tubes": {
+  "zona": "Obra",
+  "copias": 4,
+  "clase": "MEJORAR",
+  "motivo": "extremos macizos, sin copa",
+  "impacto": 0.22,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   1560,
+   912,
+   504
+  ],
+  "triangulos": [
+   1560,
+   912,
+   504
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "duct_mouth": {
+  "zona": "Cubiertas",
+  "copias": 9,
+  "clase": "REHACER",
+  "motivo": "capota plana, lamas sin marco",
+  "impacto": 0.18,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   428,
+   428,
+   132
+  ],
+  "triangulos": [
+   428,
+   428,
+   132
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "fence_wood": {
+  "zona": "Exterior",
+  "copias": 5,
+  "clase": "MEJORAR",
+  "motivo": "madera sin testas",
+  "impacto": 0.18,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   964,
+   836,
+   228
+  ],
+  "triangulos": [
+   964,
+   836,
+   228
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "rebar": {
+  "zona": "Obra",
+  "copias": 30,
+  "clase": "REHACER",
+  "motivo": "barras lisas sin corrugas ni ataduras",
+  "impacto": 0.18,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 4,
+   "materiales": 5,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   2196,
+   996,
+   516
+  ],
+  "triangulos": [
+   2196,
+   996,
+   516
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "drill": {
+  "zona": "Interiores",
+  "copias": 7,
+  "clase": "SUSTITUIR",
+  "motivo": "hay taladros de columna escaneados en Poly Haven",
+  "impacto": 0.17,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   1188,
+   652,
+   196
+  ],
+  "triangulos": [
+   1188,
+   652,
+   196
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "drip": {
+  "zona": "Interiores",
+  "copias": 10,
+  "clase": "MEJORAR",
+  "motivo": "faltan ruedas y bolsa con líquido",
+  "impacto": 0.17,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 4,
+   "materiales": 4,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   1024,
+   580,
+   264
+  ],
+  "triangulos": [
+   1024,
+   580,
+   264
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "label_safety": {
+  "zona": "Exterior",
+  "copias": 9,
+  "clase": "MEJORAR",
+  "motivo": "placa sin tornillos ni pliegue",
+  "impacto": 0.16,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   46,
+   46,
+   14
+  ],
+  "triangulos": [
+   46,
+   46,
+   14
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "barrow": {
+  "zona": "Obra",
+  "copias": 8,
+  "clase": "REHACER",
+  "motivo": "cuba de cuatro planos con pintura desconchada en exceso",
+  "impacto": 0.16,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   1090,
+   474,
+   214
+  ],
+  "triangulos": [
+   1090,
+   474,
+   214
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "hatch": {
+  "zona": "Cubiertas",
+  "copias": 6,
+  "clase": "MEJORAR",
+  "motivo": "falta bisagra, candado y remate",
+  "impacto": 0.15,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   568,
+   316,
+   104
+  ],
+  "triangulos": [
+   568,
+   316,
+   104
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "clock": {
+  "zona": "Interiores",
+  "copias": 40,
+  "clase": "REHACER",
+  "motivo": "la esfera es un papel cuadrado sobre un disco",
+  "impacto": 0.15,
+  "nota_inicial": {
+   "silueta": 5,
+   "detalle_medio": 4,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   382,
+   126,
+   38
+  ],
+  "triangulos": [
+   382,
+   126,
+   38
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "shrub_low": {
+  "zona": "Exterior",
+  "copias": 12,
+  "clase": "MEJORAR",
+  "motivo": "hojas muy oscuras y uniformes",
+  "impacto": 0.14,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 7,
+   "detalle_fino": 6,
+   "materiales": 5,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   3564,
+   1402,
+   88
+  ],
+  "triangulos": [
+   3564,
+   1402,
+   88
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "sign_data": {
+  "zona": "Exterior",
+  "copias": 1,
+  "clase": "REHACER",
+  "motivo": "caja de luz lisa",
+  "impacto": 0.14,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   198,
+   134,
+   38
+  ],
+  "triangulos": [
+   198,
+   134,
+   38
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "kitchen": {
+  "zona": "Interiores",
+  "copias": 2,
+  "clase": "REHACER",
+  "motivo": "muebles de caja",
+  "impacto": 0.14,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   1596,
+   1068,
+   340
+  ],
+  "triangulos": [
+   1596,
+   1068,
+   340
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "paint_hazard": {
+  "zona": "Exterior",
+  "copias": 6,
+  "clase": "CONSERVAR",
+  "motivo": "pintura gastada sobre el suelo",
+  "impacto": 0.13,
+  "nota_inicial": {
+   "silueta": 8,
+   "detalle_medio": 7,
+   "detalle_fino": 6,
+   "materiales": 7,
+   "credibilidad": 8
+  },
+  "triangulos_inicial": [
+   2
+  ],
+  "triangulos": [
+   2
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 1,
+  "estado": "conservado"
+ },
+ "cement": {
+  "zona": "Obra",
+  "copias": 7,
+  "clase": "REHACER",
+  "motivo": "sacos como cajas redondeadas",
+  "impacto": 0.13,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   4208,
+   2480,
+   912
+  ],
+  "triangulos": [
+   4208,
+   2480,
+   912
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "drum_cable": {
+  "zona": "Obra",
+  "copias": 8,
+  "clase": "MEJORAR",
+  "motivo": "falta grano por tablas y pernos",
+  "impacto": 0.13,
+  "nota_inicial": {
+   "silueta": 8,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 5,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   4692,
+   836,
+   244
+  ],
+  "triangulos": [
+   4692,
+   836,
+   244
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "generator": {
+  "zona": "Obra",
+  "copias": 3,
+  "clase": "SUSTITUIR",
+  "motivo": "carcasa de caja; rehacer si no hay escaneo adecuado",
+  "impacto": 0.12,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   1714,
+   1398,
+   218
+  ],
+  "triangulos": [
+   1714,
+   1398,
+   218
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "hang_exit": {
+  "zona": "Exterior",
+  "copias": 3,
+  "clase": "REHACER",
+  "motivo": "panel plano sin perfil",
+  "impacto": 0.11,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   192,
+   120,
+   80
+  ],
+  "triangulos": [
+   192,
+   120,
+   80
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "bakery": {
+  "zona": "Interiores",
+  "copias": 4,
+  "clase": "REHACER",
+  "motivo": "mostrador de caja, sin vidrio",
+  "impacto": 0.11,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   2344,
+   1248,
+   424
+  ],
+  "triangulos": [
+   2344,
+   1248,
+   424
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "drum": {
+  "zona": "Interiores",
+  "copias": 12,
+  "clase": "REHACER",
+  "motivo": "la pintura desconchada lo cubre entero",
+  "impacto": 0.11,
+  "nota_inicial": {
+   "silueta": 8,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 2,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   964,
+   500,
+   284
+  ],
+  "triangulos": [
+   964,
+   500,
+   284
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "folding": {
+  "zona": "Interiores",
+  "copias": 2,
+  "clase": "REHACER",
+  "motivo": "tela rígida",
+  "impacto": 0.11,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   588,
+   324,
+   300
+  ],
+  "triangulos": [
+   588,
+   324,
+   300
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "hang_rest": {
+  "zona": "Exterior",
+  "copias": 3,
+  "clase": "REHACER",
+  "motivo": "panel plano sin perfil",
+  "impacto": 0.1,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   192,
+   120,
+   80
+  ],
+  "triangulos": [
+   192,
+   120,
+   80
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "flood": {
+  "zona": "Obra",
+  "copias": 3,
+  "clase": "REHACER",
+  "motivo": "focos de caja",
+  "impacto": 0.1,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   364,
+   212,
+   112
+  ],
+  "triangulos": [
+   364,
+   212,
+   112
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "vending": {
+  "zona": "Exterior",
+  "copias": 4,
+  "clase": "REHACER",
+  "motivo": "sin cristal ni interior iluminado",
+  "impacto": 0.1,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 4,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   3434,
+   2602,
+   170
+  ],
+  "triangulos": [
+   3434,
+   2602,
+   170
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "paint_cross": {
+  "zona": "Exterior",
+  "copias": 1,
+  "clase": "CONSERVAR",
+  "motivo": "pintura gastada sobre el suelo",
+  "impacto": 0.09,
+  "nota_inicial": {
+   "silueta": 8,
+   "detalle_medio": 7,
+   "detalle_fino": 6,
+   "materiales": 7,
+   "credibilidad": 8
+  },
+  "triangulos_inicial": [
+   2
+  ],
+  "triangulos": [
+   2
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 1,
+  "estado": "conservado"
+ },
+ "directory": {
+  "zona": "Interiores",
+  "copias": 3,
+  "clase": "MEJORAR",
+  "motivo": "falta marco, ranura y anclaje",
+  "impacto": 0.09,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 5,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   220,
+   92,
+   28
+  ],
+  "triangulos": [
+   220,
+   92,
+   28
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "jars": {
+  "zona": "Exterior",
+  "copias": 3,
+  "clase": "MEJORAR",
+  "motivo": "falta esmalte variado y bandas",
+  "impacto": 0.09,
+  "nota_inicial": {
+   "silueta": 8,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   3228,
+   1584,
+   1002
+  ],
+  "triangulos": [
+   3228,
+   1584,
+   1002
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "valve": {
+  "zona": "Cubiertas",
+  "copias": 6,
+  "clase": "MEJORAR",
+  "motivo": "la mejor de cubiertas; falta material y volante con radios",
+  "impacto": 0.08,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 5,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   2672,
+   1024,
+   368
+  ],
+  "triangulos": [
+   2672,
+   1024,
+   368
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "cone": {
+  "zona": "Exterior",
+  "copias": 14,
+  "clase": "MEJORAR",
+  "motivo": "falta desgaste y textura de goma",
+  "impacto": 0.08,
+  "nota_inicial": {
+   "silueta": 8,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   376,
+   172,
+   84
+  ],
+  "triangulos": [
+   376,
+   172,
+   84
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "paint_arrow": {
+  "zona": "Exterior",
+  "copias": 2,
+  "clase": "MEJORAR",
+  "motivo": "flecha y rayas se solapan en una figura rota",
+  "impacto": 0.08,
+  "nota_inicial": {
+   "silueta": 5,
+   "detalle_medio": 5,
+   "detalle_fino": 6,
+   "materiales": 6,
+   "credibilidad": 4
+  },
+  "triangulos_inicial": [
+   2
+  ],
+  "triangulos": [
+   2
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 1,
+  "estado": "pendiente"
+ },
+ "sign_cafe": {
+  "zona": "Exterior",
+  "copias": 1,
+  "clase": "REHACER",
+  "motivo": "caja de luz lisa",
+  "impacto": 0.07,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   198,
+   134,
+   38
+  ],
+  "triangulos": [
+   198,
+   134,
+   38
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "hang_info": {
+  "zona": "Exterior",
+  "copias": 2,
+  "clase": "REHACER",
+  "motivo": "panel plano sin perfil",
+  "impacto": 0.07,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   192,
+   120,
+   80
+  ],
+  "triangulos": [
+   192,
+   120,
+   80
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "pots": {
+  "zona": "Exterior",
+  "copias": 4,
+  "clase": "MEJORAR",
+  "motivo": "falta borde y platos",
+  "impacto": 0.06,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 4,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   2356,
+   1110,
+   312
+  ],
+  "triangulos": [
+   2356,
+   1110,
+   312
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "paint_ring": {
+  "zona": "Exterior",
+  "copias": 1,
+  "clase": "CONSERVAR",
+  "motivo": "pintura gastada sobre el suelo",
+  "impacto": 0.06,
+  "nota_inicial": {
+   "silueta": 8,
+   "detalle_medio": 7,
+   "detalle_fino": 6,
+   "materiales": 7,
+   "credibilidad": 8
+  },
+  "triangulos_inicial": [
+   2
+  ],
+  "triangulos": [
+   2
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 1,
+  "estado": "conservado"
+ },
+ "mixer": {
+  "zona": "Obra",
+  "copias": 2,
+  "clase": "REHACER",
+  "motivo": "bombo desconchado entero",
+  "impacto": 0.06,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 4,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   2488,
+   1082,
+   472
+  ],
+  "triangulos": [
+   2488,
+   1082,
+   472
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "bin": {
+  "zona": "Exterior",
+  "copias": 5,
+  "clase": "REHACER",
+  "motivo": "bocas pintadas en vez de huecos",
+  "impacto": 0.05,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   404,
+   276,
+   84
+  ],
+  "triangulos": [
+   404,
+   276,
+   84
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "hang_wait": {
+  "zona": "Exterior",
+  "copias": 1,
+  "clase": "REHACER",
+  "motivo": "panel plano sin perfil",
+  "impacto": 0.04,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   192,
+   120,
+   80
+  ],
+  "triangulos": [
+   192,
+   120,
+   80
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "label_volt": {
+  "zona": "Exterior",
+  "copias": 14,
+  "clase": "MEJORAR",
+  "motivo": "placa sin tornillos ni pliegue",
+  "impacto": 0.04,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   46,
+   46,
+   14
+  ],
+  "triangulos": [
+   46,
+   46,
+   14
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "label_keep": {
+  "zona": "Exterior",
+  "copias": 14,
+  "clase": "MEJORAR",
+  "motivo": "placa sin tornillos ni pliegue",
+  "impacto": 0.04,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   46,
+   46,
+   14
+  ],
+  "triangulos": [
+   46,
+   46,
+   14
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "chair": {
+  "zona": "Interiores",
+  "copias": 7,
+  "clase": "REHACER",
+  "motivo": "136 triángulos, tablas y cuadradillos",
+  "impacto": 0.04,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   136,
+   136,
+   72
+  ],
+  "triangulos": [
+   136,
+   136,
+   72
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "paint_exit": {
+  "zona": "Exterior",
+  "copias": 1,
+  "clase": "CONSERVAR",
+  "motivo": "pintura gastada sobre el suelo",
+  "impacto": 0.03,
+  "nota_inicial": {
+   "silueta": 8,
+   "detalle_medio": 7,
+   "detalle_fino": 6,
+   "materiales": 7,
+   "credibilidad": 8
+  },
+  "triangulos_inicial": [
+   2
+  ],
+  "triangulos": [
+   2
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 1,
+  "estado": "conservado"
+ },
+ "paint_info": {
+  "zona": "Exterior",
+  "copias": 1,
+  "clase": "CONSERVAR",
+  "motivo": "pintura gastada sobre el suelo",
+  "impacto": 0.03,
+  "nota_inicial": {
+   "silueta": 8,
+   "detalle_medio": 7,
+   "detalle_fino": 6,
+   "materiales": 7,
+   "credibilidad": 8
+  },
+  "triangulos_inicial": [
+   2
+  ],
+  "triangulos": [
+   2
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 1,
+  "estado": "conservado"
+ },
+ "paint_works": {
+  "zona": "Exterior",
+  "copias": 1,
+  "clase": "CONSERVAR",
+  "motivo": "pintura gastada sobre el suelo",
+  "impacto": 0.03,
+  "nota_inicial": {
+   "silueta": 8,
+   "detalle_medio": 7,
+   "detalle_fino": 6,
+   "materiales": 7,
+   "credibilidad": 8
+  },
+  "triangulos_inicial": [
+   2
+  ],
+  "triangulos": [
+   2
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 1,
+  "estado": "conservado"
+ },
+ "buckets": {
+  "zona": "Obra",
+  "copias": 3,
+  "clase": "REHACER",
+  "motivo": "conos truncados sin asa",
+  "impacto": 0.03,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   780,
+   384,
+   228
+  ],
+  "triangulos": [
+   780,
+   384,
+   228
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "pallet": {
+  "zona": "Interiores",
+  "copias": 2,
+  "clase": "MEJORAR",
+  "motivo": "falta clavos y roturas",
+  "impacto": 0.03,
+  "nota_inicial": {
+   "silueta": 8,
+   "detalle_medio": 6,
+   "detalle_fino": 3,
+   "materiales": 5,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   968,
+   968,
+   264
+  ],
+  "triangulos": [
+   968,
+   968,
+   264
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "bollard": {
+  "zona": "Exterior",
+  "copias": 5,
+  "clase": "REHACER",
+  "motivo": "cilindro con franja",
+  "impacto": 0.02,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   420,
+   240,
+   60
+  ],
+  "triangulos": [
+   420,
+   240,
+   60
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "shop_paper": {
+  "zona": "Exterior",
+  "copias": 1,
+  "clase": "REHACER",
+  "motivo": "caja de luz lisa",
+  "impacto": 0.02,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   110,
+   46,
+   14
+  ],
+  "triangulos": [
+   110,
+   46,
+   14
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "shop_glasses": {
+  "zona": "Exterior",
+  "copias": 1,
+  "clase": "REHACER",
+  "motivo": "caja de luz lisa",
+  "impacto": 0.02,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   110,
+   46,
+   14
+  ],
+  "triangulos": [
+   110,
+   46,
+   14
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "shop_flowers": {
+  "zona": "Exterior",
+  "copias": 1,
+  "clase": "REHACER",
+  "motivo": "caja de luz lisa",
+  "impacto": 0.02,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   110,
+   46,
+   14
+  ],
+  "triangulos": [
+   110,
+   46,
+   14
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "led_server": {
+  "zona": "Interiores",
+  "copias": 1,
+  "clase": "MEJORAR",
+  "motivo": "falta carcasa y visera",
+  "impacto": 0.02,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 4,
+   "materiales": 5,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   110,
+   46,
+   14
+  ],
+  "triangulos": [
+   110,
+   46,
+   14
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "paint_stairs": {
+  "zona": "Exterior",
+  "copias": 1,
+  "clase": "CONSERVAR",
+  "motivo": "pintura gastada sobre el suelo",
+  "impacto": 0.02,
+  "nota_inicial": {
+   "silueta": 8,
+   "detalle_medio": 7,
+   "detalle_fino": 6,
+   "materiales": 7,
+   "credibilidad": 8
+  },
+  "triangulos_inicial": [
+   2
+  ],
+  "triangulos": [
+   2
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 1,
+  "estado": "conservado"
+ },
+ "handrail": {
+  "zona": "Interiores",
+  "copias": 4,
+  "clase": "MEJORAR",
+  "motivo": "soportes mínimos",
+  "impacto": 0.02,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   580,
+   264,
+   148
+  ],
+  "triangulos": [
+   580,
+   264,
+   148
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "hedge": {
+  "zona": "Exterior",
+  "copias": 1,
+  "clase": "MEJORAR",
+  "motivo": "demasiado oscuro y prismático",
+  "impacto": 0.01,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 6,
+   "detalle_fino": 5,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   3012,
+   852,
+   272
+  ],
+  "triangulos": [
+   3012,
+   852,
+   272
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "sign_stand": {
+  "zona": "Exterior",
+  "copias": 1,
+  "clase": "MEJORAR",
+  "motivo": "caballete sin bisagras",
+  "impacto": 0.01,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   108,
+   108,
+   44
+  ],
+  "triangulos": [
+   108,
+   108,
+   44
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "shop_books": {
+  "zona": "Exterior",
+  "copias": 1,
+  "clase": "REHACER",
+  "motivo": "caja de luz lisa",
+  "impacto": 0.01,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   110,
+   46,
+   14
+  ],
+  "triangulos": [
+   110,
+   46,
+   14
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "shop_bread": {
+  "zona": "Exterior",
+  "copias": 1,
+  "clase": "REHACER",
+  "motivo": "caja de luz lisa",
+  "impacto": 0.01,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 3,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   110,
+   46,
+   14
+  ],
+  "triangulos": [
+   110,
+   46,
+   14
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "pipes_bend": {
+  "zona": "Cubiertas",
+  "copias": 0,
+  "clase": "REHACER",
+  "motivo": "extremos abiertos sin conexión",
+  "impacto": 0.0,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   2396,
+   1212,
+   460
+  ],
+  "triangulos": [
+   2396,
+   1212,
+   460
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "railing": {
+  "zona": "Cubiertas",
+  "copias": 0,
+  "clase": "REHACER",
+  "motivo": "postes negros sin soldadura ni pletinas",
+  "impacto": 0.0,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 3,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   604,
+   244,
+   128
+  ],
+  "triangulos": [
+   604,
+   244,
+   128
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "coping": {
+  "zona": "Cubiertas",
+  "copias": 0,
+  "clase": "MEJORAR",
+  "motivo": "perfil correcto pero negro y sin juntas",
+  "impacto": 0.0,
+  "nota_inicial": {
+   "silueta": 5,
+   "detalle_medio": 3,
+   "detalle_fino": 1,
+   "materiales": 2,
+   "credibilidad": 5
+  },
+  "triangulos_inicial": [
+   132,
+   132,
+   36
+  ],
+  "triangulos": [
+   132,
+   132,
+   36
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "grasses": {
+  "zona": "Exterior",
+  "copias": 0,
+  "clase": "MEJORAR",
+  "motivo": "color plano",
+  "impacto": 0.0,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 7,
+   "detalle_fino": 6,
+   "materiales": 5,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   340,
+   112,
+   42
+  ],
+  "triangulos": [
+   340,
+   112,
+   42
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "monstera": {
+  "zona": "Exterior",
+  "copias": 0,
+  "clase": "MEJORAR",
+  "motivo": "hojas sin variación",
+  "impacto": 0.0,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 6,
+   "detalle_fino": 4,
+   "materiales": 5,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   1410,
+   690,
+   20
+  ],
+  "triangulos": [
+   1410,
+   690,
+   20
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "hang_stairs": {
+  "zona": "Exterior",
+  "copias": 0,
+  "clase": "REHACER",
+  "motivo": "panel plano sin perfil",
+  "impacto": 0.0,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   192,
+   120,
+   80
+  ],
+  "triangulos": [
+   192,
+   120,
+   80
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "hang_store": {
+  "zona": "Exterior",
+  "copias": 0,
+  "clase": "REHACER",
+  "motivo": "panel plano sin perfil",
+  "impacto": 0.0,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   192,
+   120,
+   80
+  ],
+  "triangulos": [
+   192,
+   120,
+   80
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "hang_server": {
+  "zona": "Exterior",
+  "copias": 0,
+  "clase": "REHACER",
+  "motivo": "panel plano sin perfil",
+  "impacto": 0.0,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   192,
+   120,
+   80
+  ],
+  "triangulos": [
+   192,
+   120,
+   80
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "label_works": {
+  "zona": "Exterior",
+  "copias": 0,
+  "clase": "MEJORAR",
+  "motivo": "placa sin tornillos ni pliegue",
+  "impacto": 0.0,
+  "nota_inicial": {
+   "silueta": 6,
+   "detalle_medio": 4,
+   "detalle_fino": 2,
+   "materiales": 4,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   46,
+   46,
+   14
+  ],
+  "triangulos": [
+   46,
+   46,
+   14
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "led_safe": {
+  "zona": "Interiores",
+  "copias": 0,
+  "clase": "MEJORAR",
+  "motivo": "falta carcasa y visera",
+  "impacto": 0.0,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 4,
+   "materiales": 5,
+   "credibilidad": 6
+  },
+  "triangulos_inicial": [
+   110,
+   46,
+   14
+  ],
+  "triangulos": [
+   110,
+   46,
+   14
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "pendiente"
+ },
+ "queue": {
+  "zona": "Interiores",
+  "copias": 0,
+  "clase": "CONSERVAR",
+  "motivo": "sin colocar en el mapa",
+  "impacto": 0.0,
+  "nota_inicial": {
+   "silueta": 7,
+   "detalle_medio": 5,
+   "detalle_fino": 3,
+   "materiales": 5,
+   "credibilidad": 7
+  },
+  "triangulos_inicial": [
+   110,
+   46,
+   14
+  ],
+  "triangulos": [
+   110,
+   46,
+   14
+  ],
+  "texturas": "capas comunes de art/haneul/mat, sin mapa propio",
+  "lods": 3,
+  "estado": "conservado"
+ }
+}

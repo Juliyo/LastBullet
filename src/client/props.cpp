@@ -121,8 +121,48 @@ void Props::read(const MapData &now, const Structure *built)
     TraceLog(LOG_INFO, "HANEUL: %d props of %d kinds", int(copies.size()), int(kinds.size()));
 }
 
+BoundingBox Props::stage(const std::string &name, Vec3 at, float yaw)
+{
+    staged = true;
+    kinds.clear();
+    copies.clear();
+    for (const std::string &which : {std::string("studio"), name})
+    {
+        Model model;
+        model.name = which;
+        const std::string stem = "art/haneul/props/" + which;
+        for (int l = 0; l < 3; l++)
+        {
+            const std::string file = stem + (l ? std::to_string(l) : "") + ".glb";
+            model.levels[size_t(l)] = std::filesystem::exists(models.art().parent_path() / file) ? models.get(file) : nullptr;
+        }
+        if (!model.levels[0])
+        {
+            return {};
+        }
+        const BoundingBox b = model.levels[0]->bounds;
+        const Vec3 low{b.min.x, b.min.y, b.min.z}, high{b.max.x, b.max.y, b.max.z};
+        model.middle = (low + high) * .5f;
+        model.radius = (high - low).length() * .5f;
+        Copy copy;
+        copy.model = int(kinds.size());
+        copy.at = copy.now = copy.model ? matrixOf(Mat3::rotationY(yaw), at) : matrixOf(Mat3{}, at);
+        copy.middle = through(copy.at, model.middle);
+        copy.radius = model.radius;
+        kinds.push_back(model);
+        copies.push_back(copy);
+    }
+    const BoundingBox b = kinds[1].levels[0]->bounds;
+    copies[0].now.m13 += std::min(0.f, b.min.y);
+    return b;
+}
+
 void Props::follow(const MapData &now, const Structure *built, Effects *effects, float alpha)
 {
+    if (staged)
+    {
+        return;
+    }
     if (map != &now || structure != built)
     {
         read(now, built);
@@ -255,6 +295,10 @@ void Props::draw(Shader shader, int surfaceLoc, int instancedLoc, const std::arr
             continue;
         }
         const Model &kind = kinds[i / 3];
+        if (wires && i >= 3)
+        {
+            rlEnableWireMode();
+        }
         const ::Model &model = kind.levels[i % 3]->model;
         for (int k = 0; k < model.meshCount; k++)
         {
@@ -278,6 +322,7 @@ void Props::draw(Shader shader, int surfaceLoc, int instancedLoc, const std::arr
         }
         from += lists[i].size();
     }
+    rlDisableWireMode();
     rlDisableVertexBuffer();
     rlDisableVertexArray();
     rlEnableBackfaceCulling();

@@ -26,6 +26,10 @@ class Props
     void follow(const MapData &map, const Structure *structure, Effects *effects, float alpha);
     // The nearest `reach` for each pass: 0 leaves none out for its distance.
     void draw(Shader shader, int surfaceLoc, int instancedLoc, const std::array<Vector4, 6> &frustum, Vec3 eye, bool shadows, bool still, bool moving);
+    // Alone on a grey floor, for the pictures by which it is judged. Returns
+    // its corners, and leaves the map without the rest until it is read again.
+    BoundingBox stage(const std::string &name, Vec3 at, float yaw);
+    bool wires = false; // the mesh of what is on the stage
     int drawn() const
     {
         return count;
@@ -54,7 +58,7 @@ class Props
     const MapData *map = nullptr;
     const Structure *structure = nullptr;
     uint64_t changes = ~uint64_t(0);
-    bool falling = false;
+    bool falling = false, staged = false;
     unsigned buffer = 0;
     size_t room = 0;
     int count = 0;

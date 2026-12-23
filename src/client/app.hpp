@@ -188,6 +188,7 @@ class Application
     void visit(int place);
     void tourPlan();
     void views(const char *list);
+    void studio(const char *names);
     Vec3 provingStart() const;
     void provingInput();
     void provingKeep();
