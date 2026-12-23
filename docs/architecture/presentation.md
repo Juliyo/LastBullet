@@ -1,0 +1,94 @@
+# Presentation: the Heist coin effect
+
+When a pilot falls in Heist, coins scatter, bounce, settle and shrink away.
+They never change the score, collide with players or travel over the
+network. This makes them a useful reference for client-only effects.
+
+## Follow one frame
+
+1. **Read the final frame.** [Application::renderFrame](../../src/client/app.cpp)
+   calls `MatchPresentation::prepare` immediately before rendering. A demo
+   can clear the match state and a scripted capture can replace the physics
+   view after `frameFor`. Preparing earlier would observe the wrong inputs.
+2. **Advance existing effects once.** The [bridge](../../src/client/match_presentation.cpp)
+   clears the frame's batch view and returns early if there is no match
+   state. Otherwise [World::update](../../src/presentation/world.cpp) clamps
+   frame time to 0–50 ms, moves coins, ages all lifetimes and flushes queued
+   destruction. Resting coins still age. This is not the simulation tick.
+3. **Detect a transition.** The bridge remembers each living fighter's
+   velocity. An active fighter observed alive and then dead in Heist triggers
+   one burst if physics is available. An already-dead fighter on joining
+   does not. The bridge queries the floor and passes values to the factory,
+   not a physics world. Spawn **after** updating so new coins start at age zero.
+   Scripted captures also work because this path observes displayed state
+   rather than requiring a kill event.
+4. **Create entities.** `spawnCoinBurst` adds `Position`, `CoinMotion` and
+   `Lifetime` to 72 entities. It preserves the seeded random sequence and
+   the pilot's momentum. It prunes expired handles and evicts the oldest
+   live coins at the 600-coin limit using a separate queue. The [ECS](ecs.md)
+   does not guarantee iteration order.
+5. **Submit, don't simulate.** `buildCoinBatch` reads the registry through
+   a const query. It skips coins farther than 60 units from the eye, applies
+   spin to the yaw basis while airborne and shrinks each coin over its last
+   0.7 seconds. At six seconds the scale is zero; expiry uses `age > duration`.
+   Rebuilding the batch clears prior instances without advancing time.
+6. **Draw the same data in each pass.** [MatchPresentation](../../src/client/match_presentation.hpp)
+   owns the [model batch](../../src/runtime/graphics/model_batch.hpp).
+   [Frame::modelBatches](../../src/client/renderer.hpp) is a non-owning span.
+   Storage must stay valid until rendering finishes. [Renderer::drawBatch](../../src/client/renderer.cpp)
+   resolves the model and draws each instance in the applicable shadow and
+   colour passes. This groups submission data; it isn't GPU instancing.
+
+`Application::resetPresentation` resets the bridge and the renderer together.
+Use that path when resetting a match or scripted scene so old effects and
+per-player history cannot leak into the next one.
+
+## Adding another cosmetic effect
+
+For example, an armour fragment that cannot affect a hit should not add
+`Renderer::updateFragments` and a renderer-owned list. Instead:
+
+- Identify the trigger in the client. Pass ordinary values such as position,
+  velocity and floor height into presentation. Keep damage decisions in
+  [simulation](../../src/sim/).
+- Reuse `Position` and `Lifetime` if their semantics fit. Add only the missing
+  state to the [presentation registry](../../src/presentation/world.hpp).
+  A factory can be a function. A system can be a query in
+  [world.cpp](../../src/presentation/world.cpp); no system base class is needed.
+- Choose update order and capacity explicitly. Queue expiry during iteration
+  and flush in the world, not in a draw pass.
+- Submit transforms and model data. For multiple batches, keep them in
+  contiguous storage owned by the bridge and assign the span **after**
+  filling it. Don't point it at a temporary vector or overwrite another
+  effect's submission. Don't give the renderer a registry.
+- Test the effect without graphics first. Include the boundary cases that
+  matter for that effect, such as expiry at rest, eviction order and repeated
+  submission. See [test commands](ecs.md#testing).
+
+## Visual regression check
+
+Build a reference and a candidate in separate checkouts, using the same
+assets, preset, GPU, resolution and quality settings. From each checkout's
+root, follow the [asset setup](../../README.md#clion-y-cmake) if needed,
+then run the following in Bash. Use a fresh output directory for each run.
+
+```bash
+cmake --preset relwithdebinfo
+cmake --build --preset relwithdebinfo --target LastBullet
+LASTBULLET_SHOTS='coins-before.png,coins-burst.png,coins-fall.png,coins-settle.png,coins-rest.png' \
+  ./cmake-build-relwithdebinfo/LastBullet --map distrito --size 960x540 --shots build/coins-distrito
+LASTBULLET_SHOTS='coins-start.png,coins.png' \
+  ./cmake-build-relwithdebinfo/LastBullet --map haneul --size 960x540 --shots build/coins-haneul
+```
+
+**Keep the setup and intermediate filenames.** The [capture loop](../../src/client/app.cpp)
+skips unselected frames before presentation runs. Selecting just the last
+image can skip the alive-to-dead transition. Repeated intermediate captures
+overwrite the same filename but advance the effect.
+
+Expect five Distrito PNGs and two Haneul PNGs on revisions that support both
+sequences. Compare matching files with `cmp` on the same machine. If bytes
+differ, compare decoded pixels and inspect the first differing frame before
+changing tolerances. Check the trigger, random draw order, frame delta and
+rotation order. Equivalent rotation formulas can round differently. Keep
+captures in ignored build output, not in source control.

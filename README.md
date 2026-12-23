@@ -104,6 +104,17 @@ Para jugar en el mismo ordenador que el servidor, abre otra consola y ejecuta
 | `--goal 1` a `--goal 99` | Bajas para ganar. En Núcleo se multiplica por cinco y cuenta puntos. En Atraco cada punto vale 2.000 $. |
 | `--wait-for N` | Espera entre uno y ocho humanos, o nueve en Atraco. `--lobby` espera al primero. |
 
+## Arquitectura y desarrollo
+
+La migración al ECS es incremental. Las monedas de Atraco ya se simulan en
+la capa de presentación; las reglas de la partida siguen en la simulación
+autoritativa. Guías técnicas en inglés:
+
+- [Arquitectura y responsabilidades de cada módulo](docs/architecture/overview.md)
+- [Uso del ECS, consultas y ciclo de vida](docs/architecture/ecs.md)
+- [Presentación: ejemplo de las monedas y verificación visual](docs/architecture/presentation.md)
+- [Instrucciones para agentes de programación](AGENTS.md)
+
 ## Compilar
 
 En Windows, con PowerShell y Git, desde la raíz del proyecto
