@@ -31,6 +31,7 @@ struct Options
     std::filesystem::path provingShots; // with it: capture its script here and exit
     std::filesystem::path rangeShots; // with range: capture its animations here and exit
     bool viewer = false;                  // the pilots, their weapons and every action
+    bool stage = false;                   // with it: on an empty floor instead of a map
     std::filesystem::path characterShots; // the same, as contact sheets saved here
 };
 

@@ -19,3 +19,9 @@
 | 15 | Inspeccionar con F, solo en el cliente; se interrumpe con cualquier otra acción | No añade estado de red ni retrasa el control |
 | 16 | El arma anterior se guarda en 0,09 s dentro de los 0,25 s que ya duraba el cambio | Se ve el gesto sin alargar el cambio |
 | 17 | Mientras se rehacen, las armas sin fichero en `art/fp` siguen con su modelo anterior | Cada rama de la pila deja el juego completo |
+| 18 | Los personajes de tercera persona (`art/outfits`) se mantienen: malla, ropa y diseño. Se mejoran animación, materiales, texturas, luz y niveles de detalle | Petición expresa del 23-12-2026; sustituye lo que el encargo decía de rediseñarlos |
+| 19 | Movimiento desde capturas reales del 100STYLE (CC BY 4.0) sobre el mismo esqueleto de 65 huesos; salto, caída, sprint y muerte siguen siendo de la Universal Animation Library (CC0) | El conjunto trae andar y correr en todas las direcciones con cadencia y peso reales; no exige iniciar sesión |
+| 20 | Las recargas y el cambio de arma en tercera persona siguen el reloj del arsenal que ya viaja por la red; ningún dato nuevo | La mano llega al cargador, al cinturón y al cerrojo en el mismo momento que en primera persona |
+| 21 | Los pies se fijan al suelo por la puntera; la prueba `body-motion` mide patinaje, saltos de los huesos y desvío del cañón en 13 movimientos y 3 clases | Lo que una captura suelta no enseña |
+| 22 | El equipo que gana baila en la pantalla final, si está quieto | Encargo: celebración de final de partida; en Atraco los caídos se convierten en figuras, así que no hay animación de muerte |
+| 23 | Las capturas de personajes se hacen en un plató vacío (`--viewer --stage`); Haneul queda para comprobar la luz | Petición del 23-12-2026: el mapa tapaba al piloto |
