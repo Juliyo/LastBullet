@@ -126,6 +126,52 @@ obtiene los recursos de 2017 del [repositorio del equipo](https://github.com/emf
 materiales y los siete clips procesados con LastBulletBake. También puedes
 usar una copia local con `.\scripts\build.ps1 -Media D:\ruta\media`.
 
+### macOS
+
+Necesitas las herramientas de línea de comandos de Xcode (`xcode-select --install`),
+Python 3, CMake 3.28 o posterior y Ninja (`brew install cmake ninja`).
+Desde la raíz del proyecto:
+
+```bash
+./scripts/build.sh
+./build/LastBullet
+```
+
+`build.sh` comprueba las herramientas, compila en Release con Apple Clang y
+ejecuta las pruebas. La primera vez, `scripts/import-media.sh` guarda la copia
+del repositorio original en `~/Library/Caches/LastBullet/original` y prepara
+`assets/` con Python 3, `sips` y LastBulletBake. Para usar recursos locales o
+cambiar la carpeta de compilación, usa `--media /ruta/media` o `--build build-mac`.
+
+Con `./scripts/build.sh --package` se genera `LastBullet-macos.zip` para la
+arquitectura del Mac y `dist/LastBullet-macos.zip.sha256`. Extrae el ZIP entero,
+entra en la carpeta `LastBullet` y ejecuta `./LastBullet`. `--skip-tests` omite
+las pruebas y `--fast` además reduce la compresión del ZIP.
+
+### CLion y CMake
+
+Abre la raíz del proyecto en CLion y activa uno de los perfiles de
+`CMakePresets.json` en **Settings → Build, Execution, Deployment → CMake**:
+`debug`, `relwithdebinfo` (optimizado con símbolos) o `release`. Cada perfil
+usa Ninja y su propia carpeta `cmake-build-<perfil>`. No hace falta añadir
+opciones de compilación en macOS. Desactiva los perfiles manuales que usen
+la misma carpeta.
+
+En macOS y Windows, si aún no tienes `assets/`, compila primero el objetivo
+`prepare-assets`. Este compila LastBulletBake e importa los recursos originales.
+Para usar una copia local, configura `-DLB_MEDIA_DIR=/ruta/media` en CMake.
+Los recursos se comparten entre perfiles; solo repite el paso para regenerarlos.
+Después ejecuta `LastBullet` con la raíz del proyecto como directorio de trabajo.
+
+Desde la terminal, con CMake, Ninja y el compilador en el `PATH`:
+
+```bash
+cmake --preset relwithdebinfo
+cmake --build --preset relwithdebinfo --target prepare-assets
+cmake --build --preset relwithdebinfo
+ctest --test-dir cmake-build-relwithdebinfo --output-on-failure -j 3
+```
+
 ### Arte y presentación
 
 Los modelos de `art/landing/`, `art/vertice/` y `art/distrito/` ya están exportados. Para
@@ -168,6 +214,19 @@ ctest --test-dir build --output-on-failure
 .\scripts\test-network.ps1 -WaitForPlayers -Vertice -Core
 .\scripts\test-network.ps1 -WaitForPlayers -Heist
 .\scripts\test-portable.ps1
+```
+
+En macOS, los equivalentes son:
+
+```bash
+ctest --test-dir build --output-on-failure
+./build/LastBulletNavigationTests --all
+./scripts/test-network.sh --wait-for-players
+./scripts/test-network.sh --wait-for-players --vertice --arsenal --graphics
+./scripts/test-network.sh --wait-for-players --vertice --core
+./scripts/test-network.sh --wait-for-players --heist
+./scripts/test-network.sh --wait-for-players --heist --haneul
+./scripts/test-portable.sh  # después de --package; añade --quick para probar solo Atraco
 ```
 
 El primer comando cubre la simulación, el servidor, las tres escenas OpenGL,

@@ -11,6 +11,11 @@ set(BUILD_SHARED_LIBS OFF)
 set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 option(LB_CLIENT "Build the graphical game" ON)
 
+# Keep simulation rounding consistent with x86-64, including Bullet on Apple Silicon.
+if(APPLE)
+    add_compile_options("$<$<COMPILE_LANG_AND_ID:CXX,AppleClang,Clang>:-ffp-contract=off>")
+endif()
+
 # ----------------------------------------------------------- dependencies --
 FetchContent_Declare(enet
     URL https://codeload.github.com/lsalzman/enet/tar.gz/refs/tags/v1.3.18
@@ -186,6 +191,24 @@ install(DIRECTORY art/colliders DESTINATION art FILES_MATCHING PATTERN "*.json")
 add_executable(LastBulletBake tools/bake_character.cpp)
 target_link_libraries(LastBulletBake PRIVATE nlohmann_json::nlohmann_json)
 lb_warnings(LastBulletBake)
+
+if(CMAKE_HOST_APPLE OR CMAKE_HOST_WIN32)
+    set(LB_MEDIA_DIR "" CACHE PATH "Local 2017 media directory (leave empty to fetch it)")
+    if(CMAKE_HOST_WIN32)
+        set(import_media powershell.exe -NoProfile -File scripts/import-media.ps1 -Baker)
+    else()
+        set(import_media /bin/bash scripts/import-media.sh -Baker)
+    endif()
+    set(media_args)
+    if(LB_MEDIA_DIR)
+        list(APPEND media_args -Media "${LB_MEDIA_DIR}")
+    endif()
+    add_custom_target(prepare-assets
+        COMMAND ${import_media} "$<TARGET_FILE:LastBulletBake>" ${media_args}
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        COMMENT "Importing the original media and baking character animations"
+        VERBATIM USES_TERMINAL)
+endif()
 
 if(BUILD_TESTING)
     add_executable(LastBulletTests tests/tests.cpp)

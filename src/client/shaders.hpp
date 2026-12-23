@@ -234,7 +234,7 @@ vec3 fractures(vec3 paint, vec2 p, float micro, float harm) {
 flat in vec4 chunkState;
 flat in int chunkTone;
 uniform float strainView;
-float noise3(vec2 p) {
+float surfaceNoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     f = f*f*(3.-2.*f);
     vec4 h = fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i+vec2(1,0),vec2(127.1,311.7)),
@@ -263,14 +263,14 @@ vec3 fissures(vec3 paint, vec2 p, float harm) {
         web = max(web,(1.-smoothstep(wide,wide+soft+.008,second-first))*reach);
         if (size == 0) bare = smoothstep(.16*harm,.0,second-first)*smoothstep(.5,.9,harm);
     }
-    bare *= step(.4,noise3(p*4.1));
-    paint = mix(paint*(1.-.12*harm),vec3(.47,.44,.40)*(.8+.3*noise3(p*8.)),bare*.85);
+    bare *= step(.4,surfaceNoise(p*4.1));
+    paint = mix(paint*(1.-.12*harm),vec3(.47,.44,.40)*(.8+.3*surfaceNoise(p*8.)),bare*.85);
     return mix(paint,vec3(.10,.09,.08),web*.8);
 }
 // Broken masonry: stones of two sizes in their own dust. Height for the relief.
 vec3 rubble(vec2 p, out float height) {
-    vec3 paint = vec3(.60,.57,.52)*(.72+.3*noise3(p*7.)+.12*noise3(p*.6));
-    height = .25*noise3(p*9.);
+    vec3 paint = vec3(.60,.57,.52)*(.72+.3*surfaceNoise(p*7.)+.12*surfaceNoise(p*.6));
+    height = .25*surfaceNoise(p*9.);
     for (int size = 1; size >= 0; size--) {
         vec2 q = p*(size == 0 ? 1.05 : 2.9)+float(size)*7.3, cell = floor(q);
         float first = 9., second = 9.;
@@ -287,7 +287,7 @@ vec3 rubble(vec2 p, out float height) {
         float stone = smoothstep(.10,.16+soft,edge);
         float tone = fract(pick.y*17.3);
         vec3 c = pick.y < .22 ? vec3(.58,.33,.25) : mix(vec3(.48,.46,.43),vec3(.76,.73,.68),tone);
-        c *= .78+.34*noise3(q*3.+pick*9.);
+        c *= .78+.34*surfaceNoise(q*3.+pick*9.);
         paint = mix(paint*mix(1.,smoothstep(.0,.13+soft,edge)*.55+.45,.8),c,stone);
         height = mix(height,(size == 0 ? 2.4 : 1.2)*(.6+.4*tone)+dot(fract(q)-.5,pick-.5)*2.,stone);
     }
@@ -318,7 +318,7 @@ vec3 rooftop(int kind, vec2 uv, bool level, float fine, float mid, float broad, 
     if (kind == 10) { // crates and containers: boards
         float plank = fract(uv.y/.45), gap = 1.-smoothstep(.02,.07,min(plank,1.-plank));
         rough = .75;
-        return mix(vec3(.72,.55,.35),vec3(.60,.43,.26),noise3(uv*vec2(1.2,14.)))*(1.-.55*gap);
+        return mix(vec3(.72,.55,.35),vec3(.60,.43,.26),surfaceNoise(uv*vec2(1.2,14.)))*(1.-.55*gap);
     }
     if (kind == 4) { // large pale tiles
         vec2 e = abs(fract(uv/2.4)-.5)*2.4;
@@ -327,7 +327,7 @@ vec3 rooftop(int kind, vec2 uv, bool level, float fine, float mid, float broad, 
         rough = .42;
         height -= joint*.4;
         vec3 c = vec3(.76,.75,.71)*(.92+.10*tone+.05*broad);
-        c = mix(c,mix(vec3(.45,.43,.40),vec3(.92,.90,.86),fract(broad*9.)),smoothstep(.66,.8,noise3(uv*13.))*near*.45);
+        c = mix(c,mix(vec3(.45,.43,.40),vec3(.92,.90,.86),fract(broad*9.)),smoothstep(.66,.8,surfaceNoise(uv*13.))*near*.45);
         return mix(c,vec3(.42,.42,.41),joint*.7);
     }
     if (kind == 6) { // ceilings with long lamps
@@ -373,20 +373,20 @@ vec3 rooftop(int kind, vec2 uv, bool level, float fine, float mid, float broad, 
     } else if (kind == 1 && chunkTone == 7) { // plaster between timbers
         float beam = 1.-smoothstep(.16,.16+across,abs(fract(uv.x/2.8)-.5)*2.8);
         beam = max(beam,max(STRIPE(.0,.42),max(STRIPE(1.2,1.42),STRIPE(5.35,5.6))));
-        c = mix(roofWall()*(.94+.06*broad+.05*fine),roofMark()*(.8+.35*noise3(uv*vec2(9.,1.4))),beam);
+        c = mix(roofWall()*(.94+.06*broad+.05*fine),roofMark()*(.8+.35*surfaceNoise(uv*vec2(9.,1.4))),beam);
         height += beam*.8;
     } else if (kind == 1) { // panels of concrete, each a little its own colour
         vec2 size = vec2(2.35,2.4), cell = floor(uv/size), e = abs(fract(uv/size)-.5)*size;
         float joint = max(1.-smoothstep(.02,.02+max(.03,across),size.x*.5-e.x),1.-smoothstep(.02,.02+max(.03,px),size.y*.5-e.y));
         float tone = fract(sin(dot(cell,vec2(12.99,78.23)))*43758.5);
         c = roofWall()*(.93+.08*tone+.06*broad+.04*fine);
-        c *= 1.-.12*smoothstep(.55,.95,noise3(vec2(uv.x*1.9,uv.y*.14)))*smoothstep(1.,5.5,up);
+        c *= 1.-.12*smoothstep(.55,.95,surfaceNoise(vec2(uv.x*1.9,uv.y*.14)))*smoothstep(1.,5.5,up);
         vec2 hole = abs(e-size*vec2(.32,.30));
         c *= 1.-.45*(1.-smoothstep(.05,.09,length(hole)))*near;
         c *= 1.-.38*joint;
         height -= joint*.6;
     } else if (chunkTone == 7) {
-        c = roofMark()*(.72+.45*noise3(uv*vec2(8.,1.1)))*(1.-.4*(1.-smoothstep(.02,.05,abs(fract(uv.x/.5)-.5)*.5))*near);
+        c = roofMark()*(.72+.45*surfaceNoise(uv*vec2(8.,1.1)))*(1.-.4*(1.-smoothstep(.02,.05,abs(fract(uv.x/.5)-.5)*.5))*near);
         rough = .6;
     } else { // the ground floor: dark, fluted
         float flute = abs(fract(uv.x/.5)-.5)*2.;
@@ -405,13 +405,13 @@ vec3 rooftop(int kind, vec2 uv, bool level, float fine, float mid, float broad, 
 vec3 masonry(int kind, vec3 at, vec3 axis, out float rough, out float height, out vec3 glow) {
     bool level = axis.y > max(axis.x,axis.z);
     vec2 uv = level ? at.xz : axis.x > axis.z ? at.zy : at.xy;
-    float fine = noise3(uv*9.), mid = noise3(uv*2.3+17.), broad = noise3(uv*.31+5.);
+    float fine = surfaceNoise(uv*9.), mid = surfaceNoise(uv*2.3+17.), broad = surfaceNoise(uv*.31+5.);
     float near = 1.-smoothstep(.02,.12,max(fwidth(uv.x),fwidth(uv.y)));
     glow = vec3(0.);
     rough = .88;
     height = mix(.5,fine,near)*.4+mid*.6;
     if (kind == 32) { // concrete, with its aggregate
-        float pebble = smoothstep(.62,.8,noise3(uv*5.5+3.))*near;
+        float pebble = smoothstep(.62,.8,surfaceNoise(uv*5.5+3.))*near;
         vec3 c = mix(vec3(.50,.48,.45),vec3(.62,.60,.56),mid);
         c = mix(c,mix(vec3(.38,.34,.31),vec3(.70,.66,.60),fract(broad*7.)),pebble*.55);
         height += pebble*.8;
@@ -431,7 +431,7 @@ vec3 masonry(int kind, vec3 at, vec3 axis, out float rough, out float height, ou
     if (kind == 34) return mix(vec3(.70,.68,.64),vec3(.82,.80,.76),fine)*(.9+.1*mid);
     if (kind == 35) { rough = .15; return vec3(.55,.70,.72); }
     if (kind == 8 && chunkTone > 4) { // by day the panes mirror the sky
-        float streak = smoothstep(.45,.55,noise3(vec2((uv.x+uv.y*.6)*.35,3.)));
+        float streak = smoothstep(.45,.55,surfaceNoise(vec2((uv.x+uv.y*.6)*.35,3.)));
         rough = .08;
         glow = mix(vec3(.13,.22,.29),vec3(.26,.38,.46),streak);
         return vec3(.38,.55,.62);
@@ -467,7 +467,7 @@ vec3 masonry(int kind, vec3 at, vec3 axis, out float rough, out float height, ou
     if (kind == 10) { // crates
         float plank = fract(uv.y/.45), gap = 1.-smoothstep(.02,.07,min(plank,1.-plank));
         rough = .75;
-        return mix(vec3(.62,.45,.27),vec3(.50,.34,.19),noise3(uv*vec2(1.2,14.)))*(1.-.6*gap);
+        return mix(vec3(.62,.45,.27),vec3(.50,.34,.19),surfaceNoise(uv*vec2(1.2,14.)))*(1.-.6*gap);
     }
     float alight = chunkState.z < -.5 ? 0. : 1.;
     if (chunkTone > 0 && (kind == 1 || kind == 2 || kind == 3)) {
@@ -488,7 +488,7 @@ vec3 masonry(int kind, vec3 at, vec3 axis, out float rough, out float height, ou
         vec3 c;
         if (kind == 1) {
             c = squadPlaster()*(.86+.12*broad+.09*mid+.05*fine);
-            c *= 1.-.20*smoothstep(.52,.9,noise3(vec2(uv.x*1.9,uv.y*.14)))*smoothstep(1.,5.5,up);
+            c *= 1.-.20*smoothstep(.52,.9,surfaceNoise(vec2(uv.x*1.9,uv.y*.14)))*smoothstep(1.,5.5,up);
             // Dark panels between the windows of some bays.
             c = mix(c,squadDeep()*(.9+.2*fine),STRIPE(.78,1.42)*step(.45,fract(floor(uv.x/3.05+.5)*.381)));
             c *= 1.-.45*joint;
@@ -522,7 +522,7 @@ vec3 masonry(int kind, vec3 at, vec3 axis, out float rough, out float height, ou
     if (kind == 1) { // facade: render, with a joint and a stain under each sill
         float joint = 1.-smoothstep(.04,.08,abs(storey-.12));
         vec3 c = vec3(.83,.74,.60)*(.88+.10*broad+.08*mid+.05*fine);
-        c *= 1.-.16*smoothstep(.55,.9,noise3(vec2(uv.x*2.1,uv.y*.16)));
+        c *= 1.-.16*smoothstep(.55,.9,surfaceNoise(vec2(uv.x*2.1,uv.y*.16)));
         height -= joint*.6;
         return mix(c,vec3(.35,.31,.27),joint*.6);
     }
@@ -562,7 +562,7 @@ vec3 masonry(int kind, vec3 at, vec3 axis, out float rough, out float height, ou
         vec2 e = vec2(abs(fract(along)-.5)*4.4,abs(fract(uv.y/.62)-.5)*.62);
         float gap = 1.-smoothstep(.0,.03,min(2.2-e.x,.31-e.y));
         rough = .5;
-        return mix(vec3(.50,.32,.18),vec3(.64,.44,.26),tone)*(.8+.3*noise3(uv*vec2(1.5,16.)))*(1.-.55*gap*near);
+        return mix(vec3(.50,.32,.18),vec3(.64,.44,.26),tone)*(.8+.3*surfaceNoise(uv*vec2(1.5,16.)))*(1.-.55*gap*near);
     }
     if (kind == 6) {
         vec2 g = abs(fract(uv/2.6)-.5)*2.6;
@@ -759,7 +759,7 @@ void main() {
         paint *= fragPaint.r*1.275;
         if (kind == 44) {
             // Thins out into dust towards its edge.
-            float ragged = noise3(fragPosition.xz*1.3)*.6+noise3(fragPosition.xz*5.)*.4;
+            float ragged = surfaceNoise(fragPosition.xz*1.3)*.6+surfaceNoise(fragPosition.xz*5.)*.4;
             if (fragPaint.g < ragged*.8+.02) discard;
             paint = mix(vec3(.62,.60,.56)*(.8+.25*ragged),rubble(fragPosition.xz,height),
                         smoothstep(.1,.45,fragPaint.g-ragged*.5));
@@ -768,14 +768,14 @@ void main() {
         if (harm > .02 && kind < 32 && kind != 8) {
             bool level = axis.y > max(axis.x,axis.z);
             vec2 uv = level ? localPosition.xz : axis.x > axis.z ? localPosition.zy : localPosition.xy;
-            vec2 warp = .12*vec2(noise3(uv*3.),noise3(uv*3.+31.));
+            vec2 warp = .12*vec2(surfaceNoise(uv*3.),surfaceNoise(uv*3.+31.));
             paint = fissures(paint,uv+warp*2.,harm);
             rough = mix(rough,.9,harm);
         }
         if (chunkState.w > .02 && kind != 8 && kind < 40 && n.y > .35) {
             // What fell on it stays on it.
             vec2 uv = axis.y > max(axis.x,axis.z) ? localPosition.xz : axis.x > axis.z ? localPosition.zy : localPosition.xy;
-            float ragged = noise3(uv*.8)*.6+noise3(uv*3.7)*.4, up;
+            float ragged = surfaceNoise(uv*.8)*.6+surfaceNoise(uv*3.7)*.4, up;
             vec3 debris = rubble(uv,up);
             float cover = smoothstep(ragged-.08,ragged+.10,chunkState.w*1.15);
             paint = mix(mix(paint,vec3(.64,.62,.58)*(.8+.3*ragged),smoothstep(0.,.5,chunkState.w)*.7),debris,cover);
@@ -1002,14 +1002,14 @@ void main() {
                 float tone = fract(sin(dot(vec2(row,floor(along)),vec2(12.9,78.2)))*4375.8);
                 float wide = max(.03,fwidth(uv.y));
                 float gap = (1.-smoothstep(.02,.02+wide,(.5-abs(fract(uv.y/.55)-.5))*.55))*min(1.,.08/wide);
-                paint *= (.78+.34*tone)*(.84+.3*noise3(uv*vec2(1.3,15.)))*(1.-.6*gap);
+                paint *= (.78+.34*tone)*(.84+.3*surfaceNoise(uv*vec2(1.3,15.)))*(1.-.6*gap);
                 rough = .62;
                 f0 = vec3(.04);
                 amount = .002;
             } else if (kind == 28) {
-                float blade = noise3(uv*7.)*.5+noise3(uv*19.)*.5, patch_ = noise3(uv*.22);
+                float blade = surfaceNoise(uv*7.)*.5+surfaceNoise(uv*19.)*.5, patch_ = surfaceNoise(uv*.22);
                 paint *= .66+.5*blade+.18*patch_;
-                paint = mix(paint,paint*vec3(1.22,1.06,.72),smoothstep(.5,.9,noise3(uv*.6+9.)));
+                paint = mix(paint,paint*vec3(1.22,1.06,.72),smoothstep(.5,.9,surfaceNoise(uv*.6+9.)));
                 rough = .95;
                 f0 = vec3(.02);
                 amount = .006;
@@ -1128,7 +1128,7 @@ void main() {
     color = mix(color, fogTint, clamp(fog, 0.0, cloudTop < 0. ? .96 : 0.85));
     if (cloudTop < 0.) {
         vec2 drift = fragPosition.xz*.017+time*.006;
-        float billow = noise3(drift)*.62+noise3(drift*2.7+4.)*.38;
+        float billow = surfaceNoise(drift)*.62+surfaceNoise(drift*2.7+4.)*.38;
         float deep = smoothstep(cloudTop+20.*billow,cloudTop-26.+20.*billow,fragPosition.y);
         color = mix(color,mix(fogTint,vec3(1.02,1.04,1.07),billow*.7),deep);
     }
