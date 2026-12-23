@@ -43,6 +43,8 @@ struct Frame
     Texture terminal{};           // the local action or medical instrument
 
     std::span<const ModelBatch> modelBatches{};
+    std::optional<WeaponPose> weaponPose{};
+    std::span<const ModelBatch> viewModelBatches{};
 };
 
 inline const char* cityFolder(const Frame& frame)
@@ -84,11 +86,6 @@ class Renderer
     void blast(Vec3 point);
     Vec3 followBody(int slot, Vec3 fallback) const;
     void resetMatch();
-    // Local weapon feedback.
-    void kick(float amount)
-    {
-        recoil = std::clamp(recoil + amount, 0.f, 1.f);
-    }
     void setQuality(int quality); // 0 low, 1 medium, 2 high, 3 ultra
     // Lines of the 3D scene, 0 for the display's own; the width follows its shape.
     void setResolution(int lines)
@@ -205,30 +202,7 @@ class Renderer
     CoreGlow coreGlow;
     std::vector<Beacon> beacons;
     unsigned shadowBinding = 0;
-    float recoil = 0, bob = 0, sway = 0, lower = 0, lastSpin = 0;
-    // Spent shotgun shells in flight from the first-person weapon.
-    struct Casing
-    {
-        Vec3 at, velocity, spin;
-        Mat3 basis;
-        float size = 1, angle = 0, age = 0;
-    };
-    std::vector<Casing> casings;
-
-  public:
-    // The training range sets these by hand: where each weapon sits at the
-    // hip in first person and how it is turned (indexed as guns[]).
-    struct ViewFit
-    {
-        Vec3 hip;
-        float toe = 0, cant = 0;
-    };
-    std::array<std::optional<ViewFit>, std::size(guns)> viewFits{};
-
-  private:
-    bool shellOut = false;
-    Vec3 lastForward; // view model inertia follows the look direction
-    float lagYaw = 0, lagPitch = 0;
+    float lastSpin = 0;
     // The figures of the fallen: the server moves them, this tips them over.
     struct Fallen
     {
@@ -243,13 +217,6 @@ class Renderer
     // Telekinesis: how far the hand is raised (0 to 1), and the load's sway.
     float holdIn = 0, holdYaw = 0, holdPitch = 0, holdSwing = 0;
     Vec3 holdForward, holdVelocity;
-    Weapon shownWeapon = Weapon::Pistol;
-    bool shownHealer = false;
-    float viewStride = 0; // first person: how much of a walk the weapon shows
-    float viewSprint = 0, viewWork = 0, viewGear = 0; // first person: sprint, busy hands, gadget out
-    float viewDash = 0;                               // the heavy charge: weapon tucked in
-    Gear shownGear = Gear::Weapon;
-    Task shownTask = Task::None;
     struct Loc
     {
         int viewPos, sunDir, sunColor, skyAmbient, groundAmbient, fogColor, fogDensity, cloudTop, emissiveGain, shadowTexel,

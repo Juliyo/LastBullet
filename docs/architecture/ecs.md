@@ -120,3 +120,11 @@ ctest --test-dir cmake-build-relwithdebinfo -R '^(ecs|presentation)$' --no-tests
 Expect both tests to pass. Put generic storage and lifecycle regressions in
 [tests/ecs.cpp](../../tests/ecs.cpp). Put effect behaviour, limits and
 submission checks in [tests/presentation.cpp](../../tests/presentation.cpp).
+
+For first-person trigger or frame changes, also run the client bridge test.
+It requires `LB_CLIENT=ON` to build but opens no window and loads no assets.
+
+```bash
+cmake --build --preset relwithdebinfo --target LastBulletWeaponPresentationTests
+ctest --test-dir cmake-build-relwithdebinfo -R '^weapon-presentation$' --no-tests=error --output-on-failure
+```

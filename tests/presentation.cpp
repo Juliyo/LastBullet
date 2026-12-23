@@ -190,6 +190,44 @@ void coinBatchTransform()
     world.buildCoinBatch({.99f, 0, 0}, "art/distrito/", batch);
     check(batch.instances.empty(), "Coin beyond the 60-unit cutoff was submitted");
 }
+
+void casingFlight()
+{
+    World world;
+    lb::gfx::ModelBatch batch;
+    world.spawnCasing({1, 2, 3}, {.velocity = {2, 1, 0}, .spin = {0, 0, 1},
+                                .basis = lb::Mat3::rotationY(lb::kPi / 2), .size = .3f, .gravity = 2});
+    world.prepareCasings(.1f, batch);
+    check(batch.modelPath == "art/equipment/Cartridge.glb" && batch.instances.size() == 1,
+          "Expected one cartridge on the launch frame");
+    const auto &shell = batch.instances.front();
+    check(near(lb::distance(shell.position, {1.2f, 2.08f, 3}), 0), "Shell must move after gravity using the full delta");
+    check(near(lb::distance(shell.basis.column(2), {std::cos(.9f), std::sin(.9f), 0}), 0),
+          "Tumble must rotate the initial weapon basis");
+    check(shell.scale == lb::Vec3{.3f, .3f, .3f}, "Wrong shell scale");
+}
+
+void casingClock()
+{
+    World world;
+    lb::gfx::ModelBatch batch;
+    world.spawnCasing({}, {.velocity = {1, 0, 0}, .spin = {0, 1, 0}});
+    for (int i = 0; i < 30; ++i)
+    {
+        world.update(.05f);
+    }
+    const auto timer = world.entities.create();
+    world.entities.add<Lifetime>(timer, {.duration = .01f});
+    world.prepareCasings(.9f, batch);
+    check(batch.instances.size() == 1 && near(batch.instances.front().position.x, .9f),
+          "World updates advanced a hidden casing");
+    world.prepareCasings(.01f, batch);
+    check(batch.instances.size() == 1 && near(batch.instances.front().position.x, .91f),
+          "Missing last frame on crossing the casing lifetime");
+    world.prepareCasings(.01f, batch);
+    check(batch.instances.empty(), "Expired casing remained in the reused batch");
+    check(world.entities.alive(timer), "Weapon frames advanced a world lifetime");
+}
 } // namespace
 
 int main()
@@ -204,6 +242,8 @@ int main()
         expiredCoinHandles();
         coinBatchVisibility();
         coinBatchTransform();
+        casingFlight();
+        casingClock();
         std::puts("Presentation tests passed");
         return 0;
     }

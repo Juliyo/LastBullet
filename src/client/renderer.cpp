@@ -18,12 +18,6 @@ namespace lb::gfx
 namespace
 {
 constexpr float kSoldierScale = rig::scale;
-// Preserve the original view-model framing while increasing depth precision
-// at the opposite end of the courtyard (notably the LCDs and decals).
-constexpr float kViewShrink = .425f;
-// The weapons in first person, a size up so they fill the gloves' grip.
-// Third person keeps the fit table's scale.
-constexpr float kViewGun = 1.3f;
 // At the hip the weapon sits close under the right eye (WeaponFit::hip)
 // and turns out to the right (WeaponFit::toe), so it is seen from behind:
 // the back of the sight about two thirds across and 60 percent down, the
@@ -1699,12 +1693,6 @@ void Renderer::resetMatch()
         a.deathTime = -1;
         a.lastVelocity = {};
     }
-    lastForward = {};
-    lagPitch = lagYaw = lower = recoil = bob = sway = 0;
-    casings.clear();
-    shellOut = false;
-    viewSprint = viewWork = viewGear = viewDash = 0;
-    shownGear = Gear::Weapon;
     holdIn = holdYaw = holdPitch = holdSwing = 0;
     holdForward = holdVelocity = {};
 }
@@ -2408,158 +2396,24 @@ void Renderer::drawViewModel(const Frame &f)
             DrawSphereEx(rv(mote), .008f, 4, 4, Fade(tone, .6f));
         }
         EndBlendMode();
-        lower = 1;
         return;
     }
     holdIn = 0;
-    const auto &arsenal = me.arsenal;
-    Weapon w = arsenal.current;
-    // The medium's healing beam is a tool of its own, held instead of the gun.
-    const bool healer = me.gear == Gear::Beam;
-    if (w != shownWeapon || healer != shownHealer)
-    {
-        shownWeapon = w;
-        shownHealer = healer;
-        lower = 1;
-    }
-    WeaponFit gun = weaponFit(w, healer);
-    if (const auto &v = viewFits[size_t(&weaponFit(w, healer) - guns)])
-    {
-        gun.hip = v->hip;
-        gun.toe = v->toe;
-        gun.cant = v->cant;
-    }
-    const auto *model = models->get(gun.path);
-    if (!model)
+    if (!f.weaponPose)
     {
         return;
     }
-    // Procedural motion: footsteps, idle sway, recoil, reload and switch dips.
-    // The footsteps keep a real cadence, about 1.7 a second walking and 2.8
-    // running; one cycle of bob is two steps. They fade in and out with the
-    // speed instead of snapping, and stop in the air.
-    const float speed = me.motor.grounded ? me.motor.velocity.flat().length() / tuning::runSpeed : 0;
-    const float gaitTarget = std::min(speed, 1.4f);
-    viewStride = f.instantExposure ? gaitTarget : std::lerp(viewStride, gaitTarget, 1 - std::exp(-f.dt * 7));
-    if (speed > .03f)
-    {
-        bob = std::fmod(bob + f.dt * kPi * (1.35f + 1.45f * gaitTarget), 2 * kPi);
-    }
-    sway += f.dt;
-    recoil = std::max(0.f, recoil - f.dt * 6);
-    lower = f.instantExposure ? 0.f : std::max(0.f, lower - f.dt * 4);
-    // Stay lowered while the new weapon is still being raised (Arsenal swaps).
-    if (!f.instantExposure)
-    {
-        lower = std::max(lower, std::min(1.f, arsenal.switching * 4));
-    }
-    const auto smooth = [](float from, float to, float t) {
-        float x = std::clamp((t-from)/(to-from),0.f,1.f);
-        return x*x*(3-2*x);
-    };
-    float progress = arsenal.reloading > 0 && !healer ? std::clamp(1-arsenal.reloading/spec(w).reloadTime,0.f,1.f) : 0.f;
-    float reload = smooth(0, .27f, progress) * (1-smooth(.71f, 1, progress));
-    const float elapsed = std::max(0.f, spec(w).fireInterval - arsenal.cooldown);
-    const float shot = !healer && arsenal.cooldown > 0 && arsenal.switching <= 0 && !f.reducedMotion
-                        ? std::sin(kPi*std::min(1.f, elapsed/.076f)) : 0.f;
-    const float t = elapsed/spec(w).fireInterval;
-    const float cycle = !healer && arsenal.reloading<=0 && !f.reducedMotion ?
-                         smooth(.25f,.51f,t)*(1-smooth(.55f,.81f,t)) : 0.f;
-    const float bolt = w == Weapon::Sniper ? cycle : 0.f;
-    const float pump = w == Weapon::Shotgun ? cycle : 0.f;
-    const float remove = smooth(.23f,.47f,progress)*(1-smooth(.52f,.73f,progress));
-    const float rack = smooth(.73f,.82f,progress)*(1-smooth(.82f,.91f,progress));
-    Mechanism action;
-    action.weapon = w;
-    action.cycle = std::max(shot, rack);
-    action.rack = rack;
-    if (w == Weapon::Sniper || w == Weapon::Shotgun)
-    {
-        action.cycle = std::max(rack,cycle);
-        action.rack = std::max(rack, smooth(.18f,.31f,t)*(1-smooth(.74f,.86f,t)));
-    }
-    action.reload = remove;
-    action.magazine = (w == Weapon::Machine ? Vec3{.095f,-.21f,-.06f}
-                         : w == Weapon::Pistol ? Vec3{.015f,-.18f,-.045f} : Vec3{.044f,-.245f,-.034f}) * remove;
-    action.vent = healer && me.beam >= 0 && !f.reducedMotion ? f.time*14 : 0;
-    // The shotgun's blast throws it back and up hard, then it settles.
-    const float blast = w == Weapon::Shotgun && !f.reducedMotion ? recoil * recoil : 0.f;
-    float aimK = f.aimBlend;
-    // Sprint carries it low and turned; hands on a machine put it away; a
-    // gadget or a grenade in the left hand pushes it down and to the side.
-    auto ease = [&](float &value, float target, float rate) {
-        value = f.instantExposure ? target : std::lerp(value, target, 1 - std::exp(-f.dt * rate));
-    };
-    if (me.gear != Gear::Weapon)
-    {
-        shownGear = me.gear;
-    }
-    ease(viewSprint, me.motor.sprinting && me.motor.grounded ? 1.f : 0.f, 9);
-    // The charge: the weapon tucked down and in against the chest like a
-    // shoulder going in, and it swings back up after.
-    ease(viewDash, me.motor.dashTime > 0 && me.build == Build::Heavy && !f.reducedMotion ? 1.f : 0.f,
-         me.motor.dashTime > 0 ? 12.f : 5.f);
-    if (me.task!=Task::None) shownTask=me.task;
-    ease(viewWork, me.task != Task::None ? 1.f : 0.f, 10);
-    ease(viewGear, me.gear != Gear::Weapon && me.gear != Gear::Beam ? 1.f : 0.f, 14);
-    const float sprintK = viewSprint * (1 - aimK), workK = viewWork, gearK = viewGear * (1 - workK);
-    // The view models face +Z with -X to the right, in camera space (right, up, ahead).
-    const float s0 = gun.scale * kViewGun;
-    // Aimed, the sight comes in to the eye at the depth the hip already
-    // holds it: the weapon never backs away; the camera's zoom brings the
-    // distance closer instead.
-    const Vec3 aim{gun.sight.x * s0, -s0 * gun.sight.y, std::min(gun.sight.z, gun.hip.z)};
-    Vec3 off = lerp(gun.hip, aim, aimK);
-    // Each footfall drops the weapon and it rises over the stride; it swings
-    // to the side of the planted foot once a cycle and rolls with it.
-    const float bobAmount = f.reducedMotion ? 0.f : (1 - aimK * .85f) * viewStride;
-    const float footfall = .5f - .5f * std::cos(2 * bob), swing = std::sin(bob);
-    off.x += swing * .011f * bobAmount + std::sin(sway * .9f) * .002f*(1-aimK);
-    off.y += -footfall * .013f * bobAmount + std::sin(sway * 1.3f) * .002f*(1-aimK);
-    off.z -= footfall * .005f * bobAmount;
-    off += Vec3{-.01f,.035f,.07f} * reload;
-    off.y -= lower * .17f;
-    off.z -= recoil * .053f + pump * .03f + blast * .09f;
-    off += Vec3{.05f, -.12f, -.12f} * viewDash;
-    off.y += blast * .045f;
-    off += Vec3{-.05f, -.05f, -.03f} * bolt + Vec3{-.02f, .02f, 0} * pump;
-    off += Vec3{-.01f, -.035f, .02f} * sprintK + Vec3{.02f, -.55f, -.1f} * workK + Vec3{.06f, -.31f, -.02f} * gearK;
-    off.y -= footfall * .016f * sprintK * (f.reducedMotion ? 0.f : 1.f);
-
-    Vec3 eye = vv(f.camera.position);
-    Vec3 fwd = (vv(f.camera.target) - eye).normalized();
-    Vec3 right = fwd.cross({0, 1, 0}).normalized();
-    Vec3 upv = right.cross(fwd);
-    // The weapon lags a little behind fast turns.
-    if (lastForward.lengthSq() < .5f)
-    {
-        lastForward = fwd;
-    }
-    float decay = std::exp(-f.dt * 12);
-    lagYaw = std::clamp(lagYaw * decay + (fwd - lastForward).dot(right), -.08f, .08f);
-    lagPitch = std::clamp(lagPitch * decay + (fwd - lastForward).dot(upv), -.08f, .08f);
-    if (f.reducedMotion)
-    {
-        lagYaw = lagPitch = 0;
-    }
-    lastForward = fwd;
-    off.x -= lagYaw * .3f * (1 - aimK * .7f);
-    off.y -= lagPitch * .3f * (1 - aimK * .7f);
-    float tilt = recoil * .08f + reload * .09f - footfall * .03f * bobAmount - lower * .4f - .25f * sprintK - .9f * workK - .25f * gearK +
-                 .12f * pump + .1f * bolt + .34f * blast - .45f * viewDash;
-    Vec3 fwd2 = fwd * std::cos(tilt) + upv * std::sin(tilt);
-    Vec3 up2 = upv * std::cos(tilt) - fwd * std::sin(tilt);
-    // Turned inwards and rolled while sprinting.
-    const float yawIn = gun.toe * (1 - aimK) + .22f * sprintK + .2f * bolt + .1f * pump + .26f*reload + swing * .025f * bobAmount,
-                roll = gun.cant * (1 - aimK) + swing * .04f * bobAmount + .42f * sprintK + .2f * gearK + .52f * bolt - .3f * pump + .08f * blast + .6f * viewDash
-                       + .62f*reload;
-    Vec3 right2 = right * std::cos(yawIn) + fwd2 * std::sin(yawIn);
-    fwd2 = fwd2 * std::cos(yawIn) - right * std::sin(yawIn);
-    Vec3 right3 = right2 * std::cos(roll) + up2 * std::sin(roll);
-    up2 = up2 * std::cos(roll) - right2 * std::sin(roll);
-    Mat3 basis = fromColumns(right3 * -1.f, up2, fwd2);
-    float s = s0 * kViewShrink;
-    Vec3 anchor = eye + (right * off.x + upv * off.y + fwd * off.z) * kViewShrink;
+    const auto &weapon = *f.weaponPose;
+    const auto &gun = weapon.gun;
+    const auto &action = weapon.action;
+    const Weapon w = action.weapon;
+    const Vec3 eye = weapon.eye, fwd = weapon.forward, right = weapon.right, upv = weapon.up;
+    const Vec3 anchor = weapon.anchor;
+    const Mat3 &basis = weapon.basis;
+    const float s = weapon.scale, pump = weapon.pump, bolt = weapon.bolt;
+    const float workK = weapon.work, gearK = weapon.gear;
+    const Gear shownGear = weapon.shownGear;
+    const Task shownTask = weapon.shownTask;
     // Keep a consistent silhouette when aiming or widening the camera.
     // The local view model is a separate, close-up pass, never replicated.
     Matrix previous = rlGetMatrixProjection();
@@ -2576,53 +2430,13 @@ void Renderer::drawViewModel(const Frame &f)
     // Cloaked: the weapon and the gloves are half there, like the pilot.
     const float see = me.cloak > 0 ? .58f : 0.f;
     SetShaderValue(lit, loc.ghost, &see, SHADER_UNIFORM_FLOAT);
-    if (workK < .88f && gearK < .97f)
+    if (weapon.visible())
     {
-        // The lever thrown, the spent shell flies up out of the top of the
-        // receiver and over to the right, tumbling, and falls away; the
-        // chamber is empty until the lever closes again.
-        if (w == Weapon::Shotgun && !healer)
+        drawStatic(models->get(gun.path), compose(anchor, basis, {s, s, s}), lit, &action, -1,
+                   me.gear == Gear::Beam ? f.terminal : Texture{});
+        for (const auto &batch : f.viewModelBatches)
         {
-            if (pump > .55f && !shellOut)
-            {
-                shellOut = true;
-                Casing c;
-                c.at = anchor + basis * (Vec3{0, .072f, .05f} * s);
-                // Slow for its size: this close to the eye a real
-                // ejection would cross the screen in a frame or two.
-                c.velocity = (right * .5f + upv * .22f) * kViewShrink;
-                c.spin = (fwd * .3f + upv).normalized();
-                // A size down: this close to the eye the real one fills a
-                // quarter of the screen.
-                c.size = .6f * s;
-                c.basis = basis;
-                casings.push_back(c);
-            }
-            else if (pump < .03f)
-            {
-                shellOut = false;
-            }
-            action.spent = shellOut;
-            action.closed = true;
-        }
-        drawStatic(model, compose(anchor, basis, {s,s,s}), lit, &action,-1,healer ? f.terminal:Texture{});
-        if (!casings.empty())
-        {
-            const auto *cartridge = models->get("art/equipment/Cartridge.glb");
-            for (auto &c : casings)
-            {
-                c.age += f.dt;
-                c.velocity.y -= 2.4f * kViewShrink * f.dt;
-                c.at += c.velocity * f.dt;
-                c.angle += 9.f * f.dt;
-                // Rodrigues: the tumble about the spin axis.
-                const Vec3 k = c.spin;
-                const float co = std::cos(c.angle), si = std::sin(c.angle);
-                auto turn = [&](Vec3 v) { return v * co + k.cross(v) * si + k * (k.dot(v) * (1 - co)); };
-                const Mat3 tumble = fromColumns(turn(c.basis.column(0)), turn(c.basis.column(1)), turn(c.basis.column(2)));
-                drawStatic(cartridge, compose(c.at, tumble, {c.size, c.size, c.size}), lit);
-            }
-            std::erase_if(casings, [](const Casing &c) { return c.age > .9f; });
+            drawBatch(batch, lit);
         }
     }
 
@@ -2635,18 +2449,18 @@ void Renderer::drawViewModel(const Frame &f)
         const Vec3 elbow=point({rightArm ? -.325f:.325f,-.41f,.04f});
         drawHand(pose,at,axes,kViewShrink*scale,elbow);
     };
-    if(workK < .88f && gearK < .97f)
+    if (weapon.visible())
     {
         const float pull = w == Weapon::Sniper ? action.rack : 0;
         Vec3 gripPoint = lerp(gun.grip, Vec3{-.038f,.061f,.081f-.084f*bolt}, pull);
         gripPoint += Vec3{0,-.055f,.054f}*pump;
         hand(HandPose::Trigger,anchor+basis*(gripPoint*s),basis*Mat3::rotationX(radians(gun.rake)-.85f*pump+.35f*pull));
-        const float reach = smooth(.06f,.23f,progress)*(1-smooth(.74f,.97f,progress));
+        const float reach = weapon.reach;
         if((gun.support.lengthSq() > .0001f || reach > .01f) && gearK < .16f)
         {
             Vec3 left = gun.support.lengthSq() > .0001f ? gun.support : Vec3{.19f,-.36f,.15f};
             Vec3 feed = gun.feed + action.magazine;
-            if(w == Weapon::Rocket) feed = gun.feed + Vec3{.33f,0,.66f}*remove;
+            if(w == Weapon::Rocket) feed = gun.feed + Vec3{.33f,0,.66f}*action.reload;
             Vec3 support = lerp(left,feed,reach);
             support.x += .048f*std::sin(reach*kPi);
             hand(HandPose::Support,anchor+basis*(support*s),basis*Mat3::rotationX(.09f-.24f*reach)*
@@ -2658,7 +2472,7 @@ void Renderer::drawViewModel(const Frame &f)
     {
         const auto &device=deviceFit(me.build,shownGear);
         const float rise = 1-gearK;
-        const float drift = f.reducedMotion ? 0.f : std::sin(sway*2.15f);
+        const float drift = f.reducedMotion ? 0.f : std::sin(weapon.sway*2.15f);
         Vec3 at = point({.17f,-.125f-.265f*rise+.004f*drift,.38f});
         Mat3 hold = camera * Mat3::rotationZ(-.22f+.4f*rise) * Mat3::rotationY(-.74f) *
                     Mat3::rotationX(&device==&pad ? -.55f:.12f);

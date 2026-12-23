@@ -1,5 +1,7 @@
 #pragma once
 #include "sim/world.hpp"
+#include <array>
+#include <optional>
 
 namespace lb::gfx
 {
@@ -49,6 +51,11 @@ inline const WeaponFit &weaponFit(Weapon weapon, bool healing = false)
 {
     return guns[healing ? kWeaponCount : size_t(weapon)];
 }
+
+// Training range overrides, independent of the current match.
+using ViewFits = std::array<std::optional<WeaponFit>, std::size(guns)>;
+// Shared by the weapon, hands and objects ejected into the close-up projection.
+inline constexpr float kViewShrink = .425f;
 
 struct DeviceFit
 {
@@ -104,5 +111,20 @@ struct Mechanism
     bool spent = false;
     // In first person the closed action hides the chambered shell.
     bool closed = false; // the shell has left the port: none in the chamber yet
+};
+
+struct WeaponPose
+{
+    WeaponFit gun{};
+    Mechanism action{};
+    Vec3 eye{}, right{}, up{}, forward{};
+    Vec3 anchor{};
+    Mat3 basis{};
+    float scale = 0, pump = 0, bolt = 0, reach = 0;
+    float work = 0, gear = 0, sway = 0;
+    Gear shownGear = Gear::Weapon;
+    Task shownTask = Task::None;
+
+    bool visible() const { return work < .88f && gear < .97f; }
 };
 } // namespace lb::gfx
