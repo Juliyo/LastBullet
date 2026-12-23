@@ -1,1 +1,1 @@
-{"name": "handrail", "levels": 3, "zone": "Interiores", "triangles": [580, 264, 148], "vertices": [690, 396, 310], "low": [-1.2, 0.87, 0.0], "high": [1.2, 0.972, 0.096], "materials": ["oak", "steel"]}
+{"name": "handrail", "levels": 3, "zone": "Interiores", "triangles": [1220, 725, 80], "vertices": [1320, 887, 60], "textures": [1024, 512, 0], "lamps": [], "low": [-1.2, 0.846, 0.0], "high": [1.2, 0.972, 0.097], "materials": ["oak", "steel"]}

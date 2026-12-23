@@ -1,10 +1,14 @@
 """Every prop of Haneul: how it is made, where it belongs."""
+import plants
 import roof
+import heist
 import street
 import indoor
 import works
+import studio
 
 PROPS = {
+    'studio': dict(make=studio.backdrop, zone='Estudio', levels=1),
     'condenser': dict(make=roof.condenser, zone='Cubiertas'),
     'condenser2': dict(make=roof.condenser2, zone='Cubiertas'),
     'chiller': dict(make=roof.chiller, zone='Cubiertas'),
@@ -36,11 +40,13 @@ PROPS = {
     'hedge': dict(make=street.hedge, zone='Exterior'),
     'grasses': dict(make=street.grasses, zone='Exterior'),
     'meadow': dict(make=street.meadow, zone='Exterior'),
-    'monstera': dict(make=street.monstera, zone='Exterior'),
+    'monstera': dict(make=plants.monstera, zone='Exterior'),
     'planter': dict(make=street.planter, zone='Exterior'),
     'planter_box': dict(make=street.planter_box, zone='Exterior'),
     'planter_low': dict(make=street.planter_low, zone='Exterior'),
     'pot': dict(make=street.pot, zone='Exterior'),
+    'pot_sword': dict(make=street.pot_sword, zone='Exterior'),
+    'pot_fig': dict(make=street.pot_fig, zone='Exterior'),
     'pots': dict(make=street.pots, zone='Exterior'),
     'lamp_post': dict(make=street.lamp_post, zone='Exterior'),
     'bollard': dict(make=street.bollard, zone='Exterior'),
@@ -78,7 +84,6 @@ PROPS = {
     'paint_works': dict(make=street.paint_works, zone='Exterior', ground=False, levels=1),
     'paint_ring': dict(make=street.paint_ring, zone='Exterior', ground=False, levels=1),
     'paint_cross': dict(make=street.paint_cross, zone='Exterior', ground=False, levels=1),
-    'stain': dict(make=street.stain, zone='Exterior', ground=False, levels=1),
     'vending': dict(make=street.vending, zone='Exterior'),
     'fence_wood': dict(make=street.fence_wood, zone='Exterior'),
     'lantern': dict(make=street.lantern, zone='Exterior', ground=False),
@@ -100,6 +105,9 @@ PROPS = {
     'folding': dict(make=indoor.folding, zone='Interiores'),
     'drip': dict(make=indoor.drip, zone='Interiores'),
     'floor_table': dict(make=indoor.floor_table, zone='Interiores'),
+    'rug': dict(make=indoor.rug, zone='Interiores'),
+    'rug2': dict(make=indoor.rug2, zone='Interiores'),
+    'mat': dict(make=indoor.mat, zone='Interiores'),
     'sideboard': dict(make=indoor.sideboard, zone='Interiores'),
     'kitchen': dict(make=indoor.kitchen, zone='Interiores'),
     'rack': dict(make=indoor.rack, zone='Interiores'),
@@ -117,6 +125,9 @@ PROPS = {
     'lockers': dict(make=indoor.lockers, zone='Interiores'),
     'lamp_line': dict(make=indoor.lamp_line, zone='Interiores', ground=False),
     'lamp_pendant': dict(make=indoor.lamp_pendant, zone='Interiores', ground=False),
+    'lamp_pendant2': dict(make=indoor.lamp_pendant2, zone='Interiores', ground=False),
+    'lamp_pendant3': dict(make=indoor.lamp_pendant3, zone='Interiores', ground=False),
+    'lamp_bay2': dict(make=indoor.lamp_bay2, zone='Interiores', ground=False),
     'lamp_bay': dict(make=indoor.lamp_bay, zone='Interiores', ground=False),
     'ceiling_duct': dict(make=indoor.ceiling_duct, zone='Interiores', ground=False),
     'sprinklers': dict(make=indoor.sprinklers, zone='Interiores', ground=False),
@@ -149,3 +160,33 @@ PROPS = {
     'debris_net': dict(make=works.debris_net, zone='Obra'),
     'buckets': dict(make=works.buckets, zone='Obra'),
 }
+
+# Those that are seen most often have sisters of the same size: dress.py hands them out by where they stand.
+SISTERS = {
+    'lamp_bay3': ('lamp_bay', lambda p: indoor.bay(p, 'a8862c', False)),
+    'rack2': ('rack', lambda p: indoor.rack(p, 4, '8dff9a')),
+    'rack3': ('rack', lambda p: indoor.rack(p, 9)),
+    'crate2': ('crate', lambda p: indoor.crate(p, (), ('b79c78', 'ab9170'))),
+    'crate3': ('crate', lambda p: indoor.crate(p, (0,), ('8a7558', '836e52'))),
+    'drum2': ('drum', lambda p: indoor.drum(p, '9c3a2a')),
+    'drum3': ('drum', lambda p: indoor.drum(p, '5f6a64')),
+    'sofa2': ('sofa', lambda p: indoor.sofa(p, 'a8703a', '935f30', ('2f5f6b', 'd8cdb4'), '51604a')),
+    'sofa3': ('sofa', lambda p: indoor.sofa(p, '7d817e', '6b6f6c', ('b4543c', 'c7a268'), 'd8cdb4')),
+    'cafe_set2': ('cafe_set', lambda p: indoor.cafe_set(p, indoor.WALNUT, (indoor.WALNUT, indoor.OAK))),
+    'cafe_set3': ('cafe_set', lambda p: indoor.cafe_set(p, 'c9ab86', ('8f3c29', '2f5f55'))),
+    'condenser_b': ('condenser', lambda p: roof.condenser(p, 1, roof.CREAM)),
+    'condenser_c': ('condenser', lambda p: roof.condenser(p, 1, 'b7bcba')),
+    'condenser2_b': ('condenser2', lambda p: roof.condenser(p, 2, roof.CREAM)),
+    'condenser2_c': ('condenser2', lambda p: roof.condenser(p, 2, 'b7bcba')),
+    'planter_b': ('planter', street.planter),
+    'planter_c': ('planter', street.planter),
+    'tree_young2': ('tree_young', street.tree_young),
+    'tree_young3': ('tree_young', street.tree_young),
+    'shrub_b': ('shrub', street.shrub),
+    'shrub_c': ('shrub', street.shrub),
+}
+for name, (first, make) in SISTERS.items():
+    PROPS[name] = dict(PROPS[first], make=make)
+
+# What the match is played with: the game itself puts them where they go.
+PROPS.update(heist.PROPS)

@@ -1,1 +1,1 @@
-{"name": "hang_exit", "levels": 3, "zone": "Exterior", "triangles": [192, 120, 80], "vertices": [268, 204, 152], "low": [-0.82, -0.916, -0.032], "high": [0.82, 0.0, 0.032], "materials": ["aluminium", "panels", "steel"]}
+{"name": "hang_exit", "levels": 3, "zone": "Exterior", "triangles": [1533, 793, 88], "vertices": [1816, 1153, 152], "textures": [1024, 512, 0], "lamps": [], "low": [-0.832, -0.924, -0.032], "high": [0.832, 0.0, 0.032], "materials": ["aluminium", "galvanised", "panels", "plastic", "rubber", "steel"]}

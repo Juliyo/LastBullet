@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <numeric>
 #include <raylib.h>
+#include <sstream>
 #include <raymath.h>
 #include <rlgl.h>
 
@@ -100,6 +101,79 @@ void Application::views(const char *list)
     }
 }
 
+// Developer check: each prop of a list on its own, high over the city: three
+// quarters, front, back, close and its mesh. A name may be followed by the
+// height, from 0 to 1, that the close picture looks at.
+void Application::studio(const char *list)
+{
+    std::ifstream in(list);
+    std::string line;
+    spectator = true;
+    const Vec3 at{0, 260, 0};
+    const Vec3 sun = renderer->sunDirection(*map);
+    const float from = std::atan2(sun.x, sun.z) + .95f;
+    while (std::getline(in, line))
+    {
+        std::istringstream words(line);
+        std::string name;
+        float height = .62f, reach = 2.1f, aside = 0;
+        if (!(words >> name))
+        {
+            continue;
+        }
+        words >> height >> reach >> aside;
+        struct Shot
+        {
+            const char *suffix;
+            float yaw, lift;
+            bool close, wire;
+        };
+        for (const Shot &s : {Shot{"a", -.62f, .30f, false, false}, Shot{"b", 0, .08f, false, false}, Shot{"c", kPi + .5f, .30f, false, false},
+                              Shot{"d", -.42f, .22f, true, false}, Shot{"e", -.62f, .30f, false, true}})
+        {
+            const BoundingBox b = renderer->furniture().stage(name, at, from + s.yaw);
+            const Vec3 low{b.min.x, b.min.y, b.min.z}, high{b.max.x, b.max.y, b.max.z}, size = high - low;
+            if (size.length() < .01f)
+            {
+                std::printf("no model for %s\n", name.c_str());
+                break;
+            }
+            const Mat3 turn = Mat3::rotationY(from + s.yaw);
+            const float fov = s.close ? 42.f : 24.f;
+            Vec3 to = at + turn * ((low + high) * .5f);
+            const Vec3 way{std::sin(from) * std::cos(s.lift), std::sin(s.lift), std::cos(from) * std::cos(s.lift)};
+            float away = size.length() * .5f / std::tan(fov * DEG2RAD * .5f) * .98f;
+            if (s.close)
+            {
+                to = at + turn * Vec3{(low.x + high.x) * .5f + aside * size.x, low.y + size.y * height, high.z};
+                away = reach;
+            }
+            const Vec3 eye = to + way * away;
+            const Camera3D camera{{eye.x, eye.y, eye.z}, {to.x, to.y, to.z}, {0, 1, 0}, fov, CAMERA_PERSPECTIVE};
+            for (int i = 0; i < 5; i++)
+            {
+                time += kTickDt;
+                BeginDrawing();
+                ClearBackground(BLACK);
+                gfx::Frame f = frameFor(camera, kTickDt);
+                f.instantExposure = true;
+                f.viewModel = false;
+                renderer->wires = s.wire;
+                renderFrame(f);
+                renderer->wires = false;
+                rlDrawRenderBatchActive();
+                if (i == 4)
+                {
+                    Image image = LoadImageFromScreen();
+                    ExportImage(image, (options.provingShots / (name + "_" + s.suffix + ".png")).string().c_str());
+                    UnloadImage(image);
+                }
+                EndDrawing();
+            }
+        }
+    }
+}
+
 // Developer check: a picture of each place, and every
 // flight of stairs climbed and every cable taken.
 void Application::tourPlan()
@@ -107,6 +181,11 @@ void Application::tourPlan()
     if (const char *list = std::getenv("LB_VIEWS"))
     {
         views(list);
+        return;
+    }
+    if (const char *list = std::getenv("LB_STUDIO"))
+    {
+        studio(list);
         return;
     }
     uint32_t sequence = 0;
@@ -607,7 +686,13 @@ void Application::renderProving()
     {
         roof.push_back({1.5f + .8f * float(roof.size()), p});
     }
-    std::vector<Act> hall3;
+    std::vector<Act> hall3, span;
+    // The covered bridge: a charge only opens a hole; three across cut both trusses.
+    span.push_back({1.5f, {38.75f, .3f, 106}});
+    for (float x : {34.75f, 38.75f, 42.75f})
+    {
+        span.push_back({4.f + .1f * float(span.size()), {x, .3f, 119}});
+    }
     for (Vec3 p : {Vec3{18.75f, 3, 169.25f}, Vec3{-5.5f, 3, 169.25f}, Vec3{18.75f, 3, 190}, Vec3{-5.5f, 3, 190}})
     {
         hall3.push_back({1.5f + 1.f * float(hall3.size()), p + Vec3{1.6f, 0, 0}});
@@ -624,6 +709,7 @@ void Application::renderProving()
         {"planta", 7, {-66, 13.5f, -183}, {-62, 13.5f, -191}, {-35, 11, -194}, false, {}},
         {"taller", 7, {-2, 4, 174}, {14, 5, 176}, {42, 11, 183}, false, {}},
         {"nave", 20, {38, 4, 206}, {35, 5, 203}, {8, 10, 176}, false, hall3},
+        {"puente", 14, {96, 10, 122}, {90, 7, 118}, {38, -2, 112}, false, span},
         {"exterior", 22, {78, 50, 246}, {70, 44, 238}, {8, 12, 178}, false, hall3},
     };
     const bool above = map->arena == Arena::Haneul, away = map->arena != Arena::Proving;

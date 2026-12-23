@@ -46,6 +46,26 @@ void MatchPresentation::prepare(gfx::Frame& frame)
         previous.reset();
     }
 
+    // The box comes out of its vault among coins.
+    for (size_t i = 0; heist && i < frame.state->match.heist.loot.size(); ++i)
+    {
+        const auto& loot = frame.state->match.heist.loot[i];
+        const bool shut = loot.status == LootStatus::Locked;
+
+        if (previousShut[i] && loot.status == LootStatus::Loose && frame.physics)
+        {
+            const Vec3 top = frame.state->vault(*frame.map, static_cast<int>(i)).position + Vec3{0, 2.9f, 0};
+
+            for (int k = 0; k < 3; ++k)
+            {
+                world.spawnCoinBurst(top + Vec3{0, .3f * k, 0}, Vec3{0, 5.f + 2.f * k, 0}, top.y - 2.9f,
+                                     static_cast<int>(frame.time * 60) + k * 131);
+            }
+        }
+
+        previousShut[i] = shut;
+    }
+
     const auto& eye = frame.camera.position;
 
     world.buildCoinBatch( {eye.x, eye.y, eye.z}, gfx::cityFolder(frame), coinBatch);

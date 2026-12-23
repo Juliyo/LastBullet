@@ -22,5 +22,6 @@ private:
     gfx::ModelBatch coinBatch{};
 
     std::array<std::optional<Vec3>, kMaxPlayers> previousVelocity{};
+    std::array<bool, heist::loots> previousShut{};
 };
 } // namespace lb::client

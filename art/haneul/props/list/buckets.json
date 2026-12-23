@@ -1,1 +1,1 @@
-{"name": "buckets", "levels": 3, "zone": "Obra", "triangles": [780, 384, 228], "vertices": [816, 624, 378], "low": [-0.34, 0.0, -0.4], "high": [0.32, 0.3, 0.26], "materials": ["gravel", "plastic"]}
+{"name": "buckets", "levels": 3, "zone": "Obra", "triangles": [5804, 3201, 1636], "vertices": [6107, 3518, 1663], "textures": [1024, 512, 0], "lamps": [], "low": [-0.336, 0.0, -0.399], "high": [0.316, 0.326, 0.258], "materials": ["concrete", "galvanised", "gloss", "oak", "plastic", "steel"]}

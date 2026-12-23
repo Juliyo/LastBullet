@@ -1,1 +1,1 @@
-{"name": "meadow", "levels": 3, "zone": "Exterior", "triangles": [532, 184, 60], "vertices": [1064, 368, 120], "low": [-0.616, -0.011, -0.645], "high": [0.63, 0.264, 0.608], "materials": ["blades", "flowers"]}
+{"name": "meadow", "levels": 3, "zone": "Exterior", "triangles": [4220, 888, 120], "vertices": [5396, 1346, 240], "textures": [1024, 0, 0], "lamps": [], "low": [-0.467, -0.019, -0.488], "high": [0.62, 0.275, 0.603], "materials": ["blades", "flowers", "leaf"]}

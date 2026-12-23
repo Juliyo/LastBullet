@@ -66,7 +66,8 @@ vec3 probeLight(Around a, vec3 n) {
     return sum;
 }
 
-float penumbra(sampler2D map, vec3 p, float texel, float bias) {
+// `lean`: how the depth of the lit face itself changes across the map.
+float penumbra(sampler2D map, vec3 p, float texel, float bias, vec2 lean) {
     // A tent over 5 x 5 texels, each read between its neighbours.
     vec2 at = p.xy / texel - .5, f = fract(at);
     ivec2 base = ivec2(floor(at));
@@ -76,10 +77,16 @@ float penumbra(sampler2D map, vec3 p, float texel, float bias) {
         float wy = y == -1 ? 1. - f.y : y == 2 ? f.y : 1.;
         for (int x = -1; x <= 2; x++) {
             float wx = x == -1 ? 1. - f.x : x == 2 ? f.x : 1.;
-            lit += wx * wy * step(p.z - bias, texelFetch(map, base + ivec2(x, y), 0).r);
+            lit += wx * wy * step(p.z + dot((vec2(base + ivec2(x, y)) - at) * texel, lean) - bias, texelFetch(map, base + ivec2(x, y), 0).r);
         }
     }
     return lit / 9.;
+}
+vec2 leaning(mat4 vp, vec3 g) {
+    vec3 r = vec3(vp[0][0], vp[1][0], vp[2][0]), u = vec3(vp[0][1], vp[1][1], vp[2][1]), f = vec3(vp[0][2], vp[1][2], vp[2][2]);
+    float across = dot(g, f);
+    across = across < 0. ? min(across, -.18 * length(f)) : max(across, .18 * length(f));
+    return -vec2(dot(g, r) / dot(r, r), dot(g, u) / dot(u, u)) / across * dot(f, f);
 }
 float sunlight(vec3 at, vec3 g) {
     float nl = clamp(dot(g, sunDir), 0., 1.), slope = 1. + 2.5 * sqrt(1. - nl * nl);
@@ -89,12 +96,12 @@ float sunlight(vec3 at, vec3 g) {
     vec2 e = abs(p.xy - .5);
     float inner = 1. - smoothstep(.44, .49, max(e.x, e.y));
     float near = 1., far = 1.;
-    if (inner > 0. && p.z < 1.) near = penumbra(nearShadow, p, shadowTexels.x, .0003);
+    if (inner > 0. && p.z < 1.) near = penumbra(nearShadow, p, shadowTexels.x, .0003, leaning(nearVP, g));
     if (inner < 1.) {
         size = 2. * shadowTexels.y / length(vec3(farVP[0][0], farVP[1][0], farVP[2][0]));
         l = farVP * vec4(at + g * size * slope, 1.);
         p = l.xyz / l.w * .5 + .5;
-        if (all(greaterThan(p.xy, vec2(.002))) && all(lessThan(p.xy, vec2(.998))) && p.z < 1.) far = penumbra(farShadow, p, shadowTexels.y, .00025);
+        if (all(greaterThan(p.xy, vec2(.002))) && all(lessThan(p.xy, vec2(.998))) && p.z < 1.) far = penumbra(farShadow, p, shadowTexels.y, .00025, leaning(farVP, g));
     }
     return mix(far, near, inner);
 }
@@ -119,6 +126,7 @@ vec3 indirect(vec3 at, vec3 g, vec3 n, vec3 v, vec3 albedo, float rough, vec3 f0
     vec3 bounced = max(vec3(open), ((open * (2.04 * albedo - .33) + (-4.8 * albedo + .64)) * open + (2.76 * albedo + .69)) * open);
     // Eyes get used to the dark, so what is in deep shade is shown brighter.
     vec3 light = probeLight(a, n);
+    light = mix(vec3(dot(light, vec3(.3, .6, .1))), light, .72); // and to its blue
     float lift = 1. + 8. * exp(-7.5 * dot(light, vec3(.3, .6, .1)));
     mirrored *= mix(lift, 1., shown);
     return albedo * light * bounced * lift;
@@ -134,6 +142,11 @@ vec3 hazed(vec3 color, vec3 at) {
     thick = 1. - (1. - thick) * (1. - deep * .97);
     vec3 tint = mix(skyAt(normalize(vec3(way.x, max(way.y, .015) + .02, way.z)), 3.), vec3(.86, .95, 1.06), .6);
     tint += sunColor * .012 * pow(max(dot(way, sunDir), 0.), 5.);
+    // The well of the unfinished tower: no haze in it, and soon no light.
+    if (at.y < 71. && at.x > -21.3 && at.x < 15.8 && at.z > -83.6 && at.z < -46.9) {
+        float left = clamp((at.y - 38.) / 32., 0., 1.);
+        return color * left * left;
+    }
     return mix(color, tint, clamp(thick, 0., .985));
 }
 )GLSL";
@@ -142,6 +155,7 @@ inline std::string dayVertex()
 {
     return skinning + R"GLSL(
 in vec3 vertexNormal;
+in vec4 vertexTangent;   // of a prop: its place in its own map
 out vec3 fragPosition;
 out vec3 localPosition;
 out vec3 fragNormal;
@@ -149,12 +163,14 @@ out vec2 fragTexCoord;
 out vec4 fragPaint;
 flat out vec4 chunkState;
 flat out int chunkTone;
+out vec3 fragOwn;
 flat out vec2 fragMaterial;   // of a prop: which one, and how much it shines on its own
 uniform mat4 matModel;
 void main() {
     chunkState = vec4(0.);
     chunkTone = 0;
     fragMaterial = vec2(0.);
+    fragOwn = vec3(0.);
     localPosition = vertexPosition;
     mat4 place = instanced != 0 ? instanceTransform : matModel;
     vec3 normal = vertexNormal;
@@ -170,6 +186,7 @@ void main() {
         localPosition = vec3(c*vertexPosition.x - s*vertexPosition.z, vertexPosition.y, s*vertexPosition.x + c*vertexPosition.z);
     } else {
         fragMaterial = vertexTexCoord2;
+        fragOwn = vertexTangent.xyz;
         vec3 size = vec3(dot(place[0].xyz, place[0].xyz), dot(place[1].xyz, place[1].xyz), dot(place[2].xyz, place[2].xyz));
         normal /= max(size, vec3(1e-8));
     }
@@ -186,7 +203,6 @@ void main() {
 inline std::string dayFragment()
 {
     return std::string(R"GLSL(#version 330
-#define MAX_LIGHTS 48
 in vec3 fragPosition;
 in vec3 localPosition;
 in vec3 fragNormal;
@@ -194,6 +210,7 @@ in vec2 fragTexCoord;
 in vec4 fragPaint;
 flat in vec4 chunkState;
 flat in int chunkTone;
+in vec3 fragOwn;
 flat in vec2 fragMaterial;
 out vec4 finalColor;
 uniform int surface;              // 8: buildings, 9: props and ground
@@ -205,6 +222,10 @@ uniform sampler2DArray layerColour; // colour over its mean, roughness
 uniform sampler2DArray layerRelief; // normal
 uniform sampler2DArray layerDepth;  // occlusion, height
 uniform sampler2DArray pictureColour, pictureRelief; // the same for what has its own
+uniform sampler2DArray ownRelief, ownMasks, scans; // of each prop: normal; worn edge, dirt, rust, occlusion; photographs
+uniform vec4 ownAt, scanAt;         // where: corner, side, layer (negative: nowhere)
+uniform vec4 bare[64];              // what is under each material, and whether it is metal
+uniform vec4 age[64];               // how much it wears at the edges, takes dirt, dust, rust
 uniform vec4 materials[64];         // layer, pattern per unit, metal, relief
 uniform vec4 polish[64];            // roughness: times, plus
 uniform vec4 looks[176];            // sixteen looks of eleven finishes: colour, material
@@ -215,7 +236,7 @@ uniform sampler2D lightGrid;
 uniform vec3 gridFrom, gridScale;
 uniform int bodyCount;
 uniform vec4 feet[12];
-uniform vec4 lightPos[MAX_LIGHTS], lightColor[MAX_LIGHTS], lightDir[MAX_LIGHTS];
+uniform sampler2D lampTable;        // a light to the row: place and reach, colour, way and cone
 const float PI = 3.14159265;
 )GLSL") + crumbling + daylight + std::string(R"GLSL(
 float distributionGGX(float nh, float r) {
@@ -281,6 +302,36 @@ void groove(inout Skin s, float away, float px, float wide, vec2 across) {
 float hash1(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float band(float up, float a, float b, float px) { return smoothstep(a - px, a + px, up) * (1. - smoothstep(b - px, b + px, up)); }
 
+// Marks of use and small fittings (tools/haneul/marks.py), one at most in each
+// cell of the wall or floor: the place says which of those allowed, and where.
+const int FLOOR_MARKS = 56, WALL_MARKS = 57;
+void marked(inout Skin s, vec2 uv, int sheet, float first, float count, vec2 cell, vec2 loose, float size, float chance, float seed) {
+    vec2 dx = dFdx(uv), dy = dFdy(uv), c = floor(uv / cell);
+    float h = hash1(c + seed);
+    if (h > chance) return;
+    bool upright = sheet == WALL_MARKS;
+    int which = int(first + hash1(c + seed + 3.7) * (count - .001));
+    if (loose.x + loose.y > 1.) size *= .75 + .5 * h / chance;
+    if (upright && which == 10) size *= .32; // stickers are the size of a hand
+    vec2 in_ = uv - (c + .5) * cell - (vec2(hash1(c + seed + 7.1), hash1(c + seed + 11.9)) - .5) * loose;
+    float a = hash1(c + seed + 17.3) * 6.2832, k = upright ? 1. : cos(a), l = upright ? 0. : sin(a);
+    mat2 turn = mat2(k, l, -l, k);
+    vec2 q = turn * in_ / size + .5;
+    if (min(q.x, q.y) < .004 || max(q.x, q.y) > .996) return;
+    vec2 st = (vec2(which & 3, which >> 2) + q) * .25;
+    dx = turn * dx / size * .25;
+    dy = turn * dy / size * .25;
+    float layer = materials[sheet].x;
+    vec4 m = textureGrad(layerColour, vec3(st, layer), dx, dy);
+    if (m.a < .01) return;
+    vec2 n = textureGrad(layerRelief, vec3(st, layer), dx, dy).xy * 2. - 1.;
+    n = vec2(n.x, -n.y) * turn; // back to the way of the wall
+    s.albedo = mix(s.albedo, m.rgb, m.a);
+    s.rough = mix(s.rough, textureGrad(layerDepth, vec3(st, layer), dx, dy).y, m.a);
+    s.metal *= 1. - m.a;
+    s.bump.xy = s.bump.xy * (1. - .7 * m.a) + vec2(n.x, -n.y) * m.a;
+}
+
 // Open floors are never of one colour: old patches, water marks, the way people take.
 void trodden(inout Skin s, vec2 p) {
     float wide = surfaceNoise(p * .045 + 3.), mid = surfaceNoise(p * .17 + 17.), fine = surfaceNoise(p * .9 + 5.);
@@ -305,9 +356,18 @@ Skin building(int kind, int look, vec3 at, bool level, vec2 uv, vec3 facing) {
             float lamp = step(mod(cell.x, 4.), .5) * step(mod(cell.y, 3.), .5) * step(abs(up - 9.5 + SLAB), .06);
             vec2 e = abs(in_ - .5);
             float inside_ = 1. - smoothstep(.455, .455 + max(px / 2.52, .004), max(e.x, e.y));
+            float who = hash1(cell + 5.), flat_ = step(abs(up - 9.5 + SLAB), .06) * step(.999, abs(facing.y));
+            s.albedo *= .95 + .06 * who;
             if (pattern != 6 && pattern != 3) {
                 s.glow = vec3(1., .965, .90) * lamp * inside_ * alight * 4.2;
                 s.albedo = mix(s.albedo, vec3(.75), lamp * inside_);
+                // Between them the air comes in, through its cones of sheet; and a hatch, or a sounder.
+                float air = step(mod(cell.x, 4.), 2.5) * step(1.5, mod(cell.x, 4.)) * step(mod(cell.y, 3.), .5) * step(who, .62) * flat_, r = max(e.x, e.y);
+                float cone = fract(r * 13.), clear_ = 1. - smoothstep(.02, .08, px / 2.52);
+                s.albedo *= 1. - air * step(r, .42) * mix(.35, smoothstep(.45, .95, cone) * .85, clear_);
+                s.bump.xy += air * step(r, .42) * clear_ * .5 * (e.x > e.y ? vec2(sign(in_.x - .5), 0.) : vec2(0., -sign(in_.y - .5)));
+                float round_ = length(in_ - .5), horn = step(mod(cell.x, 4.), 3.5) * step(2.5, mod(cell.x, 4.)) * step(1.5, mod(cell.y, 3.)) * step(who, .30) * flat_;
+                s.albedo *= 1. - horn * (.45 * step(round_, .15) + .35 * step(abs(round_ - .16), .010)) * clear_;
             } else { // bare: long tubes hung from it
                 float tube = step(mod(cell.x, 5.), .5) * (1. - smoothstep(.05, .05 + max(px / 2.52, .004), abs(in_.x - .5))) * step(.9, mod(cell.y, 3.));
                 s.glow = vec3(1., .94, .84) * tube * alight * 8.;
@@ -323,11 +383,18 @@ Skin building(int kind, int look, vec3 at, bool level, vec2 uv, vec3 facing) {
             s.bump.xy *= 1. - .6 * wet;
             groove(s, (fract(uv.x / 8.4 + .5) - .5) * 8.4, px, .05, vec2(1., 0.));
             groove(s, (fract(uv.y / 12.6 + .5) - .5) * 12.6, px, .05, vec2(0., 1.));
+            if (pattern != 3) { // neither mortar nor drains on a roof of boards
+                marked(s, uv, FLOOR_MARKS, 4., 7., vec2(11.), vec2(5.), 6., .55, 3.);
+                marked(s, uv, FLOOR_MARKS, 14., 2., vec2(26.), vec2(18.), 2.1, .5, 29.);
+            }
         } else {
             // Where people walk, the shine goes.
             float worn = smoothstep(.40, .75, surfaceNoise(uv * .17 + 23.) * .6 + mid * .4);
             s.rough = clamp(s.rough + .16 * worn - .04, .05, 1.);
             s.albedo *= (.93 + .10 * broad) * (1. - .10 * worn);
+            bool rough_ = pattern == 6 && kind != 5; // boards get neither mortar nor drains
+            marked(s, uv, FLOOR_MARKS, 0., rough_ ? 12. : 4.9, vec2(9.), vec2(4.), 4.6, rough_ ? .5 : .32, 7.);
+            if (rough_) marked(s, uv, FLOOR_MARKS, 14., 2., vec2(24.), vec2(16.), 2., .4, 31.);
         }
         return s;
     }
@@ -375,6 +442,8 @@ Skin building(int kind, int look, vec3 at, bool level, vec2 uv, vec3 facing) {
         float splash = (1. - smoothstep(0., 1.5 + mid * 1.4, up)) * (.4 + .6 * surfaceNoise(uv * 1.7));
         s.albedo *= 1. - .32 * splash;
         s.albedo *= .93 + .13 * broad;
+        float storey = floor(at.y / STOREY) * 13. + dot(floor(facing.xz * 1.7 + .5), vec2(5., 9.));
+        if (up < 8.62) marked(s, vec2(uv.x, -up), WALL_MARKS, kind == 1 ? 3. : 4., kind == 1 ? 6. : 7., vec2(12., 9.5), vec2(6., 3.), 4.6, pattern == 6 ? .5 : .36, storey);
     } else if (kind == 3) { // inner walls: a skirting, a rail and a lower part that takes the knocks
         float rail = band(up, 2.55, 2.75, px);
         if (pattern != 6 && pattern != 3) {
@@ -383,46 +452,164 @@ Skin building(int kind, int look, vec3 at, bool level, vec2 uv, vec3 facing) {
             s.rough = mix(s.rough, .4, rail);
             groove(s, up - 2.55, px, .05, vec2(0., -1.));
         }
-        float skirting = 1. - smoothstep(.34, .34 + px, up);
-        s.albedo = mix(s.albedo, vec3(.055, .06, .065), skirting);
-        float scuff = smoothstep(.55, .85, surfaceNoise(uv * vec2(.6, 3.1))) * band(up, .5, 2.4, .3);
-        s.albedo *= 1. - .16 * scuff;
+        s.albedo *= 1. - .35 * exp(-max(up - .30, 0.) * 9.) * step(.29, up); // the line of dust over the skirting
+        float scuff = smoothstep(.62, .80, surfaceNoise(uv * vec2(1.7, 19.)) * .6 + surfaceNoise(uv * vec2(.5, 2.)) * .4) * band(up, .4, 2.3, .4);
+        s.albedo *= 1. - .13 * scuff;
+        s.rough = min(1., s.rough + .12 * scuff);
         s.albedo *= .95 + .08 * broad;
+        float storey = floor(at.y / STOREY) * 13. + dot(floor(facing.xz * 1.7 + .5), vec2(5., 9.));
+        bool rough_ = pattern == 6 || pattern == 2;
+        if (up < 8.62) marked(s, vec2(uv.x, -up), WALL_MARKS, 0., rough_ ? 12. : 4.9, vec2(8.4, 9.5), vec2(4., 3.4), 3.4, rough_ ? .55 : .42, storey);
+        marked(s, vec2(uv.x, 9.5 - (up - .78)), WALL_MARKS, 12., 1., vec2(6.9, 19.), vec2(.9, 0.), .46, .62, storey + 41.);
+        marked(s, vec2(uv.x, 9.5 - (up - 7.7)), WALL_MARKS, rough_ ? 15. : 13., 1., vec2(17., 19.), vec2(.9, 0.), rough_ ? 2. : 1.6, .55, storey + 47.);
+        marked(s, vec2(uv.x, 9.5 - (up - 3.05)), WALL_MARKS, 14., 1., vec2(13., 19.), vec2(.9, 0.), .62, .45, storey + 53.);
     } else if (kind == 9) {
         s.albedo *= .94 + .1 * broad;
     }
     return s;
 }
 
+// What the years do to a prop: the paint goes from its edges, dirt gathers in
+// its hollows and runs down, dust settles on it.
+const int SCAN = 59;
+void aged(inout Skin s, int id, vec4 mark, vec3 g, float mid, float fine, float broad) {
+    vec4 a = age[id], under = bare[id];
+    float chip = smoothstep(.60, .74, mark.r * (.34 + .30 * broad) + (mid - .5) * .46 + (fine - .5) * .40) * a.x * smoothstep(.15, .6, mark.r);
+    float dirt = clamp(mark.g * (.65 + .6 * mid), 0., 1.) * a.y;
+    float rust = smoothstep(.30, .72, mark.b * (.75 + .5 * fine)) * a.w;
+    s.albedo = mix(s.albedo, under.rgb * (.8 + .4 * fine), chip);
+    s.metal = mix(s.metal, under.w, chip);
+    s.rough = mix(s.rough, mix(.62, .36, under.w) + .15 * (mid - .5), chip);
+    vec3 brown = mix(vec3(.16, .055, .022), vec3(.30, .115, .035), fine);
+    s.albedo = mix(s.albedo, brown, rust * .85);
+    s.metal *= 1. - rust;
+    s.rough = mix(s.rough, .88, rust);
+    s.albedo = mix(s.albedo, s.albedo * vec3(.34, .31, .28) + vec3(.006, .005, .004), dirt * .8);
+    s.metal *= 1. - .7 * dirt;
+    s.rough = mix(s.rough, .86, dirt * .75);
+    float dust = smoothstep(.72, .97, g.y) * a.z * smoothstep(.25, .75, mid * .55 + broad * .45) * (.35 + .65 * mark.a);
+    s.albedo = mix(s.albedo, vec3(.36, .335, .30), dust * .38);
+    s.metal *= 1. - .6 * dust;
+    s.rough = mix(s.rough, .92, dust * .7);
+}
+
 // The towers below and around: storeys of glass and spandrels, by drawing.
 const int TOWER = 60;
+// What is behind a pane: a room of `size`, by where the look through it ends.
+vec3 room(vec2 at, vec3 way, vec2 cell, vec3 size, float who) {
+    vec3 from = vec3(at, 0.);
+    vec3 far = (mix(vec3(0.), size, step(0., way)) - from) / (sign(way) * max(abs(way), vec3(1e-4)));
+    float t = min(far.x, min(far.y, far.z));
+    vec3 hit = from + way * t;
+    vec3 wall = mix(vec3(.42, .40, .37), mix(vec3(.30, .36, .40), vec3(.46, .38, .29), hash1(cell + 5.)), .6), c;
+    float deep = hit.z / size.z;
+    bool lit = who > .45;
+    if (t == far.y) {
+        float strip = step(abs(fract(hit.z / 3.) - .5), .13) * step(abs(fract(hit.x / 3.2) - .5), .34);
+        c = way.y > 0. ? vec3(.50) + (lit ? 3.4 : 0.) * strip * vec3(1., .93, .82) : vec3(.17, .16, .15);
+    } else {
+        c = wall * (.75 + .25 * hit.y / size.y);
+        // Desks, shelves and people come to this from down there: a dark lower part.
+        float shelf = step(hit.y / size.y, .16 + .3 * hash1(floor(vec2((t == far.z ? hit.x : hit.z) * .9, who * 9.)))); 
+        c = mix(c, vec3(.07, .065, .06), shelf * .75);
+    }
+    return c * (lit ? .42 : .13) * mix(1.35, .55, deep);
+}
 Skin tower(int kind, vec3 tint, vec2 uv) {
     vec2 size = kind == 0 ? vec2(3.2, 8.4) : vec2(6.4, 7.8), cell = floor(uv / size), at = uv - cell * size;
-    float px = max(fwidth(uv.x), fwidth(uv.y)), away = smoothstep(.6, 3., px);
-    float who = hash1(cell), floor_ = hash1(vec2(cell.y, 3.));
-    vec2 low = kind == 0 ? vec2(.16, 1.7) : vec2(1.3, 2.2), high = size - (kind == 0 ? vec2(.16, .3) : vec2(1.3, 1.6));
-    vec2 in_ = smoothstep(low - px, low + px, at) * (1. - smoothstep(high - px, high + px, at));
-    float pane = mix(in_.x * in_.y, kind == 0 ? .68 : .36, away);
+    float px = max(fwidth(uv.x), fwidth(uv.y)), away = smoothstep(.5, 2.2, px);
+    float who = hash1(cell), floor_ = hash1(vec2(cell.y, 3.)), house = hash1(floor(tint.rg * 64. + .37)); // a whole number: the colour differs a hair from pixel to pixel
+    // The look from the pane inwards: along it, up, and in.
+    vec3 g = normalize(fragNormal), dx = dFdx(fragPosition), dy = dFdy(fragPosition), look = normalize(fragPosition - viewPos);
+    vec2 ux = dFdx(uv), uy = dFdy(uv);
+    vec3 r1 = cross(dy, g), r2 = cross(g, dx), T = normalize((r1 * ux.x + r2 * uy.x) * sign(dot(dx, r1)) + 1e-9);
+    vec3 way = vec3(dot(look, T), look.y, max(-dot(look, g), .06));
     Skin s = wear(vec4(tint, kind == 0 ? 15. : 1.), uv, 1.);
-    groove(s, at.y - .1, px, .12, vec2(0., -1.));
-    float blind = step(.80, who) * smoothstep(high.y - (high.y - low.y) * fract(who * 7.) - px, high.y - (high.y - low.y) * fract(who * 7.) + px, at.y);
-    vec3 inside = mix(vec3(.016, .024, .030), vec3(.34, .34, .32), blind * (1. - away) * .8);
-    inside = mix(inside, vec3(.05, .06, .07), away);
-    s.albedo = mix(s.albedo * (.9 + .16 * floor_), inside, pane);
-    s.rough = mix(s.rough, .07 + .1 * who * (1. - away) + .12 * away, pane);
-    s.metal *= 1. - pane;
-    s.bump = mix(s.bump, normalize(vec3((who - .5) * .02, (floor_ - .5) * .02, 1.)), pane);
-    s.open *= 1. - .5 * pane * (1. - smoothstep(low.y, low.y + .7, at.y)) * (1. - away);
+    if (kind == 0) { // a curtain wall: mullions, a pane, and opaque glass over the slab
+        float bar = max(1. - smoothstep(.09, .09 + px, min(at.x, size.x - at.x)), 1. - smoothstep(.07, .07 + px, min(abs(at.y - 2.1), min(at.y, size.y - at.y))));
+        float spandrel = 1. - smoothstep(2.1 - px, 2.1 + px, at.y);
+        float drop = step(.62, who) * .62 * fract(who * 13.), blind = smoothstep(size.y * (1. - drop) - px, size.y * (1. - drop) + px, at.y);
+        vec2 suite = vec2(floor(cell.x / 3.), cell.y);
+        vec3 inside = room(vec2(at.x + mod(cell.x, 3.) * size.x, at.y - 1.4), way, suite, vec3(size.x * 3., 7., 11.), hash1(suite + 2.));
+        inside = mix(inside, vec3(.42, .41, .38), blind * .85);
+        inside = mix(inside * mix(vec3(.55, .66, .70), tint * 1.6, .35), vec3(.055, .068, .076), away);
+        vec3 glass = mix(inside, tint * .34 + .01, spandrel * (1. - .45 * away));
+        s.albedo = mix(vec3(0.), mix(vec3(.10, .11, .12), tint * .55, .4), max(bar * (1. - away), .05 * away));
+        s.glow = glass * (1. - bar * (1. - away)) * .75;
+        s.albedo += (1. - bar) * vec3(.012);
+        s.rough = mix(.055 + .05 * who * (1. - away) + .16 * away, .38, bar * (1. - away));
+        s.metal = 0.;
+        s.open = mix(1., .82, bar);
+        s.bump = normalize(vec3((who - .5) * .022, (hash1(cell + 9.) - .5) * .016, 1.));
+        groove(s, min(at.x, size.x - at.x) - .11, px, .03, vec2(1., 0.));
+        return s;
+    }
+    // Windows in a wall: each with its reveal, its frame, its sill and what the rain leaves under it.
+    vec2 low = vec2(1.05, 2.1), high = size - vec2(1.05, 1.35);
+    if (house > .62) { low.x = .55; high.x = size.x - .55; low.y = 2.6; }
+    float gap = band(at.x, low.x, high.x, px) * band(at.y, low.y, high.y, px);
+    vec2 back = at + way.xy / way.z * .42;                 // on the glass, set back
+    float pane = band(back.x, low.x, high.x, px) * band(back.y, low.y, high.y, px);
+    s.albedo *= .93 + .10 * floor_;
+    groove(s, at.y - .1, px, .10, vec2(0., -1.));
+    float under = band(at.x, low.x - .1, high.x + .1, px) * (1. - smoothstep(0., 2., low.y - at.y)) * step(at.y, low.y);
+    float run = smoothstep(.40, .75, surfaceNoise(vec2(uv.x * 2.6, uv.y * .22)));
+    s.albedo *= 1. - (.30 * run * under + .12 * surfaceNoise(uv * vec2(.35, .06))) * (1. - .6 * away);
+    float sill = band(at.x, low.x - .16, high.x + .16, px) * band(at.y, low.y - .22, low.y, px) * (1. - away);
+    s.albedo = mix(s.albedo, vec3(.50, .49, .47), sill);
+    s.open *= 1. - .55 * band(at.x, low.x - .1, high.x + .1, px) * band(at.y, low.y - .5, low.y - .22, px) * (1. - away);
+    // Some hang the outer half of their cooler by the window.
+    vec2 box_ = at - vec2(low.x + .2, .32);
+    float cooler = step(.74, hash1(cell + 31.)) * (1. - away) * band(box_.x, 0., 1.9, px) * band(box_.y, 0., 1.35, px);
+    if (cooler > 0.) {
+        float ring = length(box_ - vec2(.72, .67));
+        vec3 body = vec3(.62, .62, .59) * (.9 + .1 * box_.y);
+        body = mix(body, vec3(.07), (1. - smoothstep(.50, .50 + px, ring)) * (.55 + .45 * step(.5, fract(ring * 9.))));
+        s.albedo = mix(s.albedo, body, cooler);
+        s.rough = mix(s.rough, .5, cooler);
+    }
+    vec2 half_ = vec2(abs(back.x - size.x * .5), min(back.y - low.y, high.y - back.y));
+    float frame = max(max(1. - smoothstep(.07, .07 + px, half_.x), smoothstep(size.x * .5 - low.x - .15 - px, size.x * .5 - low.x - .15 + px, half_.x)), 1. - smoothstep(.13, .13 + px, half_.y));
+    vec3 inside = room(vec2(back.x, back.y - 1.), way, cell, vec3(size.x, 7., 8.), who);
+    float drop = step(.45, who) * .75 * fract(who * 17.), blind = smoothstep(high.y - (high.y - low.y) * drop - px, high.y - (high.y - low.y) * drop + px, back.y);
+    inside = mix(inside, mix(vec3(.45, .43, .39), vec3(.30, .34, .36), fract(who * 5.)) * .8, blind);
+    inside = mix(inside, vec3(.055, .064, .070), away);
+    // The reveal, lit as its wall but darker; then the window at its end.
+    s.albedo = mix(s.albedo, s.albedo * .62, gap * (1. - away));
+    s.open *= 1. - .35 * gap * (1. - away);
+    float opened = gap * mix(pane, .92, away);
+    vec3 dark = house > .4 ? vec3(.055, .06, .065) : vec3(.52, .52, .50);
+    float glazed = opened * (1. - frame * (1. - away));
+    s.albedo = mix(s.albedo, dark, opened * frame * (1. - away));
+    s.albedo = mix(s.albedo, vec3(.012), glazed);
+    s.glow = inside * .75 * glazed;
+    s.rough = mix(s.rough, .06 + .06 * who * (1. - away) + .16 * away, glazed);
+    s.metal *= 1. - opened;
+    s.bump = mix(s.bump, normalize(vec3((who - .5) * .022, (floor_ - .5) * .016, 1.)), opened);
     return s;
 }
 
-uvec2 lightsHere() {
+ivec2 lightCell() { // where its lights are listed, or nowhere
     vec3 at = (fragPosition - gridFrom) * gridScale;
-    if (any(lessThan(at, vec3(0.))) || any(greaterThanEqual(at, vec3(32., 8., 32.)))) return uvec2(0u);
+    if (any(lessThan(at, vec3(0.))) || any(greaterThanEqual(at, vec3(32., 8., 32.)))) return ivec2(-1);
     ivec3 c = ivec3(at);
-    ivec2 cell = ivec2(c.x * 2, c.y * 32 + c.z);
-    uvec4 a = uvec4(texelFetch(lightGrid, cell, 0) * 255. + .5), b = uvec4(texelFetch(lightGrid, cell + ivec2(1, 0), 0) * 255. + .5);
-    return uvec2(a.x | a.y << 8 | a.z << 16 | a.w << 24, b.x | b.y << 8 | b.z << 16 | b.w << 24);
+    return ivec2(c.x * 4, c.y * 32 + c.z);
+}
+uint lightWord(ivec2 at) {
+    uvec4 a = uvec4(texelFetch(lightGrid, at, 0) * 255. + .5);
+    return a.x | a.y << 8 | a.z << 16 | a.w << 24;
+}
+vec3 lampLight(int i, vec3 albedo, vec3 n, vec3 v, float rough, vec3 f0) {
+    vec4 place = texelFetch(lampTable, ivec2(0, i), 0);
+    vec3 d = place.xyz - fragPosition;
+    float dist = length(d);
+    if (dist > place.w) return vec3(0.);
+    vec3 l = d / max(dist, .001);
+    float falloff = pow(clamp(1. - pow(dist / place.w, 4.), 0., 1.), 2.) / (dist * dist * .02 + 1.);
+    vec4 way = texelFetch(lampTable, ivec2(2, i), 0);
+    if (way.w > -1.5) falloff *= smoothstep(way.w, mix(way.w, 1., .45), dot(-l, way.xyz));
+    if (falloff < .0005) return vec3(0.);
+    return lobe(albedo, n, v, l, max(rough, .16), f0) * texelFetch(lampTable, ivec2(1, i), 0).rgb * falloff;
 }
 
 void main() {
@@ -433,6 +620,7 @@ void main() {
     float alpha = 1.;
     Skin s;
     vec3 px = dFdx(fragPosition), py = dFdy(fragPosition);
+    vec2 own = vec2(0.);
     if (surface == 8) {
         vec3 axis = abs(normalize(cross(dFdx(localPosition), dFdy(localPosition))));
         bool level = axis.y > max(axis.x, axis.z);
@@ -449,11 +637,22 @@ void main() {
         } else if (kind == 0) {
             s = wear(looks[look * 11], uv, 1.);
             s.albedo *= .9 + .18 * surfaceNoise(uv * .2);
-            if (level && g.y > .5) trodden(s, uv);
+            if (level && g.y > .5) {
+                trodden(s, uv);
+                marked(s, uv, FLOOR_MARKS, 3., 11., vec2(11.), vec2(4.), 6.4, .55, 19.);
+            }
         } else if (kind < 11) s = building(kind, look, localPosition, level, uv, g);
         else if (kind >= 32 && kind < 38) {
             s = wear(stuffs[kind - 32], uv, 1.);
-        } else if (kind == 40) s = wear(vec4(.30, .13, .07, 18.), uv, 2.);
+        } else if (kind == 45) { // window frames: anodised, in the metal of the place
+            s = wear(vec4(looks[look * 11 + 9].rgb * .55, looks[look * 11 + 9].w), uv, 1.);
+            s.rough = clamp(s.rough - .08, .2, 1.);
+            s.albedo *= .9 + .16 * surfaceNoise(uv * 1.7);
+        } else if (kind == 46) { // skirtings, scuffed by whatever passes
+            s = wear(vec4(.085, .09, .095, looks[look * 11 + 9].w), uv, 1.);
+            s.albedo = mix(s.albedo, vec3(.26, .25, .235), .5 * smoothstep(.58, .80, surfaceNoise(uv * vec2(1.1, 6.)) * .7 + surfaceNoise(uv * 9.) * .3));
+        } else if (kind == 47) s = Skin(vec3(.016), .72, 0., .8, .5, vec3(0., 0., 1.), vec3(0.));
+        else if (kind == 40) s = wear(vec4(.30, .13, .07, 18.), uv, 2.);
         else if (kind == 44) {
             float ragged = surfaceNoise(fragPosition.xz * 1.3) * .6 + surfaceNoise(fragPosition.xz * 5.) * .4;
             if (fragPaint.g < ragged * .8 + .02) discard;
@@ -486,17 +685,38 @@ void main() {
         vec3 tint = pow(fragPaint.rgb, vec3(2.2));
         if (id == TOWER || id == TOWER + 1) s = tower(id - TOWER, tint, uv);
         else if (id < 100) {
-            s = wear(vec4(tint, float(id)), uv, 1.);
-            s.albedo *= .92 + .14 * surfaceNoise(fragPosition.xz * .4 + fragPosition.y * .3);
-            if (g.y > .97 && fragMaterial.y == 0.) trodden(s, fragPosition.xz);
-            s.open *= fragPaint.a;
-            // Hands and boots take the paint off the corners; dust stays in the hollows.
-            s.albedo *= mix(.72, 1., smoothstep(.1, .8, fragPaint.a));
+            bool mapped = ownAt.w >= 0. && fragOwn.z > .5;
+            vec4 mark = vec4(0., 0., 0., fragPaint.a);
+            if (mapped) {
+                vec3 at = vec3(ownAt.xy + fragOwn.xy * ownAt.z, ownAt.w);
+                own = texture(ownRelief, at).xy * 2. - 1.;
+                own *= step(.012, abs(own)); // the grain of the picture is not relief
+                mark = texture(ownMasks, at);
+            }
+            if (id == SCAN) {
+                vec4 c = texture(scans, vec3(scanAt.xy + fragOwn.xy * scanAt.z, scanAt.w));
+                s = Skin(c.rgb * tint, c.a, mark.r, 1., .5, vec3(0., 0., 1.), vec3(0.));
+                mark.r = 0.;
+            } else s = wear(vec4(tint, float(id)), uv, 1.);
+            float broad = surfaceNoise(fragPosition.xz * .4 + fragPosition.y * .3), mid = surfaceNoise(uv * 2.3 + 7.), fine = surfaceNoise(uv * 17.);
+            s.albedo *= .92 + .14 * broad;
+            s.albedo /= 1. + .42 * s.albedo * s.albedo * (1. - s.metal); // no paint is as white as paper
+            s.rough = clamp(s.rough + .15 * (mid - .5) * (1. - s.rough * .6), .04, 1.);
+            if (id != SCAN) aged(s, id, mark, g, mid, fine, broad);
+            if (g.y > .97 && fragMaterial.y == 0. && !mapped) {
+                trodden(s, fragPosition.xz);
+                if (materials[id].x < 9.) { // concrete, granite, paving: not the grass
+                    marked(s, fragPosition.xz, FLOOR_MARKS, 2., 11., vec2(12.), vec2(5.), 6.4, .5, 13.);
+                    marked(s, fragPosition.xz, FLOOR_MARKS, 14., 2., vec2(27.), vec2(18.), 2.2, .5, 37.);
+                }
+            }
+            s.open *= mark.a;
             if (fragMaterial.y > 0.) s.glow = tint * fragMaterial.y;
         } else {
             float layer = float(id - 100);
             vec4 c = texture(pictureColour, vec3(uv, layer));
             if (c.a < .42) discard;
+            if (fragMaterial.y < 0.) c.rgb *= 1.55; // a leaf by day
             vec2 worn = pictureWorn[int(layer)];
             vec2 n = texture(pictureRelief, vec3(uv, layer)).xy * 2. - 1.;
             s = Skin(c.rgb * tint, worn.x, worn.y, fragPaint.a, .5, vec3(n, sqrt(max(0., 1. - dot(n, n)))), c.rgb * max(fragMaterial.y, 0.));
@@ -511,6 +731,14 @@ void main() {
     if (most > 1e-14) {
         float k = inversesqrt(most);
         n = normalize(T * k * s.bump.x - B * k * s.bump.y + g * max(s.bump.z, .05));
+    }
+    if (dot(own, own) > 0.) { // the relief of its own map, in the frame of that one
+        ux = dFdx(fragOwn.xy);
+        uy = dFdy(fragOwn.xy);
+        T = rx * ux.x + ry * uy.x;
+        B = rx * ux.y + ry * uy.y;
+        most = max(dot(T, T), dot(B, B));
+        if (most > 1e-16) n = normalize(n + (T * own.x - B * own.y) * inversesqrt(most));
     }
     if (dot(n, v) < .02) n = normalize(n + v * (.02 - dot(n, v)));
     float rough = clamp(s.rough, .045, 1.);
@@ -529,21 +757,22 @@ void main() {
         s.glow *= 1. - smoothstep(.62, .95, dot(most, vec3(.3, .5, .2)));
     }
     vec3 mirrored, color = indirect(fragPosition, g, n, v, albedo, rough, f0, s.open, mirrored);
+    if (leaf) color = color * 1.9 + albedo * vec3(.80, 1., .45) * probeLight(probesAround(fragPosition, g), -g) * .9; // the sky comes through them too
     color += lobe(albedo, n, v, sunDir, rough, f0) * sunColor * direct;
-    if (leaf) color += albedo * sunColor * direct * .16 * (1. - max(dot(n, sunDir), 0.)); // through the leaves
-    uvec2 lamps = lightsHere();
-    while ((lamps.x | lamps.y) != 0u) {
-        bool upper = lamps.x == 0u;
-        uint word = upper ? lamps.y : lamps.x, lowest = word & (~word + 1u);
-        int i = int((floatBitsToUint(float(lowest)) >> 23) - 127u) + (upper ? 32 : 0);
-        if (upper) lamps.y ^= lowest; else lamps.x ^= lowest;
-        vec3 d = lightPos[i].xyz - fragPosition;
-        float dist = length(d), range = lightPos[i].w;
-        if (dist > range) continue;
-        vec3 l = d / max(dist, .001);
-        float falloff = pow(clamp(1. - pow(dist / range, 4.), 0., 1.), 2.) / (dist * dist * .02 + 1.);
-        if (lightDir[i].w > -1.5) falloff *= smoothstep(lightDir[i].w, mix(lightDir[i].w, 1., .45), dot(-l, lightDir[i].xyz));
-        if (falloff > 0.) color += lobe(albedo, n, v, l, rough, f0) * lightColor[i].rgb * falloff;
+    if (leaf) color += albedo * sunColor * direct * vec3(.42, .46, .20) * (1. - max(dot(n, sunDir), 0.)); // through the leaves
+    ivec2 listed = lightCell();
+    if (listed.x >= 0) {
+        vec3 lamps = vec3(0.);
+        for (int part = 0; part < 4; part++) {
+            uint word = lightWord(listed + ivec2(part, 0));
+            for (int turn = 0; turn < 32; turn++) {
+                if (word == 0u) break;
+                uint lowest = word & (~word + 1u);
+                word ^= lowest;
+                lamps += lampLight(int((floatBitsToUint(float(lowest)) >> 23) - 127u) + part * 32, albedo, n, v, rough, f0);
+            }
+        }
+        color += lamps * mix(1., s.open, .6);
     }
     if (n.y > .45) {
         float contact = 0.;

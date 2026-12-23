@@ -1,1 +1,1 @@
-{"name": "planter_box", "levels": 3, "zone": "Exterior", "triangles": [2800, 1320, 122], "vertices": [3784, 1914, 244], "low": [-0.717, 0.01, -0.494], "high": [0.736, 1.337, 0.418], "materials": ["gravel", "lacquer", "oak", "oval", "plastic"]}
+{"name": "planter_box", "levels": 3, "zone": "Exterior", "triangles": [15024, 4440, 1609], "vertices": [17087, 5514, 2526], "textures": [1024, 512, 0], "lamps": [], "low": [-0.871, 0.0, -0.631], "high": [0.878, 1.483, 0.615], "materials": ["bark", "foliage", "galvanised", "gravel", "lacquer", "leaf", "oak"]}

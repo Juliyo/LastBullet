@@ -1,0 +1,1 @@
+{"name": "vault_shut", "levels": 3, "zone": "Atraco", "triangles": [9200, 5697, 1269], "vertices": [13666, 10114, 2261], "textures": [1024, 512, 0], "lamps": [], "low": [-0.585, 0.0, -0.585], "high": [0.585, 1.25, 0.585], "materials": ["aluminium", "chrome", "galvanised", "gloss", "glow", "lacquer", "plastic", "rubber", "steel"]}

@@ -385,6 +385,127 @@
     0.9647
    ],
    "rough": 0.092
+  },
+  {
+   "name": "zinc",
+   "source": "tools/haneul/procedural.py",
+   "units": 2.73,
+   "mean": [
+    0.36,
+    0.36,
+    0.36
+   ],
+   "rough": 0.4
+  },
+  {
+   "name": "powder",
+   "source": "tools/haneul/procedural.py",
+   "units": 1.68,
+   "mean": [
+    0.36,
+    0.36,
+    0.36
+   ],
+   "rough": 0.46
+  },
+  {
+   "name": "mould",
+   "source": "tools/haneul/procedural.py",
+   "units": 1.05,
+   "mean": [
+    0.36,
+    0.36,
+    0.36
+   ],
+   "rough": 0.52
+  },
+  {
+   "name": "weave",
+   "source": "tools/haneul/procedural.py",
+   "units": 1.05,
+   "mean": [
+    0.36,
+    0.36,
+    0.36
+   ],
+   "rough": 0.86
+  },
+  {
+   "name": "cork",
+   "source": "tools/haneul/procedural.py",
+   "units": 1.26,
+   "mean": [
+    0.36,
+    0.36,
+    0.36
+   ],
+   "rough": 0.82
+  },
+  {
+   "name": "stone",
+   "source": "tools/haneul/procedural.py",
+   "units": 1.89,
+   "mean": [
+    0.36,
+    0.36,
+    0.36
+   ],
+   "rough": 0.637
+  },
+  {
+   "name": "carton",
+   "source": "tools/haneul/procedural.py",
+   "units": 1.47,
+   "mean": [
+    0.36,
+    0.36,
+    0.36
+   ],
+   "rough": 0.88
+  },
+  {
+   "name": "crust",
+   "source": "tools/haneul/procedural.py",
+   "units": 0.63,
+   "mean": [
+    0.36,
+    0.36,
+    0.36
+   ],
+   "rough": 0.55
+  },
+  {
+   "name": "fins",
+   "source": "tools/haneul/procedural.py",
+   "units": 0.84,
+   "mean": [
+    0.36,
+    0.36,
+    0.36
+   ],
+   "rough": 0.423
+  },
+  {
+   "name": "marks_floor",
+   "source": "tools/haneul/marks.py",
+   "units": 2.1,
+   "mean": [
+    0.36,
+    0.36,
+    0.36
+   ],
+   "rough": 0.7
+  },
+  {
+   "name": "marks_wall",
+   "source": "tools/haneul/marks.py",
+   "units": 2.1,
+   "mean": [
+    0.36,
+    0.36,
+    0.36
+   ],
+   "rough": 0.7
   }
  ]
 }

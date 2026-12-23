@@ -41,6 +41,7 @@ void Props::read(const MapData &now, const Structure *built)
     changes = ~uint64_t(0);
     kinds.clear();
     copies.clear();
+    sites.clear();
     const auto folder = models.art();
     std::ifstream in(folder / haneulFolder / "props.json");
     if (now.arena != Arena::Haneul || !in)
@@ -55,7 +56,7 @@ void Props::read(const MapData &now, const Structure *built)
         const int levels = m.value("levels", 1);
         for (int l = 0; l < 3; l++)
         {
-            model.levels[size_t(l)] = l < levels ? models.get("art/haneul/props/" + model.name + (l ? std::to_string(l) : "") + ".glb") : nullptr;
+            model.levels[size_t(l)] = l < levels ? models.get("art/haneul/props/" + levelName(model.name, l) + ".glb") : nullptr;
         }
         if (!model.levels[0])
         {
@@ -69,6 +70,7 @@ void Props::read(const MapData &now, const Structure *built)
             model.radius = (high - low).length() * .5f;
         }
         model.shade = m.value("shade", true);
+        dress(model);
         kinds.push_back(model);
     }
     // [model, position, yaw, pitch, roll (radians), scale, holder]. The holder is the
@@ -116,53 +118,142 @@ void Props::read(const MapData &now, const Structure *built)
         const Model &kind = kinds[size_t(copy.model)];
         copy.middle = through(copy.at, kind.middle);
         copy.radius = kind.radius * size;
+        if (copy.chunk >= 0)
+        {
+            const size_t site = size_t(now.building.slabs[size_t(built->chunks()[size_t(copy.chunk)].slab)].site);
+            sites.resize(std::max(sites.size(), site + 1));
+            sites[site].copies.push_back(int(copies.size()));
+        }
         copies.push_back(copy);
     }
     TraceLog(LOG_INFO, "HANEUL: %d props of %d kinds", int(copies.size()), int(kinds.size()));
 }
 
+void Props::dress(Model &kind) const
+{
+    for (size_t l = 0; l < 3; l++)
+    {
+        const std::string name = levelName(kind.name, int(l));
+        kind.own[l] = maps ? maps(name, false) : Vector4{0, 0, 0, -1};
+        kind.scan[l] = maps ? maps(name, true) : Vector4{0, 0, 0, -1};
+    }
+    static const nlohmann::json known = [&] {
+        std::ifstream in(models.art() / haneulFolder / "props" / "lights.json");
+        return in ? nlohmann::json::parse(in) : nlohmann::json::object();
+    }();
+    if (const auto it = known.find(kind.name); it != known.end())
+    {
+        for (const auto &l : *it)
+        {
+            auto three = [&](const char *key) { return Vec3{l.at(key)[0], l.at(key)[1], l.at(key)[2]}; };
+            kind.lamps.push_back({three("at"), three("toward"), three("colour"), l.at("range"), l.at("cone")});
+        }
+    }
+}
+
+void Props::lamps(std::vector<Lamp> &out) const
+{
+    for (const Copy &c : copies)
+    {
+        if (c.gone)
+        {
+            continue;
+        }
+        for (Lamp l : kinds[size_t(c.model)].lamps)
+        {
+            const Vec3 to = through(c.now, l.at + l.toward);
+            l.at = through(c.now, l.at);
+            l.toward = (to - l.at).normalized();
+            out.push_back(l);
+        }
+    }
+}
+
+BoundingBox Props::stage(const std::string &name, Vec3 at, float yaw)
+{
+    staged = true;
+    kinds.clear();
+    copies.clear();
+    for (const std::string &which : {std::string("studio"), name})
+    {
+        Model model;
+        model.name = which;
+        for (int l = 0; l < 3; l++)
+        {
+            const std::string file = "art/haneul/props/" + levelName(which, l) + ".glb";
+            model.levels[size_t(l)] = std::filesystem::exists(models.art().parent_path() / file) ? models.get(file) : nullptr;
+        }
+        if (!model.levels[0])
+        {
+            return {};
+        }
+        const BoundingBox b = model.levels[0]->bounds;
+        const Vec3 low{b.min.x, b.min.y, b.min.z}, high{b.max.x, b.max.y, b.max.z};
+        model.middle = (low + high) * .5f;
+        model.radius = (high - low).length() * .5f;
+        dress(model);
+        Copy copy;
+        copy.model = int(kinds.size());
+        copy.at = copy.now = copy.model ? matrixOf(Mat3::rotationY(yaw), at) : matrixOf(Mat3{}, at);
+        copy.middle = through(copy.at, model.middle);
+        copy.radius = model.radius;
+        kinds.push_back(model);
+        copies.push_back(copy);
+    }
+    const BoundingBox b = kinds[1].levels[0]->bounds;
+    copies[0].now.m13 += std::min(0.f, b.min.y);
+    return b;
+}
+
 void Props::follow(const MapData &now, const Structure *built, Effects *effects, float alpha)
 {
+    if (staged)
+    {
+        return;
+    }
     if (map != &now || structure != built)
     {
         read(now, built);
     }
-    if (!built || (built->changes() == changes && !falling))
+    if (!built)
     {
         return;
     }
     const bool first = changes == ~uint64_t(0);
     changes = built->changes();
-    falling = false;
     int dust = 0;
-    for (Copy &c : copies)
+    for (size_t s = 0; s < sites.size(); s++)
     {
-        if (c.chunk < 0)
+        // The last step is still on its way to be shown for a few frames.
+        constexpr int settle = 24;
+        const uint32_t stamp = built->stamp(int(s));
+        sites[s].awake = first || stamp != sites[s].stamp ? settle : std::max(0, sites[s].awake - 1);
+        sites[s].stamp = stamp;
+        for (size_t k = 0; sites[s].awake && k < sites[s].copies.size(); k++)
         {
-            continue;
+            Copy &c = copies[size_t(sites[s].copies[k])];
+            const int state = built->state(c.chunk);
+            const bool gone = state == Structure::Gone;
+            const Model &kind = kinds[size_t(c.model)];
+            if (gone && !c.gone && !first && effects && ++dust <= 6)
+            {
+                const float r = std::min(c.radius * .5f, 2.2f);
+                effects->collapse(c.middle, Mat3{}, {r, r * .7f, r}, false, true);
+            }
+            c.gone = gone;
+            c.moving = state >= 0;
+            if (c.moving)
+            {
+                const auto pose = built->pose(c.chunk, alpha);
+                const Vec3 rest = built->chunks()[size_t(c.chunk)].centre;
+                c.now = MatrixMultiply(c.at, matrixOf(pose.basis, pose.position - pose.basis * rest));
+            }
+            else if (!gone)
+            {
+                c.now = c.at;
+            }
+            c.middle = through(c.now, kind.middle);
         }
-        const int state = built->state(c.chunk);
-        const bool gone = state == Structure::Gone;
-        const Model &kind = kinds[size_t(c.model)];
-        if (gone && !c.gone && !first && effects && ++dust <= 6)
-        {
-            const float r = std::min(c.radius * .5f, 2.2f);
-            effects->collapse(c.middle, Mat3{}, {r, r * .7f, r}, false, true);
-        }
-        c.gone = gone;
-        c.moving = state >= 0;
-        if (c.moving)
-        {
-            falling = true;
-            const auto pose = built->pose(c.chunk, alpha);
-            const Vec3 rest = built->chunks()[size_t(c.chunk)].centre;
-            c.now = MatrixMultiply(c.at, matrixOf(pose.basis, pose.position - pose.basis * rest));
-        }
-        else if (!gone)
-        {
-            c.now = c.at;
-        }
-        c.middle = through(c.now, kind.middle);
     }
 }
 
@@ -200,7 +291,7 @@ void Props::draw(Shader shader, int surfaceLoc, int instancedLoc, const std::arr
         {
             continue;
         }
-        size_t level = seen > .085f ? 0 : seen > .028f ? 1 : 2;
+        size_t level = seen > .15f ? 0 : seen > .042f ? 1 : 2;
         if (shadows)
         {
             level = std::max<size_t>(level, 1);
@@ -247,6 +338,7 @@ void Props::draw(Shader shader, int surfaceLoc, int instancedLoc, const std::arr
     rlDisableBackfaceCulling(); // leaves and thin sheets
     rlSetUniformMatrix(shader.locs[SHADER_LOC_MATRIX_MVP], MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection()));
     const int slot = rlGetLocationAttrib(shader.id, "instanceTransform");
+    const int ownAt = rlGetLocationUniform(shader.id, "ownAt"), scanAt = rlGetLocationUniform(shader.id, "scanAt");
     size_t from = 0;
     for (size_t i = 0; i < lists.size() && slot >= 0; i++)
     {
@@ -255,7 +347,16 @@ void Props::draw(Shader shader, int surfaceLoc, int instancedLoc, const std::arr
             continue;
         }
         const Model &kind = kinds[i / 3];
+        if (wires && i >= 3)
+        {
+            rlEnableWireMode();
+        }
         const ::Model &model = kind.levels[i % 3]->model;
+        if (ownAt >= 0)
+        {
+            rlSetUniform(ownAt, &kind.own[i % 3], RL_SHADER_UNIFORM_VEC4, 1);
+            rlSetUniform(scanAt, &kind.scan[i % 3], RL_SHADER_UNIFORM_VEC4, 1);
+        }
         for (int k = 0; k < model.meshCount; k++)
         {
             const Mesh &mesh = model.meshes[k];
@@ -278,6 +379,7 @@ void Props::draw(Shader shader, int surfaceLoc, int instancedLoc, const std::arr
         }
         from += lists[i].size();
     }
+    rlDisableWireMode();
     rlDisableVertexBuffer();
     rlDisableVertexArray();
     rlEnableBackfaceCulling();

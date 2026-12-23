@@ -131,7 +131,7 @@ def edge(p, poly, others, tint, top=0., deep=-3.25):
             i = j
     t = 0.
     for a, b in around(poly):
-        wall(p, a, b, top+deep, top, 'cast', 'c6c8c4', t)
+        wall(p, a, b, top+deep+.42, top, 'cast', 'c6c8c4', t)
         t = wall(p, a, b, top+deep, top+deep+.42, 'lacquer', tint, t)
     low = inset(poly, 0)
     pts = [Vector((q[0], q[1])) for q in tidy(low)]
@@ -203,7 +203,6 @@ def decks(p):
         (SOUTH, ('concrete', '9c9890'), ('cast', '8b8a85'), []),
         (SOUTH, ('cast', '97958f'), ('cast', '8b8a85'),
          [(rect(749, 1404, 753, 1652), 'coating', SOUTH)]+[(rect(690, z, 812, z+1.6), 'cast', '7e7d79') for z in range(1434, 1652, 32)]),
-        (SOUTH, ('deck', 'a08468'), None, []),
         (WEST, ('chequer', '9aa0a3'), None, []), (EAST, ('chequer', '9aa0a3'), None, []), (EAST, ('chequer', '9aa0a3'), None, []),
         (NORTH, ('deck', 'a08a70'), None, []), (NORTH, ('deck', 'a08a70'), None, []), (NORTH, ('deck', 'a08a70'), None, [])]
     global BASE_
@@ -218,7 +217,7 @@ def decks(p):
             mine += [(poly, 'coating', tint), (inset(poly, 2.2), *base)] if len(poly) == 4 and base[0] == 'chequer' else []
         here = [r for r in rooms if top == 0 and any(inside(poly, *q) for q in inset(r[0], 3))]
         floor(p, poly, mine+here, height)
-        others = [o[1] for o in flat if o[1] is not poly and abs(o[3]-top) < 1]
+        others = [o[1] for o in decks_ if o[0] != 'shaft' and o[1] is not poly and abs(o[3]-top) < 1]
         edge(p, poly, others, tint, height, layout.H(bottom-top))
     bodies = [('slab_tower', 'c9c6be'), ('slab_tower', 'bfa893'), ('tower', '9aa3a8'), ('slab_tower', 'cfd5d6'), ('slab_tower', 'a9a39a')]
     for (kind, tint), (_, poly, bottom, top) in zip(bodies, flat):
@@ -271,6 +270,22 @@ def shaft(p):
         p.box((x0+d.x*l/2+o.x*.05, raw+.05, z0+d.z*l/2+o.z*.05), (l, .5, .2), 'lacquer', WORKS, .02, frame)
     for poly in outer:
         floor(p, poly, [(poly, *BASE_)], top)
+    # The well in the middle: its storeys go down until nothing is seen (`pit` in shaders_day.hpp).
+    for a, b in around(layout.WELL):
+        a, b, u = b, a, 0.
+        (x0, z0), (x1, z1) = [(layout.X(q[0]), layout.Z(q[1])) for q in (a, b)]
+        d, l = Vector((x1-x0, 0, z1-z0)).normalized(), math.hypot(x1-x0, z1-z0)
+        frame = kit.Matrix((d, Y, d.cross(Y))).transposed()
+        p.box(((x0+x1)/2, top-.45, (z0+z1)/2), (l, .3, .12), 'lacquer', WORKS, .02, frame)
+        for k in range(5):
+            y = top-9.5*k
+            wall(p, a, b, y-1.1, y, 'board', 'b0ada5', u)
+            wall(p, a, b, y-9.5, y-1.1, 'cast', '8d8b85', u)
+            p.box(((x0+x1)/2, y-1.1, (z0+z1)/2), (l, .16, .3), 'cast', '77756f', .02, frame)
+        wall(p, a, b, -16, top-47.5, 'cast', '1a1a1a', u)
+    x0, z0, x1, z1 = [f(layout.WELL[i][k] for i in range(len(layout.WELL))) for f in (min, max) for k in (0, 1)]
+    x0, x1, z0, z1 = layout.X(x0), layout.X(x1), layout.Z(z0), layout.Z(z1)
+    p.plate([(x0, -16, z1), (x1, -16, z1), (x1, -16, z0), (x0, -16, z0)], 'rubber', '000000', uv=((0, 0), (1, 0), (1, 1), (0, 1)))
 
 
 def lines(p, number):

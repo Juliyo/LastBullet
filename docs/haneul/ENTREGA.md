@@ -8,6 +8,9 @@
 | Shaders | [`src/client/shaders_day.hpp`](../../src/client/shaders_day.hpp), comentados; la luz, en [`daylight.cpp`](../../src/client/daylight.cpp) |
 | Guía de estilo | [GUIA_ESTILO.md](GUIA_ESTILO.md) |
 | Inventario de props | [INVENTARIO.md](INVENTARIO.md) |
+| Notas de cada prop, antes y después | [PROPS.json](PROPS.json) |
+| Fichas de modelado | [FICHAS.md](FICHAS.md) |
+| Comparativas de la pasada AAA | [`capturas/aaa/`](capturas/aaa) |
 | Capturas | [`capturas/`](capturas), con un antes y después |
 | Rendimiento | [RENDIMIENTO.md](RENDIMIENTO.md) |
 | Control de calidad | [CONTROL_CALIDAD.md](CONTROL_CALIDAD.md) |
@@ -55,9 +58,11 @@ disparar por encima; lo alto que se añade va contra las paredes.
 ## Limitaciones
 
 - El `.blend` tiene las mallas y sus nombres de material, pero no las texturas: los materiales viven en `art/haneul/mat`, y es el juego quien los pinta.
-- Las lámparas de los props brillan, pero no alumbran.
-- La ciudad de alrededor es procedural: de cerca se nota que sus ventanas son un dibujo.
+- Las lámparas de los props alumbran, pero no proyectan sombra: su luz atraviesa los muebles.
+- La ciudad de alrededor es procedural: sus interiores son simulados y su silueta sigue siendo de cajas.
 - La cara de los pilares y techos conserva variaciones suaves de tono que en paredes muy lisas se ven como manchas.
-- Hay 11 props modelados que no se han colocado; están marcados en el inventario.
-- Bajo los forjados de la obra y dentro del taller la luz queda gris; la clínica es la zona menos amueblada.
+- Hay props modelados que no se han colocado; están marcados en el inventario.
+- Siete props pasan de 40.000 triángulos de cerca: los cuatro árboles (56.000–62.000), la enfriadora (60.000), la grúa (54.000) y la estantería metálica (45.000). De lejos usan versiones ligeras.
+- Las plantas altas de la clínica y el pasillo de la última planta de las galerías siguen desnudos.
+- En la prueba forzada de derrumbes, cinco de las siete escenas bajan de 90 fps en su 1 % peor. En partida, el 1 % peor es de 120 fps.
 - Las notas de calidad son propias, sin nadie de fuera que las haya contrastado.

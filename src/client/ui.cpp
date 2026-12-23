@@ -432,7 +432,7 @@ void heistMarkers(Canvas &c, const HudInfo &h)
         auto stations = [&](bool main) {
             for (int i = 0; i < int(l.station.size()); i++)
             {
-                objective(s.station(*h.map, box, i).position + above, gold, "COBRO", main ? money(s.match.heist.prize()) : "",
+                objective(s.station(*h.map, box, i).position + above + Vec3{0, 1.1f, 0}, gold, "COBRO", main ? money(s.match.heist.prize()) : "",
                           false, main ? 1.f : .45f, -1, main ? 10.f : 7.5f);
                 queued.back().clear = true;
             }

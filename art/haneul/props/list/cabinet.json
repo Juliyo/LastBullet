@@ -1,1 +1,1 @@
-{"name": "cabinet", "levels": 3, "zone": "Cubiertas", "triangles": [2000, 1328, 448], "vertices": [2844, 2060, 840], "low": [-0.44, 0.0, -0.29], "high": [0.44, 2.069, 0.26], "materials": ["chrome", "concrete", "galvanised", "lacquer", "plastic"]}
+{"name": "cabinet", "levels": 3, "zone": "Cubiertas", "triangles": [4229, 2537, 441], "vertices": [5919, 3982, 735], "textures": [1024, 512, 0], "lamps": [], "low": [-0.445, 0.0, -0.29], "high": [0.445, 2.091, 0.262], "materials": ["aluminium", "chrome", "concrete", "galvanised", "labels", "lacquer", "plastic", "plates", "rubber"]}

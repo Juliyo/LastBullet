@@ -1,0 +1,1 @@
+{"name": "pot_sword", "levels": 3, "zone": "Exterior", "triangles": [3273, 1382, 543], "vertices": [3005, 1423, 579], "textures": [1024, 512, 0], "lamps": [], "low": [-0.311, 0.0, -0.28], "high": [0.272, 1.27, 0.277], "materials": ["ceramic", "foliage", "gravel", "oak"]}

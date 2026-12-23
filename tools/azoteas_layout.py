@@ -99,7 +99,7 @@ def slab(site, tone, corner, u, v, size, stuff, front, back=None, rim=None, grai
     slabs.append([site, tone, corner, u, v, list(size), stuff, front, back, back if rim is None else rim, grain, int(loose), *clips])
 
 
-def plate(site, tone, piece, top, above, below, thick=THICK, grain=3.6):
+def plate(site, tone, piece, top, above, below, thick=THICK, grain=3.6, stuff=CONCRETE):
     """A floor, or the part of it in one trapezoid. top in metres."""
     a, b, l0, l1, r0, r1 = piece
     x0, x1, z0, z1 = X(min(l0, l1)), X(max(r0, r1)), Z(a), Z(b)
@@ -113,7 +113,7 @@ def plate(site, tone, piece, top, above, below, thick=THICK, grain=3.6):
                 n = (-n[0], -n[1])
             size = math.hypot(*n)
             clips.append((n[0]/size, n[1]/size, (n[0]*p[0]+n[1]*p[1])/size))
-    slab(site, tone, (x0, top-thick, z1), (1, 0, 0), (0, 0, -1), (x1-x0, z1-z0, thick), CONCRETE, above, below, ACCENT, grain, clips=clips)
+    slab(site, tone, (x0, top-thick, z1), (1, 0, 0), (0, 0, -1), (x1-x0, z1-z0, thick), stuff, above, below, ACCENT, grain, clips=clips)
 
 
 def fixed(kind, poly, bottom, top, ground=False):
@@ -166,6 +166,7 @@ class Building:
         self.tone, self.fill, self.site = tone, fill, len(sites)
         self.volumes, self.stairs, self.extra, self.cores, self.voids, self.rooms = [], [], [], [], [], []
         self.frame, self.bay, self.column, self.beam, self.xs, self.zs = frame, bay, column, beam, xs, zs
+        self.floors = CONCRETE
         self.slants, self.more = slants, more      # rows of columns along a slanted wall, and single ones
         sites.append(0.)
         buildings.append(self)
@@ -347,6 +348,9 @@ def wall(b, p, q, out, y, h, fill, doors, cut, light=False, carries=False):
             piece(s+size*k+side, s+size*(k+1)-side, low, high, GLASS, PANE, PANE, .1, 3.4)
 
 
+FACING = [(935, 1391, 0)]          # the covered bridge, from the clinic: the door gave on one of its posts
+
+
 def walls(b, v, level, y, h, hung):
     poly = v['poly']
     middle = sum((r-p)*(s+q) for (p, q), (r, s) in zip(poly, poly[1:]+poly[:1])) > 0
@@ -403,6 +407,10 @@ def walls(b, v, level, y, h, hung):
                                for o in buildings for p, q in o.standing.get(round(level), ()))
                 for i, t in enumerate(doors):
                     doors[i] = next((t+g for g in (0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6, -6) if 3.2 < t+g < size-3.2 and not ahead(t+g)), t)
+                for x, z, at in FACING:          # and the nearest one looks straight at what it leads to
+                    t = ((x-a[0])*d[0]+(z-a[1])*d[1]-s)*SCALE
+                    if at == level and abs((x-a[0])*out[0]+(z-a[1])*out[1]) < 3 and 3.2 < t < size-3.2:
+                        doors[min(range(count), key=lambda i: abs(doors[i]-t))] = t
             fill = 'solid' if v['solid'] else b.fill[0 if level == 0 else -1]
             wall(b, (X(a[0]+d[0]*s), Z(a[1]+d[1]*s)), (X(a[0]+d[0]*e), Z(a[1]+d[1]*e)), out, y, tall, fill, doors,
                  (ends[0] if s == 0 else 0, ends[1] if e >= length-.01 else 0), b.frame and level >= 76 and b is not atrium and not hung, not hung)
@@ -654,7 +662,7 @@ def erect():
                 holes = b.holes(top)
                 for part in pieces(v['poly'], holes):
                     covered = top != v['top'] or storey_at((part[2]+part[5])/2, (part[0]+part[1])/2, top, v)
-                    plate(b.site, b.tone, part, H(top), TILES if covered else ROOF, CEILING, .4 if v['solid'] else THICK)
+                    plate(b.site, b.tone, part, H(top), TILES if covered else ROOF, CEILING, .4 if v['solid'] else THICK, stuff=b.floors)
                 hung = framed(b, v, level, top)
                 if not v['open']:
                     walls(b, v, level, y, h-(GAP if hung else 0), hung)
@@ -713,7 +721,7 @@ deck(1117, 373, 1475, 373, 1475, 627, 1485, 627, 1485, 921, 1473, 921, 1473, 985
 deck(585, 1122, 1278, 1122, 1278, 1216, 1143, 1351, 1019, 1351, 1019, 1391, 957, 1391, 957, 1404, 691, 1404, 691, 1390, 678, 1390,
      585, 1296, 585, 1288, 577, 1288, 533, 1240, 585, 1186)
 deck(592, 1652, 1018, 1652, 1018, 1895, 991, 1922, 744, 1922, 744, 1939, 575, 1939, 575, 1768, 592, 1768)
-for b in ((690, 1404, 812, 1652), (912, 1404, 958, 1652), (603, 1037, 625, 1122), (1232, 1043, 1254, 1122), (1020, 643, 1119, 667)):
+for b in ((690, 1404, 812, 1652), (603, 1037, 625, 1122), (1232, 1043, 1254, 1122), (1020, 643, 1119, 667)):
     bridge(*b)
 for y in (376, 455, 533):
     bridge(1064, y, 1114, y+66, 26)
@@ -861,6 +869,56 @@ tower = Building(CAFE, ('window',), xs=[587, 660, 732], zs=[1780, 1853, 1927])
 tower.vol(rect(575, 1768, 744, 1939), 152)
 tower.core('y', 1800, 1864, 610, 4, gap=26)
 covered = gallery(912, 1391, 958, 1391, 958, 1652, 912, 1652, posts=[(x, min(y+2.5, 1649)) for y in (1393, 1455, 1519, 1583, 1647) for x in (915, 955)])
+covered.floors = WOOD
+# Its roof has a joint over each pair of posts: in one piece it would hold the bridge up by itself.
+whole = covered.volumes.pop()
+for z0, z1 in ((1391, 1457.2), (1457.8, 1521.2), (1521.8, 1585.2), (1585.8, 1652)):
+    covered.volumes.append(dict(whole, poly=rect(912, z0, 958, z1)))
+SPAN = (912, 1404, 958, 1652)
+art.append(('span', rect(*SPAN), -13, 0))
+ground_pieces.append((rect(*SPAN), 0))
+
+
+def strut(b, p, q, tall, wide, grain=2.1):
+    """Steel in an upright plane along the bridge, between two points in metres."""
+    size = math.dist(p, q)
+    d = [(t-s)/size for s, t in zip(p, q)]
+    v = (0, -d[2], d[1]) if abs(d[2]) < .5 else (0, abs(d[2]), -d[1]*(1 if d[2] > 0 else -1))
+    n = d[1]*v[2]-d[2]*v[1]          # u x v lies along x
+    slab(b.site, LOBBY, (p[0]-n*wide/2, p[1]-v[1]*tall/2, p[2]-v[2]*tall/2), d, v, (size, tall, wide), STEEL, METAL, grain=grain)
+
+
+def trusses(b):
+    """What carries the covered bridge: nothing is fixed but its two ends, that lie on the decks."""
+    x0, z0, x1, z1 = X(SPAN[0]), Z(SPAN[1]), X(SPAN[2]), Z(SPAN[3])
+    floor, low, n = .6, -5.5, 10
+    tall, wide, thin = .8, .64, .44
+    at, top = [z0+(z1-z0)*i/n for i in range(n+1)], -floor-tall/2
+    # The floor in spans with a joint between them: it weighs, but only the trusses carry.
+    for z in range(n//2):
+        a, c = SPAN[1]+(SPAN[3]-SPAN[1])*z*2/n+(.3 if z else .6), SPAN[1]+(SPAN[3]-SPAN[1])*(z+1)*2/n-(.3 if z < n//2-1 else .6)
+        plate(b.site, LOBBY, pieces(rect(SPAN[0], a, SPAN[2], c))[0], 0, BOARDS, RAW, floor, grain=4.2, stuff=WOOD)
+    for x in (x0+.5, x1-.5):
+        for i in range(n):          # joined at every upright: there it gives way
+            strut(b, (x, top, at[i]+(.6 if i == 0 else 0)), (x, top, at[i+1]-(.6 if i == n-1 else 0)), tall, wide)
+            if 0 < i < n-1:
+                strut(b, (x, low, at[i]), (x, low, at[i+1]), tall*.8, wide)
+        for a, c in ((z0, z0+.6), (z1-.6, z1)):          # the bearings: short, so that they turn
+            strut(b, (x, top, a), (x, top, c), 1.7, 1.7)
+        for i in range(1, n):
+            strut(b, (x, low+tall*.2, at[i]), (x, top-tall*.2, at[i]), thin, thin)
+        for i in range(n):
+            a, c = (i, i+1) if i < n/2 else (i+1, i)          # they go down towards the middle: pulled, not pressed
+            ends = i in (0, n-1)          # clear of the decks: only the upper chords lie on them, and turn there
+            strut(b, (x, top, at[a]+(.9 if a == 0 else -.9 if a == n else 0)), (x, low, at[c]), tall*.8 if ends else thin, wide if ends else thin)
+    for i, z in enumerate(at):
+        z = min(max(z, z0+.45), z1-.45)
+        slab(b.site, LOBBY, (x0+.5+wide*.4, -floor-.7, z+.3), (1, 0, 0), (0, 1, 0), (x1-x0-1-wide*.8, .7, .6), STEEL, METAL, grain=6.)
+        if 0 < i < n:
+            slab(b.site, LOBBY, (x0+.5+wide*.4, low-.2, z+.2), (1, 0, 0), (0, 1, 0), (x1-x0-1-wide*.8, .4, .4), STEEL, METAL, grain=6.)
+
+
+covered.extra.append(trusses)
 
 # ------------------------------------------------------------- the unfinished one --
 footprint = pairs([646, 686, 1010, 686, 1010, 881, 1094, 881, 1094, 1096, 879, 1096, 879, 1011, 646, 1011, 646, 891, 748, 891, 748, 809,
@@ -868,6 +926,8 @@ footprint = pairs([646, 686, 1010, 686, 1010, 881, 1094, 881, 1094, 1096, 879, 1
 BASE = 284
 fixed('shaft', footprint, -185, BASE)
 fixed('shaft', rect(646, 747, 696, 891), -185, BASE)
+# Open down to the street, in the dark.
+WELL = pairs([696, 747, 842, 747, 842, 809, 748, 809, 748, 891, 696, 891])
 ground_pieces += [(footprint, BASE), (rect(646, 747, 696, 891), BASE)]
 FLOORS = {322: [[646, 686, 1010, 686, 1010, 765, 960, 765, 960, 747, 696, 747, 696, 891, 646, 891],
                 [878, 747, 923, 747, 923, 765, 1010, 765, 1010, 881, 1094, 881, 1094, 1096, 879, 1096, 879, 1011, 646, 1011, 646, 891,

@@ -1,1 +1,1 @@
-{"name": "pot", "levels": 3, "zone": "Exterior", "triangles": [2028, 968, 130], "vertices": [2328, 1230, 188], "low": [-0.645, 0.0, -0.746], "high": [0.7, 1.394, 0.713], "materials": ["gravel", "oval", "plaster", "plastic"]}
+{"name": "pot", "levels": 3, "zone": "Exterior", "triangles": [7062, 3010, 1024], "vertices": [6601, 3169, 1178], "textures": [1024, 512, 0], "lamps": [], "low": [-0.747, 0.0, -0.752], "high": [0.714, 1.198, 0.726], "materials": ["cast", "foliage", "gravel", "leaf"]}

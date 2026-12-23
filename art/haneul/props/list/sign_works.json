@@ -1,1 +1,1 @@
-{"name": "sign_works", "levels": 3, "zone": "Exterior", "triangles": [198, 134, 38], "vertices": [252, 196, 76], "low": [-3.25, -0.581, -0.0], "high": [3.25, 0.731, 0.203], "materials": ["aluminium", "lacquer", "names"]}
+{"name": "sign_works", "levels": 3, "zone": "Exterior", "triangles": [3847, 2583, 1201], "vertices": [5624, 4173, 2175], "textures": [1024, 512, 0], "lamps": [], "low": [-3.26, -0.581, -0.0], "high": [3.26, 0.831, 0.245], "materials": ["aluminium", "galvanised", "glow", "lacquer", "names", "plastic"]}

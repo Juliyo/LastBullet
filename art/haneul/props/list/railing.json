@@ -1,1 +1,1 @@
-{"name": "railing", "levels": 3, "zone": "Cubiertas", "triangles": [604, 244, 128], "vertices": [888, 386, 246], "low": [-1.265, 0.0, -0.065], "high": [1.265, 1.125, 0.065], "materials": ["galvanised"]}
+{"name": "railing", "levels": 3, "zone": "Cubiertas", "triangles": [3267, 1123, 122], "vertices": [4132, 1452, 196], "textures": [1024, 512, 0], "lamps": [], "low": [-1.265, 0.0, -0.065], "high": [1.265, 1.127, 0.065], "materials": ["galvanised"]}

@@ -357,7 +357,7 @@ DayScene::~DayScene()
     rest();
     if (const auto *gl = opened ? gl33::functions() : nullptr)
     {
-        for (unsigned *t : {&colour, &relief, &depth, &pictures, &pictureRelief, &environment, &cube, &links, &grade})
+        for (unsigned *t : {&colour, &relief, &depth, &pictures, &pictureRelief, &ownRelief, &ownMasks, &scans, &environment, &cube, &links, &grade})
         {
             if (*t)
             {
@@ -408,6 +408,7 @@ void DayScene::open()
     opened = true;
     loadSurfaces();
     loadPictures();
+    loadOwn();
     loadSky();
     loadGrade();
     TraceLog(LOG_INFO, "HANEUL: surfaces and sky ready in %.2f s", GetTime() - start);
@@ -422,7 +423,9 @@ void DayScene::loadSurfaces()
     {
         const int layer = m.at("layer");
         materials.push_back({m.at("name"), float(layer), 1.f / (float(layers.at(size_t(layer)).at("units")) * float(m.at("scale"))),
-                             m.at("metal"), m.at("rough")[0], m.at("rough")[1], m.at("relief"), m.at("loose"), m.at("strength")});
+                             m.at("metal"), m.at("rough")[0], m.at("rough")[1], m.at("relief"), m.at("loose"), m.at("strength"),
+                             fromHex(m.at("bare")[0]), m.at("bare")[1],
+                             Vector4{m.at("age")[0], m.at("age")[1], m.at("age")[2], m.at("age")[3]}});
     }
     auto wear = [](const nlohmann::json &j) {
         const Vec3 c = fromHex(j.at(1));
@@ -502,7 +505,7 @@ void DayScene::loadPictures()
     {
         worn.push_back({s.at("rough"), s.at("metal")});
         hands.push_back(std::async(std::launch::async, [stem = folder / ("pic_" + std::string(s.at("name")))] {
-            const Plane c = read(stem.string() + ".png", 4);
+            const Plane c = read(stem.string() + ".png", 4, 2048);
             Plane n{c.size, 2, std::vector<uint8_t>(size_t(c.size * c.size * 2), uint8_t(128))};
             if (std::filesystem::exists(stem.string() + "_n.jpg"))
             {
@@ -532,13 +535,169 @@ void DayScene::loadPictures()
         const auto [c, n] = hands[size_t(l)].get();
         if (!l)
         {
-            pictures = arrayOf(gl, gl33::Bc3Srgb, 1024, count, int(c.size()), gl33::ClampToEdge);
-            pictureRelief = arrayOf(gl, gl33::Bc5, 1024, count, int(n.size()), gl33::ClampToEdge);
+            pictures = arrayOf(gl, gl33::Bc3Srgb, 2048, count, int(c.size()), gl33::ClampToEdge);
+            pictureRelief = arrayOf(gl, gl33::Bc5, 2048, count, int(n.size()), gl33::ClampToEdge);
         }
-        fill(gl, pictures, gl33::Bc3Srgb, 1024, l, c);
-        fill(gl, pictureRelief, gl33::Bc5, 1024, l, n);
+        fill(gl, pictures, gl33::Bc3Srgb, 2048, l, c);
+        fill(gl, pictureRelief, gl33::Bc5, 2048, l, n);
     }
     gl.bindTexture(gl33::Texture2DArray, 0);
+}
+
+Vector4 DayScene::own(const std::string &name, bool scan) const
+{
+    const auto &all = scan ? scanned : places;
+    const auto it = all.find(name);
+    return it == all.end() ? Vector4{0, 0, 0, -1} : it->second;
+}
+
+// The maps of the props share the layers of two arrays, each in a square with
+// a side that is a power of two. Sorted by size, they fill them without gaps.
+void DayScene::loadOwn()
+{
+    const auto folder = art / "haneul" / "props" / "map";
+    if (!std::filesystem::is_directory(folder))
+    {
+        return;
+    }
+    constexpr int kLayer = 2048, kLeast = 256, kLevels = 6;
+    struct Piece
+    {
+        std::string name;
+        int size = 0, layer = 0, x = 0, y = 0;
+        Levels relief, masks;
+    };
+    const auto &gl = *gl33::functions();
+    gl.pixelStorei(0x0CF5, 1); // GL_UNPACK_ALIGNMENT
+    for (const bool photographs : {false, true})
+    {
+        const std::string tail = photographs ? "_c.jpg" : "_n.jpg";
+        std::vector<Piece> pieces;
+        for (const auto &file : std::filesystem::directory_iterator(folder))
+        {
+            const std::string name = file.path().filename().string();
+            if (name.ends_with(tail))
+            {
+                pieces.push_back({name.substr(0, name.size() - tail.size()), 0, 0, 0, 0, {}, {}});
+            }
+        }
+        std::atomic<size_t> next{0};
+        std::atomic<bool> failed{false};
+        std::vector<std::thread> hands;
+        for (unsigned i = 0; i < std::max(2u, std::thread::hardware_concurrency() * 3 / 4); i++)
+        {
+            hands.emplace_back([&] {
+                try
+                {
+                    for (size_t k; (k = next++) < pieces.size();)
+                    {
+                        Piece &p = pieces[k];
+                        const std::string stem = (folder / p.name).string();
+                        const Plane a = read(stem + tail, 3);
+                        p.size = a.size;
+                        const Plane b = photographs ? read(stem + "_r.jpg", 3, a.size) : read(stem + "_m.jpg", 3, a.size / 2);
+                        const size_t texels = size_t(a.size * a.size);
+                        Plane masks{b.size, 4, std::vector<uint8_t>(size_t(b.size * b.size * 4))};
+                        Plane relief{a.size, 2, {}};
+                        if (photographs) // colour and roughness
+                        {
+                            for (size_t t = 0; t < texels; t++)
+                            {
+                                std::memcpy(&masks.data[t * 4], &a.data[t * 3], 3);
+                                masks.data[t * 4 + 3] = b.data[t * 3];
+                            }
+                        }
+                        else
+                        {
+                            relief.data.resize(texels * 2);
+                            for (size_t t = 0; t < texels; t++)
+                            {
+                                relief.data[t * 2] = a.data[t * 3];
+                                relief.data[t * 2 + 1] = a.data[t * 3 + 1];
+                            }
+                            const Plane open = halved(a, false);
+                            for (size_t t = 0; t < texels / 4; t++)
+                            {
+                                std::memcpy(&masks.data[t * 4], &b.data[t * 3], 3);
+                                masks.data[t * 4 + 3] = open.data[t * 3 + 2];
+                            }
+                        }
+                        for (int l = 0; l < kLevels; l++)
+                        {
+                            p.masks.push_back(packed(masks, false));
+                            masks = halved(masks, photographs);
+                            if (!photographs)
+                            {
+                                p.relief.push_back(packed(relief, true));
+                                relief = halved(relief, false);
+                            }
+                        }
+                    }
+                }
+                catch (const std::exception &e)
+                {
+                    TraceLog(LOG_WARNING, "HANEUL: %s", e.what());
+                    failed = true;
+                }
+            });
+        }
+        for (auto &h : hands)
+        {
+            h.join();
+        }
+        if (failed)
+        {
+            throw std::runtime_error("Faltan mapas en art/haneul/props/map");
+        }
+        if (pieces.empty())
+        {
+            continue;
+        }
+        std::sort(pieces.begin(), pieces.end(), [](const Piece &a, const Piece &b) { return a.size != b.size ? a.size > b.size : a.name < b.name; });
+        size_t cell = 0; // of the smallest ones, along a curve that never leaves a square half done
+        constexpr size_t across = kLayer / kLeast, each = across * across;
+        for (Piece &p : pieces)
+        {
+            const size_t side = size_t(std::max(1, p.size / kLeast));
+            p.layer = int(cell / each);
+            for (size_t bit = 0, rest = cell % each; bit < 8; bit++)
+            {
+                p.x |= int(rest >> (2 * bit) & 1) << bit;
+                p.y |= int(rest >> (2 * bit + 1) & 1) << bit;
+            }
+            cell += side * side;
+            auto &to = photographs ? scanned : places;
+            to[p.name] = {float(p.x * kLeast) / kLayer, float(p.y * kLeast) / kLayer, float(p.size) / kLayer, float(p.layer)};
+        }
+        const int layers = int((cell + each - 1) / each), half = photographs ? kLayer : kLayer / 2;
+        const unsigned format = photographs ? gl33::Bc3Srgb : gl33::Bc3;
+        unsigned &second = photographs ? scans : ownMasks;
+        if (!photographs)
+        {
+            ownRelief = arrayOf(gl, gl33::Bc5, kLayer, layers, kLevels, gl33::ClampToEdge);
+        }
+        second = arrayOf(gl, format, half, layers, kLevels, gl33::ClampToEdge);
+        auto put = [&](unsigned id, unsigned kind, int size, const Piece &p, const Levels &levels) {
+            gl.bindTexture(gl33::Texture2DArray, id);
+            const int part = kLayer / size; // the masks have half the side
+            for (int l = 0; l < kLevels; l++)
+            {
+                const int side = std::max(4, p.size / part >> l);
+                gl.compressedTexSubImage3D(gl33::Texture2DArray, l, p.x * kLeast / part >> l, p.y * kLeast / part >> l, p.layer, side, side, 1, kind,
+                                           int(levels[size_t(l)].size()), levels[size_t(l)].data());
+            }
+        };
+        for (const Piece &p : pieces)
+        {
+            if (!photographs)
+            {
+                put(ownRelief, gl33::Bc5, kLayer, p, p.relief);
+            }
+            put(second, format, half, p, p.masks);
+        }
+        gl.bindTexture(gl33::Texture2DArray, 0);
+        TraceLog(LOG_INFO, "HANEUL: %d maps of props in %d layers", int(pieces.size()), layers);
+    }
 }
 
 void DayScene::loadSky()
@@ -626,6 +785,66 @@ Vec3 DayScene::skyLight(Vec3 way) const
     const int x = std::min(127, int(u * 128)), y = std::clamp(int(std::acos(std::clamp(way.y, -1.f, 1.f)) / kPi * 64), 0, 63);
     const float *c = &gloom[size_t((y * 128 + x) * 3)];
     return {c[0], c[1], c[2]};
+}
+
+std::vector<DayScene::Fixture> DayScene::fixtures(const MapData &now, const Structure &structure) const
+{
+    // The same grid as building() in shaders_day.hpp.
+    constexpr float kTile = 2.52f, kStorey = 9.5f, kSlab = .8f;
+    std::vector<Fixture> out;
+    const auto &chunks = structure.chunks();
+    for (size_t i = 0; i < chunks.size(); i++)
+    {
+        const Slab &slab = now.building.slabs[size_t(chunks[i].slab)];
+        const Vec3 n = slab.u.cross(slab.v);
+        if (slab.hidden || slab.loose || slab.tone < 17 || std::abs(n.y) < .999f || (n.y < 0 ? slab.front : slab.back) != Finish::Ceiling)
+        {
+            continue;
+        }
+        const float y = slab.corner.y + (n.y < 0 ? n.y * slab.depth : 0);
+        const float up = std::fmod(y + kStorey * 20 + .001f, kStorey);
+        if (std::abs(up - kStorey + kSlab) > .06f)
+        {
+            continue;
+        }
+        const int pattern = int(looks[size_t(slab.tone - 17) % looks.size()].pattern + .5f);
+        const bool bare = pattern == 6 || pattern == 3;
+        const float yaw = size_t(slab.site) < now.building.yaw.size() ? now.building.yaw[size_t(slab.site)] : 0.f;
+        const float c = std::cos(yaw), s = std::sin(yaw);
+        auto turned = [&](Vec3 p) { return Vector2{c * p.x - s * p.z, s * p.x + c * p.z}; };
+        const Vector2 mid = turned(chunks[i].centre);
+        const float reach = chunks[i].reach;
+        const int every = bare ? 5 : 4;
+        for (int gx = int(std::floor((mid.x - reach) / kTile)); gx <= int(std::floor((mid.x + reach) / kTile)); gx++)
+        {
+            for (int gz = int(std::floor((mid.y - reach) / kTile)); gz <= int(std::floor((mid.y + reach) / kTile)); gz++)
+            {
+                if ((gx % every + every) % every || (gz % 3 + 3) % 3 != (bare ? 1 : 0))
+                {
+                    continue;
+                }
+                const float px = (float(gx) + .5f) * kTile, pz = (float(gz) + (bare ? 1.f : .5f)) * kTile;
+                const Vec3 at{c * px + s * pz, y - .1f, -s * px + c * pz};
+                // Inside the outline of this chunk, and of no other.
+                const float a = (at - slab.corner).dot(slab.u), b = (at - slab.corner).dot(slab.v);
+                bool in = false;
+                const auto &ring = chunks[i].outline;
+                for (size_t k = 0, l = ring.size() - 1; k < ring.size(); l = k++)
+                {
+                    if ((ring[k].y > b) != (ring[l].y > b) && a < (ring[l].x - ring[k].x) * (b - ring[k].y) / (ring[l].y - ring[k].y) + ring[k].x)
+                    {
+                        in = !in;
+                    }
+                }
+                if (in)
+                {
+                    out.push_back({at, bare ? Vec3{4.3f, 3.75f, 2.95f} : Vec3{4.1f, 3.8f, 3.3f}, 13.5f, int(i)});
+                }
+            }
+        }
+    }
+    TraceLog(LOG_INFO, "HANEUL: %d lamps in the ceilings", int(out.size()));
+    return out;
 }
 
 Bounce DayScene::bounce(int tone, int finish, int stuffKind) const
@@ -822,6 +1041,9 @@ void DayScene::describe(Shader shader) const
     unit("pictureColour", PictureUnit);
     unit("pictureRelief", PictureReliefUnit);
     unit("grade", GradeUnit);
+    unit("ownRelief", OwnReliefUnit);
+    unit("ownMasks", OwnMasksUnit);
+    unit("scans", ScanUnit);
     if (!opened)
     {
         return;
@@ -842,13 +1064,17 @@ void DayScene::describe(Shader shader) const
     }
     if (const int at = GetShaderLocation(shader, "materials"); at >= 0)
     {
-        std::vector<Vector4> a(kMaterials), b(kMaterials);
+        std::vector<Vector4> a(kMaterials), b(kMaterials), under(kMaterials), age(kMaterials);
         for (size_t i = 0; i < materials.size(); i++)
         {
             const Material &m = materials[i];
             a[i] = {m.layer, m.scale, m.metal, m.relief};
             b[i] = {m.rough, m.bias, m.loose, m.strength};
+            under[i] = {m.bare.x, m.bare.y, m.bare.z, m.bareMetal};
+            age[i] = m.age;
         }
+        SetShaderValueV(shader, GetShaderLocation(shader, "bare"), under.data(), SHADER_UNIFORM_VEC4, kMaterials);
+        SetShaderValueV(shader, GetShaderLocation(shader, "age"), age.data(), SHADER_UNIFORM_VEC4, kMaterials);
         SetShaderValueV(shader, at, a.data(), SHADER_UNIFORM_VEC4, kMaterials);
         SetShaderValueV(shader, GetShaderLocation(shader, "polish"), b.data(), SHADER_UNIFORM_VEC4, kMaterials);
         std::vector<Vector4> faces(size_t(kLooks * kFinishes)), accents(static_cast<size_t>(kLooks));
@@ -879,6 +1105,9 @@ void DayScene::bind() const
     put(PictureUnit, gl33::Texture2DArray, pictures);
     put(PictureReliefUnit, gl33::Texture2DArray, pictureRelief);
     put(GradeUnit, gl33::Texture3D, grade);
+    put(OwnReliefUnit, gl33::Texture2DArray, ownRelief);
+    put(OwnMasksUnit, gl33::Texture2DArray, ownMasks);
+    put(ScanUnit, gl33::Texture2DArray, scans);
     gl.activeTexture(gl33::Unit0);
 }
 } // namespace lb::gfx
