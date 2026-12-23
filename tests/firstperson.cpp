@@ -41,6 +41,20 @@ struct Pace
     }
 };
 
+// How far inside the picture (50 degrees, 16:9) an elbow comes: there the sleeve ends.
+float exposed(const ViewPose &p)
+{
+    float worst = -1;
+    for (const ArmPose &a : p.arm)
+    {
+        if (a.shown && a.elbow.z > .02f)
+        {
+            worst = std::max(worst, std::min(.829f * a.elbow.z - std::fabs(a.elbow.x), .466f * a.elbow.z + a.elbow.y));
+        }
+    }
+    return worst;
+}
+
 void weapon(int index)
 {
     const char *name = kFiles[index];
@@ -54,7 +68,7 @@ void weapon(int index)
     ViewInput in;
     in.dt = dt;
     in.weapon = Weapon(index);
-    in.fit = weaponFit(in.weapon);
+    in.fit = moves->fitted(weaponFit(in.weapon));
     auto settled = [&](ViewModel &v) {
         ViewPose p;
         for (int i = 0; i < 240; i++)
@@ -68,6 +82,28 @@ void weapon(int index)
         check(moves->clips.contains(clip), clip, name);
     }
 
+    // Looked over, neither sleeve shows where it ends.
+    {
+        ViewModel v;
+        settled(v);
+        v.inspect();
+        Pace pace;
+        float worst = -1, when = 0;
+        for (int i = 0; i < 480; i++)
+        {
+            const ViewPose p = v.update(in, *moves);
+            pace.see(p, dt);
+            if (exposed(p) > worst)
+            {
+                worst = exposed(p);
+                when = float(i) * dt;
+            }
+        }
+        check(worst < .0f, "se ve el final de la manga al inspeccionar", name, worst);
+        check(worst < .0f, "  en el segundo", name, when);
+        check(pace.hand < 8, "mano a saltos al inspeccionar", name, pace.hand);
+    }
+
     // Reloading, with rounds left and without.
     for (bool empty : {false, true})
     {
@@ -75,13 +111,23 @@ void weapon(int index)
         in.empty = empty;
         const ViewPose before = settled(v);
         Pace pace;
+        float worst = -1, when = 0;
         in.reloading = true;
         const float whole = spec(in.weapon).reloadTime;
         for (float t = 0; t < whole; t += dt)
         {
             in.progress = t / whole;
-            pace.see(v.update(in, *moves), dt);
+            const ViewPose p = v.update(in, *moves);
+            pace.see(p, dt);
+            const float seen = exposed(p);
+            if (seen > worst)
+            {
+                worst = seen;
+                when = in.progress;
+            }
         }
+        check(worst < .0f, empty ? "se ve el final de la manga al recargar en vacio" : "se ve el final de la manga al recargar", name, worst);
+        check(worst < .0f, "  en el momento", name, when);
         in.reloading = in.empty = false;
         in.progress = 0;
         for (int i = 0; i < 60; i++)
@@ -114,6 +160,37 @@ void weapon(int index)
         check(off < .03f, "la mira se va al disparar apuntando", name, off);
         in.aim = 0;
         in.velocity = {};
+    }
+
+    // Every piece of a reload is heard once and in order, though the server
+    // sets the reload back a little half way.
+    for (const bool dry : {false, true})
+    {
+        const auto clip = moves->clips.find(dry ? "empty" : "reload");
+        if (clip == moves->clips.end())
+        {
+            continue;
+        }
+        ViewModel v;
+        in.empty = dry;
+        settled(v);
+        in.reloading = true;
+        std::vector<Foley> heard;
+        for (int i = 0; i <= 200; i++)
+        {
+            in.progress = float(i > 100 && i < 110 ? i - 6 : i) / 200;
+            v.update(in, *moves);
+            heard.insert(heard.end(), v.heard.begin(), v.heard.end());
+            v.heard.clear();
+        }
+        std::vector<Foley> wanted;
+        for (const auto &[at, what] : clip->second.sounds)
+        {
+            wanted.push_back(what);
+        }
+        check(!wanted.empty() && heard == wanted, "la recarga no suena pieza a pieza", name, float(heard.size()));
+        in.reloading = in.empty = false;
+        in.progress = 0;
     }
 
     // Any frame rate gives the same recoil.

@@ -279,7 +279,9 @@ void aura(Vec3 eye, const Aura &a, float time)
         Vec3 last[2];
         for (int j = 0; j <= 20; j++)
         {
-            float k = float(j) / 20, swell = std::sin(k * kPi) * .22f;
+            // From one's own hand it starts as a thread, not as a blade before the eye.
+            const float k = float(j) / 20, fine = std::clamp((a.from + axis * k - eye).length() / 7, .06f, 1.f);
+            const float swell = std::sin(k * kPi) * .22f * fine;
             for (int s = 0; s < 2; s++)
             {
                 float turn = k * 15 - time * 12 + float(s) * kPi;
@@ -287,9 +289,9 @@ void aura(Vec3 eye, const Aura &a, float time)
                 if (j)
                 {
                     c.a = 210;
-                    streak(eye, last[s], p, .05f, c, 1);
+                    streak(eye, last[s], p, .05f * fine, c, 1);
                     c.a = 60;
-                    streak(eye, last[s], p, .22f, c, 1);
+                    streak(eye, last[s], p, .22f * fine, c, 1);
                 }
                 last[s] = p;
             }

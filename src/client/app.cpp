@@ -185,6 +185,21 @@ void Application::renderFrame(gfx::Frame frame)
     matchPresentation.prepare(frame);
 
     renderer->render(frame, *effects);
+    // Pieces of the weapon in hand, each when the hands get to it. A light
+    // weapon is worked with a higher voice than a heavy one.
+    static constexpr float voices[] = {1.16f, .98f, .92f, .74f, .94f, .80f, 1.10f, 1.f};
+    static_assert(std::size(voices) == kWeaponCount);
+    // Out, In, Click, Back, Home, Shell, Cover, Belt, Spin: all are stored as loud.
+    static constexpr float volumes[] = {.40f, .62f, .20f, .44f, .62f, .42f, .58f, .32f, .30f};
+    static_assert(std::size(volumes) == size_t(gfx::Foley::Count));
+    for (const gfx::Foley what : renderer->foley())
+    {
+        if (frame.state && frame.local >= 0)
+        {
+            const Weapon w = frame.state->fighters[size_t(frame.local)].arsenal.current;
+            audio->play2D(gfx::Cue(int(gfx::Cue::FoleyOut) + int(what)), volumes[size_t(what)], voices[size_t(w)]);
+        }
+    }
 }
 
 void Application::resetPresentation()
@@ -911,7 +926,9 @@ void Application::present(const GameEvent &e)
     case EventType::Reload:
         if (e.value == 0)
         {
-            if (const Fighter *f = fighter(e.actor))
+            // One's own is heard from the pieces as they move: renderFrame.
+            const bool own = e.actor == me && !spectator && renderer->hasFoley(Weapon(e.detail));
+            if (const Fighter *f = own ? nullptr : fighter(e.actor))
             {
                 audio->play(reloadCue(Weapon(e.detail)), f->eye(), e.actor == me ? .8f : 1.f);
             }

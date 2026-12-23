@@ -150,6 +150,25 @@ std::optional<GunMoves> loadMoves(const std::filesystem::path &file)
         out.hand = j.value("hand", out.hand);
         out.cycleTime = j.value("cycleTime", out.cycleTime);
         out.holdsOpen = j.value("holdsOpen", out.holdsOpen);
+        out.aimAhead = j.value("aimAhead", out.aimAhead);
+        if (j.contains("vent"))
+        {
+            out.vent = vec3(j["vent"]);
+        }
+        if (j.contains("screen"))
+        {
+            const auto &s = j["screen"];
+            out.screen = GunMoves::Panel{vec3(s.at("at")), s.at("size").at(0).get<float>(), s.at("size").at(1).get<float>(), s.at("lean").get<float>()};
+        }
+        if (j.contains("further"))
+        {
+            out.further = vec3(j["further"]);
+        }
+        if (j.contains("fit"))
+        {
+            const auto &f = j["fit"];
+            out.size = Vec3{f.at("scale").get<float>(), f.at("sight").at(0).get<float>(), f.at("sight").at(1).get<float>()};
+        }
         if (j.contains("cycle"))
         {
             out.cycle = vec3(j["cycle"]);
@@ -204,6 +223,16 @@ std::optional<GunMoves> loadMoves(const std::filesystem::path &file)
                         return {};
                     }
                     clip.hands[size_t(h)].push_back(std::move(hold));
+                }
+            }
+            for (const auto &k : c.value("sounds", nlohmann::json::array()))
+            {
+                static constexpr const char *names[] = {"out", "in", "click", "back", "home", "shell", "cover", "belt", "spin"};
+                static_assert(std::size(names) == size_t(Foley::Count));
+                const auto found = std::find(std::begin(names), std::end(names), k.at(1).get<std::string>());
+                if (found != std::end(names))
+                {
+                    clip.sounds.emplace_back(k.at(0).get<float>(), Foley(found - std::begin(names)));
                 }
             }
             out.clips[name] = std::move(clip);
@@ -326,6 +355,16 @@ void ViewModel::reset()
     *this = {};
 }
 
+WeaponFit GunMoves::fitted(WeaponFit fit) const
+{
+    if (size)
+    {
+        fit.scale = size->x;
+        fit.sight = {size->y, size->z, fit.sight.z};
+    }
+    return fit;
+}
+
 void ViewModel::inspect()
 {
     if (look < 0 && drawn > .4f)
@@ -394,6 +433,7 @@ ViewPose ViewModel::update(const ViewInput &in, const GunMoves &moves)
     if (in.reloading && !wasReloading)
     {
         dropped = in.empty ? 1.f : 0.f; // how it began decides how it goes
+        heardTo = -1;
     }
     else if (!in.reloading)
     {
@@ -458,7 +498,7 @@ ViewPose ViewModel::update(const ViewInput &in, const GunMoves &moves)
 
     // -- the clip that plays -------------------------------------------------
     const GunClip *clip = nullptr;
-    float t = 0;
+    float t = 0, carried = 1;
     auto find = [&](const char *name) {
         const auto it = moves.clips.find(name);
         return it == moves.clips.end() ? nullptr : &it->second;
@@ -468,6 +508,18 @@ ViewPose ViewModel::update(const ViewInput &in, const GunMoves &moves)
         clip = dropped > .5f ? find("empty") : nullptr;
         clip = clip ? clip : find("reload");
         t = in.progress;
+        // Forward only: a correction from the server does not repeat any.
+        if (clip && !in.still)
+        {
+            for (const auto &[at, what] : clip->sounds)
+            {
+                if (at > heardTo && at <= t)
+                {
+                    heard.push_back(what);
+                }
+            }
+        }
+        heardTo = std::max(heardTo, t);
     }
     else if (drawn < .7f && !in.still)
     {
@@ -488,20 +540,25 @@ ViewPose ViewModel::update(const ViewInput &in, const GunMoves &moves)
     {
         clip = cycle; // a bolt or a lever worked by hand after each shot
         t = since;
+        carried = 1 - .88f * in.aim; // aiming, what is looked through stays put
     }
     std::array<float, 6> g{};
     if (clip)
     {
         g = clip->gun.at(t);
+        for (float &v : g)
+        {
+            v *= carried;
+        }
     }
 
     // -- the weapon ---------------------------------------------------------
-    const WeaponFit &fit = in.fit;
+    const WeaponFit fit = moves.fitted(in.fit);
     ViewPose out;
     out.scale = fit.scale * 1.3f;
     out.hand = moves.hand;
-    const Vec3 rest{-fit.hip.x, fit.hip.y, fit.hip.z};
-    const Vec3 aimed{-fit.sight.x * out.scale, -fit.sight.y * out.scale, std::min(fit.sight.z, fit.hip.z)};
+    const Vec3 rest = Vec3{-fit.hip.x, fit.hip.y, fit.hip.z} + moves.further;
+    const Vec3 aimed{-fit.sight.x * out.scale, -fit.sight.y * out.scale, std::min(fit.sight.z, fit.hip.z) + moves.aimAhead};
     Vec3 at = lerp(rest, aimed, in.aim);
     const float walk = stride * soft * (1 - .55f * run), foot = .5f - .5f * std::cos(2 * phase), swing = std::sin(phase);
     // Heel, weight, push: the drop comes a little before the sway.
@@ -541,7 +598,9 @@ ViewPose ViewModel::update(const ViewInput &in, const GunMoves &moves)
     const bool open = moves.holdsOpen && dropped > .5f && (!in.reloading || !clip || !clip->parts.contains(int(GunPart::Bolt)));
     piece(GunPart::Bolt).origin = moves.cycle * std::max(cycled, open ? 1.f : 0.f);
     piece(GunPart::Slide).origin = piece(GunPart::Bolt).origin;
-    const float squeeze = std::clamp(1 - (since - .05f) / .10f, 0.f, 1.f);
+    const float squeeze = std::max(in.pull, std::clamp(1 - (since - .05f) / .10f, 0.f, 1.f));
+    const Mat3 round = Mat3::rotationZ(in.spin);
+    piece(GunPart::Vent) = {round, moves.vent - round * moves.vent};
     piece(GunPart::Trigger) = {Mat3::rotationX(radians(14) * squeeze), Vec3{0, 0, -.0035f} * squeeze};
     if (clip)
     {
@@ -638,7 +697,10 @@ ViewPose ViewModel::update(const ViewInput &in, const GunMoves &moves)
         const Vec3 shoulder{h ? -.250f : .290f, -.430f, h ? -.060f : .000f};
         const Vec3 pull = (p.at - shoulder).normalized();
         const Vec3 straight = p.turn.column(2);
-        const Vec3 along = (pull * .62f + straight * .38f).normalized();
+        Vec3 along = (pull * .62f + straight * .38f).normalized();
+        // Never above the wrist: it would cross in front of the eye.
+        along.y = std::max(along.y, .34f);
+        along = along.normalized();
         arm.elbow = p.at - along * .33f;
     }
     if (in.gear > .45f)

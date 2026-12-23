@@ -104,6 +104,16 @@ class Renderer
     {
         return gunMuzzle;
     }
+    // What the weapon in hand has sounded like since the last time it was asked.
+    std::vector<Foley> foley()
+    {
+        return std::exchange(viewModel.heard, {});
+    }
+    // Whether its reload is heard piece by piece, and not as a single sound.
+    bool hasFoley(Weapon weapon)
+    {
+        return movesOf(int(weapon)) != nullptr;
+    }
     // Turns the weapon over to look at it; anything else puts an end to it.
     void inspect()
     {
@@ -265,13 +275,14 @@ class Renderer
 
   private:
     ViewModel viewModel;
-    std::optional<Weapon> inHands; // drawn now; the one before for an instant after a change
+    std::optional<int> inHands; // drawn now; the one before for an instant after a change
+    float beamTurn = 0, beamRate = 0; // of the emitter of the healing beam
     float putAway = 0;             // seconds of that instant
     std::optional<Vec3> gunMuzzle; // from the eye, seen where the weapon shows it
     int ejected = 0;               // cases that have yet to come out
     void drawCases(const Frame &f, const StaticModel *gun, const Mat3 &camera, const ViewPose &pose, const GunMoves &moves);
-    std::array<std::unique_ptr<std::optional<GunMoves>>, kWeaponCount> gunMoves{};
-    const GunMoves *movesOf(Weapon weapon);
+    std::array<std::unique_ptr<std::optional<GunMoves>>, std::size(guns)> gunMoves{};
+    const GunMoves *movesOf(int held); // a weapon, or past them all the healing beam
     void drawOwn(const Frame &f, const ViewPose &pose, const StaticModel *gun, const GunMoves *moves, const std::function<void()> &more);
     // Telekinesis: `off` from its place, `rise` from 0 to 1.
     void drawFist(const Frame &f, Vec3 off, float rise, float roll);
