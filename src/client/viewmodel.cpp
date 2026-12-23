@@ -150,6 +150,7 @@ std::optional<GunMoves> loadMoves(const std::filesystem::path &file)
         out.hand = j.value("hand", out.hand);
         out.cycleTime = j.value("cycleTime", out.cycleTime);
         out.holdsOpen = j.value("holdsOpen", out.holdsOpen);
+        out.aimAhead = j.value("aimAhead", out.aimAhead);
         if (j.contains("cycle"))
         {
             out.cycle = vec3(j["cycle"]);
@@ -458,7 +459,7 @@ ViewPose ViewModel::update(const ViewInput &in, const GunMoves &moves)
 
     // -- the clip that plays -------------------------------------------------
     const GunClip *clip = nullptr;
-    float t = 0;
+    float t = 0, carried = 1;
     auto find = [&](const char *name) {
         const auto it = moves.clips.find(name);
         return it == moves.clips.end() ? nullptr : &it->second;
@@ -488,11 +489,16 @@ ViewPose ViewModel::update(const ViewInput &in, const GunMoves &moves)
     {
         clip = cycle; // a bolt or a lever worked by hand after each shot
         t = since;
+        carried = 1 - .88f * in.aim; // aiming, what is looked through stays put
     }
     std::array<float, 6> g{};
     if (clip)
     {
         g = clip->gun.at(t);
+        for (float &v : g)
+        {
+            v *= carried;
+        }
     }
 
     // -- the weapon ---------------------------------------------------------
@@ -501,7 +507,7 @@ ViewPose ViewModel::update(const ViewInput &in, const GunMoves &moves)
     out.scale = fit.scale * 1.3f;
     out.hand = moves.hand;
     const Vec3 rest{-fit.hip.x, fit.hip.y, fit.hip.z};
-    const Vec3 aimed{-fit.sight.x * out.scale, -fit.sight.y * out.scale, std::min(fit.sight.z, fit.hip.z)};
+    const Vec3 aimed{-fit.sight.x * out.scale, -fit.sight.y * out.scale, std::min(fit.sight.z, fit.hip.z) + moves.aimAhead};
     Vec3 at = lerp(rest, aimed, in.aim);
     const float walk = stride * soft * (1 - .55f * run), foot = .5f - .5f * std::cos(2 * phase), swing = std::sin(phase);
     // Heel, weight, push: the drop comes a little before the sway.
@@ -638,7 +644,10 @@ ViewPose ViewModel::update(const ViewInput &in, const GunMoves &moves)
         const Vec3 shoulder{h ? -.250f : .290f, -.430f, h ? -.060f : .000f};
         const Vec3 pull = (p.at - shoulder).normalized();
         const Vec3 straight = p.turn.column(2);
-        const Vec3 along = (pull * .62f + straight * .38f).normalized();
+        Vec3 along = (pull * .62f + straight * .38f).normalized();
+        // Never above the wrist: it would cross in front of the eye.
+        along.y = std::max(along.y, .34f);
+        along = along.normalized();
         arm.elbow = p.at - along * .33f;
     }
     if (in.gear > .45f)

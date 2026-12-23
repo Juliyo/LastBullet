@@ -30,3 +30,6 @@
 | 26 | El color de equipo es tinte y no luz; el contorno del color del equipo solo aparece de lejos | De cerca parecía neón mojado; a 30 m sigue haciendo falta para leer al enemigo |
 | 27 | La prueba con 100 ms y 2 % de pérdida se hace con un relé propio, `tools/red_lenta.py` | No toca la red del juego ni necesita permisos de administrador |
 | 28 | El modo `--watch` en línea juega con un paseante propio (`Application::stroll`) | El bot necesita la simulación completa, que un cliente no tiene; antes la leía de una sesión que no era la suya |
+| 29 | Francotirador con cerrojo manual y escopeta de palanca: la mano derecha trabaja el arma tras cada disparo, al compás del sonido que ya existía | Los tiempos de disparo no cambian; antes el arma se quedaba quieta mientras sonaba el mecanismo |
+| 30 | Al apuntar, el gesto del cerrojo o la palanca se reduce al 12 % y la escopeta se sujeta 15 cm más lejos | La mira no se mueve de donde va el disparo y el antebrazo no la tapa |
+| 31 | `LastBulletFirstPersonTests` comprueba que ninguna manga enseñe su final al inspeccionar o recargar | Se vio en una captura del francotirador; así no vuelve con otra arma |

@@ -80,6 +80,7 @@ struct GunMoves
     Vec3 muzzle{0, .1f, .6f};
     std::optional<Vec3> port; // empty cases fly out of here
     bool holdsOpen = true;    // the bolt stays back on an empty magazine
+    float aimAhead = 0;       // held further from the eye when aiming
 };
 std::optional<GunMoves> loadMoves(const std::filesystem::path &file);
 // Hands that hold nothing of a weapon: art/fp/Hands.json.

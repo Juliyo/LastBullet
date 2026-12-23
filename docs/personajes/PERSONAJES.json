@@ -61,7 +61,7 @@
  },
  "subfusil": {
   "vista": "primera persona",
-  "estado": "pendiente",
+  "estado": "terminado",
   "inicial": {
    "malla": 6,
    "texturas": 5,
@@ -74,7 +74,20 @@
   },
   "triangulos_inicial": 27427,
   "texturas_inicial": "512-1024",
-  "nota_inicial": "igual que la carabina"
+  "nota_inicial": "igual que la carabina",
+  "final": {
+   "malla": 8,
+   "texturas": 8,
+   "materiales": 8,
+   "deformacion": 8,
+   "animaciones": 8,
+   "transiciones": 8,
+   "legibilidad": 8,
+   "luz": 8
+  },
+  "triangulos_final": 27963,
+  "texturas_final": 2048,
+  "nota": "recarga con golpe al retén"
  },
  "fusil": {
   "vista": "primera persona",
@@ -95,7 +108,7 @@
  },
  "francotirador": {
   "vista": "primera persona",
-  "estado": "pendiente",
+  "estado": "terminado",
   "inicial": {
    "malla": 5,
    "texturas": 5,
@@ -108,11 +121,24 @@
   },
   "triangulos_inicial": 16176,
   "texturas_inicial": "512-1024",
-  "nota_inicial": "el cerrojo se mueve, pero la mano lo atraviesa"
+  "nota_inicial": "el cerrojo se mueve, pero la mano lo atraviesa",
+  "final": {
+   "malla": 8,
+   "texturas": 8,
+   "materiales": 8,
+   "deformacion": 8,
+   "animaciones": 8,
+   "transiciones": 8,
+   "legibilidad": 8,
+   "luz": 8
+  },
+  "triangulos_final": 26477,
+  "texturas_final": 2048,
+  "nota": "cerrojo manual tras cada disparo"
  },
  "escopeta": {
   "vista": "primera persona",
-  "estado": "pendiente",
+  "estado": "terminado",
   "inicial": {
    "malla": 5,
    "texturas": 5,
@@ -125,7 +151,20 @@
   },
   "triangulos_inicial": 7629,
   "texturas_inicial": "256-1024",
-  "nota_inicial": "malla ligera; la palanca y el cartucho sí actúan"
+  "nota_inicial": "malla ligera; la palanca y el cartucho sí actúan",
+  "final": {
+   "malla": 8,
+   "texturas": 8,
+   "materiales": 8,
+   "deformacion": 8,
+   "animaciones": 8,
+   "transiciones": 8,
+   "legibilidad": 8,
+   "luz": 8
+  },
+  "triangulos_final": 21990,
+  "texturas_final": 2048,
+  "nota": "palanca tras cada disparo y cartuchos de tres en tres"
  },
  "ametralladora": {
   "vista": "primera persona",

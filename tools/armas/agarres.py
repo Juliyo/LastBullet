@@ -14,7 +14,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
-sys.path[:0] = [HERE, os.path.join(ROOT, 'tools', 'personajes')]
+sys.path[:0] = [os.path.join(HERE, 'gestos'), HERE, os.path.join(ROOT, 'tools', 'personajes')]
 import bpy
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
@@ -104,10 +104,12 @@ def solve(g):
             goal = m(want['reach'])
             best = None
             rng = np.random.default_rng(3)
-            a = np.array(want.get('from', (35., 45., 25., 0.)))
-            step = 25.
-            for k in range(4000):
-                b = a+rng.normal(size=4)*step*(1, 1, .6, .35) if k else a
+            # From several poses, 1200 tries each: one alone gets stuck behind the guard.
+            starts = [want.get('from', (35., 45., 25., 0.)), (10., 60., 35., 0.), (-5., 75., 45., 6.), (25., 70., 20., -8.), (55., 20., 10., 0.)]
+            for k in range(1200*len(starts)):
+                if k % 1200 == 0:
+                    a, step, mine = np.array(starts[k//1200], float), 25., 9.
+                b = a+rng.normal(size=4)*step*(1, 1, .6, .35) if k % 1200 else a
                 b = np.clip(b, want.get('low', (-15, 0, 0, -14)), want.get('high', (95, 105, 70, 14)))
                 t = [Quaternion(AWAY, math.radians(b[3])) @ Quaternion(ax, math.radians(b[0])), Quaternion(ax, math.radians(b[1])), Quaternion(ax, math.radians(b[2]))]
                 p = chain(base, at, f, t)
@@ -116,11 +118,13 @@ def solve(g):
                 cost = (pad-goal).length+.00003*abs(b[2]-b[1]*.55)
                 for i in range(2):
                     cost += max(0, -gap(bvh, p[i], p[i+1], r[i], r[i+1])-.0015)*1.5
+                if cost < mine:
+                    mine, a = cost, b
                 if best is None or cost < best:
-                    best, a, q[f] = cost, b, t
-                elif k % 400 == 399:
-                    step *= .6
-            print('   ', f, 'reach', round(best*1000, 1), 'mm', a.round())
+                    best, won, q[f] = cost, b, t
+                if k % 120 == 119:
+                    step *= .7
+            print('   ', f, 'reach', round(best*1000, 1), 'mm', won.round())
             continue
         # Close it: each joint until its phalanx, or what follows, touches.
         start = want.get('start', -8 if f != 'thumb' else -25)
