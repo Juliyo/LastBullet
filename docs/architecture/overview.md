@@ -31,8 +31,10 @@ Human input / bot decisions -> Commands -> Host simulation
 ```
 
 This is the path for migrated effects, not a diagram of every client feature.
-The renderer still reads match and physics data for legacy paths. Coins use
-the new path; first-person casings still use the old one.
+The renderer still reads match and physics data for legacy paths. Coins and
+first-person casings use the same presentation world but different draw
+submissions. [WeaponPresentation](../../src/client/weapon_presentation.cpp)
+prepares the local weapon pose and uses it to locate the ejection port.
 
 ## Where to make a change
 
@@ -68,8 +70,8 @@ don't need individual entity identity.
 
 Move one behaviour at a time. Capture the existing result, isolate its state
 and update order, add tests, connect the new path, then remove the old owner.
-Keep one source of truth throughout. The [coin walkthrough](presentation.md)
-shows the first completed example.
+Keep one source of truth throughout. The [presentation walkthrough](presentation.md)
+contrasts world effects with first-person effects.
 
 The goal is to separate what the game shows from how it draws it, not to
 build a general-purpose engine. There is no requirement to migrate every

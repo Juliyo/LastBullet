@@ -1,4 +1,4 @@
-# Presentation: the Heist coin effect
+# Presentation: Heist coins and first-person casings
 
 When a pilot falls in Heist, coins scatter, bounce, settle and shrink away.
 They never change the score, collide with players or travel over the
@@ -43,6 +43,28 @@ network. This makes them a useful reference for client-only effects.
 Use that path when resetting a match or scripted scene so old effects and
 per-player history cannot leak into the next one.
 
+## First-person casings
+
+[WeaponPresentation](../../src/client/weapon_presentation.cpp) computes one
+weapon pose per displayed frame. The pose includes recoil, the pump cycle and
+the training range's fit overrides. The weapon and the ejection port use the
+same anchor, basis and scale. When the shotgun pump exceeds 0.55, eject once
+and mark the chamber spent. Rearm below 0.03, not on every firing event.
+
+[Casings](../../src/presentation/casings.cpp) share the registry and `Position`
+with coins, **not the world lifetime clock**. Spawn before advancing, use
+the full frame delta and pause while the weapon is hidden. This also applies
+when scoped or carrying a load. Submit the final transform on the frame that
+crosses 0.9 seconds, then flush deferred destruction. Switching to another
+visible weapon does not delete in-flight shells.
+
+A batch is **what** to draw; a pass determines **where and how** to draw it.
+`Frame::modelBatches` feeds the world and its shadows. `Frame::viewModelBatches`
+feeds only the close-up projection, after the weapon and before the gloves.
+This logical pass changes projection and depth range without a new framebuffer.
+The bridge owns both sets of data. Never call an effect update from a draw
+pass or submit a first-person effect to the shadow map.
+
 ## Adding another cosmetic effect
 
 For example, an armour fragment that cannot affect a hit should not add
@@ -66,6 +88,32 @@ For example, an armour fragment that cannot affect a hit should not add
   submission. See [test commands](ecs.md#testing).
 
 ## Visual regression check
+
+On macOS with the [assets prepared](../../README.md#clion-y-cmake), run
+[compare-visuals.sh](../../scripts/compare-visuals.sh) from the repository root:
+
+```bash
+# Include saved, uncommitted changes (the default).
+./scripts/compare-visuals.sh --base origin/remake --candidate worktree --scenario all
+# Compare two committed revisions, excluding local edits.
+./scripts/compare-visuals.sh --base origin/remake --candidate HEAD --scenario casings
+```
+
+Use trusted local Git revisions. The script builds archived source in temporary
+directories without switching branches. `worktree` uses the local RelWithDebInfo
+preset. Both sides use the **current checkout's art, imported assets and fetched
+dependencies**. This checks code changes, not asset or dependency upgrades.
+It requests 960x540 at quality 2. `casings` covers nine Distrito images from
+hip fire through aim, reload, pump, four ejection frames and recoil. `coins`
+covers the seven images below; `all` runs both sequences separately.
+
+The script prints a fresh `build/visuals.*` directory containing `base/`,
+`candidate/` and `report.md`. The [comparator](../../tools/compare_images.cpp)
+counts different decoded RGBA pixels, not different PNG bytes. Expect zero
+changed pixels on every row. A mismatch, missing capture, decode or build
+failure returns a non-zero exit status.
+
+### Manual coin captures
 
 Build a reference and a candidate in separate checkouts, using the same
 assets, preset, GPU, resolution and quality settings. From each checkout's

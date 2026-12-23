@@ -106,14 +106,18 @@ Para jugar en el mismo ordenador que el servidor, abre otra consola y ejecuta
 
 ## Arquitectura y desarrollo
 
-La migración al ECS es incremental. Las monedas de Atraco ya se simulan en
-la capa de presentación; las reglas de la partida siguen en la simulación
-autoritativa. Guías técnicas en inglés:
+La migración al ECS es incremental. Las monedas de Atraco y los cartuchos
+expulsados por la escopeta se simulan en la capa de presentación; las reglas
+de la partida siguen en la simulación autoritativa. Guías técnicas en inglés:
 
 - [Arquitectura y responsabilidades de cada módulo](docs/architecture/overview.md)
 - [Uso del ECS, consultas y ciclo de vida](docs/architecture/ecs.md)
-- [Presentación: ejemplo de las monedas y verificación visual](docs/architecture/presentation.md)
+- [Presentación: monedas, cartuchos y verificación visual](docs/architecture/presentation.md)
 - [Instrucciones para agentes de programación](AGENTS.md)
+
+En macOS, con los recursos preparados, `./scripts/compare-visuals.sh --base origin/remake`
+compara las capturas de ambas secuencias con los cambios locales sin cambiar de rama.
+Guarda las imágenes y el informe en una carpeta nueva dentro de `build/`.
 
 ## Compilar
 
