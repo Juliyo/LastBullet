@@ -1,1 +1,1 @@
-{"name": "condenser", "levels": 3, "zone": "Cubiertas", "triangles": [5360, 2156, 712], "vertices": [7104, 3246, 1251], "low": [-0.498, 0.0, -0.5], "high": [0.64, 0.883, 0.23], "materials": ["aluminium", "concrete", "galvanised", "lacquer", "plastic", "rubber"]}
+{"name": "condenser", "levels": 3, "zone": "Cubiertas", "triangles": [4130, 1351, 526], "vertices": [5948, 2469, 947], "textures": [1024, 512, 0], "low": [-0.498, 0.0, -0.5], "high": [0.64, 0.883, 0.23], "materials": ["aluminium", "concrete", "galvanised", "lacquer", "plastic", "rubber"]}

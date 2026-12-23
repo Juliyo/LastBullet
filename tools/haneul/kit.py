@@ -19,6 +19,7 @@ from pathlib import Path
 
 import bpy
 import bmesh
+import bake
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
@@ -27,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 UNIT = 2.1
 _known = json.loads((ROOT/'art'/'haneul'/'mat'/'materials.json').read_text())
 MATERIAL = {m['name']: i for i, m in enumerate(_known['materials'])}
-MATERIAL.update(tower=60, slab_tower=61)
+MATERIAL.update(tower=60, slab_tower=61, scan=59)
 _pictures = json.loads((ROOT/'art'/'haneul'/'mat'/'pictures.json').read_text())
 MATERIAL.update({s['name']: 100+i for i, s in enumerate(_pictures['sheets'])})
 REGIONS = _pictures['regions']        # sheet, and its corners there
@@ -54,11 +55,14 @@ class Prop:
         self.random = random.Random(f'{name}{seed}')
         self.groups = {}        # bevel: vertices, faces, slot of each face
         self.slots = []         # material, tint, glow, kind of mapping, frame, origin, shift
+        self.marks = []         # what maps.py draws: see there
+        self.fine = False       # True while making what is too thin for a map of its own
+        self.size = 1024        # of that map
 
     # -- the parts ----------------------------------------------------------
     def _slot(self, mat, tint, glow, frame, at, kind='box', uv=None, start=0, normals=None):
         shift = (self.random.uniform(0, 9), self.random.uniform(0, 9))
-        self.slots.append((MATERIAL[mat], tint, glow, kind, frame.copy(), Vector(at), shift, uv, start, normals))
+        self.slots.append((MATERIAL[mat], tint, glow, kind, frame.copy(), Vector(at), shift, uv, start, normals, self.fine))
         return len(self.slots)-1
 
     def shape(self, verts, faces, mat, tint='ffffff', bevel=0, glow=0, frame=IDENT, at=(0, 0, 0), kind='box', uv=None, normals=None):
@@ -223,6 +227,16 @@ class Prop:
                 m = obj.modifiers.new('Bevel', 'BEVEL')
                 m.width, m.segments, m.limit_method, m.angle_limit = bevel, 2 if self.detail == 0 and bevel >= .008 else 1, 'ANGLE', .62
                 m.harden_normals = False
+                # Seen twice: with the faces of the bevels marked, and without.
+                data.materials.append(None)
+                m.material = len(self.slots)
+                seen = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+                faces_ = seen.to_mesh().polygons
+                worn = [p.material_index == len(self.slots) for p in faces_]
+                seen.to_mesh_clear()
+                m.material = -1
+            else:
+                worn = None
             m = obj.modifiers.new('Weighted', 'WEIGHTED_NORMAL')
             m.keep_sharp, m.weight = True, 60
             done = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
@@ -232,6 +246,7 @@ class Prop:
                 slot = self.slots[tri.material_index]
                 flat = Vector((tri.normal.x, tri.normal.z, -tri.normal.y))
                 three, polar = [], []
+                rim = bool(worn and worn[tri.polygon_index])
                 for i in tri.loops:
                     loop = result.loops[i]
                     c, n = result.vertices[loop.vertex_index].co, loop.normal
@@ -244,7 +259,7 @@ class Prop:
                     else:
                         uv = [w*scale for w in self._uv(tri.material_index, p, flat)]
                     polar.append(uv)
-                    three.append((p, n, uv, slot))
+                    three.append((p, n, uv, slot, rim))
                 if slot[3] == 'cyl':    # the seam at the back
                     r = max(math.hypot(*(slot[4].transposed() @ (t[0]-slot[5])).xz) for t in three)*2*math.pi*scale
                     top = max(u[0] for u in polar)
@@ -260,12 +275,14 @@ class Prop:
     def table(self, ground=True, reach=.5, scale=UNIT, collection=None, occlusion=True):
         corners = self.mesh(collection, scale=scale)
         rows, triangles = {}, []
-        for p, n, uv, slot in corners:
+        for p, n, uv, slot, rim in corners:
             key = (round(p.x, 5), round(p.y, 5), round(p.z, 5), round(n.x, 2), round(n.y, 2), round(n.z, 2), round(uv[0], 4), round(uv[1], 4),
                    slot[0], slot[1], slot[2])
             triangles.append(rows.setdefault(key, len(rows)))
         keys = list(rows)
         shade = np.ones(len(keys))
+        self.keep = np.array([c[3][3] != 'own' and not c[3][10] and c[3][2] == 0 for c in corners[::3]])
+        self.rims = np.array([c[4] for c in corners[::3]], 'f4')
         if occlusion:
             pts = [Vector(k[:3]) for k in keys]
             tree = BVHTree.FromPolygons(pts, [triangles[i:i+3] for i in range(0, len(triangles), 3)])
@@ -298,8 +315,50 @@ class Prop:
             v[i] = (tuple(c*scale for c in k[:3]), tuple(n), (k[6], k[7]), (k[8], k[10]), (*tint, int(shade[i]*255)))
         return v, np.array(triangles, dtype='<u4')
 
+    def finish(self, ground=True, reach=.5):
+        """The table with the unwrap and the occlusion, and the raw pictures on disk."""
+        v, t = self.table(ground, occlusion=False, scale=1)
+        show = bake.seen(v, t)
+        t = t.reshape(-1, 3)[show].reshape(-1)
+        self.keep, self.rims, self.buried = self.keep[show], self.rims[show], int((~show).sum())
+        size = [self.size, self.size//2, 0][self.detail]
+        v, t, own = bake.unwrap(v, t, self.keep if size else self.keep & False, size or 1024)
+        shade = bake.look(self.name, self.detail, v, t, own, size, self.marks, self.rims, ground, reach)
+        if self.detail == 2:
+            shade = .45+.55*shade
+        v['c'][:, 3] = (np.maximum(shade, .06)*255).astype('u1')
+        v['p'] *= UNIT
+        v['uv'][np.isin(v['m'][:, 0], [i for i in range(100)])] *= UNIT
+        self.mapped = size if (own[:, 2] > 0).any() else 0
+        return v, t, own
 
-def write_glb(path, v, triangles):
+    # -- marks: only drawn, never modelled ----------------------------------
+    def seam(self, a, b, width=.004, depth=.0015):
+        self.marks.append(['seam', list(a), list(b), width, depth])
+
+    def weld(self, a, b, width=.005):
+        self.marks.append(['weld', list(a), list(b), width])
+
+    def dent(self, at, radius, depth=.002):
+        self.marks.append(['dent', list(at), radius, depth])
+
+    def screw(self, at, axis, radius=.004):
+        self.marks.append(['screw', list(at), list(axis), radius])
+
+    def drip(self, at, width=.04, length=.4, much=1., rust=0.):
+        self.marks.append(['drip', list(at), width, length, much, rust])
+
+    def grime(self, at, radius=.1, much=.6):
+        self.marks.append(['grime', list(at), radius, much])
+
+    def rusty(self, at, radius=.03, much=.8):
+        self.marks.append(['rust', list(at), radius, much])
+
+    def wrinkle(self, at, radius, depth=.004, u=(1, 0, 0), v=(0, 1, 0), count=7):
+        self.marks.append(['wrinkle', list(at), radius, depth, list(u), list(v), count])
+
+
+def write_glb(path, v, triangles, own=None):
     """Meshes of 16-bit indices, as many as it takes, everything apart."""
     assert np.isfinite(v['p']).all() and np.isfinite(v['uv']).all(), path
     data, views, access, primitives = bytearray(), [], [], []
@@ -317,8 +376,11 @@ def write_glb(path, v, triangles):
             some = some*3//4//3*3
         used, index = np.unique(rest[:some], return_inverse=True)
         w, rest = v[used], rest[some:]
+        more = {}
+        if own is not None:
+            more['TANGENT'] = add(np.column_stack([own[used], np.ones(len(used))]).astype('<f4'), 'VEC4', 5126)
         at = dict(POSITION=add(w['p'], 'VEC3', 5126, min=w['p'].min(0).tolist(), max=w['p'].max(0).tolist()), NORMAL=add(w['n'], 'VEC3', 5126),
-                  TEXCOORD_0=add(w['uv'], 'VEC2', 5126), TEXCOORD_1=add(w['m'], 'VEC2', 5126), COLOR_0=add(w['c'], 'VEC4', 5121, normalized=True))
+                  TEXCOORD_0=add(w['uv'], 'VEC2', 5126), TEXCOORD_1=add(w['m'], 'VEC2', 5126), COLOR_0=add(w['c'], 'VEC4', 5121, normalized=True), **more)
         primitives.append(dict(attributes=at, indices=add(index.astype('<u2'), 'SCALAR', 5123, 34963)))
     text = json.dumps(dict(asset=dict(version='2.0', generator='LastBullet Haneul kit'), scene=0, scenes=[dict(nodes=[0])],
                            nodes=[dict(name=Path(path).stem, mesh=0)], meshes=[dict(primitives=primitives)],

@@ -7,6 +7,7 @@
 #include "sim/structure.hpp"
 #include <array>
 #include <filesystem>
+#include <functional>
 #include <vector>
 
 namespace lb::gfx
@@ -29,6 +30,14 @@ class Props
     // Alone on a grey floor, for the pictures by which it is judged. Returns
     // its corners, and leaves the map without the rest until it is read again.
     BoundingBox stage(const std::string &name, Vec3 at, float yaw);
+    // Where a kind has its own maps, by the name of its file.
+    std::function<Vector4(const std::string &, bool)> maps;
+    struct Lamp
+    {
+        Vec3 at, toward, colour;
+        float range, cone; // cosine; -2 to every side
+    };
+    void lamps(std::vector<Lamp> &out) const; // those that still hang
     bool wires = false; // the mesh of what is on the stage
     int drawn() const
     {
@@ -43,6 +52,8 @@ class Props
         Vec3 middle;
         float radius = 0;
         bool shade = true; // throws one worth drawing
+        std::array<Vector4, 3> own{}, scan{};
+        std::vector<Lamp> lamps;
     };
     struct Copy
     {
@@ -64,6 +75,7 @@ class Props
     int count = 0;
     std::vector<std::vector<Matrix>> lists;
 
+    void dress(Model &kind) const;
     void read(const MapData &map, const Structure *structure);
 };
 } // namespace lb::gfx

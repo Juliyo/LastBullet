@@ -11,7 +11,17 @@
    ],
    "relief": 1,
    "loose": 1,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "b7b2a8",
+    0
+   ],
+   "age": [
+    0.5,
+    0.9,
+    0.5,
+    0.5
+   ]
   },
   {
    "name": "cast",
@@ -24,7 +34,17 @@
    ],
    "relief": 1,
    "loose": 1,
-   "strength": 0.8
+   "strength": 0.8,
+   "bare": [
+    "c4c0b8",
+    0
+   ],
+   "age": [
+    0.4,
+    0.8,
+    0.5,
+    0.4
+   ]
   },
   {
    "name": "board",
@@ -37,7 +57,17 @@
    ],
    "relief": 1.2,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "b7b2a8",
+    0
+   ],
+   "age": [
+    0.5,
+    0.9,
+    0.5,
+    0.5
+   ]
   },
   {
    "name": "plaster",
@@ -50,7 +80,17 @@
    ],
    "relief": 0.8,
    "loose": 1,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "c9c4ba",
+    0
+   ],
+   "age": [
+    0.5,
+    0.8,
+    0.4,
+    0.2
+   ]
   },
   {
    "name": "wall",
@@ -63,7 +103,17 @@
    ],
    "relief": 0.6,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "808080",
+    0
+   ],
+   "age": [
+    0.3,
+    0.7,
+    0.4,
+    0.3
+   ]
   },
   {
    "name": "screed",
@@ -76,7 +126,17 @@
    ],
    "relief": 0.8,
    "loose": 1,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "808080",
+    0
+   ],
+   "age": [
+    0.3,
+    0.7,
+    0.4,
+    0.3
+   ]
   },
   {
    "name": "coating",
@@ -89,7 +149,17 @@
    ],
    "relief": 0.8,
    "loose": 1,
-   "strength": 0.34
+   "strength": 0.34,
+   "bare": [
+    "808080",
+    0
+   ],
+   "age": [
+    0.3,
+    0.7,
+    0.4,
+    0.3
+   ]
   },
   {
    "name": "granite",
@@ -102,7 +172,17 @@
    ],
    "relief": 0.8,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "8d8d8b",
+    0
+   ],
+   "age": [
+    0.3,
+    0.7,
+    0.4,
+    0.2
+   ]
   },
   {
    "name": "paving",
@@ -115,7 +195,17 @@
    ],
    "relief": 1,
    "loose": 0,
-   "strength": 0.7
+   "strength": 0.7,
+   "bare": [
+    "808080",
+    0
+   ],
+   "age": [
+    0.3,
+    0.7,
+    0.4,
+    0.3
+   ]
   },
   {
    "name": "terrazzo",
@@ -128,7 +218,17 @@
    ],
    "relief": 0.5,
    "loose": 1,
-   "strength": 0.8
+   "strength": 0.8,
+   "bare": [
+    "c8c4bc",
+    0
+   ],
+   "age": [
+    0.3,
+    0.7,
+    0.3,
+    0.2
+   ]
   },
   {
    "name": "tiles",
@@ -141,7 +241,17 @@
    ],
    "relief": 1,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "808080",
+    0
+   ],
+   "age": [
+    0.3,
+    0.7,
+    0.4,
+    0.3
+   ]
   },
   {
    "name": "ceiling",
@@ -154,7 +264,17 @@
    ],
    "relief": 1,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "808080",
+    0
+   ],
+   "age": [
+    0.3,
+    0.7,
+    0.4,
+    0.3
+   ]
   },
   {
    "name": "cladding",
@@ -167,7 +287,17 @@
    ],
    "relief": 1,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "808080",
+    0
+   ],
+   "age": [
+    0.3,
+    0.7,
+    0.4,
+    0.3
+   ]
   },
   {
    "name": "sheet",
@@ -180,7 +310,17 @@
    ],
    "relief": 1,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "8b9196",
+    1
+   ],
+   "age": [
+    0.7,
+    0.9,
+    0.6,
+    1
+   ]
   },
   {
    "name": "corrugated",
@@ -193,7 +333,17 @@
    ],
    "relief": 1,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "8b9196",
+    1
+   ],
+   "age": [
+    0.7,
+    0.9,
+    0.6,
+    1
+   ]
   },
   {
    "name": "panel",
@@ -206,7 +356,17 @@
    ],
    "relief": 0.6,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "808080",
+    0
+   ],
+   "age": [
+    0.3,
+    0.7,
+    0.4,
+    0.3
+   ]
   },
   {
    "name": "steel",
@@ -219,7 +379,17 @@
    ],
    "relief": 1,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "b0b4b8",
+    1
+   ],
+   "age": [
+    0.5,
+    0.9,
+    0.4,
+    0.9
+   ]
   },
   {
    "name": "chequer",
@@ -232,7 +402,17 @@
    ],
    "relief": 1,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "b8bcc0",
+    1
+   ],
+   "age": [
+    0.7,
+    1,
+    0.5,
+    0.8
+   ]
   },
   {
    "name": "rust",
@@ -245,7 +425,17 @@
    ],
    "relief": 1,
    "loose": 1,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "5a3a28",
+    0
+   ],
+   "age": [
+    0.3,
+    0.8,
+    0.4,
+    1
+   ]
   },
   {
    "name": "chipped",
@@ -258,7 +448,17 @@
    ],
    "relief": 0.8,
    "loose": 1,
-   "strength": 0.8
+   "strength": 0.8,
+   "bare": [
+    "6a6e72",
+    1
+   ],
+   "age": [
+    0.9,
+    1,
+    0.5,
+    1
+   ]
   },
   {
    "name": "oak",
@@ -271,7 +471,17 @@
    ],
    "relief": 0.6,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "8a6a48",
+    0
+   ],
+   "age": [
+    0.6,
+    0.7,
+    0.25,
+    0
+   ]
   },
   {
    "name": "boards",
@@ -284,7 +494,17 @@
    ],
    "relief": 0.8,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "8f7252",
+    0
+   ],
+   "age": [
+    0.6,
+    0.8,
+    0.4,
+    0.2
+   ]
   },
   {
    "name": "deck",
@@ -297,7 +517,17 @@
    ],
    "relief": 1,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "8f8272",
+    0
+   ],
+   "age": [
+    0.6,
+    0.9,
+    0.5,
+    0.3
+   ]
   },
   {
    "name": "plywood",
@@ -310,7 +540,17 @@
    ],
    "relief": 0.7,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "b08e62",
+    0
+   ],
+   "age": [
+    0.6,
+    0.8,
+    0.4,
+    0.2
+   ]
   },
   {
    "name": "osb",
@@ -323,7 +563,17 @@
    ],
    "relief": 1,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "b08e62",
+    0
+   ],
+   "age": [
+    0.5,
+    0.8,
+    0.4,
+    0.1
+   ]
   },
   {
    "name": "brick",
@@ -336,7 +586,17 @@
    ],
    "relief": 1.2,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "808080",
+    0
+   ],
+   "age": [
+    0.3,
+    0.7,
+    0.4,
+    0.3
+   ]
   },
   {
    "name": "broken",
@@ -349,7 +609,17 @@
    ],
    "relief": 1.3,
    "loose": 1,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "808080",
+    0
+   ],
+   "age": [
+    0.3,
+    0.7,
+    0.4,
+    0.3
+   ]
   },
   {
    "name": "rooftiles",
@@ -362,7 +632,17 @@
    ],
    "relief": 1.3,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "808080",
+    0
+   ],
+   "age": [
+    0.3,
+    0.7,
+    0.4,
+    0.3
+   ]
   },
   {
    "name": "fabric",
@@ -375,7 +655,17 @@
    ],
    "relief": 1,
    "loose": 1,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "9a948a",
+    0
+   ],
+   "age": [
+    0.15,
+    0.5,
+    0.15,
+    0
+   ]
   },
   {
    "name": "vinyl",
@@ -388,7 +678,17 @@
    ],
    "relief": 0.6,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "55504a",
+    0
+   ],
+   "age": [
+    0.25,
+    0.6,
+    0.2,
+    0
+   ]
   },
   {
    "name": "rubber",
@@ -401,7 +701,17 @@
    ],
    "relief": 1,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "3a3a3a",
+    0
+   ],
+   "age": [
+    0.2,
+    0.8,
+    0.7,
+    0
+   ]
   },
   {
    "name": "gravel",
@@ -414,7 +724,17 @@
    ],
    "relief": 1.2,
    "loose": 1,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "808080",
+    0
+   ],
+   "age": [
+    0.3,
+    0.7,
+    0.4,
+    0.3
+   ]
   },
   {
    "name": "grass",
@@ -427,7 +747,17 @@
    ],
    "relief": 1,
    "loose": 1,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "808080",
+    0
+   ],
+   "age": [
+    0.3,
+    0.7,
+    0.4,
+    0.3
+   ]
   },
   {
    "name": "bark",
@@ -440,20 +770,40 @@
    ],
    "relief": 1.2,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "808080",
+    0
+   ],
+   "age": [
+    0.3,
+    0.7,
+    0.4,
+    0.3
+   ]
   },
   {
    "name": "lacquer",
-   "layer": 4,
-   "scale": 0.7,
+   "layer": 36,
+   "scale": 1,
    "metal": 0,
    "rough": [
-    0.62,
+    1,
     0
    ],
-   "relief": 0.45,
+   "relief": 1,
    "loose": 0,
-   "strength": 0.5
+   "strength": 1.0,
+   "bare": [
+    "74797d",
+    1
+   ],
+   "age": [
+    0.85,
+    0.95,
+    0.5,
+    1
+   ]
   },
   {
    "name": "aluminium",
@@ -466,46 +816,86 @@
    ],
    "relief": 0.7,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "d4d7da",
+    1
+   ],
+   "age": [
+    0.4,
+    0.85,
+    0.4,
+    0.1
+   ]
   },
   {
    "name": "galvanised",
-   "layer": 18,
-   "scale": 0.55,
+   "layer": 35,
+   "scale": 1,
    "metal": 1,
    "rough": [
-    0.35,
-    0.2
+    1,
+    0
    ],
-   "relief": 0.25,
+   "relief": 1,
    "loose": 0,
-   "strength": 0.3
+   "strength": 1.0,
+   "bare": [
+    "a9adb0",
+    1
+   ],
+   "age": [
+    0.4,
+    0.9,
+    0.5,
+    0.9
+   ]
   },
   {
    "name": "plastic",
-   "layer": 4,
-   "scale": 0.5,
-   "metal": 0,
-   "rough": [
-    0.7,
-    0
-   ],
-   "relief": 0.5,
-   "loose": 0,
-   "strength": 0.35
-  },
-  {
-   "name": "gloss",
-   "layer": 4,
+   "layer": 37,
    "scale": 1,
    "metal": 0,
    "rough": [
-    0.22,
+    1,
     0
    ],
-   "relief": 0.2,
+   "relief": 1,
    "loose": 0,
-   "strength": 0.4
+   "strength": 1.0,
+   "bare": [
+    "9a9a98",
+    0
+   ],
+   "age": [
+    0.3,
+    0.85,
+    0.5,
+    0.5
+   ]
+  },
+  {
+   "name": "gloss",
+   "layer": 36,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    0.36,
+    0
+   ],
+   "relief": 0.6,
+   "loose": 0,
+   "strength": 1.0,
+   "bare": [
+    "8a8f94",
+    1
+   ],
+   "age": [
+    0.4,
+    0.7,
+    0.35,
+    0.6
+   ]
   },
   {
    "name": "chrome",
@@ -518,20 +908,40 @@
    ],
    "relief": 0.3,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "c8ccd0",
+    1
+   ],
+   "age": [
+    0.1,
+    0.5,
+    0.2,
+    0.3
+   ]
   },
   {
    "name": "black_glass",
-   "layer": 4,
+   "layer": 36,
    "scale": 2,
    "metal": 0,
    "rough": [
-    0.06,
-    0.02
+    0.12,
+    0.01
    ],
-   "relief": 0.05,
+   "relief": 0.12,
    "loose": 0,
-   "strength": 0.3
+   "strength": 0.3,
+   "bare": [
+    "303234",
+    0
+   ],
+   "age": [
+    0,
+    0.4,
+    0.35,
+    0
+   ]
   },
   {
    "name": "glow",
@@ -544,20 +954,40 @@
    ],
    "relief": 0,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "808080",
+    0
+   ],
+   "age": [
+    0.3,
+    0.7,
+    0.4,
+    0.3
+   ]
   },
   {
    "name": "sign",
-   "layer": 4,
+   "layer": 36,
    "scale": 1,
    "metal": 0,
    "rough": [
-    0.6,
+    0.8,
     0
    ],
-   "relief": 0.3,
+   "relief": 0.6,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "74797d",
+    1
+   ],
+   "age": [
+    0.4,
+    0.8,
+    0.3,
+    0.6
+   ]
   },
   {
    "name": "detail",
@@ -570,7 +1000,17 @@
    ],
    "relief": 1,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "808080",
+    0
+   ],
+   "age": [
+    0.3,
+    0.7,
+    0.4,
+    0.3
+   ]
   },
   {
    "name": "water",
@@ -583,7 +1023,178 @@
    ],
    "relief": 0.3,
    "loose": 0,
-   "strength": 1.0
+   "strength": 1.0,
+   "bare": [
+    "808080",
+    0
+   ],
+   "age": [
+    0.3,
+    0.7,
+    0.4,
+    0.3
+   ]
+  },
+  {
+   "name": "weave",
+   "layer": 38,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    1,
+    0
+   ],
+   "relief": 1,
+   "loose": 0,
+   "strength": 1.0,
+   "bare": [
+    "b0aaa0",
+    0
+   ],
+   "age": [
+    0.12,
+    0.5,
+    0.1,
+    0
+   ]
+  },
+  {
+   "name": "cork",
+   "layer": 39,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    1,
+    0
+   ],
+   "relief": 1,
+   "loose": 0,
+   "strength": 1.0,
+   "bare": [
+    "8f7252",
+    0
+   ],
+   "age": [
+    0.3,
+    0.5,
+    0.2,
+    0
+   ]
+  },
+  {
+   "name": "paper",
+   "layer": 4,
+   "scale": 0.5,
+   "metal": 0,
+   "rough": [
+    0.6,
+    0.4
+   ],
+   "relief": 0.15,
+   "loose": 0,
+   "strength": 0.3,
+   "bare": [
+    "d8d4c8",
+    0
+   ],
+   "age": [
+    0.3,
+    0.5,
+    0.1,
+    0
+   ]
+  },
+  {
+   "name": "foil",
+   "layer": 16,
+   "scale": 0.5,
+   "metal": 1,
+   "rough": [
+    0.7,
+    0.05
+   ],
+   "relief": 0.5,
+   "loose": 0,
+   "strength": 1.0,
+   "bare": [
+    "d4d7da",
+    1
+   ],
+   "age": [
+    0.3,
+    0.8,
+    0.4,
+    0.1
+   ]
+  },
+  {
+   "name": "ceramic",
+   "layer": 37,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    0.22,
+    0.02
+   ],
+   "relief": 0.3,
+   "loose": 0,
+   "strength": 1.0,
+   "bare": [
+    "d8d4c8",
+    0
+   ],
+   "age": [
+    0.25,
+    0.7,
+    0.3,
+    0
+   ]
+  },
+  {
+   "name": "enamel",
+   "layer": 36,
+   "scale": 1.4,
+   "metal": 0,
+   "rough": [
+    0.3,
+    0.02
+   ],
+   "relief": 0.8,
+   "loose": 0,
+   "strength": 1.0,
+   "bare": [
+    "3a3c40",
+    0
+   ],
+   "age": [
+    0.5,
+    0.8,
+    0.3,
+    0.5
+   ]
+  },
+  {
+   "name": "leaf",
+   "layer": 29,
+   "scale": 0.3,
+   "metal": 0,
+   "rough": [
+    0.5,
+    0.12
+   ],
+   "relief": 0.6,
+   "loose": 0,
+   "strength": 1.0,
+   "bare": [
+    "6f7f4a",
+    0
+   ],
+   "age": [
+    0.1,
+    0.2,
+    0.1,
+    0
+   ]
   }
  ],
  "looks": [

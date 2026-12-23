@@ -3,7 +3,7 @@
 // GLSL 3.30 programs. Scene shading is HDR; the composite pass tone maps.
 namespace lb::gl
 {
-inline constexpr int kMaxLights = 48;
+inline constexpr int kMaxLights = 64, kMostLights = 128; // the second, only by day
 inline constexpr int kLightSide = 32, kLightTall = 8; // cells of the grid of lights
 
 // Raylib maps the second UV pair to attribute 5. The weights occupy
@@ -173,7 +173,7 @@ vec3 rubble(vec2 p, out float height) {
 )GLSL";
 
 constexpr auto litHead = R"GLSL(#version 330
-#define MAX_LIGHTS 48
+#define MAX_LIGHTS 64
 uniform vec3 viewPos;
 uniform vec3 sunDir;            // towards the light
 uniform vec3 sunColor;
@@ -585,7 +585,7 @@ uvec2 lightsHere() {
     vec3 at = (fragPosition - gridFrom) * gridScale;
     if (any(lessThan(at,vec3(0.))) || any(greaterThanEqual(at,vec3(32.,8.,32.)))) return uvec2(0u);
     ivec3 c = ivec3(at);
-    ivec2 cell = ivec2(c.x * 2, c.y * 32 + c.z);
+    ivec2 cell = ivec2(c.x * 4, c.y * 32 + c.z);
     uvec4 a = uvec4(texelFetch(lightGrid, cell, 0) * 255. + .5);
     uvec4 b = uvec4(texelFetch(lightGrid, cell + ivec2(1, 0), 0) * 255. + .5);
     return uvec2(a.x | a.y << 8 | a.z << 16 | a.w << 24, b.x | b.y << 8 | b.z << 16 | b.w << 24);
@@ -1729,6 +1729,34 @@ vec3 viewPos(vec2 uv) {
     float z = linearDepth(uv);
     return vec3((uv * 2.0 - 1.0) * tanHalf * z, -z);
 }
+// By day: how much of the hemisphere stays open between the horizons on both
+// sides of a few slices of it (Jimenez and others, 2016). No halos.
+float horizons(vec2 uv, vec3 p, vec3 n) {
+    vec3 v = normalize(-p);
+    float reach = 1.7, turn = bayer(), jump = fract(turn * 7.31 + .37), open = 0.;
+    float wide = min(reach / (-p.z * tanHalf.y * 2.), .22);
+    for (int s = 0; s < 3; s++) {
+        float phi = (float(s) + turn) * 1.0471976;
+        vec2 way = vec2(cos(phi), sin(phi));
+        vec3 along = vec3(way, 0.), axis = normalize(cross(along, v)), flat_ = n - axis * dot(n, axis);
+        float size = length(flat_), c = clamp(dot(flat_, v) / max(size, 1e-4), -1., 1.);
+        float tilt = sign(dot(along - dot(along, v) * v, flat_)) * acos(c);
+        for (int side = -1; side <= 1; side += 2) {
+            float top = -1.;
+            for (int j = 0; j < 4; j++) {
+                float t = (float(j) + jump) / 4.;
+                vec2 at = uv + way * vec2(tanHalf.y / tanHalf.x, 1.) * float(side) * max(t * t * wide, 1.5 * texel.y * float(j + 1));
+                vec3 d = viewPos(at) - p;
+                float far = length(d);
+                top = max(top, mix(dot(d / max(far, 1e-4), v), -1., smoothstep(reach * .35, reach, far)));
+            }
+            float h = float(side) * acos(clamp(top, -1., 1.));
+            h = tilt + clamp(h - tilt, -1.5707963, 1.5707963);
+            open += size * .25 * (c + 2. * h * sin(tilt) - cos(2. * h - tilt));
+        }
+    }
+    return mix(.22, 1., clamp(open / 3., 0., 1.)); // light always finds a way in
+}
 void main() {
     vec2 uv = fragTexCoord;
     vec3 p = viewPos(uv);
@@ -1740,6 +1768,7 @@ void main() {
     vec3 u = viewPos(uv + vec2(0.0, texel.y)) - p, d = p - viewPos(uv - vec2(0.0, texel.y));
     vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
     if (dot(n, p) > 0.0) n = -n;
+    if (byDay != 0) { finalColor = vec4(horizons(uv, p, n), scatter, 1.); return; }
     vec3 t = normalize(abs(n.y) < 0.99 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
     mat3 basis = mat3(t, cross(n, t), n);
     // The spiral turns per pixel; the 4x4 blur averages the 16 rotations.
@@ -1756,11 +1785,10 @@ void main() {
         vec2 suv = q.xy / (-q.z * tanHalf) * 0.5 + 0.5;
         float scene = linearDepth(suv);
         float away = -p.z - scene;
-        // By day whatever stands well in front of a surface is not in its corner.
-        float range = byDay != 0 ? 1. - smoothstep(rad * .6, rad * 1.5, away) : smoothstep(0.0, 1.0, rad / max(abs(away), 1e-4));
+        float range = smoothstep(0.0, 1.0, rad / max(abs(away), 1e-4));
         occlusion += (scene < -q.z - 0.02 ? 1.0 : 0.0) * range;
     }
-    finalColor = vec4(pow(1.0 - occlusion / float(N), byDay != 0 ? 1.25 : 1.77), scatter, 1.0);
+    finalColor = vec4(pow(1.0 - occlusion / float(N), 1.77), scatter, 1.0);
 }
 )GLSL";
 // Depth aware 4x4 blur of the occlusion, on texel centres so that it covers

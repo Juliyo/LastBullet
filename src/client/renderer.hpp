@@ -265,8 +265,10 @@ class Renderer
 
     void resize();
     void spreadLights(const std::vector<Vector4> &lamps); // place and range
-    std::vector<uint64_t> lightMask;
-    unsigned lightGrid = 0;
+    std::vector<std::array<uint64_t, 2>> lightMask;
+    unsigned lightGrid = 0, lampTable = 0;
+    std::vector<DayScene::Fixture> fixtures; // the panels of light of the ceilings
+    const MapData *fixedMap = nullptr;
     void drawStatic(const StaticModel *m, const Matrix &transform, Shader shader, const Mechanism *action = nullptr,
                     int only = -1, Texture screen = {});
     void drawBatch(const ModelBatch& batch, Shader shader);

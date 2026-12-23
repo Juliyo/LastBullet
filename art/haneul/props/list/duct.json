@@ -1,1 +1,1 @@
-{"name": "duct", "levels": 3, "zone": "Cubiertas", "triangles": [768, 176, 36], "vertices": [1262, 256, 72], "low": [-1.2, -0.035, -0.435], "high": [1.205, 0.735, 0.435], "materials": ["galvanised"]}
+{"name": "duct", "levels": 3, "zone": "Cubiertas", "triangles": [585, 175, 36], "vertices": [1088, 319, 72], "textures": [1024, 512, 0], "low": [-1.2, -0.035, -0.435], "high": [1.205, 0.735, 0.435], "materials": ["galvanised"]}

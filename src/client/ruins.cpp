@@ -10,6 +10,7 @@ namespace
 // The look of a face, in the alpha of its vertices: finishes as they are,
 // and the broken faces by what they are made of.
 constexpr int kRawKind = 32, kRustKind = 40, kChargeKind = 41, kYardKind = 42, kKerbKind = 43, kHeapKind = 44;
+constexpr int kFrameKind = 45, kSkirtingKind = 46, kSealKind = 47; // joinery of Haneul
 constexpr int kFine = 2; // cells of the drawn mound for each one of the simulated
 
 struct Sculptor
@@ -110,7 +111,9 @@ void carve(const Structure::Chunk &chunk, const Slab &slab, int i, bool inside, 
     const int raw = kRawKind + int(slab.stuff);
     const bool pane = slab.stuff == Stuff::Glass;
     Sculptor &out = pane ? glass : solid;
-    const float shade = .93f + .14f * (jag(chunk.centre).x + .5f);
+    // One tone for all the pieces of a slab, or its cuts would show before it breaks.
+    const bool haneul = slab.tone >= 17;
+    const float shade = haneul ? (pane ? 1.f : .97f + .06f * (jag(slab.corner).x + .5f)) : .93f + .14f * (jag(chunk.centre).x + .5f);
     auto at = [&](float x, float y, float z) { return slab.corner + slab.u * x + slab.v * y + n * z; };
     const float rough = pane || slab.stuff == Stuff::Steel || slab.stuff == Stuff::Wood ? 0.f
                         : slab.stuff == Stuff::Plaster                                 ? .12f
@@ -191,6 +194,123 @@ void carve(const Structure::Chunk &chunk, const Slab &slab, int i, bool inside, 
                 const Vec3 p = o[k], q = o[(k + 1) % 4];
                 out.quad(root + p, root + q, tip + q, tip + p, i, kRustKind);
             }
+        }
+    }
+}
+
+// The part of a line across a slab that falls on one of its chunks.
+bool crossed(const Structure::Chunk &chunk, bool upright, float where, float &from, float &to)
+{
+    from = 1e9f;
+    to = -1e9f;
+    for (size_t c = 0; c < chunk.outline.size(); c++)
+    {
+        const auto &a = chunk.outline[c], &b = chunk.outline[(c + 1) % chunk.outline.size()];
+        const float p = upright ? a.x : a.y, q = upright ? b.x : b.y;
+        if ((p <= where) == (q <= where))
+        {
+            continue;
+        }
+        const float t = (where - p) / (q - p), at = upright ? a.y + (b.y - a.y) * t : a.x + (b.x - a.x) * t;
+        from = std::min(from, at);
+        to = std::max(to, at);
+    }
+    return to - from > .02f;
+}
+
+// Joinery: the frames of the panes, with their mullions and seals, and the
+// skirtings of the walls. Each length of it goes with the chunk behind it.
+void join(const Structure::Chunk &chunk, const Slab &slab, int i, Sculptor &out)
+{
+    if (slab.hidden || slab.loose || slab.tone < 17)
+    {
+        return;
+    }
+    const Vec3 n = slab.u.cross(slab.v);
+    auto at = [&](float x, float y, float z) { return slab.corner + slab.u * x + slab.v * y + n * z; };
+    // A bar with its long edges bevelled: from a to b, `w` to each side of the line, z0 to z1 deep.
+    auto bar = [&](Vec3 a, Vec3 b, Vec3 side, float w, float z0, float z1, int kind, bool ends) {
+        const float e = std::min({.022f, w * .4f, (z1 - z0) * .3f});
+        const Vec3 ring[8] = {side * -w + n * (z0 + e), side * (-w + e) + n * z0, side * (w - e) + n * z0, side * w + n * (z0 + e),
+                              side * w + n * (z1 - e), side * (w - e) + n * z1, side * (-w + e) + n * z1, side * -w + n * (z1 - e)};
+        const bool turned = (b - a).cross(side).dot(n) < 0;
+        for (int k = 0; k < 8; k++)
+        {
+            const Vec3 p = ring[k], q = ring[(k + 1) % 8];
+            turned ? out.quad(a + p, b + p, b + q, a + q, i, kind) : out.quad(a + q, b + q, b + p, a + p, i, kind);
+        }
+        for (int k = 1; ends && k < 7; k++)
+        {
+            const Vec3 m = (b - a).normalized();
+            for (const Vec3 &c : {a, b})
+            {
+                const bool far = &c != &a;
+                const Vec3 p = c + ring[0], q = c + ring[k], r = c + ring[k + 1], way = far ? m : -m;
+                (q - p).cross(r - p).dot(way) > 0 ? out.triangle(p, q, r, way, i, kind) : out.triangle(p, r, q, way, i, kind);
+            }
+        }
+    };
+    const float w = slab.width, h = slab.height;
+    if (slab.stuff == Stuff::Glass)
+    {
+        const bool roof = std::abs(n.y) > .5f;
+        const float half = roof ? .10f : .085f, deep = slab.depth * .5f + (roof ? .14f : .13f), mid = slab.depth * .5f;
+        auto line = [&](bool upright, float where, float side, float thick, float out_, int kind) {
+            float from, to;
+            if (!crossed(chunk, upright, std::clamp(where, .004f, (upright ? w : h) - .004f), from, to))
+            {
+                return;
+            }
+            const Vec3 a = upright ? at(where + side, from, mid) : at(from, where + side, mid), b = upright ? at(where + side, to, mid) : at(to, where + side, mid);
+            const bool ends = from < .03f || to > (upright ? h : w) - .03f;
+            bar(a, b, upright ? slab.u : slab.v, thick, -out_, out_, kind, ends);
+        };
+        for (const bool upright : {true, false})
+        {
+            const float long_ = upright ? w : h;
+            // The seal shows as a thin dark line between the frame and the glass.
+            for (const float end : {0.f, 1.f})
+            {
+                const float s = end > 0 ? -1.f : 1.f;
+                line(upright, long_ * end, s * half, half, deep, kFrameKind);
+                line(upright, long_ * end, s * (half * 2 + .018f), .02f, deep * .55f, kSealKind);
+            }
+            // As wide as glass comes, with a rail where hands would push it.
+            const int parts = std::max(1, int(std::lround(long_ / (upright ? 3.4f : 9.f))));
+            for (int k = 1; k < parts; k++)
+            {
+                line(upright, long_ * float(k) / float(parts), 0, half * .72f, deep, kFrameKind);
+                for (const float s : {-1.f, 1.f})
+                {
+                    line(upright, long_ * float(k) / float(parts), s * (half * .72f + .014f), .016f, deep * .55f, kSealKind);
+                }
+            }
+        }
+        if (!roof && h > 4.6f && w > 1.2f)
+        {
+            line(false, h > 6.5f ? 6.1f : h - 1.5f, 0, half * .62f, deep * .9f, kFrameKind);
+        }
+        return;
+    }
+    if (std::abs(slab.v.y) < .99f || h < 1.6f || slab.stuff == Stuff::Steel)
+    {
+        return;
+    }
+    // Skirtings: along the foot of every inner wall that stands on a floor.
+    const float foot = std::fmod(slab.corner.y + 95.f + .02f, 9.5f);
+    float from, to;
+    if (foot < .06f && crossed(chunk, false, .1f, from, to))
+    {
+        for (const bool front : {false, true})
+        {
+            const Finish f = front ? slab.front : slab.back;
+            if (f != Finish::Interior && f != Finish::Boards)
+            {
+                continue;
+            }
+            const float z = front ? slab.depth : 0;
+            const Vec3 a = at(from, .15f, z), b = at(to, .15f, z);
+            bar(a, b, slab.v, .15f, front ? -.02f : -.045f, front ? .045f : .02f, kSkirtingKind, true);
         }
     }
 }
@@ -285,6 +405,7 @@ void Ruins::build(const MapData &map, const Structure &structure)
             const Slab &slab = map.building.slabs[size_t(chunk.slab)];
             skin.style = panes.style = style(map.building, slab);
             carve(chunk, slab, i, false, skin, panes);
+            join(chunk, slab, i, skin);
             if (furniture)
             {
                 carve(chunk, slab, i, true, skin, panes);

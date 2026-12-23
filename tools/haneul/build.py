@@ -7,6 +7,8 @@ art/haneul/props/list/NAME.json with its size, from which the inventory comes.
 """
 import inspect
 import json
+import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -37,12 +39,14 @@ def main():
                 if group.name not in bpy.context.scene.collection.children:
                     bpy.context.scene.collection.children.link(group)
                 group.children.link(home)
-            v, t = p.table(entry.get('ground', True), collection=home, occlusion=not blend)
             if home:
+                p.table(entry.get('ground', True), collection=home, occlusion=False)
                 for o in home.objects:
                     o.location = ((number % 12)*6, -(number//12)*6, 0)
                 break
-            kit.write_glb(OUT/f'{name}{level or ""}.glb', v, t)
+            v, t, own = p.finish(entry.get('ground', True))
+            kit.write_glb(OUT/f'{name}{level or ""}.glb', v, t, own)
+            info.setdefault('textures', []).append(p.mapped)
             info['triangles'].append(len(t)//3)
             info['vertices'].append(len(v))
             if level == 0:
@@ -52,6 +56,9 @@ def main():
         if not blend:
             (OUT/'list'/f'{name}.json').write_text(json.dumps(info))
             print(f'{name:22} {info["triangles"]} triangles, {time.time()-start:.1f} s', flush=True)
+    if not blend:
+        python = os.environ.get('LB_PYTHON', 'python')
+        subprocess.run([python, str(Path(__file__).with_name('maps.py')), *names], check=True, env={k: v for k, v in os.environ.items() if k != 'PYTHONHOME'})
     if blend:
         bpy.ops.wm.save_as_mainfile(filepath=blend, compress=True)
 

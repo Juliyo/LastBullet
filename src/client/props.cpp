@@ -69,6 +69,7 @@ void Props::read(const MapData &now, const Structure *built)
             model.radius = (high - low).length() * .5f;
         }
         model.shade = m.value("shade", true);
+        dress(model);
         kinds.push_back(model);
     }
     // [model, position, yaw, pitch, roll (radians), scale, holder]. The holder is the
@@ -121,6 +122,46 @@ void Props::read(const MapData &now, const Structure *built)
     TraceLog(LOG_INFO, "HANEUL: %d props of %d kinds", int(copies.size()), int(kinds.size()));
 }
 
+void Props::dress(Model &kind) const
+{
+    for (size_t l = 0; l < 3; l++)
+    {
+        const std::string name = kind.name + (l ? std::to_string(l) : "");
+        kind.own[l] = maps ? maps(name, false) : Vector4{0, 0, 0, -1};
+        kind.scan[l] = maps ? maps(name, true) : Vector4{0, 0, 0, -1};
+    }
+    static const nlohmann::json known = [&] {
+        std::ifstream in(models.art() / haneulFolder / "props" / "lights.json");
+        return in ? nlohmann::json::parse(in) : nlohmann::json::object();
+    }();
+    if (const auto it = known.find(kind.name); it != known.end())
+    {
+        for (const auto &l : *it)
+        {
+            auto three = [&](const char *key) { return Vec3{l.at(key)[0], l.at(key)[1], l.at(key)[2]}; };
+            kind.lamps.push_back({three("at"), three("toward"), three("colour"), l.at("range"), l.at("cone")});
+        }
+    }
+}
+
+void Props::lamps(std::vector<Lamp> &out) const
+{
+    for (const Copy &c : copies)
+    {
+        if (c.gone)
+        {
+            continue;
+        }
+        for (Lamp l : kinds[size_t(c.model)].lamps)
+        {
+            const Vec3 to = through(c.now, l.at + l.toward);
+            l.at = through(c.now, l.at);
+            l.toward = (to - l.at).normalized();
+            out.push_back(l);
+        }
+    }
+}
+
 BoundingBox Props::stage(const std::string &name, Vec3 at, float yaw)
 {
     staged = true;
@@ -144,6 +185,7 @@ BoundingBox Props::stage(const std::string &name, Vec3 at, float yaw)
         const Vec3 low{b.min.x, b.min.y, b.min.z}, high{b.max.x, b.max.y, b.max.z};
         model.middle = (low + high) * .5f;
         model.radius = (high - low).length() * .5f;
+        dress(model);
         Copy copy;
         copy.model = int(kinds.size());
         copy.at = copy.now = copy.model ? matrixOf(Mat3::rotationY(yaw), at) : matrixOf(Mat3{}, at);
@@ -287,6 +329,7 @@ void Props::draw(Shader shader, int surfaceLoc, int instancedLoc, const std::arr
     rlDisableBackfaceCulling(); // leaves and thin sheets
     rlSetUniformMatrix(shader.locs[SHADER_LOC_MATRIX_MVP], MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection()));
     const int slot = rlGetLocationAttrib(shader.id, "instanceTransform");
+    const int ownAt = rlGetLocationUniform(shader.id, "ownAt"), scanAt = rlGetLocationUniform(shader.id, "scanAt");
     size_t from = 0;
     for (size_t i = 0; i < lists.size() && slot >= 0; i++)
     {
@@ -300,6 +343,11 @@ void Props::draw(Shader shader, int surfaceLoc, int instancedLoc, const std::arr
             rlEnableWireMode();
         }
         const ::Model &model = kind.levels[i % 3]->model;
+        if (ownAt >= 0)
+        {
+            rlSetUniform(ownAt, &kind.own[i % 3], RL_SHADER_UNIFORM_VEC4, 1);
+            rlSetUniform(scanAt, &kind.scan[i % 3], RL_SHADER_UNIFORM_VEC4, 1);
+        }
         for (int k = 0; k < model.meshCount; k++)
         {
             const Mesh &mesh = model.meshes[k];

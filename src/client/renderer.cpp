@@ -238,6 +238,7 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     }
     city = std::make_unique<City>(*models);
     furnishing = std::make_unique<Props>(*models);
+    furnishing->maps = [this](const std::string &name, bool scan) { return haneul ? haneul->own(name, scan) : Vector4{0, 0, 0, -1}; };
     // Warm up the embedded maps before the first shot or respawn. LoadModel
     // decodes the PNGs synchronously and would stall a frame on first use.
     for (const auto &gun : guns)
@@ -587,7 +588,7 @@ void Renderer::spreadLights(const std::vector<Vector4> &lamps)
     }
     const Vec3 cell{std::max(1.f, high.x - low.x) / kSide, std::max(1.f, high.y - low.y) / kTall,
                     std::max(1.f, high.z - low.z) / kSide};
-    lightMask.assign(size_t(kSide * kSide * kTall), 0);
+    lightMask.assign(size_t(kSide * kSide * kTall), {});
     for (size_t i = 0; i < lamps.size(); i++)
     {
         const auto &l = lamps[i];
@@ -613,7 +614,7 @@ void Renderer::spreadLights(const std::vector<Vector4> &lamps)
                     const float dx = gap(0, x);
                     if (dx * dx < rest + .1f)
                     {
-                        lightMask[size_t((y * kSide + z) * kSide + x)] |= uint64_t(1) << i;
+                        lightMask[size_t((y * kSide + z) * kSide + x)][i / 64] |= uint64_t(1) << (i % 64);
                     }
                 }
             }
@@ -621,13 +622,13 @@ void Renderer::spreadLights(const std::vector<Vector4> &lamps)
     }
     if (!lightGrid)
     {
-        lightGrid = rlLoadTexture(lightMask.data(), kSide * 2, kSide * kTall, RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, 1);
+        lightGrid = rlLoadTexture(lightMask.data(), kSide * 4, kSide * kTall, RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, 1);
         rlTextureParameters(lightGrid, RL_TEXTURE_MIN_FILTER, RL_TEXTURE_FILTER_NEAREST);
         rlTextureParameters(lightGrid, RL_TEXTURE_MAG_FILTER, RL_TEXTURE_FILTER_NEAREST);
     }
     else
     {
-        rlUpdateTexture(lightGrid, 0, 0, kSide * 2, kSide * kTall, RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, lightMask.data());
+        rlUpdateTexture(lightGrid, 0, 0, kSide * 4, kSide * kTall, RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, lightMask.data());
     }
     // On a unit of its own, out of the way of the materials.
     constexpr int unit = 14;
@@ -3022,14 +3023,49 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
             dir.push_back({0, -1, 0, -2});
         }
     }
+    if (byDay)
+    {
+        if (f.physics && f.physics->structure())
+        {
+            if (fixedMap != f.map)
+            {
+                fixedMap = f.map;
+                fixtures = haneul->fixtures(*f.map, *f.physics->structure());
+            }
+            for (const auto &l : fixtures)
+            {
+                if (f.physics->structure()->state(l.chunk) == Structure::Standing)
+                {
+                    pos.push_back({l.at.x, l.at.y, l.at.z, l.range});
+                    color.push_back({l.colour.x, l.colour.y, l.colour.z, 0});
+                    dir.push_back({0, -1, 0, .02f});
+                }
+            }
+        }
+        std::vector<Props::Lamp> hung;
+        furnishing->lamps(hung);
+        for (const auto &l : hung)
+        {
+            pos.push_back({l.at.x, l.at.y, l.at.z, l.range});
+            color.push_back({l.colour.x, l.colour.y, l.colour.z, 0});
+            dir.push_back({l.toward.x, l.toward.y, l.toward.z, l.cone});
+        }
+    }
     // Big arenas have more fittings than the shader takes: keep the nearest
     // and leave room for what happens in the match.
-    if (constexpr size_t fixed = 38; pos.size() > fixed)
+    if (const size_t fixed = byDay ? 116 : 38; pos.size() > fixed)
     {
         std::vector<size_t> order(pos.size());
         std::iota(order.begin(), order.end(), size_t(0));
         auto reach = [&](size_t i) { return (Vec3{pos[i].x, pos[i].y, pos[i].z} - eye).length() - pos[i].w; };
         std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return reach(a) < reach(b); });
+        // The last ones fade in, so that none is seen to go on.
+        const float last = std::max(reach(order[fixed]), 1.f);
+        for (size_t i : order)
+        {
+            const float dim = std::clamp((last - reach(i)) / (last * .22f), 0.f, 1.f);
+            color[i] = {color[i].x * dim, color[i].y * dim, color[i].z * dim, 0};
+        }
         order.resize(fixed);
         for (auto *list : {&pos, &color, &dir})
         {
@@ -3046,9 +3082,10 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
     std::sort(dynamic.begin(), dynamic.end(), [&](const DynamicLight &a, const DynamicLight &b) {
         return (a.position - eye).lengthSq() < (b.position - eye).lengthSq();
     });
+    const size_t room = size_t(byDay ? gl::kMostLights : gl::kMaxLights);
     for (const auto &l : dynamic)
     {
-        if (pos.size() >= size_t(gl::kMaxLights))
+        if (pos.size() >= room)
         {
             break;
         }
@@ -3065,7 +3102,7 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
             {
                 continue;
             }
-            if (pos.size() >= size_t(gl::kMaxLights))
+            if (pos.size() >= room)
             {
                 break;
             }
@@ -3076,14 +3113,54 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
             dir.push_back({0, -1, 0, -2});
         }
     }
-    int count = int(std::min(pos.size(), size_t(gl::kMaxLights)));
-    pos.resize(size_t(count));
+    if (pos.size() > size_t(gl::kMaxLights))
+    {
+        // The pilots and their weapons see only the first ones: let those be the nearest,
+        // and what happens in the match.
+        std::vector<size_t> order(pos.size());
+        std::iota(order.begin(), order.end(), size_t(0));
+        auto reach = [&](size_t i) { return (Vec3{pos[i].x, pos[i].y, pos[i].z} - eye).length() - pos[i].w; };
+        std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return reach(a) < reach(b); });
+        for (auto *list : {&pos, &color, &dir})
+        {
+            std::vector<Vector4> sorted;
+            for (size_t i : order)
+            {
+                sorted.push_back((*list)[i]);
+            }
+            *list = std::move(sorted);
+        }
+    }
+    pos.resize(std::min(pos.size(), room));
     spreadLights(pos);
+    if (byDay)
+    {
+        std::vector<Vector4> table(size_t(gl::kMostLights) * 3);
+        for (size_t i = 0; i < pos.size(); i++)
+        {
+            table[i * 3] = pos[i];
+            table[i * 3 + 1] = color[i];
+            table[i * 3 + 2] = dir[i];
+        }
+        if (!lampTable)
+        {
+            lampTable = rlLoadTexture(table.data(), 3, gl::kMostLights, RL_PIXELFORMAT_UNCOMPRESSED_R32G32B32A32, 1);
+            rlTextureParameters(lampTable, RL_TEXTURE_MIN_FILTER, RL_TEXTURE_FILTER_NEAREST);
+            rlTextureParameters(lampTable, RL_TEXTURE_MAG_FILTER, RL_TEXTURE_FILTER_NEAREST);
+        }
+        else
+        {
+            rlUpdateTexture(lampTable, 0, 0, 3, gl::kMostLights, RL_PIXELFORMAT_UNCOMPRESSED_R32G32B32A32, table.data());
+        }
+        constexpr int unit = 15;
+        rlActiveTextureSlot(unit);
+        rlEnableTexture(lampTable);
+        rlActiveTextureSlot(0);
+        SetShaderValue(day, GetShaderLocation(day, "lampTable"), &unit, SHADER_UNIFORM_INT);
+    }
+    int count = int(std::min(pos.size(), size_t(gl::kMaxLights)));
     if (count > 0)
     {
-        alsoByDay("lightPos", pos.data(), SHADER_UNIFORM_VEC4, count);
-        alsoByDay("lightColor", color.data(), SHADER_UNIFORM_VEC4, count);
-        alsoByDay("lightDir", dir.data(), SHADER_UNIFORM_VEC4, count);
         SetShaderValueV(lit, loc.lightPos, pos.data(), SHADER_UNIFORM_VEC4, count);
         SetShaderValueV(lit, loc.lightColor, color.data(), SHADER_UNIFORM_VEC4, count);
         SetShaderValueV(lit, loc.lightDir, dir.data(), SHADER_UNIFORM_VEC4, count);
