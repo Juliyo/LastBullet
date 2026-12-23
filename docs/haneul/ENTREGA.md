@@ -21,6 +21,32 @@
 - Sol con dos cascadas de sombra, oclusión y reflejos de pantalla, bruma, gradación por LUT.
 - Props por instancias, con tres niveles de detalle, sujetos a la pieza del edificio que los sostiene: caen y se rompen con ella.
 
+## Fidelidad al plano y amplitud
+
+Medido sobre el mapa exportado, frente a la geometría de `tools/azoteas.html`:
+
+| | Coincidencia |
+|---|---|
+| Planta completa | 99,5 % |
+| Planta de los edificios | 99,7 % |
+| Planta de la torre | 100 % |
+| Superficie con la misma altura (± 1/38 de planta) | 97,9 % |
+
+El 2 % de altura que difiere son los muretes añadidos en las cubiertas, el
+faldón del invernadero, los huecos de escalera y un casetón de la torre que no
+se ha levantado.
+
+Frente al Haneul anterior, al nivel de la calle y contando los muebles altos:
+
+| | Antes | Ahora |
+|---|---|---|
+| Suelo | 12.854 m² | 14.957 m² (+16 %) |
+| Suelo bajo techo | 2.188 m² | 6.423 m² (casi el triple) |
+| Distancia media despejada, al aire | 9,5 m | 11,3 m (+19 %) |
+| Distancia media despejada, bajo techo | 7,1 m | 7,6 m (+7 %) |
+| Tirada más larga típica, bajo techo | 25,5 m | 29,3 m (+15 %) |
+| Tirada más larga típica, al aire | 33,3 m | 33,3 m (igual) |
+
 ## Limitaciones
 
 - El `.blend` tiene las mallas y sus nombres de material, pero no las texturas: los materiales viven en `art/haneul/mat`, y es el juego quien los pinta.
