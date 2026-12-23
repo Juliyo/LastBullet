@@ -68,7 +68,7 @@ void weapon(int index)
     ViewInput in;
     in.dt = dt;
     in.weapon = Weapon(index);
-    in.fit = weaponFit(in.weapon);
+    in.fit = moves->fitted(weaponFit(in.weapon));
     auto settled = [&](ViewModel &v) {
         ViewPose p;
         for (int i = 0; i < 240; i++)

@@ -151,6 +151,11 @@ std::optional<GunMoves> loadMoves(const std::filesystem::path &file)
         out.cycleTime = j.value("cycleTime", out.cycleTime);
         out.holdsOpen = j.value("holdsOpen", out.holdsOpen);
         out.aimAhead = j.value("aimAhead", out.aimAhead);
+        if (j.contains("fit"))
+        {
+            const auto &f = j["fit"];
+            out.size = Vec3{f.at("scale").get<float>(), f.at("sight").at(0).get<float>(), f.at("sight").at(1).get<float>()};
+        }
         if (j.contains("cycle"))
         {
             out.cycle = vec3(j["cycle"]);
@@ -325,6 +330,16 @@ void armBones(const ViewPose &pose, std::array<ArmBone, 2 * kArmBones> &out)
 void ViewModel::reset()
 {
     *this = {};
+}
+
+WeaponFit GunMoves::fitted(WeaponFit fit) const
+{
+    if (size)
+    {
+        fit.scale = size->x;
+        fit.sight = {size->y, size->z, fit.sight.z};
+    }
+    return fit;
 }
 
 void ViewModel::inspect()
@@ -502,7 +517,7 @@ ViewPose ViewModel::update(const ViewInput &in, const GunMoves &moves)
     }
 
     // -- the weapon ---------------------------------------------------------
-    const WeaponFit &fit = in.fit;
+    const WeaponFit fit = moves.fitted(in.fit);
     ViewPose out;
     out.scale = fit.scale * 1.3f;
     out.hand = moves.hand;

@@ -81,6 +81,8 @@ struct GunMoves
     std::optional<Vec3> port; // empty cases fly out of here
     bool holdsOpen = true;    // the bolt stays back on an empty magazine
     float aimAhead = 0;       // held further from the eye when aiming
+    std::optional<Vec3> size; // scale and optical centre (left, up) when its model is not the one others see
+    WeaponFit fitted(WeaponFit fit) const;
 };
 std::optional<GunMoves> loadMoves(const std::filesystem::path &file);
 // Hands that hold nothing of a weapon: art/fp/Hands.json.
