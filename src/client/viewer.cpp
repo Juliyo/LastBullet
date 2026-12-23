@@ -251,9 +251,11 @@ void Application::runViewer()
     auto &f = w.fighters[size_t(me)];
     float aside = 0; // turns the pilot from the way the stage runs
     std::array<Place, 4> places; // in the sun and in the shade, then the same from afar
+    // On the stage the sun comes from the front and a little from one side.
+    const Vec3 sunny = (Mat3::rotationY(.6f) * gfx::Renderer::sunDirection(*map).flat()).normalized();
     for (size_t i = 0; i < (script ? 4 : 2); i++)
     {
-        places[i] = options.stage ? Place{{i % 2 ? 75.f : 0.f, 0, 40}, {0, 0, -1}, 60}
+        places[i] = options.stage ? Place{{i % 2 ? 75.f : 0.f, 0, i % 2 ? -20.f : 0.f}, sunny, 60}
                                   : find(*map, session->physics(), i % 2 == 0, i > 1);
     }
     int place = 0, act = 0, hold = 2, skin = 0;

@@ -31,7 +31,7 @@ mat4 skin() {
                               texelFetch(chunkMap, cell + ivec2(2, 0), 0), vec4(0., 0., 0., 1.)));
     }
     if (surface != 6 && surface != 11) return mat4(1.);
-    ivec2 pair = ivec2(vertexTexCoord2 + .5);
+    ivec2 pair = ivec2(vertexTexCoord2 + .5) % 16384; // above, what trajes.py marks
     return joints[pair.x / 128] * vertexColor.r + joints[pair.x % 128] * vertexColor.g
          + joints[pair.y / 128] * vertexColor.b + joints[pair.y % 128] * vertexColor.a;
 }
@@ -64,6 +64,8 @@ void main() {
     vec4 world = instanced != 0 ? p : matModel * p;
     fragPosition = world.xyz;
     fragPaint = vertexColor;
+    // Clothes: how open to the light, and how much of an edge.
+    if (surface == 6) fragPaint = vec4(floor((vertexTexCoord2 + .5) / 16384.) / 63., 0., 1.);
     localPosition = vertexPosition;
     chunkTone = 0;
     if (surface == 8) {
@@ -218,6 +220,7 @@ uniform vec4 tint;                   // overlay colour (rgb) and strength (a)
 uniform float ghost;                 // share of the pixels left out, for cloaks
 uniform float teamHue;               // < 0: keep the original blue soldier
 uniform vec4 rim;                    // fresnel rim colour (rgb) and strength (a): soldiers read from afar
+uniform vec4 weave;                  // clothes: tiles in the texture (under 0, no dust on them), loose fibre, relief, seen from afar
 uniform vec3 aimWay;                 // where the local pilot looks, for the sight
 uniform float ownView;               // the arms of the local pilot: their own shadows
 uniform float ownSun;                // whether the sun gets to the pilot's face
@@ -699,6 +702,11 @@ void main() {
         vec3 t = normalize(fragTangent.xyz - n * dot(n, fragTangent.xyz));
         vec3 b = cross(n, t) * (fragTangent.w < 0.0 ? -1.0 : 1.0);
         vec3 tn = normalMap.xyz * 2.0 - 1.0;
+        if (surface == 6 && base.a < .93) {
+            // The weave over the folds and the seams of the garment.
+            float hard = 1. - smoothstep(.42, .60, base.a);
+            tn.xy = tn.xy * 1.15 + (texture(texture1, fragTexCoord * abs(weave.x)).xy * 2. - 1.) * weave.z * mix(1., .25, hard);
+        }
         vec3 mapped = mat3(t, b, n) * tn;
         if (dot(mapped, mapped) > 1e-8) n = normalize(mapped);
     }
@@ -797,8 +805,31 @@ void main() {
         if (surface == 6) {
             // Fabric panels receive team dye without tinting their fasteners.
             shell = normalMap.a;
-            albedo *= mix(vec3(1.), pow(team, vec3(1.65)), shell);
-            metal = .26 * (1.-smoothstep(.26,.55,rough));
+            vec4 thread = texture(texture1, fragTexCoord * abs(weave.x));
+            float soft = smoothstep(.42, .60, base.a);
+            open = pow(fragPaint.r, .72);
+            // Dyed as cloth is: never as bright nor as pure as light.
+            float plain = dot(albedo, vec3(.3, .6, .1));
+            albedo = mix(albedo, plain * (pow(team, vec3(2.1)) * .80 + .035), shell);
+            // Not even black cloth swallows more than this.
+            albedo = mix(albedo, albedo * .86 + vec3(.017, .018, .020), soft * (1. - shell));
+            // Uneven by hand spans, as anything worn and washed.
+            float broad = surfaceNoise(localPosition.xy * 9. + localPosition.z * 7.) * .6 + surfaceNoise(localPosition.zy * 31. + localPosition.x * 23.) * .4;
+            albedo *= .84 + .32 * broad;
+            albedo *= mix(1., .62 + .50 * thread.b, .35 + .65 * soft);
+            // Rubbed at the edges, dirty in the hollows, dusty by the ground.
+            float rubbed = smoothstep(.62, 1., fragPaint.g) * smoothstep(.35, .75, broad);
+            albedo = mix(albedo, albedo * 1.35 + .022, rubbed * .55);
+            albedo *= mix(.70, 1., smoothstep(.10, .55, fragPaint.r));
+            float dust = smoothstep(.46, .02, localPosition.y) * smoothstep(.25, .8, broad + .25 * (1. - localPosition.y * 2.)) * .38 * step(0., weave.x);
+            albedo = mix(albedo, vec3(.23, .20, .165), dust);
+            rough = mix(clamp(base.a * .85 + .06, .24, .7), clamp(.60 + .42 * (base.a - .5), .56, .92), soft);
+            rough = clamp(rough + (thread.a - .5) * mix(.45, .25, soft) - rubbed * .10 * (1. - soft) + dust * .4 + (broad - .5) * .14, .2, .97);
+            fuzz = weave.y * soft * (1. - dust);
+            metal = .26 * (1.-smoothstep(.26,.50,base.a)) * (1. - shell);
+            // The relief that is too fine for a pixel becomes roughness.
+            vec3 bend = fwidth(n);
+            rough = sqrt(sqrt(min(1., rough*rough*rough*rough + min(.12, dot(bend, bend)*.30))));
             if (base.a > .93) {
                 // Dark curved glass with a narrow illuminated reflection.
                 float strip = exp(-abs(localPosition.y - 1.738 - abs(localPosition.x)*.14) * 92.);
@@ -807,7 +838,7 @@ void main() {
                 metal = .32;
             }
         }
-        f0 = mix(vec3(.042), max(albedo, vec3(.12)), metal);
+        f0 = mix(vec3(surface == 6 ? .036 : .042), max(albedo, vec3(.12)), metal);
         selfLight = albedo * smoothstep(.91, .99, base.a) * 2.3;
         albedo *= 1. - .51 * metal;
     }
@@ -1113,6 +1144,7 @@ void main() {
         n = normalize(n-perturb*amount/(1.+length(perturb)*amount*3.));
     }
     vec3 v = normalize(viewPos - fragPosition);
+    if (surface == 6) hero = true; // lit with the same care
 
     // Hemispheric ambient with a cheap cavity term from the normal map.
     float hemi = n.y * 0.5 + 0.5;
@@ -1191,8 +1223,10 @@ void main() {
     vec3 emission = surface == 2 || hero ? vec3(0.) : texture(emissionMap, fragTexCoord).rgb;
     color += pow(emission, vec3(2.2)) * emissiveGain;
     if (teamHue >= 0. && surface != 0) {
-        color += rim.rgb * rim.a * pow(clamp(1.0 - nv,0.,1.), 3.0);
-        color += team * (.047 * shell);
+        // Clothes only need an outline from afar.
+        float outline = surface == 6 ? weave.w : 1.;
+        color += rim.rgb * rim.a * outline * pow(clamp(1.0 - nv,0.,1.), 3.0);
+        color += team * (.047 * shell * outline);
         // Moving contour makes temporary respawn protection visible.
         color += tint.a * vec3(.12,.56,.9) * (pow(1.-min(nv,1.),2.) +
             .56*exp(-abs(fract(fragPosition.y*.36-time*.88)-.5)*45.));

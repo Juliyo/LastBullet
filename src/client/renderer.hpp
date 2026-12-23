@@ -217,6 +217,10 @@ class Renderer
     bool culling = false;
     std::array<Vector4, 6> frustum{};
     Vec3 viewEye;
+    float viewZoom = 1;               // how big a metre is seen, against a lens of ninety degrees
+    int clothLevel = -1;              // detail of the clothes being drawn, -1 for all of it
+    float clothOutline = 0;           // how much of their squad's outline shows
+    std::array<Texture, 6> weaves{};  // tools/personajes/tejidos.py
     Texture shadowColor{}, shadowDepth{};
     int shadowSize = 2048;
     RenderTexture hdr{};
@@ -302,7 +306,7 @@ class Renderer
     {
         int viewPos, sunDir, sunColor, skyAmbient, groundAmbient, fogColor, fogDensity, cloudTop, emissiveGain, shadowTexel,
             lightGrid, gridFrom, gridScale, lightPos, lightColor, lightDir, tint, lightVP, teamHue, rim, surface, time, feet, bodyCount,
-            depthBias, ghost;
+            depthBias, ghost, weave;
     } loc{};
 
     void resize();

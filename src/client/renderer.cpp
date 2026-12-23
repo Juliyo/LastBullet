@@ -233,7 +233,7 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     loc = {L("viewPos"),    L("sunDir"),       L("sunColor"),    L("skyAmbient"), L("groundAmbient"), L("fogColor"),
            L("fogDensity"), L("cloudTop"), L("emissiveGain"), L("shadowTexel"), L("lightGrid"), L("gridFrom"), L("gridScale"), L("lightPos"),      L("lightColor"),
            L("lightDir"),   L("tint"),         L("lightVP"),     L("teamHue"),    L("rim"),           L("surface"),
-           L("time"),       L("feet"),         L("bodyCount"),   L("depthBias"),  L("ghost")};
+           L("time"),       L("feet"),         L("bodyCount"),   L("depthBias"),  L("ghost"),        L("weave")};
 
     textures = std::make_unique<TextureCache>(root);
     catalog = std::make_unique<MaterialCatalog>(root / "models.json");
@@ -258,6 +258,11 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     {
         if (!models->get(file))
             throw std::runtime_error(std::string("Falta el personaje ") + file);
+    }
+    static constexpr const char *kWeaves[] = {"Knit", "Twill", "Ripstop", "Cordura", "Leather", "Shell"};
+    for (size_t i = 0; i < weaves.size(); i++)
+    {
+        weaves[i] = textures->get(std::string("../art/outfits/") + kWeaves[i] + ".png", textures->flatNormal());
     }
     for (const char *file : {frag.path, gas.path, fire.path, dome.path, pad.path, cloak.path,
                              "art/equipment/Gloves.glb", "art/landing/Sleeve.glb",
@@ -735,7 +740,17 @@ void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader 
         mat.maps[MATERIAL_MAP_BRDF].texture.id = shadowBinding;
         mat.maps[MATERIAL_MAP_OCCLUSION].texture =
             m->surface == StaticModel::Surface::Alameda ? alamedaSky : detail;
-        const auto &mesh = m->model.meshes[i];
+        const bool dressed = size_t(i) < m->cloth.size();
+        if (dressed && shader.id == lit.id)
+        {
+            const auto &cloth = m->cloth[size_t(i)];
+            mat.maps[MATERIAL_MAP_METALNESS].texture = weaves[size_t(cloth.weave) % weaves.size()];
+            const float weave[4] = {m->spheres[size_t(i)].y < 0 ? -cloth.tiles : cloth.tiles, cloth.fibre, cloth.relief, clothOutline};
+            SetShaderValue(lit, loc.weave, weave, SHADER_UNIFORM_VEC4);
+        }
+        const auto &mesh = dressed && clothLevel >= 0 && m->cloth[size_t(i)].far[size_t(clothLevel)].vaoId
+                               ? m->cloth[size_t(i)].far[size_t(clothLevel)]
+                               : m->model.meshes[i];
         if (screen.id && mesh.colors && mesh.colors[1] == 0)
         {
             // Material is a shallow copy. Never leave a temporary render
@@ -809,7 +824,13 @@ bool Renderer::drawOutfit(const rig::Pose &pose, Build build, Shader shader, con
     }
     rlEnableShader(shader.id);
     rlSetUniformMatrices(GetShaderLocation(shader,"joints[0]"),transforms.data(),int(transforms.size()));
+    // As many triangles as can be seen. Shadows do with fewer.
+    const float seen = distance(pose[rig::Hips].centre, viewEye) / viewZoom;
+    clothLevel = (seen > 62 ? 1 : seen > 17 ? 0 : -1) + (shader.id == depth.id && seen > 9 ? 1 : 0);
+    clothLevel = std::min(clothLevel, 1);
+    clothOutline = std::clamp((seen - 10) / 26, 0.f, .9f);
     drawStatic(model,MatrixIdentity(),shader);
+    clothLevel = -1;
     return true;
 }
 
@@ -3704,6 +3725,7 @@ void Renderer::render(const Frame &f, Effects &effects)
     stageClock.begin();
     resize();
     viewEye = vv(f.camera.position);
+    viewZoom = 1 / std::tan(radians(f.camera.fovy) * .5f);
     pads.clear();
     ferry = Ferry::at(f.reducedMotion ? 0.f : f.time);
     if (f.map->arena != Arena::Landing)

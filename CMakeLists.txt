@@ -187,6 +187,8 @@ if(LB_CLIENT)
             FILES_MATCHING PATTERN "*.jpg" PATTERN "*.png" PATTERN "*.env" PATTERN "*.bin" PATTERN "*.json")
     # The clothes' skeletons and the clips that move them (tools/rig_outfits.py).
     install(DIRECTORY art/outfits art/anim art/fp art/tp DESTINATION art FILES_MATCHING PATTERN "*.json" PATTERN "*.bin")
+    # Their cloth (tools/personajes), and the credit the captured motion asks for.
+    install(DIRECTORY art/outfits art/tp DESTINATION art FILES_MATCHING PATTERN "*.wear" PATTERN "*.png" PATTERN "LICENCIA.txt")
     install(DIRECTORY art/sounds DESTINATION art FILES_MATCHING PATTERN "*.wav")
     install(DIRECTORY art/orbit DESTINATION art FILES_MATCHING PATTERN "*.jpg" PATTERN "CREDITOS.txt")
     install(FILES ${raylib_SOURCE_DIR}/LICENSE DESTINATION licenses RENAME raylib.txt)

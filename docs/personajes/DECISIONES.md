@@ -25,3 +25,6 @@
 | 21 | Los pies se fijan al suelo por la puntera; la prueba `body-motion` mide patinaje, saltos de los huesos y desvío del cañón en 13 movimientos y 3 clases | Lo que una captura suelta no enseña |
 | 22 | El equipo que gana baila en la pantalla final, si está quieto | Encargo: celebración de final de partida; en Atraco los caídos se convierten en figuras, así que no hay animación de muerte |
 | 23 | Las capturas de personajes se hacen en un plató vacío (`--viewer --stage`); Haneul queda para comprobar la luz | Petición del 23-12-2026: el mapa tapaba al piloto |
+| 24 | Los GLB de los trajes no se tocan: la oclusión, el desgaste y los niveles de detalle van en un fichero aparte (`art/outfits/*.wear`) que usa sus mismos vértices | Mantener los personajes; el resultado se rehace con `tools/personajes/trajes.py` |
+| 25 | Seis tejidos propios que se repiten (punto, sarga, ripstop, cordura, cuero, pintura) sobre las texturas de cada prenda | De cerca, las de 512 y 1024 se quedaban lisas; no hace falta rehacerlas ni gastar memoria en 2K por prenda |
+| 26 | El color de equipo es tinte y no luz; el contorno del color del equipo solo aparece de lejos | De cerca parecía neón mojado; a 30 m sigue haciendo falta para leer al enemigo |
