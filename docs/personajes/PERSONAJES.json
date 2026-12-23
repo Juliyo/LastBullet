@@ -1,0 +1,223 @@
+{
+ "brazos_fp": {
+  "vista": "primera persona",
+  "estado": "pendiente",
+  "inicial": {
+   "malla": 4,
+   "texturas": 3,
+   "materiales": 4,
+   "deformacion": 2,
+   "animaciones": 1,
+   "transiciones": 2,
+   "legibilidad": 3,
+   "luz": 5
+  },
+  "triangulos_inicial": 10572,
+  "texturas_inicial": "1024",
+  "nota_inicial": "siete poses rígidas del mismo guante; sin dedos ni antebrazo articulados; en reposo casi no se ven"
+ },
+ "carabina": {
+  "vista": "primera persona",
+  "estado": "pendiente",
+  "inicial": {
+   "malla": 6,
+   "texturas": 5,
+   "materiales": 5,
+   "deformacion": 5,
+   "animaciones": 3,
+   "transiciones": 4,
+   "legibilidad": 5,
+   "luz": 5
+  },
+  "triangulos_inicial": 19733,
+  "texturas_inicial": "512-1024",
+  "nota_inicial": "el cargador nunca se ve salir; gatillo y cerrojo quietos"
+ },
+ "subfusil": {
+  "vista": "primera persona",
+  "estado": "pendiente",
+  "inicial": {
+   "malla": 6,
+   "texturas": 5,
+   "materiales": 5,
+   "deformacion": 5,
+   "animaciones": 3,
+   "transiciones": 4,
+   "legibilidad": 5,
+   "luz": 5
+  },
+  "triangulos_inicial": 27427,
+  "texturas_inicial": "512-1024",
+  "nota_inicial": "igual que la carabina"
+ },
+ "fusil": {
+  "vista": "primera persona",
+  "estado": "pendiente",
+  "inicial": {
+   "malla": 6,
+   "texturas": 5,
+   "materiales": 5,
+   "deformacion": 5,
+   "animaciones": 3,
+   "transiciones": 4,
+   "legibilidad": 5,
+   "luz": 5
+  },
+  "triangulos_inicial": 31156,
+  "texturas_inicial": "256-1024",
+  "nota_inicial": "solo en los modos clásicos"
+ },
+ "francotirador": {
+  "vista": "primera persona",
+  "estado": "pendiente",
+  "inicial": {
+   "malla": 5,
+   "texturas": 5,
+   "materiales": 5,
+   "deformacion": 5,
+   "animaciones": 4,
+   "transiciones": 4,
+   "legibilidad": 6,
+   "luz": 5
+  },
+  "triangulos_inicial": 16176,
+  "texturas_inicial": "512-1024",
+  "nota_inicial": "el cerrojo se mueve, pero la mano lo atraviesa"
+ },
+ "escopeta": {
+  "vista": "primera persona",
+  "estado": "pendiente",
+  "inicial": {
+   "malla": 5,
+   "texturas": 5,
+   "materiales": 5,
+   "deformacion": 5,
+   "animaciones": 5,
+   "transiciones": 4,
+   "legibilidad": 5,
+   "luz": 5
+  },
+  "triangulos_inicial": 7629,
+  "texturas_inicial": "256-1024",
+  "nota_inicial": "malla ligera; la palanca y el cartucho sí actúan"
+ },
+ "ametralladora": {
+  "vista": "primera persona",
+  "estado": "pendiente",
+  "inicial": {
+   "malla": 6,
+   "texturas": 5,
+   "materiales": 5,
+   "deformacion": 5,
+   "animaciones": 3,
+   "transiciones": 4,
+   "legibilidad": 5,
+   "luz": 5
+  },
+  "triangulos_inicial": 35517,
+  "texturas_inicial": "512-1024",
+  "nota_inicial": "la caja de munición no se cambia"
+ },
+ "pistola": {
+  "vista": "primera persona",
+  "estado": "pendiente",
+  "inicial": {
+   "malla": 5,
+   "texturas": 5,
+   "materiales": 5,
+   "deformacion": 5,
+   "animaciones": 3,
+   "transiciones": 4,
+   "legibilidad": 5,
+   "luz": 5
+  },
+  "triangulos_inicial": 11454,
+  "texturas_inicial": "512-1024",
+  "nota_inicial": "solo en los modos clásicos"
+ },
+ "lanzacohetes": {
+  "vista": "primera persona",
+  "estado": "pendiente",
+  "inicial": {
+   "malla": 2,
+   "texturas": 1,
+   "materiales": 2,
+   "deformacion": 5,
+   "animaciones": 3,
+   "transiciones": 4,
+   "legibilidad": 5,
+   "luz": 5
+  },
+  "triangulos_inicial": 4188,
+  "texturas_inicial": "ninguna",
+  "nota_inicial": "un tubo casi liso, sin texturas"
+ },
+ "rayo_curativo": {
+  "vista": "primera persona",
+  "estado": "pendiente",
+  "inicial": {
+   "malla": 4,
+   "texturas": 4,
+   "materiales": 4,
+   "deformacion": 5,
+   "animaciones": 2,
+   "transiciones": 4,
+   "legibilidad": 5,
+   "luz": 5
+  },
+  "triangulos_inicial": 6321,
+  "texturas_inicial": "512",
+  "nota_inicial": "sin animación propia"
+ },
+ "ligera": {
+  "vista": "tercera persona",
+  "estado": "pendiente",
+  "inicial": {
+   "malla": 6,
+   "texturas": 5,
+   "materiales": 5,
+   "deformacion": 5,
+   "animaciones": 4,
+   "transiciones": 5,
+   "legibilidad": 5,
+   "luz": 5
+  },
+  "triangulos_inicial": 48733,
+  "texturas_inicial": "256-1024",
+  "nota_inicial": "un solo nivel de detalle; la mano izquierda no agarra el arma"
+ },
+ "media": {
+  "vista": "tercera persona",
+  "estado": "pendiente",
+  "inicial": {
+   "malla": 6,
+   "texturas": 5,
+   "materiales": 5,
+   "deformacion": 5,
+   "animaciones": 4,
+   "transiciones": 5,
+   "legibilidad": 4,
+   "luz": 5
+  },
+  "triangulos_inicial": 85545,
+  "texturas_inicial": "256-1024",
+  "nota_inicial": "la malla más pesada, sin niveles de detalle"
+ },
+ "pesada": {
+  "vista": "tercera persona",
+  "estado": "pendiente",
+  "inicial": {
+   "malla": 5,
+   "texturas": 5,
+   "materiales": 4,
+   "deformacion": 5,
+   "animaciones": 4,
+   "transiciones": 5,
+   "legibilidad": 5,
+   "luz": 5
+  },
+  "triangulos_inicial": 51062,
+  "texturas_inicial": "256-1024",
+  "nota_inicial": "casco muy grande y liso; el traje se ve de plástico"
+ }
+}
