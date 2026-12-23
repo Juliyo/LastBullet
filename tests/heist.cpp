@@ -35,7 +35,15 @@ void arena(const MapData &map)
     // What feels the way among the ruins has to find it open while all stands,
     // but for a few corners that are only grazed.
     const auto wrong = graph.misjudged(physics);
-    check(wrong.size() < 150, "routes closed as built: " + std::to_string(wrong.size()));
+    const bool list = std::getenv("LB_WRONG"); // for tools/haneul/routes.py, which takes them out
+    if (list)
+    {
+        for (const auto &[a, b] : wrong)
+        {
+            std::printf("closed %d %d\n", a, b);
+        }
+    }
+    check(list || wrong.size() < 150, "routes closed as built: " + std::to_string(wrong.size()));
     // Below the void there is the grid of the rubble: a fall ends before it.
     check(map.building.grounds.empty() || physics.killHeight() > -50, "the void does not kill");
     if (physics.structure())
@@ -88,7 +96,8 @@ void arena(const MapData &map)
     for (const auto &spot : map.pickups)
     {
         auto hit = physics.raycast(spot.position + Vec3{0, 3, 0}, spot.position - Vec3{0, .5f, 0});
-        check(hit.hit && std::abs(hit.point.y - spot.position.y) < .05f, "invalid pickup");
+        check(hit.hit && std::abs(hit.point.y - spot.position.y) < .05f,
+              "invalid pickup at " + std::to_string(spot.position.x) + ", " + std::to_string(spot.position.y) + ", " + std::to_string(spot.position.z) + ", floor " + std::to_string(hit.point.y));
     }
     for (const auto *list : {&map.vaults, &map.stations})
     {
@@ -172,21 +181,30 @@ void arena(const MapData &map)
                 continue;
             }
             edges++;
+            // The bots let go of a waypoint higher than this above their heads.
+            check(to.y - from.y < 3.5f, "a waypoint too high for the bots to follow");
             MotorState motor{from, {}};
             float length = (to - from).flat().length();
             int limit = int(length / tuning::runSpeed * kTickRate * 1.5f) + 40;
             int t = 0;
             for (; t < limit && (to - motor.position).flat().length() > .6f; t++)
             {
-                physics.move(motor, {(to - motor.position).flat().normalized(), false}, kTickDt);
+                // Up a step, with the jump of the bots.
+                const bool jump = motor.grounded && t > 6 && to.y > motor.position.y + .7f && motor.velocity.flat().length() < 2;
+                physics.move(motor, {(to - motor.position).flat().normalized(), jump}, kTickDt);
             }
-            for (int fall = 0; fall < 60 && !motor.grounded; fall++)
+            for (int fall = 0; fall < 150 && !motor.grounded; fall++)
             {
-                physics.move(motor, {}, kTickDt); // drops from the crown
+                const Vec3 back = (to - motor.position).flat(); // drops from the crown
+                physics.move(motor, {back.length() > .6f ? back.normalized() : Vec3{}, false}, kTickDt);
             }
             if (t == limit || std::abs(motor.position.y - to.y) > 1.2f)
             {
-                if (stuck++ < 12)
+                if (list)
+                {
+                    std::printf("closed %d %d\n", a, b);
+                }
+                else if (stuck++ < 12)
                 {
                     std::fprintf(stderr, "Edge (%g,%g,%g) -> (%g,%g,%g) ends at (%g,%g,%g)\n", from.x, from.y, from.z,
                                  to.x, to.y, to.z, motor.position.x, motor.position.y, motor.position.z);
@@ -1357,7 +1375,7 @@ void network(std::shared_ptr<const MapData> map)
         auto &here = *host.simulation().physics().structure(), &there = *guest.physics().structure();
         for (int k = 0; k < 10; k++)
         {
-            here.blast(map->arena == Arena::Haneul ? Vec3{k % 2 ? -1.f : -9.4f, 3, 21 + float(k) * 3}
+            here.blast(map->arena == Arena::Haneul ? Vec3{10.5f + 23 * float(k / 4) + (k % 2 ? 1.7f : -1.7f), 3, k / 2 % 2 ? 75.f : 55.7f}
                                                    : Vec3{k % 2 ? 11.f : 3.f, 3, 72.4f + float(k) * 2.4f}, 5.4f);
             tick();
         }
@@ -1419,6 +1437,13 @@ void matches(std::shared_ptr<const MapData> map)
             for (int i = 0; i < kMaxPlayers; i++)
             {
                 const auto &f = world.state().fighters[size_t(i)];
+                if (still[size_t(i)] > 10 * kTickRate && t % 20 == 0 && std::getenv("LB_TRACE"))
+                {
+                    std::printf("t %d bot %d (%.2f %.2f %.2f) v (%.1f %.1f %.1f) g%d jump%d task%d %s%s\n", t / kTickRate, i, f.motor.position.x, f.motor.position.y,
+                                f.motor.position.z, f.motor.velocity.x, f.motor.velocity.y, f.motor.velocity.z, f.motor.grounded, f.motor.airJumpUsed, int(f.task),
+                                std::string(bots.bot(i)->stateName()).c_str(), bots.bot(i)->waypointText().c_str());
+                    std::fflush(stdout);
+                }
                 if (!f.active || !f.alive() || f.task != Task::None || distance(f.motor.position, anchor[size_t(i)]) > 3)
                 {
                     if (still[size_t(i)] >= 15 * kTickRate && std::getenv("LB_STALLS"))

@@ -9,7 +9,7 @@ namespace lb::ai
 namespace
 {
 constexpr float kSpan = 9;     // how long a new link may be
-constexpr float kLeap = 2.1f;  // what a jump climbs, with some to spare
+constexpr float kLeap = 2.35f;  // what a jump climbs, with some to spare
 constexpr float kFall = 26;    // how far down it is worth jumping
 constexpr int kProbes = 4;     // links looked at in each tick
 constexpr float kSoon = .5f, kLater = 3; // seconds after a change
@@ -286,6 +286,23 @@ void NavGraph::restore()
 
 // Walks from one point to the other in small steps, feeling for the floor and
 // for room to stand. What each way costs, or below 0 when there is none.
+namespace
+{
+// The floor under a point. A ray may slip through the joint between two pieces
+// of a slab: when it falls, another one a hand away has to agree.
+RayHit floorUnder(const PhysicsWorld &physics, Vec3 at, float up, float down)
+{
+    const RayHit hit = physics.raycast(at + Vec3{0, up, 0}, at - Vec3{0, down, 0});
+    if (hit.hit && hit.point.y > at.y - .6f)
+    {
+        return hit;
+    }
+    const Vec3 aside = at + Vec3{.19f, 0, .13f};
+    const RayHit other = physics.raycast(aside + Vec3{0, up, 0}, aside - Vec3{0, down, 0});
+    return other.hit && (!hit.hit || other.point.y > hit.point.y) ? other : hit;
+}
+} // namespace
+
 void NavGraph::probe(const PhysicsWorld &physics, Vec3 p, Vec3 q, float &forth, float &back, float fall)
 {
     forth = back = -1;
@@ -294,12 +311,35 @@ void NavGraph::probe(const PhysicsWorld &physics, Vec3 p, Vec3 q, float &forth, 
     const int steps = std::max(1, int(std::ceil(flat / .55f)));
     float tollForth = 0, tollBack = 0, y = p.y, length = 0;
     bool up = true, down = true;
+    int crack = 0; // steps left over one
     Vec3 at = p;
     for (int i = 1; i <= steps; i++)
     {
         const float t = float(i) / float(steps);
         Vec3 next{p.x + way.x * t, y, p.z + way.z * t};
-        const RayHit floor = physics.raycast(next + Vec3{0, 2.35f, 0}, next - Vec3{0, fall, 0});
+        RayHit floor = floorUnder(physics, next, 2.35f, fall);
+        if (!floor.hit || floor.point.y < y - 1.f)
+        {
+            // A crack between two roofs, no wider than a stride?
+            for (int k = i + 1; k <= std::min(i + 2, steps) && crack == 0; k++)
+            {
+                const float s = float(k) / float(steps);
+                const RayHit beyond = physics.raycast(Vec3{p.x + way.x * s, y + 2.35f, p.z + way.z * s}, Vec3{p.x + way.x * s, y - .7f, p.z + way.z * s});
+                crack = beyond.hit ? k - i : 0;
+            }
+            if (crack > 0)
+            {
+                crack--;
+                floor.hit = true;
+                floor.point.y = y;
+                tollForth += 1;
+                tollBack += 1;
+            }
+        }
+        else
+        {
+            crack = 0;
+        }
         if (!floor.hit)
         {
             return;
@@ -462,7 +502,7 @@ void NavGraph::follow(const PhysicsWorld &physics)
                 // The floor may be somewhat lower now, or higher with the rubble.
                 Node &node = nodes[size_t(n)];
                 const Vec3 home = r.home[size_t(n)];
-                const RayHit floor = physics.raycast(home + Vec3{0, 3, 0}, home - Vec3{0, 1.6f, 0});
+                const RayHit floor = floorUnder(physics, home, 3, 1.6f);
                 const bool was = node.standing;
                 node.standing = floor.hit && floor.normal.y > .5f;
                 const float y = node.standing ? floor.point.y : home.y;

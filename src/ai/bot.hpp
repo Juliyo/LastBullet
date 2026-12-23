@@ -175,8 +175,8 @@ class Bot
     Vec3 escapeDir; // escape manoeuvre out of nooks
     float escapeTime = 0;
     // Watchdog against getting stuck anywhere.
-    Vec3 stuckAnchor;
-    float stuckClock = 0, lastUnstick = -100, detourTime = 0;
+    Vec3 stuckAnchor, swayAnchor;
+    float stuckClock = 0, swayClock = 0, lastUnstick = -100, detourTime = 0;
     int unstickTries = 0;
     void beginEscape(Vec3 at, float seconds);
     int strafeSign = 1;

@@ -49,8 +49,12 @@ bool canVault(const PhysicsWorld &physics, Vec3 from, Vec3 target)
     step = step * (std::min(d, 2.4f) / d);
     // Rubble lies lower than the rails of the other arenas.
     Vec3 knee = from + Vec3{0, physics.structure() ? .72f : 1.f, 0};
-    Vec3 high = from + Vec3{0, 2.3f, 0};
-    return !physics.lineOfSight(knee, knee + step) && physics.capsuleClear(from, high) &&
+    Vec3 high = from + Vec3{0, physics.structure() ? 2.5f : 2.3f, 0};
+    // A fallen post is too low for the knee and too high for a step.
+    const Vec3 shin = from + Vec3{0, .2f, 0};
+    const bool blocked = !physics.lineOfSight(knee, knee + step) ||
+                         (physics.structure() && !physics.capsuleClear(shin, shin + step));
+    return blocked && physics.capsuleClear(from, high) &&
            physics.capsuleClear(high, high + step) &&
            (physics.raycast(knee + step, knee + step - Vec3{0, 2, 0}).hit ||
             (physics.structure() && target.y < from.y - 3)); // over the parapet, and down
@@ -121,7 +125,9 @@ bool walkable(const PhysicsWorld &physics, Vec3 a, Vec3 b)
             }
         }
     }
-    return true;
+    // A post is thin enough to stand between those rays.
+    const Vec3 lift{0, .65f, 0};
+    return !physics.structure() || physics.capsuleClear(a + lift, b + lift);
 }
 } // namespace
 
