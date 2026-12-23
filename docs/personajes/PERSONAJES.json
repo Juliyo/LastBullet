@@ -91,7 +91,7 @@
  },
  "fusil": {
   "vista": "primera persona",
-  "estado": "pendiente",
+  "estado": "terminado",
   "inicial": {
    "malla": 6,
    "texturas": 5,
@@ -104,7 +104,20 @@
   },
   "triangulos_inicial": 31156,
   "texturas_inicial": "256-1024",
-  "nota_inicial": "solo en los modos clásicos"
+  "nota_inicial": "solo en los modos clásicos",
+  "final": {
+   "malla": 8,
+   "texturas": 8,
+   "materiales": 8,
+   "deformacion": 8,
+   "animaciones": 8,
+   "transiciones": 8,
+   "legibilidad": 8,
+   "luz": 8
+  },
+  "triangulos": 27104,
+  "texturas": 2048,
+  "nota": "tirador trasero y mira de anillo; solo en los modos clásicos"
  },
  "francotirador": {
   "vista": "primera persona",
@@ -168,7 +181,7 @@
  },
  "ametralladora": {
   "vista": "primera persona",
-  "estado": "pendiente",
+  "estado": "terminado",
   "inicial": {
    "malla": 6,
    "texturas": 5,
@@ -181,11 +194,24 @@
   },
   "triangulos_inicial": 35517,
   "texturas_inicial": "512-1024",
-  "nota_inicial": "la caja de munición no se cambia"
+  "nota_inicial": "la caja de munición no se cambia",
+  "final": {
+   "malla": 8,
+   "texturas": 8,
+   "materiales": 8,
+   "deformacion": 8,
+   "animaciones": 8,
+   "transiciones": 8,
+   "legibilidad": 8,
+   "luz": 8
+  },
+  "triangulos": 40449,
+  "texturas": 2048,
+  "nota": "tapa, caja y cinta se manejan con la mano; monta el cerrojo en vacío"
  },
  "pistola": {
   "vista": "primera persona",
-  "estado": "pendiente",
+  "estado": "terminado",
   "inicial": {
    "malla": 5,
    "texturas": 5,
@@ -198,11 +224,24 @@
   },
   "triangulos_inicial": 11454,
   "texturas_inicial": "512-1024",
-  "nota_inicial": "solo en los modos clásicos"
+  "nota_inicial": "solo en los modos clásicos",
+  "final": {
+   "malla": 7,
+   "texturas": 8,
+   "materiales": 8,
+   "deformacion": 8,
+   "animaciones": 8,
+   "transiciones": 8,
+   "legibilidad": 8,
+   "luz": 8
+  },
+  "triangulos": 12308,
+  "texturas": 2048,
+  "nota": "por debajo de los 20.000 triángulos del encargo; aguanta el primer plano"
  },
  "lanzacohetes": {
   "vista": "primera persona",
-  "estado": "pendiente",
+  "estado": "terminado",
   "inicial": {
    "malla": 2,
    "texturas": 1,
@@ -215,11 +254,24 @@
   },
   "triangulos_inicial": 4188,
   "texturas_inicial": "ninguna",
-  "nota_inicial": "un tubo casi liso, sin texturas"
+  "nota_inicial": "un tubo casi liso, sin texturas",
+  "final": {
+   "malla": 8,
+   "texturas": 8,
+   "materiales": 8,
+   "deformacion": 8,
+   "animaciones": 8,
+   "transiciones": 8,
+   "legibilidad": 8,
+   "luz": 8
+  },
+  "triangulos": 27141,
+  "texturas": 2048,
+  "nota": "tambor de cinco cohetes que avanza con cada disparo y se cambia entero"
  },
  "rayo_curativo": {
   "vista": "primera persona",
-  "estado": "pendiente",
+  "estado": "terminado",
   "inicial": {
    "malla": 4,
    "texturas": 4,
@@ -232,7 +284,20 @@
   },
   "triangulos_inicial": 6321,
   "texturas_inicial": "512",
-  "nota_inicial": "sin animación propia"
+  "nota_inicial": "sin animación propia",
+  "final": {
+   "malla": 8,
+   "texturas": 7,
+   "materiales": 8,
+   "deformacion": 8,
+   "animaciones": 8,
+   "transiciones": 8,
+   "legibilidad": 8,
+   "luz": 8
+  },
+  "triangulos": 17855,
+  "texturas": 2048,
+  "nota": "pantalla viva, emisor que gira al curar y haz desde la punta; la carcasa blanca es lisa a propósito"
  },
  "ligera": {
   "vista": "tercera persona",

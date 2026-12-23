@@ -22,6 +22,7 @@ from mathutils.bvhtree import BVHTree
 
 import kit
 import mano
+import sonidos
 from sdf import frame
 
 HAND = 1.12          # how big the hands are drawn, as the weapon's own scale is
@@ -163,7 +164,7 @@ for k, g in gestos.GRIPS.items():
     print('GRIP', k)
     grips[k], *posed[k] = solve(g)
 out = os.path.join(ROOT, 'art', 'fp', name+'.json')
-json.dump(dict(hand=HAND, grips=grips, clips=gestos.CLIPS, **getattr(gestos, 'EXTRA', {})), open(out, 'w', newline='\n'), separators=(',', ':'))
+json.dump(sonidos.add(name, dict(hand=HAND, grips=grips, clips=gestos.CLIPS, **getattr(gestos, 'EXTRA', {}))), open(out, 'w', newline='\n'), separators=(',', ':'))
 print('WROTE', out, os.path.getsize(out))
 
 if '--foto' in args:

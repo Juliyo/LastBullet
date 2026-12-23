@@ -1450,10 +1450,6 @@ void Renderer::drawGadgets(const Frame &f, Shader shader)
 void Renderer::placeAuras(const Frame &f)
 {
     auras.clear();
-    if (!heistArena(f.map->arena))
-    {
-        return;
-    }
     for (int i = 0; f.map->arena == Arena::Distrito && i < 6; i++)
     {
         float a = float(i) * kPi / 3, t = f.reducedMotion ? 0.f : f.time;
@@ -1485,6 +1481,10 @@ void Renderer::placeAuras(const Frame &f)
             const auto &o = f.state->fighters[size_t(p.beam)];
             Vec3 ahead = forwardFrom(p.yaw, p.pitch), side = rightFrom(p.yaw);
             Vec3 from = p.eye() + ahead * .9f + side * .3f - Vec3{0, i == f.local ? .28f : 1.f, 0};
+            if (i == f.local && f.viewModel && gunMuzzle)
+            {
+                from = vv(f.camera.position) + *gunMuzzle; // the tip of the tool in hand
+            }
             auras.push_back({Aura::Beam, from, o.chest(), .5f, 1, {110, 255, 170, 255}});
         }
     }

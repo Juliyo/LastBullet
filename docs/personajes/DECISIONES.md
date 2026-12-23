@@ -33,3 +33,8 @@
 | 29 | Francotirador con cerrojo manual y escopeta de palanca: la mano derecha trabaja el arma tras cada disparo, al compás del sonido que ya existía | Los tiempos de disparo no cambian; antes el arma se quedaba quieta mientras sonaba el mecanismo |
 | 30 | Al apuntar, el gesto del cerrojo o la palanca se reduce al 12 % y la escopeta se sujeta 15 cm más lejos | La mira no se mueve de donde va el disparo y el antebrazo no la tapa |
 | 31 | `LastBulletFirstPersonTests` comprueba que ninguna manga enseñe su final al inspeccionar o recargar | Se vio en una captura del francotirador; así no vuelve con otra arma |
+| 32 | El lanzacohetes de primera persona tiene medida propia y un tambor de cinco cámaras que gira 72° por disparo | El modelo anterior era un tubo liso de 4.188 triángulos; los cinco cohetes de la regla se ven y se cuentan |
+| 33 | La mira de la ametralladora va sobre la tapa, y la pistola se sujeta más lejos que en su tabla (`further`, `aimAhead`) | Tan cerca de la cámara, el alza de una y la corredera de la otra tapaban el centro; las tablas de encuadre no se tocan |
+| 34 | El rayo curativo pasa por el mismo sistema que las armas, con pantalla viva y emisor que gira | Era la única herramienta sin manos propias; el haz nace ahora de su punta |
+| 35 | Los sonidos de la recarga propia son piezas sueltas que saltan cuando la mano llega a cada una (`tools/armas/sonidos.py` saca los momentos del movimiento) | El sonido único de cada arma no cuadraba con los gestos nuevos. Los demás jugadores siguen oyendo el de siempre |
+| 36 | El visor (`--viewer`) enseña también la pistola, el fusil y el rayo con un compañero al que curar | Son de los modos clásicos o necesitan a alguien delante |

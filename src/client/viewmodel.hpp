@@ -64,11 +64,17 @@ struct Hold
     float arrive = 0, leave = 0;
     std::string grip;
 };
+// What a piece of the weapon says as it is worked; Cue::FoleyOut and on, in order.
+enum class Foley : uint8_t
+{
+    Out, In, Click, Back, Home, Shell, Cover, Belt, Spin, Count
+};
 struct GunClip
 {
     Track<6> gun;                     // left, up, ahead; pitch up, yaw left, roll to the left (degrees)
     std::map<int, Track<7>> parts;    // the same for a piece, in the weapon, and whether it is there
     std::array<std::vector<Hold>, 2> hands;
+    std::vector<std::pair<float, Foley>> sounds; // of a reload, in order
 };
 struct GunMoves
 {
@@ -84,6 +90,13 @@ struct GunMoves
     float aimAhead = 0;       // held further from the eye when aiming
     std::optional<Vec3> size; // scale and optical centre (left, up) when its model is not the one others see
     WeaponFit fitted(WeaponFit fit) const;
+    Vec3 vent;                // a point of the axis its emitter turns about
+    struct Panel
+    {
+        Vec3 at;              // its middle
+        float width = 0, height = 0, lean = 0; // back, in degrees
+    };
+    std::optional<Panel> screen; // a live one
 };
 std::optional<GunMoves> loadMoves(const std::filesystem::path &file);
 // Hands that hold nothing of a weapon: art/fp/Hands.json.
@@ -103,6 +116,7 @@ struct ViewInput
     Vec3 velocity;          // left, up, ahead, in units a second
     float yaw = 0, pitch = 0; // of the look, radians
     float gear = 0, work = 0, dash = 0; // 0 to 1: something else in hand
+    float spin = 0, pull = 0; // of an emitter, in radians; and how far its trigger is held
     bool calm = false;      // reduced motion
     bool still = false;     // a scripted capture: every spring at rest
 };
@@ -137,6 +151,7 @@ class ViewModel
     }
     void reset();
     ViewPose update(const ViewInput &in, const GunMoves &moves);
+    std::vector<Foley> heard; // since whoever plays them last emptied it
 
   private:
     Spring3 place, turn;       // what follows the look and the feet
@@ -149,6 +164,7 @@ class ViewModel
     float lastYaw = 0, lastPitch = 0;
     Vec3 lastVelocity;
     bool started = false, flying = false, wasReloading = false;
+    float heardTo = -1;        // how far of the reload has sounded
     float dropped = 0, lastSwitch = 0;
     uint32_t dice = 1;
     Weapon shown = Weapon::Pistol;

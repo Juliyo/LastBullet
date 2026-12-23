@@ -162,6 +162,37 @@ void weapon(int index)
         in.velocity = {};
     }
 
+    // Every piece of a reload is heard once and in order, though the server
+    // sets the reload back a little half way.
+    for (const bool dry : {false, true})
+    {
+        const auto clip = moves->clips.find(dry ? "empty" : "reload");
+        if (clip == moves->clips.end())
+        {
+            continue;
+        }
+        ViewModel v;
+        in.empty = dry;
+        settled(v);
+        in.reloading = true;
+        std::vector<Foley> heard;
+        for (int i = 0; i <= 200; i++)
+        {
+            in.progress = float(i > 100 && i < 110 ? i - 6 : i) / 200;
+            v.update(in, *moves);
+            heard.insert(heard.end(), v.heard.begin(), v.heard.end());
+            v.heard.clear();
+        }
+        std::vector<Foley> wanted;
+        for (const auto &[at, what] : clip->second.sounds)
+        {
+            wanted.push_back(what);
+        }
+        check(!wanted.empty() && heard == wanted, "la recarga no suena pieza a pieza", name, float(heard.size()));
+        in.reloading = in.empty = false;
+        in.progress = 0;
+    }
+
     // Any frame rate gives the same recoil.
     {
         float peak[2];

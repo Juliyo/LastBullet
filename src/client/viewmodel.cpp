@@ -151,6 +151,15 @@ std::optional<GunMoves> loadMoves(const std::filesystem::path &file)
         out.cycleTime = j.value("cycleTime", out.cycleTime);
         out.holdsOpen = j.value("holdsOpen", out.holdsOpen);
         out.aimAhead = j.value("aimAhead", out.aimAhead);
+        if (j.contains("vent"))
+        {
+            out.vent = vec3(j["vent"]);
+        }
+        if (j.contains("screen"))
+        {
+            const auto &s = j["screen"];
+            out.screen = GunMoves::Panel{vec3(s.at("at")), s.at("size").at(0).get<float>(), s.at("size").at(1).get<float>(), s.at("lean").get<float>()};
+        }
         if (j.contains("further"))
         {
             out.further = vec3(j["further"]);
@@ -214,6 +223,16 @@ std::optional<GunMoves> loadMoves(const std::filesystem::path &file)
                         return {};
                     }
                     clip.hands[size_t(h)].push_back(std::move(hold));
+                }
+            }
+            for (const auto &k : c.value("sounds", nlohmann::json::array()))
+            {
+                static constexpr const char *names[] = {"out", "in", "click", "back", "home", "shell", "cover", "belt", "spin"};
+                static_assert(std::size(names) == size_t(Foley::Count));
+                const auto found = std::find(std::begin(names), std::end(names), k.at(1).get<std::string>());
+                if (found != std::end(names))
+                {
+                    clip.sounds.emplace_back(k.at(0).get<float>(), Foley(found - std::begin(names)));
                 }
             }
             out.clips[name] = std::move(clip);
@@ -414,6 +433,7 @@ ViewPose ViewModel::update(const ViewInput &in, const GunMoves &moves)
     if (in.reloading && !wasReloading)
     {
         dropped = in.empty ? 1.f : 0.f; // how it began decides how it goes
+        heardTo = -1;
     }
     else if (!in.reloading)
     {
@@ -488,6 +508,18 @@ ViewPose ViewModel::update(const ViewInput &in, const GunMoves &moves)
         clip = dropped > .5f ? find("empty") : nullptr;
         clip = clip ? clip : find("reload");
         t = in.progress;
+        // Forward only: a correction from the server does not repeat any.
+        if (clip && !in.still)
+        {
+            for (const auto &[at, what] : clip->sounds)
+            {
+                if (at > heardTo && at <= t)
+                {
+                    heard.push_back(what);
+                }
+            }
+        }
+        heardTo = std::max(heardTo, t);
     }
     else if (drawn < .7f && !in.still)
     {
@@ -566,7 +598,9 @@ ViewPose ViewModel::update(const ViewInput &in, const GunMoves &moves)
     const bool open = moves.holdsOpen && dropped > .5f && (!in.reloading || !clip || !clip->parts.contains(int(GunPart::Bolt)));
     piece(GunPart::Bolt).origin = moves.cycle * std::max(cycled, open ? 1.f : 0.f);
     piece(GunPart::Slide).origin = piece(GunPart::Bolt).origin;
-    const float squeeze = std::clamp(1 - (since - .05f) / .10f, 0.f, 1.f);
+    const float squeeze = std::max(in.pull, std::clamp(1 - (since - .05f) / .10f, 0.f, 1.f));
+    const Mat3 round = Mat3::rotationZ(in.spin);
+    piece(GunPart::Vent) = {round, moves.vent - round * moves.vent};
     piece(GunPart::Trigger) = {Mat3::rotationX(radians(14) * squeeze), Vec3{0, 0, -.0035f} * squeeze};
     if (clip)
     {

@@ -13,8 +13,8 @@ namespace
 {
 constexpr int kOwnShadowUnit = 30; // clear of DayScene's
 constexpr const char *kArms[] = {"art/fp/ArmsLight.glb", "art/fp/ArmsMedium.glb", "art/fp/ArmsHeavy.glb"};
-constexpr const char *kFiles[] = {"Pistol", "Rifle", "Sniper", "Rocket", "Shotgun", "Machine", "Smg", "Carbine"};
-static_assert(std::size(kFiles) == kWeaponCount);
+constexpr const char *kFiles[] = {"Pistol", "Rifle", "Sniper", "Rocket", "Shotgun", "Machine", "Smg", "Carbine", "Healer"};
+static_assert(std::size(kFiles) == std::size(guns));
 
 Vector3 rv(Vec3 v)
 {
@@ -37,13 +37,13 @@ Mat3 facing(Vec3 back, Vec3 fingers)
 }
 } // namespace
 
-const GunMoves *Renderer::movesOf(Weapon weapon)
+const GunMoves *Renderer::movesOf(int held)
 {
-    auto &slot = gunMoves[size_t(weapon)];
+    auto &slot = gunMoves[size_t(held)];
     if (!slot)
     {
         slot = std::make_unique<std::optional<GunMoves>>(
-            loadMoves(root.parent_path() / "art" / "fp" / (std::string(kFiles[size_t(weapon)]) + ".json")));
+            loadMoves(root.parent_path() / "art" / "fp" / (std::string(kFiles[size_t(held)]) + ".json")));
     }
     return slot->has_value() ? &**slot : nullptr;
 }
@@ -233,8 +233,9 @@ bool Renderer::drawFirstPerson(const Frame &f, const WeaponFit &fit, bool healer
     const auto &a = me.arsenal;
     // The last weapon goes down before the next one comes up.
     constexpr float kPutAway = .09f;
-    Weapon weapon = a.current;
-    if (!inHands || f.instantExposure || healer || weapon == *inHands || !movesOf(*inHands) || putAway + f.dt >= kPutAway)
+    const int wanted = healer ? int(kWeaponCount) : int(a.current);
+    int weapon = wanted;
+    if (!inHands || f.instantExposure || weapon == *inHands || !movesOf(*inHands) || putAway + f.dt >= kPutAway)
     {
         inHands = weapon;
         putAway = 0;
@@ -244,7 +245,8 @@ bool Renderer::drawFirstPerson(const Frame &f, const WeaponFit &fit, bool healer
         putAway += f.dt;
         weapon = *inHands;
     }
-    const GunMoves *moves = healer ? nullptr : movesOf(weapon);
+    const bool beaming = weapon == int(kWeaponCount);
+    const GunMoves *moves = movesOf(weapon);
     const StaticModel *gun = moves ? models->get(std::string("art/fp/") + kFiles[size_t(weapon)] + ".glb") : nullptr;
     const StaticModel *arms = models->get(kArms[size_t(me.build)]);
     if (!moves || !gun || !arms)
@@ -273,14 +275,19 @@ bool Renderer::drawFirstPerson(const Frame &f, const WeaponFit &fit, bool healer
     ViewInput in;
     in.dt = f.dt;
     in.time = f.time;
-    in.weapon = weapon;
+    in.weapon = beaming ? a.current : Weapon(weapon);
     in.leaving = putAway / kPutAway;
     in.build = me.build;
-    in.fit = weapon == a.current ? fit : weaponFit(weapon);
-    in.aim = f.aimBlend;
-    in.reloading = a.reloading > 0;
+    in.fit = weapon == wanted ? fit : weaponFit(in.weapon, beaming);
+    in.aim = beaming ? 0.f : f.aimBlend;
+    in.reloading = a.reloading > 0 && !beaming;
     in.progress = in.reloading ? std::clamp(1 - a.reloading / spec(a.current).reloadTime, 0.f, 1.f) : 0.f;
-    in.empty = a.clip[size_t(a.current)] == 0;
+    in.empty = !beaming && a.clip[size_t(a.current)] == 0;
+    // The emitter gathers speed as it heals, and runs down.
+    ease(beamRate, beaming && me.beam >= 0 ? 1.f : 0.f, 7);
+    beamTurn = std::fmod(beamTurn + f.dt * (f.reducedMotion ? 0.f : beaming ? .7f + 15.f * beamRate : 0.f), 2 * kPi);
+    in.spin = beamTurn;
+    in.pull = beaming ? beamRate : 0.f;
     in.switching = a.switching;
     in.sprinting = me.motor.sprinting;
     in.grounded = me.motor.grounded;
@@ -367,6 +374,25 @@ bool Renderer::drawFirstPerson(const Frame &f, const WeaponFit &fit, bool healer
             const Mat3 hold = camera * deviceTurn;
             drawStatic(models->get(device->path), matrix(fromColumns(hold.column(0) * size, hold.column(1) * size, hold.column(2) * size),
                        eye + camera * (deviceAt * k) - hold * (device->centre * size)), lit);
+        }
+        if (armed && moves->screen && f.terminal.id)
+        {
+            const auto &p = *moves->screen;
+            const Mat3 turned = camera * pose.gun.basis * Mat3::rotationX(radians(p.lean));
+            const Vec3 middle = eye + camera * (pose.gun.point(p.at * pose.scale) * k);
+            const Vec3 across = turned.column(0) * (p.width * .5f * pose.scale * k), up = turned.column(1) * (p.height * .5f * pose.scale * k);
+            rlSetTexture(f.terminal.id);
+            rlBegin(RL_QUADS);
+            rlColor4ub(255, 255, 255, 255);
+            for (const auto &[u, v] : {std::pair{0.f, 0.f}, {0.f, 1.f}, {1.f, 1.f}, {1.f, 0.f}})
+            {
+                const Vec3 corner = middle + across * (1 - 2 * u) + up * (2 * v - 1);
+                rlTexCoord2f(u, v);
+                rlVertex3f(corner.x, corner.y, corner.z);
+            }
+            rlEnd();
+            rlSetTexture(0);
+            rlDrawRenderBatchActive();
         }
         if (viewWork > .02f)
         {
