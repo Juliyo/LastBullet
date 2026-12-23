@@ -119,6 +119,7 @@ class Application
     Command sampleInput(bool active);
     void latchInput(bool active);
     void step(bool active, ai::Bot *pilot = nullptr);
+    Command stroll();
     void blendView(float alpha);
     const WorldState &drawn() const
     {

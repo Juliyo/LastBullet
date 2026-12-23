@@ -28,3 +28,5 @@
 | 24 | Los GLB de los trajes no se tocan: la oclusión, el desgaste y los niveles de detalle van en un fichero aparte (`art/outfits/*.wear`) que usa sus mismos vértices | Mantener los personajes; el resultado se rehace con `tools/personajes/trajes.py` |
 | 25 | Seis tejidos propios que se repiten (punto, sarga, ripstop, cordura, cuero, pintura) sobre las texturas de cada prenda | De cerca, las de 512 y 1024 se quedaban lisas; no hace falta rehacerlas ni gastar memoria en 2K por prenda |
 | 26 | El color de equipo es tinte y no luz; el contorno del color del equipo solo aparece de lejos | De cerca parecía neón mojado; a 30 m sigue haciendo falta para leer al enemigo |
+| 27 | La prueba con 100 ms y 2 % de pérdida se hace con un relé propio, `tools/red_lenta.py` | No toca la red del juego ni necesita permisos de administrador |
+| 28 | El modo `--watch` en línea juega con un paseante propio (`Application::stroll`) | El bot necesita la simulación completa, que un cliente no tiene; antes la leía de una sesión que no era la suya |

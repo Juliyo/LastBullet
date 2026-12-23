@@ -453,14 +453,47 @@ Command Application::sampleInput(bool active)
     return c;
 }
 
+// Somebody who plays with nobody at the keys, for the tests with two clients:
+// walks, sprints, strafes, turns, jumps, aims, fires and reloads, away from
+// walls and drops. Everything goes through ordinary commands.
+Command Application::stroll()
+{
+    Command c = sampleInput(false);
+    const auto &me = session->state().fighters[size_t(session->localSlot())];
+    if (!me.alive())
+    {
+        return c;
+    }
+    const uint32_t beat = c.sequence % 960, turn = c.sequence / 960;
+    const Vec3 eye = me.motor.position + Vec3{0, 2, 0};
+    auto blocked = [&](float way) {
+        const Vec3 ahead = eye + forwardFrom(way) * 9.f;
+        return session->physics().raycast(eye, ahead).hit || !session->physics().raycast(ahead, ahead - Vec3{0, 7, 0}).hit;
+    };
+    const float side = turn % 2 ? 1.f : -1.f;
+    yaw = std::remainder(yaw + side * (blocked(yaw) ? .075f : beat > 600 && beat < 680 ? .035f : .004f), 2 * kPi);
+    pitch = .12f * std::sin(float(c.sequence) * .013f);
+    c.yaw = yaw;
+    c.pitch = pitch;
+    const bool clear = !blocked(yaw);
+    c.forward = int8_t(clear && (beat < 700 || beat > 780));
+    c.sprint = c.forward && beat < 240;
+    c.strafe = int8_t(!clear ? 0 : beat > 360 && beat < 460 ? 1 : beat > 460 && beat < 560 ? -1 : 0);
+    c.jump = clear && (beat == 150 || beat == 420);
+    c.aim = beat > 690 && beat < 800;
+    c.fire = beat > 710 && beat < 770;
+    c.reload = beat == 810;
+    return c;
+}
+
 void Application::step(bool active, ai::Bot *pilot)
 {
-    auto *world = pilot ? &static_cast<HostSession &>(*session).simulation() : nullptr;
+    auto *host = pilot ? dynamic_cast<HostSession *>(session.get()) : nullptr;
     if (range.on)
     {
         rangeDrive();
     }
-    session->tick(proving.script ? *proving.script : pilot ? pilot->think(*world) : sampleInput(active));
+    session->tick(proving.script ? *proving.script : host ? pilot->think(host->simulation()) : pilot ? stroll() : sampleInput(active));
     if (range.on)
     {
         rangeKeep();
@@ -502,9 +535,9 @@ void Application::step(bool active, ai::Bot *pilot)
     }
     for (const auto &e : session->takeEvents())
     {
-        if (pilot)
+        if (host)
         {
-            pilot->onEvent(*world, e);
+            pilot->onEvent(host->simulation(), e);
         }
         present(e);
     }
@@ -1598,6 +1631,17 @@ int Application::run()
     std::unique_ptr<ai::Bot> watchPilot;
     float watchWorst = 0, watchReport = 30, watchSpan = 0;
     int watchFrames = 0, watchSlow = 0;
+    // LASTBULLET_FOLLOW: with --watch, this client does not play: it looks at
+    // the other person's pilot, and says how evenly it moves. LASTBULLET_FILM:
+    // a video encoder that takes raw RGBA frames, thirty a second.
+    const bool following = std::getenv("LASTBULLET_FOLLOW") != nullptr;
+    const char *encoder = std::getenv("LASTBULLET_FILM");
+    FILE *film = nullptr;
+    float filmTime = 0;
+    Vec3 followed, followedSpeed;
+    std::vector<float> jolts;
+    int followSlot = -1, backwards = 0;
+    float walked = 0, followSide = .55f;
     profile::Frames bench;
     Phase watchPhase = Phase::Playing;
     while (!WindowShouldClose())
@@ -1674,7 +1718,7 @@ int Application::run()
                 {
                     accumulator += proving.on && proving.slow ? dt * .25f : dt;
                     int steps = 0;
-                    if (options.watch > 0 && !watchPilot && session->localSlot() >= 0)
+                    if (options.watch > 0 && !following && !watchPilot && session->localSlot() >= 0)
                     {
                         watchGraph = std::make_unique<ai::NavGraph>(session->map());
                         watchPilot = std::make_unique<ai::Bot>(session->localSlot(), ai::Difficulty::Hard,
@@ -1732,6 +1776,49 @@ int Application::run()
                     heard = vv(camera.position);
                     inMatch = true;
                 }
+                if (options.watch > 0 && inMatch && session->online() && s.match.phase == Phase::Playing)
+                {
+                    followSlot = following ? followSlot : me;
+                    for (int i = 0; following && i < kMaxPlayers; i++)
+                    {
+                        const auto &f = s.fighters[size_t(i)];
+                        followSlot = f.active && !f.bot && i != me ? i : followSlot;
+                    }
+                    if (followSlot >= 0)
+                    {
+                        const auto &f = drawn().fighters[size_t(followSlot)];
+                        const Vec3 at = f.motor.position, from = at + Vec3{0, 3, 0};
+                        // From behind and to one side; from another if a wall is in the way.
+                        auto room = [&](float side) {
+                            const Vec3 back = Mat3::rotationY(-f.yaw + side) * Vec3{0, .22f, 1};
+                            const auto wall = session->physics().raycast(from, from + back * 8.5f);
+                            return wall.hit ? wall.distance : 9.f;
+                        };
+                        if (room(followSide) < 4)
+                        {
+                            for (float side : {.55f, -.55f, 1.3f, -1.3f, 2.2f, -2.2f, 3.1f})
+                            {
+                                followSide = room(side) > room(followSide) + 1 ? side : followSide;
+                            }
+                        }
+                        const Vec3 back = Mat3::rotationY(-f.yaw + followSide) * Vec3{0, .22f, 1};
+                        spectator = following;
+                        camera = !following ? camera : Camera3D{rv(from + back * std::max(1.2f, room(followSide) - .5f)),
+                                          rv(at + Vec3{0, 2.1f, 0}), {0, 1, 0}, 58, CAMERA_PERSPECTIVE};
+                        // A change of speed that no push explains is a jolt.
+                        const Vec3 speed = dt > 1e-4f ? (at - followed) / dt : followedSpeed;
+                        if (f.alive() && smokeTime > 4 && distance(at, followed) < 8)
+                        {
+                            jolts.push_back((speed - followedSpeed).flat().length());
+                            walked += distance(at, followed);
+                            // Going back against the way it was going, for a frame.
+                            backwards += speed.flat().length() > .5f && followedSpeed.flat().length() > .5f &&
+                                         speed.flat().dot(followedSpeed.flat()) < 0;
+                        }
+                        followed = at;
+                        followedSpeed = speed;
+                    }
+                }
             }
         }
         if (IsKeyPressed(KEY_F12))
@@ -1768,7 +1855,26 @@ int Application::run()
         Action action;
         {
             const profile::Scope watched(profile::Hud);
-            action = ui->draw(settings, inMatch ? &info : nullptr);
+            action = following ? Action{} : ui->draw(settings, inMatch ? &info : nullptr);
+        }
+        if (encoder && inMatch && session->state().match.phase == Phase::Playing && smokeTime > 4)
+        {
+#ifdef _WIN32
+            film = film ? film : _popen(encoder, "wb");
+#else
+            film = film ? film : popen(encoder, "w");
+#endif
+            filmTime += dt;
+            if (film && filmTime >= 1 / 30.f)
+            {
+                rlDrawRenderBatchActive();
+                Image image = LoadImageFromScreen();
+                for (; filmTime >= 1 / 30.f; filmTime -= 1 / 30.f)
+                {
+                    std::fwrite(image.data, 1, size_t(image.width) * size_t(image.height) * 4, film);
+                }
+                UnloadImage(image);
+            }
         }
         if (proving.on && inMatch && ui->page == Screen::Match)
         {
@@ -1908,6 +2014,23 @@ int Application::run()
                 {
                     double luminance = renderer->sceneLuminance();
                     bench.report();
+                    if (film)
+                    {
+#ifdef _WIN32
+                        _pclose(film);
+#else
+                        pclose(film);
+#endif
+                    }
+                    if (!jolts.empty())
+                    {
+                        std::sort(jolts.begin(), jolts.end());
+                        auto at = [&](double share) { return double(jolts[size_t(share * double(jolts.size() - 1))]); };
+                        std::printf("%s: slot %d walked %.0f in %zu frames, change of speed per frame: median %.2f, 95%% %.2f, "
+                                    "99%% %.2f, 99.9%% %.2f, most %.2f; %d frames backwards\n",
+                                    following ? "follow" : "own", followSlot, double(walked), jolts.size(), at(.5), at(.95), at(.99),
+                                    at(.999), at(1), backwards);
+                    }
                     std::printf("smoke: %d frames, %.2f ms per frame, luminance %.3f\n", smokeFrames,
                                 1000.0 * smokeTime / smokeFrames, luminance);
                     std::printf("playing %s, slot %d, humans %d, round %u, map %s\n",
