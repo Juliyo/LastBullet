@@ -197,7 +197,7 @@
  },
  "ligera": {
   "vista": "tercera persona",
-  "estado": "pendiente",
+  "estado": "terminado salvo malla y deformación",
   "inicial": {
    "malla": 6,
    "texturas": 5,
@@ -210,11 +210,26 @@
   },
   "triangulos_inicial": 48733,
   "texturas_inicial": "256-1024",
-  "nota_inicial": "un solo nivel de detalle; la mano izquierda no agarra el arma"
+  "nota_inicial": "un solo nivel de detalle; la mano izquierda no agarra el arma",
+  "final": {
+   "malla": 7,
+   "texturas": 8,
+   "materiales": 8,
+   "deformacion": 7,
+   "animaciones": 8,
+   "transiciones": 8,
+   "legibilidad": 8,
+   "luz": 8
+  },
+  "triangulos_lejos": [
+   13146,
+   3644
+  ],
+  "nota": "la malla es la de siempre, a petición; tela teñida, cuero y punto se distinguen; pies fijos y recarga a la vez que en 1P"
  },
  "media": {
   "vista": "tercera persona",
-  "estado": "pendiente",
+  "estado": "terminado salvo malla y deformación",
   "inicial": {
    "malla": 6,
    "texturas": 5,
@@ -227,11 +242,26 @@
   },
   "triangulos_inicial": 85545,
   "texturas_inicial": "256-1024",
-  "nota_inicial": "la malla más pesada, sin niveles de detalle"
+  "nota_inicial": "la malla más pesada, sin niveles de detalle",
+  "final": {
+   "malla": 7,
+   "texturas": 8,
+   "materiales": 8,
+   "deformacion": 7,
+   "animaciones": 8,
+   "transiciones": 8,
+   "legibilidad": 8,
+   "luz": 8
+  },
+  "triangulos_lejos": [
+   23081,
+   7039
+  ],
+  "nota": "la malla es la de siempre, a petición: 85.545 triángulos de cerca, por encima de lo previsto, compensados con dos niveles más"
  },
  "pesada": {
   "vista": "tercera persona",
-  "estado": "pendiente",
+  "estado": "terminado salvo malla y deformación",
   "inicial": {
    "malla": 5,
    "texturas": 5,
@@ -244,6 +274,21 @@
   },
   "triangulos_inicial": 51062,
   "texturas_inicial": "256-1024",
-  "nota_inicial": "casco muy grande y liso; el traje se ve de plástico"
+  "nota_inicial": "casco muy grande y liso; el traje se ve de plástico",
+  "final": {
+   "malla": 7,
+   "texturas": 8,
+   "materiales": 8,
+   "deformacion": 7,
+   "animaciones": 8,
+   "transiciones": 8,
+   "legibilidad": 8,
+   "luz": 8
+  },
+  "triangulos_lejos": [
+   13777,
+   3849
+  ],
+  "nota": "la malla es la de siempre, a petición: el casco sigue siendo grande y liso, ahora con respuesta de pintura y no de plástico"
  }
 }
