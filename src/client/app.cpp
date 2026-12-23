@@ -2026,6 +2026,20 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
             const Vec3 at = map->spawns[i].position;
             first(("base" + std::to_string(map->spawns[i].base) + ".png").c_str(), at, {10, 9, -30});
         }
+        // Coins are lit by the sky here, not by the lamps of Distrito.
+        auto &victim = w.fighters[size_t(me == 1 ? 0 : 1)];
+        victim.motor.position = {-129.5f, .01f, -22.2f};
+        victim.motor.velocity = {};
+        resetPresentation();
+        for (int k = 0; k < 14; k++)
+        {
+            if (k == 1)
+            {
+                victim.health = 0;
+                victim.respawn = 5;
+            }
+            overlook(k == 13 ? "coins.png" : "coins-start.png", {-122, 4, -18}, {-129.5f, 2.2f, -22.2f}, 42);
+        }
         return;
     }
     overlook("district.png", {-150, 92, 150}, {0, 8, 0}, 54);
