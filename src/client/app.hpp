@@ -30,6 +30,8 @@ struct Options
     bool maquette = false;            // with it: walk through the plan of Haneul
     std::filesystem::path provingShots; // with it: capture its script here and exit
     std::filesystem::path rangeShots; // with range: capture its animations here and exit
+    bool viewer = false;                  // the pilots, their weapons and every action
+    std::filesystem::path characterShots; // the same, as contact sheets saved here
 };
 
 // A pilot of that build with one of its two weapons, ready to go.
@@ -138,6 +140,7 @@ class Application
     using Capture = std::function<void(const char *name, const Camera3D &camera, bool hud)>;
     void shootHeist(HostSession &host, const Capture &capture);
     bool playDemo();
+    void runViewer(); // viewer.cpp
 
     // The training range (range.cpp): every weapon on targets that stand up
     // again, and the three builds showing each of their animations.

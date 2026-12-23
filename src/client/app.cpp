@@ -1545,6 +1545,11 @@ int Application::run()
         playDemo();
         return 0;
     }
+    if (options.viewer)
+    {
+        runViewer();
+        return 0;
+    }
     if (!options.shots.empty())
     {
         renderShots();
