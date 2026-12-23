@@ -11,6 +11,11 @@ set(BUILD_SHARED_LIBS OFF)
 set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 option(LB_CLIENT "Build the graphical game" ON)
 
+# Keep simulation rounding consistent with x86-64, including Bullet on Apple Silicon.
+if(APPLE)
+    add_compile_options("$<$<COMPILE_LANG_AND_ID:CXX,AppleClang,Clang>:-ffp-contract=off>")
+endif()
+
 # ----------------------------------------------------------- dependencies --
 FetchContent_Declare(enet
     URL https://codeload.github.com/lsalzman/enet/tar.gz/refs/tags/v1.3.18
@@ -65,6 +70,26 @@ if(WIN32)
 endif()
 
 # --------------------------------------------------------------- modules --
+# Runtime: foundational utilities independent of gameplay.
+add_library(lb_runtime STATIC
+    src/runtime/ecs/entity.hpp
+    src/runtime/ecs/entity_pool.hpp
+    src/runtime/ecs/entity_pool.cpp
+    src/runtime/ecs/component_pool.hpp
+    src/runtime/ecs/registry.hpp
+    src/runtime/graphics/model_batch.hpp
+)
+target_include_directories(lb_runtime PUBLIC src)
+lb_warnings(lb_runtime)
+
+# Client-side effects that can run without a graphics context.
+add_library(lb_presentation STATIC EXCLUDE_FROM_ALL
+    src/presentation/world.hpp
+    src/presentation/world.cpp
+)
+target_link_libraries(lb_presentation PUBLIC lb_runtime)
+lb_warnings(lb_presentation)
+
 # sim: map, physics, weapons, match rules. Headless and deterministic.
 add_library(lb_sim STATIC src/sim/map.cpp src/sim/physics.cpp src/sim/world.cpp src/sim/heist.cpp src/sim/kit.cpp src/sim/demolition.cpp
     src/sim/structure.cpp src/sim/solver.cpp src/sim/proving.cpp)
@@ -123,7 +148,7 @@ if(LB_CLIENT)
     list(FILTER client_sources EXCLUDE REGEX "/(assets|motion|pilot|outfit|skeleton|main)\\.cpp$")
     add_library(lb_client STATIC ${client_sources})
     target_compile_definitions(lb_client PRIVATE LB_VERSION="${PROJECT_VERSION}")
-    target_link_libraries(lb_client PUBLIC lb_game lb_ragdoll lb_animation nlohmann_json::nlohmann_json)
+    target_link_libraries(lb_client PUBLIC lb_game lb_ragdoll lb_animation lb_presentation nlohmann_json::nlohmann_json)
     lb_warnings(lb_client)
     add_executable(LastBullet WIN32 src/client/main.cpp)
     target_link_libraries(LastBullet PRIVATE lb_client)
@@ -196,7 +221,35 @@ add_executable(LastBulletBake tools/bake_character.cpp)
 target_link_libraries(LastBulletBake PRIVATE nlohmann_json::nlohmann_json)
 lb_warnings(LastBulletBake)
 
+if(CMAKE_HOST_APPLE OR CMAKE_HOST_WIN32)
+    set(LB_MEDIA_DIR "" CACHE PATH "Local 2017 media directory (leave empty to fetch it)")
+    if(CMAKE_HOST_WIN32)
+        set(import_media powershell.exe -NoProfile -File scripts/import-media.ps1 -Baker)
+    else()
+        set(import_media /bin/bash scripts/import-media.sh -Baker)
+    endif()
+    set(media_args)
+    if(LB_MEDIA_DIR)
+        list(APPEND media_args -Media "${LB_MEDIA_DIR}")
+    endif()
+    add_custom_target(prepare-assets
+        COMMAND ${import_media} "$<TARGET_FILE:LastBulletBake>" ${media_args}
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        COMMENT "Importing the original media and baking character animations"
+        VERBATIM USES_TERMINAL)
+endif()
+
 if(BUILD_TESTING)
+    add_executable(LastBulletECSTests tests/ecs.cpp)
+    target_link_libraries(LastBulletECSTests PRIVATE lb_runtime)
+    lb_warnings(LastBulletECSTests)
+    add_test(NAME ecs COMMAND LastBulletECSTests)
+
+    add_executable(LastBulletPresentationTests tests/presentation.cpp)
+    target_link_libraries(LastBulletPresentationTests PRIVATE lb_presentation)
+    lb_warnings(LastBulletPresentationTests)
+    add_test(NAME presentation COMMAND LastBulletPresentationTests)
+
     add_executable(LastBulletTests tests/tests.cpp)
     target_link_libraries(LastBulletTests PRIVATE lb_game lb_ragdoll)
     lb_warnings(LastBulletTests)

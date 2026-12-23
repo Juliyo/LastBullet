@@ -245,7 +245,7 @@ Skin wear(vec4 which, vec2 uv, float repeat) {
         // patches that follow the relief, so that the eye finds no repeats.
         vec2 other = vec2(.8 * st.x - .6 * st.y, .6 * st.x + .8 * st.y) + vec2(.37, .61);
         vec2 d2 = texture(layerDepth, vec3(other, m.x)).xy;
-        float patch_ = smoothstep(.22, .78, noise3(st * .83 + 3.) + (d2.y - d.y) * .3);
+        float patch_ = smoothstep(.22, .78, surfaceNoise(st * .83 + 3.) + (d2.y - d.y) * .3);
         vec2 n2 = texture(layerRelief, vec3(other, m.x)).xy * 2. - 1.;
         n2 = vec2(.8 * n2.x + .6 * n2.y, -.6 * n2.x + .8 * n2.y);
         c = mix(c, texture(layerColour, vec3(other, m.x)), patch_);
@@ -283,7 +283,7 @@ float band(float up, float a, float b, float px) { return smoothstep(a - px, a +
 
 // Open floors are never of one colour: old patches, water marks, the way people take.
 void trodden(inout Skin s, vec2 p) {
-    float wide = noise3(p * .045 + 3.), mid = noise3(p * .17 + 17.), fine = noise3(p * .9 + 5.);
+    float wide = surfaceNoise(p * .045 + 3.), mid = surfaceNoise(p * .17 + 17.), fine = surfaceNoise(p * .9 + 5.);
     float patch_ = smoothstep(.50, .62, wide * .7 + mid * .3), mark = smoothstep(.56, .60, mid * .75 + fine * .25);
     float rim = mark * (1. - smoothstep(.60, .66, mid * .75 + fine * .25));
     s.albedo *= (1. - .20 * patch_) * (1. - .10 * mark - .10 * rim) * (.90 + .16 * fine);
@@ -295,7 +295,7 @@ Skin building(int kind, int look, vec3 at, bool level, vec2 uv, vec3 facing) {
     vec4 accent = accents[look];
     int pattern = int(accent.w + .5);
     Skin s = wear(looks[look * 11 + kind], uv, 1.);
-    float broad = noise3(uv * .13 + float(look) * 3.7), mid = noise3(uv * .55 + 11.), px = max(fwidth(uv.x), fwidth(uv.y));
+    float broad = surfaceNoise(uv * .13 + float(look) * 3.7), mid = surfaceNoise(uv * .55 + 11.), px = max(fwidth(uv.x), fwidth(uv.y));
     float up = mod(at.y + .001, STOREY), alight = chunkState.z < -.5 ? 0. : 1.;
     if (level) {
         if (kind == 6) { // a suspended ceiling, with its panels of light
@@ -315,9 +315,9 @@ Skin building(int kind, int look, vec3 at, bool level, vec2 uv, vec3 facing) {
             return s;
         }
         if (kind == 7) { // waterproof paint, with patches, seams and where the water stands
-            float old = smoothstep(.45, .75, noise3(uv * .21 + 40.) * .7 + mid * .3);
+            float old = smoothstep(.45, .75, surfaceNoise(uv * .21 + 40.) * .7 + mid * .3);
             s.albedo *= mix(vec3(1.), vec3(.80, .86, .86), old * .7) * (.90 + .2 * broad);
-            float wet = smoothstep(.60, .72, noise3(uv * .085 + 7.) * .75 + noise3(uv * .37) * .25);
+            float wet = smoothstep(.60, .72, surfaceNoise(uv * .085 + 7.) * .75 + surfaceNoise(uv * .37) * .25);
             s.albedo *= 1. - .34 * wet;
             s.rough = mix(s.rough, .16, wet * .55);
             s.bump.xy *= 1. - .6 * wet;
@@ -325,7 +325,7 @@ Skin building(int kind, int look, vec3 at, bool level, vec2 uv, vec3 facing) {
             groove(s, (fract(uv.y / 12.6 + .5) - .5) * 12.6, px, .05, vec2(0., 1.));
         } else {
             // Where people walk, the shine goes.
-            float worn = smoothstep(.40, .75, noise3(uv * .17 + 23.) * .6 + mid * .4);
+            float worn = smoothstep(.40, .75, surfaceNoise(uv * .17 + 23.) * .6 + mid * .4);
             s.rough = clamp(s.rough + .16 * worn - .04, .05, 1.);
             s.albedo *= (.93 + .10 * broad) * (1. - .10 * worn);
         }
@@ -372,7 +372,7 @@ Skin building(int kind, int look, vec3 at, bool level, vec2 uv, vec3 facing) {
         float drip = smoothstep(.35, .8, run) * smoothstep(1.5, 8.6, up) * (1. - slab_) * smoothstep(.35, .7, broad + .2);
         s.albedo *= 1. - .30 * drip * vec3(.9, 1., 1.15);
         s.rough = min(1., s.rough + .1 * drip);
-        float splash = (1. - smoothstep(0., 1.5 + mid * 1.4, up)) * (.4 + .6 * noise3(uv * 1.7));
+        float splash = (1. - smoothstep(0., 1.5 + mid * 1.4, up)) * (.4 + .6 * surfaceNoise(uv * 1.7));
         s.albedo *= 1. - .32 * splash;
         s.albedo *= .93 + .13 * broad;
     } else if (kind == 3) { // inner walls: a skirting, a rail and a lower part that takes the knocks
@@ -385,7 +385,7 @@ Skin building(int kind, int look, vec3 at, bool level, vec2 uv, vec3 facing) {
         }
         float skirting = 1. - smoothstep(.34, .34 + px, up);
         s.albedo = mix(s.albedo, vec3(.055, .06, .065), skirting);
-        float scuff = smoothstep(.55, .85, noise3(uv * vec2(.6, 3.1))) * band(up, .5, 2.4, .3);
+        float scuff = smoothstep(.55, .85, surfaceNoise(uv * vec2(.6, 3.1))) * band(up, .5, 2.4, .3);
         s.albedo *= 1. - .16 * scuff;
         s.albedo *= .95 + .08 * broad;
     } else if (kind == 9) {
@@ -442,34 +442,34 @@ void main() {
         if (chunkState.z > .5) kind = 31 + int(chunkState.z + .5);
         if (kind == 8 || kind == 35) {
             s = Skin(vec3(.045, .062, .066), .035, 0., 1., .5, vec3(0., 0., 1.), vec3(0.));
-            s.bump.xy = .004 * (vec2(noise3(uv * .45), noise3(uv * .45 + 9.)) - .5); // float glass is never quite flat
-            float dust = smoothstep(.45, .9, noise3(uv * .5) * .6 + noise3(uv * 2.3) * .4);
+            s.bump.xy = .004 * (vec2(surfaceNoise(uv * .45), surfaceNoise(uv * .45 + 9.)) - .5); // float glass is never quite flat
+            float dust = smoothstep(.45, .9, surfaceNoise(uv * .5) * .6 + surfaceNoise(uv * 2.3) * .4);
             s.rough += .10 * dust;
             alpha = .20 + .10 * dust;
         } else if (kind == 0) {
             s = wear(looks[look * 11], uv, 1.);
-            s.albedo *= .9 + .18 * noise3(uv * .2);
+            s.albedo *= .9 + .18 * surfaceNoise(uv * .2);
             if (level && g.y > .5) trodden(s, uv);
         } else if (kind < 11) s = building(kind, look, localPosition, level, uv, g);
         else if (kind >= 32 && kind < 38) {
             s = wear(stuffs[kind - 32], uv, 1.);
         } else if (kind == 40) s = wear(vec4(.30, .13, .07, 18.), uv, 2.);
         else if (kind == 44) {
-            float ragged = noise3(fragPosition.xz * 1.3) * .6 + noise3(fragPosition.xz * 5.) * .4;
+            float ragged = surfaceNoise(fragPosition.xz * 1.3) * .6 + surfaceNoise(fragPosition.xz * 5.) * .4;
             if (fragPaint.g < ragged * .8 + .02) discard;
             uv = fragPosition.xz;
-            s = blend(wear(vec4(.50, .47, .42, 31.), uv, .8), wear(stuffs[0], uv, .7), smoothstep(.25, .75, noise3(uv * .4)));
+            s = blend(wear(vec4(.50, .47, .42, 31.), uv, .8), wear(stuffs[0], uv, .7), smoothstep(.25, .75, surfaceNoise(uv * .4)));
         } else s = Skin(kind == 49 ? vec3(.4, .01, .01) : mix(vec3(.02), vec3(.55, .30, .01), step(.6, fract((uv.x + uv.y) * 3.))), .5, 0., 1., .5, vec3(0., 0., 1.),
                         kind == 49 ? vec3(6., .35, .15) * (.35 + .65 * step(.5, fract(time * 2.))) : vec3(0.));
         s.albedo *= fragPaint.r * 1.275;
         if (harm > .02 && kind < 32 && kind != 8) {
-            vec2 warp = .12 * vec2(noise3(uv * 3.), noise3(uv * 3. + 31.));
+            vec2 warp = .12 * vec2(surfaceNoise(uv * 3.), surfaceNoise(uv * 3. + 31.));
             vec3 paint = fissures(pow(max(s.albedo, 0.), vec3(1. / 2.2)), uv + warp * 2., harm);
             s.albedo = pow(max(paint, 0.), vec3(2.2));
             s.rough = mix(s.rough, .9, harm);
         }
         if (chunkState.w > .02 && kind != 8 && kind < 40 && g.y > .35) { // what fell on it stays on it
-            float ragged = noise3(uv * .8) * .6 + noise3(uv * 3.7) * .4;
+            float ragged = surfaceNoise(uv * .8) * .6 + surfaceNoise(uv * 3.7) * .4;
             float cover = smoothstep(ragged - .08, ragged + .10, chunkState.w * 1.15);
             s.albedo = mix(s.albedo, vec3(.36, .33, .29) * (.8 + .3 * ragged), smoothstep(0., .5, chunkState.w) * .7);
             s = blend(s, wear(vec4(stuffs[0].rgb, 31.), uv, 1.1), cover);
@@ -487,7 +487,7 @@ void main() {
         if (id == TOWER || id == TOWER + 1) s = tower(id - TOWER, tint, uv);
         else if (id < 100) {
             s = wear(vec4(tint, float(id)), uv, 1.);
-            s.albedo *= .92 + .14 * noise3(fragPosition.xz * .4 + fragPosition.y * .3);
+            s.albedo *= .92 + .14 * surfaceNoise(fragPosition.xz * .4 + fragPosition.y * .3);
             if (g.y > .97 && fragMaterial.y == 0.) trodden(s, fragPosition.xz);
             s.open *= fragPaint.a;
             // Hands and boots take the paint off the corners; dust stays in the hollows.

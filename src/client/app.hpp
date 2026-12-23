@@ -4,6 +4,7 @@
 #include "client/audio.hpp"
 #include "client/controls.hpp"
 #include "client/effects.hpp"
+#include "client/match_presentation.hpp"
 #include "client/renderer.hpp"
 #include "client/ui.hpp"
 #include <array>
@@ -101,6 +102,10 @@ class Application
     std::array<float, kMaxPlayers> stepTimers{};
     float coreBeep = 0; // time to the next heat alarm
     float workBeep = 0; // and to the next click of a vault or a station
+    MatchPresentation matchPresentation{};
+
+    void renderFrame(gfx::Frame frame);
+    void resetPresentation();
 
     void applySettings();
     void selectArena(Arena choice);
