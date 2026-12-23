@@ -1128,6 +1128,52 @@
    ]
   },
   {
+   "name": "stone",
+   "layer": 40,
+   "scale": 1,
+   "metal": 0,
+   "rough": [
+    1,
+    0
+   ],
+   "relief": 1,
+   "loose": 0,
+   "strength": 1.0,
+   "bare": [
+    "8d8d8b",
+    0
+   ],
+   "age": [
+    0.3,
+    0.8,
+    0.4,
+    0.3
+   ]
+  },
+  {
+   "name": "fins",
+   "layer": 41,
+   "scale": 1,
+   "metal": 1,
+   "rough": [
+    1,
+    0
+   ],
+   "relief": 1,
+   "loose": 0,
+   "strength": 1.0,
+   "bare": [
+    "b4b8ba",
+    1
+   ],
+   "age": [
+    0.2,
+    0.9,
+    0.4,
+    0.2
+   ]
+  },
+  {
    "name": "ceramic",
    "layer": 37,
    "scale": 1,

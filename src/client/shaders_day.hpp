@@ -66,7 +66,8 @@ vec3 probeLight(Around a, vec3 n) {
     return sum;
 }
 
-float penumbra(sampler2D map, vec3 p, float texel, float bias) {
+// `lean`: how the depth of the lit face itself changes across the map.
+float penumbra(sampler2D map, vec3 p, float texel, float bias, vec2 lean) {
     // A tent over 5 x 5 texels, each read between its neighbours.
     vec2 at = p.xy / texel - .5, f = fract(at);
     ivec2 base = ivec2(floor(at));
@@ -76,10 +77,16 @@ float penumbra(sampler2D map, vec3 p, float texel, float bias) {
         float wy = y == -1 ? 1. - f.y : y == 2 ? f.y : 1.;
         for (int x = -1; x <= 2; x++) {
             float wx = x == -1 ? 1. - f.x : x == 2 ? f.x : 1.;
-            lit += wx * wy * step(p.z - bias, texelFetch(map, base + ivec2(x, y), 0).r);
+            lit += wx * wy * step(p.z + dot((vec2(base + ivec2(x, y)) - at) * texel, lean) - bias, texelFetch(map, base + ivec2(x, y), 0).r);
         }
     }
     return lit / 9.;
+}
+vec2 leaning(mat4 vp, vec3 g) {
+    vec3 r = vec3(vp[0][0], vp[1][0], vp[2][0]), u = vec3(vp[0][1], vp[1][1], vp[2][1]), f = vec3(vp[0][2], vp[1][2], vp[2][2]);
+    float across = dot(g, f);
+    across = across < 0. ? min(across, -.18 * length(f)) : max(across, .18 * length(f));
+    return -vec2(dot(g, r) / dot(r, r), dot(g, u) / dot(u, u)) / across * dot(f, f);
 }
 float sunlight(vec3 at, vec3 g) {
     float nl = clamp(dot(g, sunDir), 0., 1.), slope = 1. + 2.5 * sqrt(1. - nl * nl);
@@ -89,12 +96,12 @@ float sunlight(vec3 at, vec3 g) {
     vec2 e = abs(p.xy - .5);
     float inner = 1. - smoothstep(.44, .49, max(e.x, e.y));
     float near = 1., far = 1.;
-    if (inner > 0. && p.z < 1.) near = penumbra(nearShadow, p, shadowTexels.x, .0003);
+    if (inner > 0. && p.z < 1.) near = penumbra(nearShadow, p, shadowTexels.x, .0003, leaning(nearVP, g));
     if (inner < 1.) {
         size = 2. * shadowTexels.y / length(vec3(farVP[0][0], farVP[1][0], farVP[2][0]));
         l = farVP * vec4(at + g * size * slope, 1.);
         p = l.xyz / l.w * .5 + .5;
-        if (all(greaterThan(p.xy, vec2(.002))) && all(lessThan(p.xy, vec2(.998))) && p.z < 1.) far = penumbra(farShadow, p, shadowTexels.y, .00025);
+        if (all(greaterThan(p.xy, vec2(.002))) && all(lessThan(p.xy, vec2(.998))) && p.z < 1.) far = penumbra(farShadow, p, shadowTexels.y, .00025, leaning(farVP, g));
     }
     return mix(far, near, inner);
 }
@@ -630,7 +637,8 @@ void main() {
             } else s = wear(vec4(tint, float(id)), uv, 1.);
             float broad = surfaceNoise(fragPosition.xz * .4 + fragPosition.y * .3), mid = surfaceNoise(uv * 2.3 + 7.), fine = surfaceNoise(uv * 17.);
             s.albedo *= .92 + .14 * broad;
-            s.rough = clamp(s.rough + .22 * (mid - .5) * (1. - s.rough * .6), .04, 1.);
+            s.albedo /= 1. + .42 * s.albedo * s.albedo * (1. - s.metal); // no paint is as white as paper
+            s.rough = clamp(s.rough + .15 * (mid - .5) * (1. - s.rough * .6), .04, 1.);
             if (id != SCAN) aged(s, id, mark, g, mid, fine, broad);
             if (g.y > .97 && fragMaterial.y == 0. && !mapped) trodden(s, fragPosition.xz);
             s.open *= mark.a;
@@ -639,6 +647,7 @@ void main() {
             float layer = float(id - 100);
             vec4 c = texture(pictureColour, vec3(uv, layer));
             if (c.a < .42) discard;
+            if (fragMaterial.y < 0.) c.rgb *= 1.3; // a leaf by day
             vec2 worn = pictureWorn[int(layer)];
             vec2 n = texture(pictureRelief, vec3(uv, layer)).xy * 2. - 1.;
             s = Skin(c.rgb * tint, worn.x, worn.y, fragPaint.a, .5, vec3(n, sqrt(max(0., 1. - dot(n, n)))), c.rgb * max(fragMaterial.y, 0.));
@@ -680,7 +689,7 @@ void main() {
     }
     vec3 mirrored, color = indirect(fragPosition, g, n, v, albedo, rough, f0, s.open, mirrored);
     color += lobe(albedo, n, v, sunDir, rough, f0) * sunColor * direct;
-    if (leaf) color += albedo * sunColor * direct * .16 * (1. - max(dot(n, sunDir), 0.)); // through the leaves
+    if (leaf) color += albedo * sunColor * direct * vec3(.42, .46, .20) * (1. - max(dot(n, sunDir), 0.)); // through the leaves
     ivec2 listed = lightCell();
     if (listed.x >= 0) {
         vec3 lamps = vec3(0.);

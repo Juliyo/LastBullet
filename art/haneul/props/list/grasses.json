@@ -1,1 +1,1 @@
-{"name": "grasses", "levels": 3, "zone": "Exterior", "triangles": [340, 112, 42], "vertices": [680, 224, 84], "low": [-0.645, -0.051, -0.571], "high": [0.661, 0.915, 0.768], "materials": ["blades"]}
+{"name": "grasses", "levels": 3, "zone": "Exterior", "triangles": [1626, 419, 60], "vertices": [2092, 630, 120], "textures": [0, 0, 0], "lamps": [], "low": [-0.655, -0.032, -0.602], "high": [0.549, 0.871, 0.593], "materials": ["blades"]}

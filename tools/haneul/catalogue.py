@@ -43,6 +43,8 @@ PROPS = {
     'planter_box': dict(make=street.planter_box, zone='Exterior'),
     'planter_low': dict(make=street.planter_low, zone='Exterior'),
     'pot': dict(make=street.pot, zone='Exterior'),
+    'pot_sword': dict(make=street.pot_sword, zone='Exterior'),
+    'pot_fig': dict(make=street.pot_fig, zone='Exterior'),
     'pots': dict(make=street.pots, zone='Exterior'),
     'lamp_post': dict(make=street.lamp_post, zone='Exterior'),
     'bollard': dict(make=street.bollard, zone='Exterior'),

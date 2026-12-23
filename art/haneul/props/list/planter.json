@@ -1,1 +1,1 @@
-{"name": "planter", "levels": 3, "zone": "Exterior", "triangles": [2496, 750, 236], "vertices": [4608, 1404, 472], "low": [-1.37, 0.0, -0.665], "high": [1.35, 1.208, 0.528], "materials": ["blades", "cast", "gravel", "oval"]}
+{"name": "planter", "levels": 3, "zone": "Exterior", "triangles": [13503, 3760, 608], "vertices": [21152, 6323, 1144], "textures": [1024, 512, 0], "lamps": [], "low": [-1.2, 0.0, -0.368], "high": [1.349, 1.057, 0.484], "materials": ["bark", "blades", "cast", "foliage", "gravel", "oval", "plastic", "rubber"]}

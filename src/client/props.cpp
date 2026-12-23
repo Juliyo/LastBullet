@@ -282,7 +282,7 @@ void Props::draw(Shader shader, int surfaceLoc, int instancedLoc, const std::arr
         {
             continue;
         }
-        size_t level = seen > .085f ? 0 : seen > .028f ? 1 : 2;
+        size_t level = seen > .15f ? 0 : seen > .042f ? 1 : 2;
         if (shadows)
         {
             level = std::max<size_t>(level, 1);

@@ -1,1 +1,1 @@
-{"name": "sign_court", "levels": 3, "zone": "Exterior", "triangles": [198, 134, 38], "vertices": [252, 196, 76], "low": [-2.55, -0.465, -0.0], "high": [2.55, 0.615, 0.203], "materials": ["aluminium", "lacquer", "names"]}
+{"name": "sign_court", "levels": 3, "zone": "Exterior", "triangles": [3324, 2377, 1124], "vertices": [5036, 3885, 1966], "textures": [1024, 512, 0], "lamps": [], "low": [-2.56, -0.465, -0.0], "high": [2.56, 0.715, 0.245], "materials": ["aluminium", "galvanised", "glow", "lacquer", "names", "plastic"]}

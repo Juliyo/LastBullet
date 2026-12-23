@@ -1,57 +1,159 @@
 """The works: what a stalled tower keeps on its last floor. Metres."""
 import math
-from kit import Prop, turn, facing, Vector, X, Y, Z
+from kit import IDENT, Prop, turn, facing, Vector, X, Y, Z
+from parts import *
 from indoor import pallet
 
 YELLOW, RED, GALV, FORM = 'dcae12', 'b2261d', 'b9bfc2', 'a5793f'
 
 
 def crane(p):
-    """A tower crane: 32 m from its foot, the jib over the works. Lattice."""
-    s, step, high = .8, 1.6, 30.
-    c = YELLOW
+    """A tower crane of 32 m: mast of bolted sections with its ladder, slewing ring, cab, jib with trolley."""
+    s, high, c, dark = .8, 30., YELLOW, '4a5256'
     fine = p.detail < 2
+    p.fine = p.detail == 0          # what is too long for a map of its own keeps only its material
 
-    def lattice(a, b, frame, half, n, w=.14, brace=.07):
-        """Four chords from a to b, crossed on their four sides."""
+    def lattice(a, b, frame, half, n, w=.14, brace=.035, chords='box', gusset=True):
+        """Four chords from a to b, braced with tube on their four sides."""
         a, b = Vector(a), Vector(b)
         x, y = frame
         corners = [x*i*half[0]+y*j*half[1] for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         for q in corners:
-            p.beam(a+q, b+q, w, w, 'lacquer', c, 0)
+            section(p, a+q, b+q, 'box', w, w, .012, 'lacquer', c, y)
         for k in range(n):
             u, v = a.lerp(b, k/n), a.lerp(b, (k+1)/n)
             for i in range(4):
                 q, r = corners[i], corners[(i+1) % 4]
                 if k % 2:
                     q, r = r, q
-                p.beam(u+q, v+r, brace, brace, 'lacquer', c, 0)
+                p.pipe([u+q, v+r], brace, 'lacquer', c, caps=False)
                 if fine:
-                    p.beam(v+q, v+r, brace, brace, 'lacquer', c, 0)
+                    p.pipe([v+q, v+r], brace*.9, 'lacquer', c, caps=False)
+                if gusset and p.detail == 0:
+                    out = (q+r).normalized()
+                    f = along(v+q, v+r, (b-a)) @ turn(y=90)
+                    p.box(v+q+(r-q).normalized()*w*.75+out*0, (w*1.6, w*1.5, .014), 'lacquer', c, .002, f)
+    # The foot: a cross of beams on its slab, anchored, with ballast.
     p.box((0, .3, 0), (3.4, .6, 3.4), 'concrete', 'a5a29a', .03)
-    lattice((0, .5, 0), (0, high, 0), (X, Z), (s, s), int(high/step) if fine else 9)
-    p.cyl((0, high+.25, 0), Y, 1.15, .5, 'lacquer', '4a5256', 24, .02)
+    for i in range(4):
+        q = Vector((((-1, -1), (1, -1), (1, 1), (-1, 1))[i][0]*s, 0, ((-1, -1), (1, -1), (1, 1), (-1, 1))[i][1]*s))
+        p.box(q+Y*.625, (.52, .05, .52), 'steel', '7b8286', .004)
+        p.bolts([q+Vector((x, .655, z)) for x in (-.2, .2) for z in (-.2, .2)], Y, .024)
+        for a in (0, 90):
+            p.outline([(-.24, 0), (.24, 0), (.08, .30), (-.08, .30)], .016, q+Y*.65, turn(y=a), 'lacquer', c, .002)
+    n = int(high/1.5) if fine else 9
+    lattice((0, .65, 0), (0, high, 0), (X, Z), (s, s), n)
+    for k in range(1, 7 if fine else 1):              # the joints between sections, with their pins
+        y = .65+(high-.65)*k/7
+        for x in (-s, s):
+            for z in (-s, s):
+                p.box((x, y, z), (.20, .34, .20), 'lacquer', c, .006)
+                p.bolts([(x+m*.105, y+t*.09, z) for m in (-1, 1) for t in (-1, 1)], X, .022)
+    if p.detail == 0:                                 # ladder with its hoops and its landings
+        for x in (-.2, .2):
+            p.pipe([(x, .7, -.55), (x, high, -.55)], .018, 'galvanised', 'b4babd')
+        for k in range(int((high-1)/.32)):
+            p.pipe([(-.2, .9+k*.32, -.55), (.2, .9+k*.32, -.55)], .011, 'galvanised', 'b4babd', caps=False)
+        for k in range(1, 5):
+            y = .65+k*(high-.65)/5
+            panel(p, (0, y, .12), (1.36, 1.05), .02, 'chequer', '8c9498', (), turn(x=-90))
+    # The slewing ring, its motors, the head.
+    p.cyl((0, high+.12, 0), Y, 1.08, .20, 'lacquer', dark, bevel=.015)
+    p.lathe((0, high+.29, 0), Y, [(-.07, .96), (-.07, 1.02), (.07, 1.02), (.07, .96)], 'steel', '7b8286')
+    for k in range(48 if p.detail == 0 else 0):
+        a = k*TAU/48
+        p.box((math.cos(a)*1.035, high+.29, math.sin(a)*1.035), (.05, .11, .05), 'steel', '6b7276', 0, turn(y=-math.degrees(a)))
+    p.cyl((0, high+.44, 0), Y, 1.12, .16, 'lacquer', dark, bevel=.015)
+    for a in (.9, 3.4):
+        v = Vector((math.cos(a)*1.22, high+.62, math.sin(a)*1.22))
+        p.cyl(v, Y, .13, .55, 'lacquer', '2f6f9a', bevel=.015)
+        p.cyl(v+Y*.33, Y, .10, .10, 'lacquer', '2f6f9a', bevel=.01)
+        p.cyl(v-Y*.36, Y, .10, .18, 'steel', '7b8286', bevel=.006)
     top = high+.6
-    lattice((0, top, 0), (0, top+5.4, 0), (X, Z), (.55, .55), 3)
-    # The cab.
-    p.box((1.35, top+1.05, 1.25), (1.5, 1.9, 1.2), 'lacquer', 'e9e6dc', .05)
-    p.box((1.62, top+1.25, 1.25), (1.02, 1.1, 1.23), 'black_glass', '1c2b31', .02)
-    lattice((1.0, top+1.9, 0), (30., top+1.9, 0), (Y, Z), (.55, .55), 18 if fine else 9, .11, .055)
-    lattice((-1.0, top+1.9, 0), (-10.5, top+1.9, 0), (Y, Z), (.42, .55), 6 if fine else 4, .11, .055)
+    lattice((0, top, 0), (0, top+5.4, 0), (X, Z), (.55, .55), 4)
+    # The cab: frame, sloping glass, seat and levers within, wiper, cooler, rails.
+    m = Vector((1.35, top+1.05, 1.25))
+    white = 'e2dfd5'
+    p.box(m-Y*.90, (1.5, .08, 1.2), 'lacquer', dark, .01)
+    p.box(m+Y*.92, (1.58, .07, 1.28), 'lacquer', white, .02)
+    p.box(m+Vector((-.72, 0, 0)), (.06, 1.8, 1.2), 'lacquer', white, .01)
+    for z in (-.57, .57):
+        p.box(m+Vector((-.38, 0, z)), (.70, 1.8, .06), 'lacquer', white, .01)
+        section(p, m+Vector((.72, -.88, z)), m+Vector((.72, .90, z)), 'box', .06, .06, .004, 'lacquer', white, X)
+        p.box(m+Vector((.34, -.62, z)), (.72, .50, .05), 'lacquer', white, .008)
+        p.box(m+Vector((.34, .26, z)), (.70, 1.22, .012), 'black_glass', '2a3d44', 0)
+    p.box(m+Vector((.735, .20, 0)), (.012, 1.36, 1.08), 'black_glass', '2a3d44', 0)
+    p.box(m+Vector((.735, -.70, 0)), (.05, .36, 1.14), 'lacquer', c, .008)
+    p.beam(m+Vector((.75, -.42, .1)), m+Vector((.75, .25, .35)), .018, .010, 'plastic', DARK, .001)
+    rbox(p, m+Vector((-.35, 1.10, 0)), (.62, .28, .70), 'lacquer', white, .03, .004)
+    louvre(p, m+Vector((-.35, 1.10, .352)), (.46, .18), 6, 'lacquer', white, IDENT, 36, .014, .012)
+    cushion(p, m+Vector((-.25, -.42, 0)), (.50, .14, .50), IDENT, 'vinyl', '24282b')
+    cushion(p, m+Vector((-.48, -.02, 0)), (.14, .70, .48), IDENT, 'vinyl', '24282b')
+    for z in (-.62, .62):
+        p.pipe([m+Vector((.70, .95, z)), m+Vector((.70, 1.15, z)), m+Vector((-.70, 1.15, z)), m+Vector((-.70, .95, z))], .014, 'lacquer', c)
+    p.beam((.55, top+.12, 1.25), (2.1, top+.12, 1.25), .12, .10, 'lacquer', dark, .006)
+    p.beam((.8, top+.12, .4), (.8, top+.12, 1.85), .12, .10, 'lacquer', dark, .006)
+    # Jib and counter jib, with a walkway, rails, winch and its rope, blocks.
+    lattice((1.0, top+1.9, 0), (30., top+1.9, 0), (Y, Z), (.55, .55), 20 if fine else 9, .10, .028)
+    lattice((-1.0, top+1.9, 0), (-10.5, top+1.9, 0), (Y, Z), (.42, .55), 7 if fine else 4, .10, .028)
+    if fine:
+        p.box((-5.6, top+2.36, 0), (9.4, .03, .9), 'chequer', '8c9498', 0)
+        for z in (-.56, .56):
+            for y in (.55, 1.05):
+                p.pipe([(-10.3, top+2.32+y, z), (-1.1, top+2.32+y, z)], .017, 'lacquer', c)
+            for k in range(8):
+                p.pipe([(-10.3+k*1.31, top+2.32, z), (-10.3+k*1.31, top+3.37, z)], .017, 'lacquer', c)
+    p.cyl((-5.6, top+2.75, 0), Z, .26, .66, 'steel', '5d6468')
+    for z in (-.34, .34):
+        p.cyl((-5.6, top+2.75, z), Z, .38, .03, 'lacquer', dark, bevel=.004)
+    for k in range(steps(p, 14, 0)):
+        p.ring((-5.6, top+2.75, -.29+k*.045), Z, .265, .022, 'steel', '4a4f52', 24, 5)
+    p.box((-4.7, top+2.68, 0), (.7, .5, .5), 'lacquer', '2f6f9a', .02)
+    rbox(p, (-3.4, top+2.92, .1), (.9, 1.05, .5), 'lacquer', white, .02, .004)
+    p.picture('warn_volt', (-3.4, top+3.05, .352), (.28, .28))
     for k in range(3):
-        p.box((-9.6+k*.62, top+.9, 0), (.54, 2.4, 1.3), 'concrete', '97948c', .02)
-    peak = (0, top+5.4, 0)
-    for x in (13., 24.):
-        p.beam(peak, (x, top+2.45, 0), .05, .05, 'steel', '6d757a', 0)
-    p.beam(peak, (-9.4, top+2.3, 0), .05, .05, 'steel', '6d757a', 0)
-    # Trolley, cable and hook.
-    p.box((17., top+1.25, 0), (1.3, .22, 1.3), 'lacquer', '4a5256', .02)
+        x = -9.6+k*.62
+        p.outline([(-.27, -1.2), (.27, -1.2), (.27, 1.0), (.17, 1.2), (-.17, 1.2), (-.27, 1.0)], 1.3, (x, top+.9, 0), IDENT, 'concrete', '97948c', .02)
+        for z in (-.35, .35):
+            p.ring((x, top+2.12, z), X, .07, .014, 'steel', '6d757a')
+        p.picture('label_care', (x, top+.7, .653), (.46, .115))
+    peak = Vector((0, top+5.4, 0))
+    p.box(peak, (.5, .5, .9), 'lacquer', c, .02)
+    p.cyl(peak+Y*.1, Z, .22, .16, 'steel', '6d757a', bevel=.01)
+    for x, y in ((13., 2.45), (24., 2.45), (-9.4, 2.35)):
+        for z in (-.22, .22):
+            p.pipe([peak+Z*z, Vector((x, top+y, z))], .024, 'steel', '6d757a')
+        p.box((x, top+y-.02, 0), (.30, .16, .62), 'lacquer', c, .01)
+        p.cyl((x, top+y+.02, 0), Z, .05, .66, 'galvanised', 'a9aeb2', bevel=.004)
+    p.cyl(peak+Y*.42, Y, .03, .4, 'steel', '6d757a')
+    p.lathe(peak+Y*.60, Y, [(0, .06), (.12, .06), (.17, .03), (.18, .001)], 'glow', 'e0341c', glow=1.2, caps=False)
+    # Trolley, ropes, block and hook.
+    t = Vector((17., top+1.25, 0))
+    for z in (-.62, .62):
+        section(p, t+Vector((-.65, 0, z)), t+Vector((.65, 0, z)), 'C', .08, .16, .010, 'lacquer', dark)
+        for x in (-.5, .5):
+            p.cyl(t+Vector((x, .10, z*.94)), Z, .09, .05, 'steel', '7b8286', bevel=.006)
+    for x in (-.6, .6):
+        section(p, t+Vector((x, 0, -.62)), t+Vector((x, 0, .62)), 'C', .08, .14, .010, 'lacquer', dark)
     for z in (-.2, .2):
-        p.cyl((17., top-3.9, z), Y, .02, 10., 'steel', '4a4f52', 6, 0)
-    p.box((17., top-9.1, 0), (.5, .7, .6), 'lacquer', c, .04)
-    p.pipe([(17., top-9.4, 0), (17., top-9.9, 0), (17.25, top-10.15, 0), (17., top-10.4, 0), (16.8, top-10.2, 0)], .06, 'steel', '6d757a', 10, .12)
-    p.picture('name_works', (4.6, top+1.9, .62), (6., 1.0))
-    p.picture('name_works', (4.6, top+1.9, -.62), (6., 1.0), turn(y=180))
+        p.lathe(t+Vector((0, .04, z)), Z, [(-.04, .20), (-.03, .20), (0, .165), (.03, .20), (.04, .20)], 'steel', '6d757a')
+        for x in (-.16, .16):
+            p.pipe([t+Vector((x, .04, z)), Vector((17.+x, top-8.9, z*.6))], .012, 'steel', '4a4f52', caps=False)
+    h = Vector((17., top-9.1, 0))
+    for z in (-.17, .17):
+        p.outline([(-.27, -.32), (.27, -.32), (.30, .10), (.16, .36), (-.16, .36), (-.30, .10)], .03, h+Z*z, IDENT, 'lacquer', c, .006)
+        p.picture('label_danger', h+Vector((0, -.12, z+.016*(1 if z > 0 else -1))), (.42, .105), IDENT if z > 0 else turn(y=180))
+    for z in (-.08, .08):
+        p.lathe(h+Vector((0, .10, z)), Z, [(-.035, .20), (-.028, .20), (0, .17), (.028, .20), (.035, .20)], 'steel', '6d757a')
+    p.cyl(h+Y*.10, Z, .04, .42, 'galvanised', 'a9aeb2', bevel=.004)
+    p.cyl(h-Y*.38, Y, .06, .16, 'steel', '6d757a', bevel=.006)
+    k = h-Y*.46
+    p.pipe([k, k-Y*.22, k+Vector((.02, -.40, 0)), k+Vector((.22, -.56, 0)), k+Vector((.10, -.80, 0)), k+Vector((-.16, -.74, 0)), k+Vector((-.21, -.56, 0))], .058, 'steel', '6d757a', bend=.14, thin=.45)
+    p.beam(k+Vector((.03, -.26, 0)), k+Vector((-.19, -.54, 0)), .02, .03, 'galvanised', 'a9aeb2', .003)
+    p.box((4.6, top+1.9, .60), (6.1, 1.06, .02), 'lacquer', 'e8e6de', .004)
+    p.box((4.6, top+1.9, -.60), (6.1, 1.06, .02), 'lacquer', 'e8e6de', .004)
+    p.picture('name_works', (4.6, top+1.9, .612), (6., 1.0))
+    p.picture('name_works', (4.6, top+1.9, -.612), (6., 1.0), turn(y=180))
 
 
 def scaffold(p):

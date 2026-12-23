@@ -1,1 +1,1 @@
-{"name": "bench_long", "levels": 3, "zone": "Exterior", "triangles": [660, 276, 84], "vertices": [744, 408, 168], "low": [-1.2, 0.0, -0.26], "high": [1.2, 0.425, 0.26], "materials": ["granite", "oak"]}
+{"name": "bench_long", "levels": 3, "zone": "Exterior", "triangles": [2360, 645, 306], "vertices": [3084, 1102, 516], "textures": [1024, 512, 0], "lamps": [], "low": [-1.2, 0.0, -0.26], "high": [1.2, 0.431, 0.263], "materials": ["chrome", "galvanised", "oak", "rubber", "steel", "stone"]}

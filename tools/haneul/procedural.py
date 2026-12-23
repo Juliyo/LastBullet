@@ -6,6 +6,8 @@ rest in art/haneul/mat after textures.py.   python tools/haneul/procedural.py
     mould   injected plastic: the fine grain of its mould
     weave   a flat woven cloth
     cork    pressed cork
+    stone   granite sawn and flamed, in one block: no joints
+    fins    the thin fins of a coil, upright, some of them bent
 """
 import json
 
@@ -108,14 +110,39 @@ def cork():
     return save('cork', .6, np.where(dark, .45, .85+.3*tone)*(.8+.2*np.clip(border/.15, 0, 1)), np.full((SIZE, SIZE), .82, 'f4'), nx, ny, np.clip(.6+border*2, 0, 1))
 
 
+def fins():
+    n = 132
+    y, x = np.mgrid[0:SIZE, 0:SIZE]/SIZE
+    bent = np.clip(noise(5, 31)-1.5, 0, 2)*np.clip(noise(14, 32)*.5+.5, 0, 1.5)*.5
+    phase = (x*n+bent*.9) % 1
+    edge = np.exp(-((phase-.5)/.17)**2)
+    tubes = np.exp(-(((y*16) % 1-.5)/.3)**2)
+    wide = noise(6, 33)
+    nx, ny = bend((edge*.0004).astype('f4'), .4)
+    dust = np.clip(noise(9, 34)*.5+.4, 0, 1)
+    return save('fins', .4, (.22+.78*edge)*(.92+.08*tubes)*(1+.03*wide)*(1-.10*dust), np.clip(.38+.10*dust+.03*wide, .1, 1), nx, ny, .25+.75*edge, edge)
+
+
+
+def stone():
+    big, b1 = crystals(190)
+    small, b2 = crystals(330)
+    a, b = dice.random(190*190)[big], dice.random(330*330)[small]
+    dark, pink = (b > .86) | (a > .95), (a < .22) & (b < .6)
+    tone = np.where(dark, .30, np.where(pink, .92, .98+.16*(b-.4)))*(1+.03*noise(4, 41))
+    pits = np.clip(-noise(200, 42, .7)-.9, 0, 2)
+    nx, ny = bend((-pits*.00035+np.where(dark, -.00006, 0)+noise(60, 43)*.00006).astype('f4'), .9)
+    return save('stone', .9, tone-.10*pits, np.clip(.66-.18*dark+.06*noise(5, 44)+.10*pits, .1, 1), nx, ny, 1-.35*np.clip(pits, 0, 1))
+
+
 if __name__ == '__main__':
     data = json.loads((OUT/'layers.json').read_text())
-    for make in (zinc, powder, mould, weave, cork):
+    for make in (zinc, powder, mould, weave, cork, stone, fins):
         layer = make()
         data['layers'] = [l for l in data['layers'] if l['name'] != layer['name']]+[layer]
         print(layer['name'], layer['rough'])
     # The joints of these photographs lean to green once the mean is taken out.
-    for name in ('ceiling', 'tiles', 'terrazzo'):
+    for name in ('ceiling', 'tiles', 'terrazzo', 'chequer'):
         im = Image.open(OUT/f'{name}_c.jpg')
         a = np.asarray(im, 'f4')
         if np.abs(a[..., 0]-a[..., 1]).mean() > (3.2 if name == 'terrazzo' else 1.2):

@@ -32,7 +32,7 @@ MATERIALS = {
     'black_glass': ('powder', 2, 0, .12, .01, .12), 'glow': ('wall', 1, 0, .8, 0, 0), 'sign': ('powder', 1, 0, .8, 0, .6),
     'detail': ('wall', 1, 0, .6, 0, 1), 'water': ('wall', 4, 0, .05, 0, .3),
     'weave': ('weave', 1, 0, 1, 0, 1), 'cork': ('cork', 1, 0, 1, 0, 1), 'paper': ('wall', .5, 0, .6, .4, .15), 'foil': ('steel', .5, 1, .7, .05, .5),
-    'ceramic': ('mould', 1, 0, .22, .02, .3), 'enamel': ('powder', 1.4, 0, .3, .02, .8), 'leaf': ('vinyl', .3, 0, .5, .12, .6),
+    'stone': ('stone', 1, 0, 1, 0, 1), 'fins': ('fins', 1, 1, 1, 0, 1), 'ceramic': ('mould', 1, 0, .22, .02, .3), 'enamel': ('powder', 1.4, 0, .3, .02, .8), 'leaf': ('vinyl', .3, 0, .5, .12, .6),
 }
 NAMES = list(MATERIALS)
 # Without joints or boards: their picture can be turned to hide its repeats.
@@ -89,7 +89,7 @@ AGE = {
     'lacquer': ('74797d', 1, .85, .95, .5, 1), 'aluminium': ('d4d7da', 1, .4, .85, .4, .1), 'galvanised': ('a9adb0', 1, .4, .9, .5, .9), 'plastic': ('9a9a98', 0, .3, .85, .5, .5),
     'gloss': ('8a8f94', 1, .4, .7, .35, .6), 'chrome': ('c8ccd0', 1, .1, .5, .2, .3), 'black_glass': ('303234', 0, 0, .4, .35, 0), 'sign': ('74797d', 1, .4, .8, .3, .6), 'weave': ('b0aaa0', 0, .12, .5, .1, 0),
     'cork': ('8f7252', 0, .3, .5, .2, 0), 'paper': ('d8d4c8', 0, .3, .5, .1, 0), 'foil': ('d4d7da', 1, .3, .8, .4, .1), 'ceramic': ('d8d4c8', 0, .25, .7, .3, 0),
-    'enamel': ('3a3c40', 0, .5, .8, .3, .5), 'leaf': ('6f7f4a', 0, .1, .2, .1, 0),
+    'stone': ('8d8d8b', 0, .3, .8, .4, .3), 'fins': ('b4b8ba', 1, .2, .9, .4, .2), 'enamel': ('3a3c40', 0, .5, .8, .3, .5), 'leaf': ('6f7f4a', 0, .1, .2, .1, 0),
 }
 
 

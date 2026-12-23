@@ -1,1 +1,1 @@
-{"name": "duct_leg", "levels": 3, "zone": "Cubiertas", "triangles": [448, 320, 96], "vertices": [560, 456, 192], "low": [-0.1, 0.0, -0.56], "high": [0.1, 0.645, 0.56], "materials": ["galvanised", "rubber"]}
+{"name": "duct_leg", "levels": 3, "zone": "Cubiertas", "triangles": [1792, 656, 96], "vertices": [2762, 1196, 192], "textures": [1024, 512, 0], "lamps": [], "low": [-0.11, -0.0, -0.57], "high": [0.11, 0.685, 0.57], "materials": ["galvanised", "plastic", "rubber"]}

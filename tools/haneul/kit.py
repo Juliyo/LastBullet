@@ -61,17 +61,22 @@ class Prop:
         self.lamps = []         # lights it gives in the game
 
     # -- the parts ----------------------------------------------------------
-    def _slot(self, mat, tint, glow, frame, at, kind='box', uv=None, start=0, normals=None):
+    def _slot(self, mat, tint, glow, frame, at, kind='box', uv=None, start=0, normals=None, fine=False, soft=None):
         shift = (self.random.uniform(0, 9), self.random.uniform(0, 9))
-        self.slots.append((MATERIAL[mat], tint, glow, kind, frame.copy(), Vector(at), shift, uv, start, normals, self.fine))
+        self.slots.append((MATERIAL[mat], tint, glow, kind, frame.copy(), Vector(at), shift, uv, start, normals, self.fine or fine, soft))
         return len(self.slots)-1
 
-    def shape(self, verts, faces, mat, tint='ffffff', bevel=0, glow=0, frame=IDENT, at=(0, 0, 0), kind='box', uv=None, normals=None):
-        if self.detail == 2:
+    def shape(self, verts, faces, mat, tint='ffffff', bevel=0, glow=0, frame=IDENT, at=(0, 0, 0), kind='box', uv=None, normals=None, soft=None):
+        """`soft`: how its edges are smoothed: None by their angle, 'all', 'pipe' (all but the ends) or an axis (those along it)."""
+        long_, second = sorted((max(q[i] for q in verts)-min(q[i] for q in verts) for i in range(3)), reverse=True)[:2]
+        # What would not be seen from further away.
+        if long_ < (0, .026, .10)[self.detail] or second < (0, .0035, .012)[self.detail]:
+            return
+        if self.detail == 2 or bevel < .001:
             bevel = 0
         v, f, s = self.groups.setdefault(round(bevel, 4), ([], [], []))
         start = len(v)
-        slot = self._slot(mat, tint, glow, frame, at, kind, uv, start, normals)
+        slot = self._slot(mat, tint, glow, frame, at, kind, uv, start, normals, second < .009, soft)
         v.extend(Vector(p) for p in verts)
         for face in faces:
             f.append([start+i for i in face])
@@ -90,9 +95,15 @@ class Prop:
         frame = facing(b-a) @ turn(y=roll)
         self.box((a+b)/2, (w, (b-a).length, d), mat, tint, bevel, frame, along='y')
 
-    def lathe(self, at, axis, profile, mat, tint='ffffff', sides=24, bevel=0, glow=0, caps=True, closed=False):
-        """Pairs of height along the axis and radius."""
-        sides = max(5, sides if self.detail == 0 else sides//2 if self.detail == 1 else sides//3)
+    def around(self, r, sides=0):
+        """Sides enough for a radius to look round, by the level of detail."""
+        sides = max(sides if r > .012 else 0, min(48, int(7+r*240)))
+        return max(5, sides if self.detail == 0 else max(7, sides//2) if self.detail == 1 else sides//4)
+
+    def lathe(self, at, axis, profile, mat, tint='ffffff', sides=24, bevel=0, glow=0, caps=True, closed=False, exact=False):
+        """Pairs of height along the axis and radius. `exact`: a nut or the like, with as many sides as said."""
+        if not exact:
+            sides = self.around(max(r for _, r in profile), sides)
         frame, at = facing(axis), Vector(at)
         v = [at+frame @ Vector((math.cos(i*2*math.pi/sides)*r, h, math.sin(i*2*math.pi/sides)*r)) for h, r in profile for i in range(sides)]
         f, rows = [], len(profile)
@@ -102,7 +113,7 @@ class Prop:
                 f.append((a, (a+sides) % len(v), (b+sides) % len(v), b))
         if caps and not closed:
             f += [tuple(range(sides)), tuple(reversed(range(len(v)-sides, len(v))))]
-        self.shape(v, f, mat, tint, bevel, glow, frame, at, 'cyl')
+        self.shape(v, f, mat, tint, bevel, glow, frame, at, 'cyl', soft=None if exact else frame @ Y)
 
     def cyl(self, at, axis, r, length, mat, tint='ffffff', sides=20, bevel=.004, glow=0):
         self.lathe(at, axis, [(-length/2, r), (length/2, r)], mat, tint, sides, min(bevel, length*.35, r*.35), glow)
@@ -115,8 +126,11 @@ class Prop:
         """Follows the points, rounding the corners. `square`: width and height of a
         duct. `thin`: what is left of its width at the end."""
         pts, bend = [Vector(p) for p in points], bend or r*2.2
-        path, steps = [pts[0]], [5, 3, 1][self.detail]
+        path, steps = [pts[0]], [5 if r > .012 else 3, 2, 1][self.detail]
         for i in range(1, len(pts)-1):
+            if bend < 0:            # already smooth
+                path.append(pts[i])
+                continue
             a, b = (pts[i-1]-pts[i]), (pts[i+1]-pts[i])
             m = min(bend, a.length*.49, b.length*.49)
             a, b = pts[i]+a.normalized()*m, pts[i]+b.normalized()*m
@@ -128,7 +142,7 @@ class Prop:
             w, h = square[0]/2, square[1]/2
             section = [(-w, -h), (w, -h), (w, h), (-w, h)]
         else:
-            sides = max(4, sides if self.detail == 0 else sides*2//3 if self.detail == 1 else sides//2)
+            sides = self.around(r, 0 if sides == 12 else min(sides, int(10+r*140)))
             section = [(math.cos(i*2*math.pi/sides)*r, math.sin(i*2*math.pi/sides)*r) for i in range(sides)]
         n = len(section)
         ahead = (path[1]-path[0]).normalized()
@@ -146,7 +160,7 @@ class Prop:
                 f += [(q+k, q+(k+1) % n, q+n+(k+1) % n, q+n+k) for k in range(n)]
         if caps:
             f += [tuple(reversed(range(n))), tuple(range(len(v)-n, len(v)))]
-        self.shape(v, f, mat, tint, .004 if square else 0, 0, IDENT, (0, 0, 0), 'box' if square else 'box')
+        self.shape(v, f, mat, tint, .004 if square else 0, 0, IDENT, (0, 0, 0), 'box', soft=None if square else 'pipe')
 
     def plate(self, corners, mat, tint='ffffff', glow=0, uv=((0, 1), (1, 1), (1, 0), (0, 0)), double=False):
         """A flat piece with its own picture: corners from below left, turning left.
@@ -188,7 +202,9 @@ class Prop:
     def bolts(self, spots, axis, r=.012, mat='galvanised', tint='b8bcc0'):
         if self.detail == 0:
             for p in spots:
-                self.cyl(p, axis, r, r*.9, mat, tint, 6, 0)
+                n = Vector(axis).normalized()
+                self.lathe(Vector(p)-n*r*.35, axis, [(0, r*1.45), (r*.22, r*1.45), (r*.22, r)], mat, tint, 12, caps=False)
+                self.lathe(Vector(p)-n*r*.13, axis, [(0, r), (r*.75, r), (r*.95, r*.7)], mat, tint, 6, exact=True)
 
     # -- to the game --------------------------------------------------------
     def _uv(self, slot, p, n):
@@ -217,7 +233,15 @@ class Prop:
             bm.from_mesh(data)
             bmesh.ops.recalc_face_normals(bm, faces=[f for f in bm.faces if self.slots[f.material_index][3] not in ('own', 'open')])
             for edge in bm.edges:
-                edge.smooth = edge.calc_face_angle(0) < .62
+                a, near = edge.calc_face_angle(0), edge.link_faces
+                edge.smooth = a < .62
+                if a >= .62 and len(near) == 2 and near[0].material_index == near[1].material_index:
+                    soft = self.slots[near[0].material_index][11]
+                    if soft == 'all' or soft == 'pipe' and max(len(q.verts) for q in near) < 5:
+                        edge.smooth = a < 1.45
+                    elif isinstance(soft, Vector):
+                        d = (edge.verts[1].co-edge.verts[0].co).normalized()
+                        edge.smooth = a < 1.45 and abs(Vector((d.x, d.z, -d.y)).dot(soft)) > .5
             for face in bm.faces:
                 face.smooth = True
             bm.to_mesh(data)

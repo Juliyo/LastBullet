@@ -440,6 +440,28 @@
     0.36
    ],
    "rough": 0.82
+  },
+  {
+   "name": "stone",
+   "source": "tools/haneul/procedural.py",
+   "units": 1.89,
+   "mean": [
+    0.36,
+    0.36,
+    0.36
+   ],
+   "rough": 0.637
+  },
+  {
+   "name": "fins",
+   "source": "tools/haneul/procedural.py",
+   "units": 0.84,
+   "mean": [
+    0.36,
+    0.36,
+    0.36
+   ],
+   "rough": 0.423
   }
  ]
 }
