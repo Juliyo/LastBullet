@@ -1,1 +1,1 @@
-{"name": "led_server", "levels": 3, "zone": "Interiores", "triangles": [110, 46, 14], "vertices": [124, 68, 28], "low": [-0.65, -0.18, 0.005], "high": [0.65, 0.18, 0.077], "materials": ["plastic", "screens"]}
+{"name": "led_server", "levels": 3, "zone": "Interiores", "triangles": [668, 436, 125], "vertices": [855, 665, 203], "textures": [1024, 512, 0], "lamps": [], "low": [-0.65, -0.18, -0.0], "high": [0.65, 0.32, 0.078], "materials": ["aluminium", "galvanised", "lacquer", "rubber", "screens"]}

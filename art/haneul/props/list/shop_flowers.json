@@ -1,1 +1,1 @@
-{"name": "shop_flowers", "levels": 3, "zone": "Exterior", "triangles": [110, 46, 14], "vertices": [124, 68, 28], "low": [-0.775, -0.239, 0.005], "high": [0.775, 0.239, 0.117], "materials": ["lacquer", "panels"]}
+{"name": "shop_flowers", "levels": 3, "zone": "Exterior", "triangles": [1573, 756, 133], "vertices": [1766, 980, 206], "textures": [1024, 512, 0], "lamps": [], "low": [-0.777, -0.241, -0.0], "high": [0.777, 0.37, 0.324], "materials": ["galvanised", "glow", "lacquer", "panels"]}

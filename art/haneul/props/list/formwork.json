@@ -1,1 +1,1 @@
-{"name": "formwork", "levels": 3, "zone": "Obra", "triangles": [1232, 1232, 336], "vertices": [1870, 1870, 672], "low": [-1.266, 0.003, -0.676], "high": [1.26, 0.52, 0.66], "materials": ["boards", "plywood"]}
+{"name": "formwork", "levels": 3, "zone": "Obra", "triangles": [4679, 2169, 563], "vertices": [5986, 3659, 1137], "textures": [1024, 512, 0], "lamps": [], "low": [-1.253, 0.008, -0.676], "high": [1.24, 0.565, 0.686], "materials": ["boards", "cast", "concrete", "galvanised", "lacquer", "plastic", "plywood"]}

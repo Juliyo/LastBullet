@@ -1,0 +1,1 @@
+{"name": "condenser_b", "levels": 3, "zone": "Cubiertas", "triangles": [13090, 4670, 974], "vertices": [15890, 6561, 1376], "textures": [1024, 512, 0], "lamps": [], "low": [-0.476, 0.0, -0.501], "high": [0.659, 0.875, 0.34], "materials": ["aluminium", "chrome", "concrete", "fins", "galvanised", "labels", "lacquer", "plastic", "plates", "rubber", "vinyl"]}

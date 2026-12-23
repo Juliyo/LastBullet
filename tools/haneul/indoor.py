@@ -58,7 +58,7 @@ def shelf_low(p):
         for z in (-.18, .18):
             for y in (.10, .49, .86):
                 p.lathe((x+math.copysign(.0141, x), y, z), X*math.copysign(1, x), [(0, .006), (.001, .005), (.0012, .0005)], 'oak', '8d7456', 8, caps=False)
-    vase(p, (-.70, h, .05), 0, 1.15)
+    vase(p, (-.70, h, .05), 0, 1.)
     vase(p, (-.52, h, -.08), 1, 1.)
     books(p, (.12, h, -.05), .42, .22, .24)
     display_book(p, (.62, h, .06), turn(y=-14), 5, .25)
@@ -104,7 +104,7 @@ def vitrine(p):
     t = turn(y=180)
     rbox(p, (.95, h+.045, .03), (.34, .09, .30), 'plastic', '22272a', .015, .004)
     p.box((.95, h+.045, -.122), (.30, .05, .004), 'plastic', '15181a', 0)
-    monitor(p, (.95, h+.05, .05), 'panel_till', t @ turn(x=-10), .30, .27, .9)
+    monitor(p, (.95, h+.05, .05), 'panel_till', t @ turn(x=-10), .30, .22, .9, rise=.045)
     p.box((.62, h+.012, -.04), (.09, .022, .16), 'plastic', '2b3134', .006)
     p.picture('keypad', (.62, h+.024, -.03), (.07, .09), turn(x=-90, y=180))
     vase(p, (-1.02, h, .02), 3, 1.1)
@@ -192,15 +192,15 @@ def garment(p, at, yaw, l, tint, k=0):
             p.lathe(at+t @ Vector((.0, y, .049)), t @ Z, [(0, .006), (.002, .0055), (.0025, .0005)], 'plastic', '1f2224', 8, caps=False)
 
 
-def cafe_set(p):
+def cafe_set(p, wood=OAK, seats=(OAK, OAK)):
     """cover 1.62 x .81 x .76: a round table on its cast foot, two chairs, what they had."""
-    p.lathe((0, .714, 0), Y, [(0, .30), (.004, .335), (.018, .345), (.028, .342), (.030, .336), (.030, .0006)], 'oak', OAK, 48, caps=False)
+    p.lathe((0, .714, 0), Y, [(0, .30), (.004, .335), (.018, .345), (.028, .342), (.030, .336), (.030, .0006)], 'oak', wood, 48, caps=False)
     p.lathe((0, 0, 0), Y, [(.0, .215), (.010, .222), (.018, .218), (.030, .16), (.055, .055), (.075, .034), (.70, .030), (.704, .075), (.714, .080)], 'lacquer', DARK, 40, caps=False)
     for k in range(4):
         a = k*TAU/4+.4
         p.lathe((math.cos(a)*.18, 0, math.sin(a)*.18), Y, [(0, .018), (.008, .018)], 'rubber', RUBBER)
     for s in (-1, 1):
-        chair(p, (s*.55, 0, .02*s), 90*s+7)
+        chair(p, (s*.55, 0, .02*s), 90*s+7, seats[s > 0])
     cup(p, (.13, .744, .10), yaw=30)
     cup(p, (-.15, .744, -.06), yaw=200)
     p.lathe((.02, .744, -.17), Y, [(0, .05), (.004, .075), (.010, .092), (.011, .090), (.006, .06), (.005, .0006)], 'ceramic', 'e2ded2', caps=False)
@@ -303,7 +303,7 @@ def cafe_bar(p):
         croissant(p, (.70+math.cos(a)*.052, h+.013, .02+math.sin(a)*.052), 90-math.degrees(a), .85)
     t = turn(y=180)
     rbox(p, (1.02, h+.035, .02), (.30, .07, .28), 'plastic', '22272a', .015, .004)
-    monitor(p, (1.02, h+.03, .04), 'panel_till', t @ turn(x=-10), .27, .24, .9)
+    monitor(p, (1.02, h+.03, .04), 'panel_till', t @ turn(x=-10), .27, .21, .9, rise=.05)
     for i in range(2):
         for k in range(3):
             cup(p, (.27+k*.0, h+.055*k*1., .12-.10*i), saucer=False, yaw=40+80*k, full=None)
@@ -393,7 +393,7 @@ def bakery(p):
     for k in range(5):                                 # bags and tongs on top
         p.box((-.75, h+.004+k*.006, -.05), (.17, .005, .26), 'paper', 'c7a268', .001, turn(y=k*3-6))
     p.pipe([(-.46, h+.010, .04), (-.46, h+.014, -.12), (-.455, h+.030, -.135), (-.45, h+.014, -.12), (-.44, h+.010, .04)], .003, 'chrome', STEEL, bend=.01)
-    vase(p, (.72, h, -.05), 2, .9)
+    vase(p, (.72, h, -.05), 1, .8)
     p.grime((0, .47, .1), .8, .25)
 
 
@@ -415,10 +415,10 @@ def basket(p, at, w, d, h):
 
 
 # ----------------------------------------------------------------- the lobbies --
-def sofa(p):
+def sofa(p, c='3f7f8a', deep='356d77', loose=('d0a02c', 'd8cdb4'), throw='b4543c'):
     """cover 2.2 x .81 x .95: two seats, stuffed, piped at their seams, on a frame of tube."""
     p.size = 1024
-    w, h, d, c, deep = 2.2, .81, .95, '3f7f8a', '356d77'
+    w, h, d = 2.2, .81, .95
     for x in (-w/2+.12, w/2-.12):
         p.pipe([(x, .13, -d/2+.10), (x, .010, -d/2+.10), (x, .010, d/2-.10), (x, .13, d/2-.10)], .012, 'lacquer', DARK, bend=.03)
     rbox(p, (0, .195, -.01), (w-.06, .13, d-.06), 'weave', deep, .03, .012)
@@ -431,15 +431,15 @@ def sofa(p):
         p.wrinkle((s*.468, .62, -d/2+.31), .26, .005, (1, 0, 0), (0, 1, 0))
         p.seam((s*.468, .43, -d/2+.32), (s*.468, .79, -d/2+.255), .004, .002)
     rbox(p, (0, .47, -d/2+.075), (w-.20, .64, .13), 'weave', deep, .05, .02, axis='x')
-    cushion(p, (-.72, .60, .06), (.42, .40, .15), turn(x=-24, y=8), 'weave', 'd0a02c', .38, 9, welt='a87f1c')
-    cushion(p, (.80, .59, .05), (.38, .36, .14), turn(x=-27, y=-12), 'weave', 'd8cdb4', .38, 9)
+    cushion(p, (-.72, .60, .06), (.42, .40, .15), turn(x=-24, y=8), 'weave', loose[0], .38, 9, welt=deep)
+    cushion(p, (.80, .59, .05), (.38, .36, .14), turn(x=-27, y=-12), 'weave', loose[1], .38, 9)
     # A blanket left over one arm.
     def blanket(u, v):
         x, a = (u-.5)*.30, (v-.5)*2
         k = max(-1, min(1, a*2.1))
         side = max(0, abs(a)-.40)
         return (w/2-.085+math.sin(k*math.pi/2)*(.100+.006*math.sin(u*19)), .622+.012*math.cos(k*math.pi/2)-side*.40, .22+x+.012*math.sin(a*4+u*6))
-    surface(p, blanket, steps(p, 14, 7, 2), steps(p, 22, 10, 6), 'weave', 'b4543c', .009)
+    surface(p, blanket, steps(p, 14, 7, 2), steps(p, 22, 10, 6), 'weave', throw, .009)
     p.grime((0, .15, d/2-.05), .8, .4)
 
 
@@ -820,7 +820,7 @@ def kitchen(p):
 
 
 # ------------------------------------------------------------------ the servers --
-def rack(p):
+def rack(p, first=0, accent='46d6ff'):
     """.6 x 1.0 x 2.05: frame, mesh door with its handle, machines behind it with their bays, lights and patch cords."""
     p.size = 1024
     w, h, d = .6, 2.05, 1.
@@ -838,9 +838,9 @@ def rack(p):
         lock(p, (s*w/2, 1.30, -.32), turn(y=90*s), .011)
         for z in (d/2-.10, -d/2+.10):                    # the rails, square holes and all
             p.box((s*(.238), h/2+.02, z), (.022, h-.14, .020), 'galvanised', 'a4abae', 0)
-        p.box((s*(w/2-.0355), 1.05, d/2-.055), (.006, 1.75, .006), 'glow', '46d6ff', 0, glow=1.6)
+        p.box((s*(w/2-.0355), 1.05, d/2-.055), (.006, 1.75, .006), 'glow', accent, 0, glow=1.6)
     p.box((0, h/2+.02, -d/2+.14), (.52, h-.16, .01), 'lacquer', '14171a', 0)
-    face, y, k, r = d/2-.085, .125, 0, p.random
+    face, y, k, r = d/2-.085, .125, first, p.random
     plan = ('ups', 'store', 'store', 'node', 'node', 'gap', 'node', 'node', 'blade', 'node', 'net', 'net', 'gap', 'node', 'store', 'node', 'node', 'gap')
     while y < h-.14:
         kind = plan[k % len(plan)]
@@ -1012,246 +1012,719 @@ def cabinet_low(p):
 
 # ----------------------------------------------------------------- the workshop --
 def lathe_machine(p):
-    """cover 2.19 x 1.43 x 1.24: a machining centre with its door."""
-    w, h, d = 2.19, 1.43, 1.24
-    p.box((0, .07, 0), (w-.12, .14, d-.12), 'lacquer', '2b3134', .01)
-    p.box((0, .60, -.02), (w, .92, d-.04), 'lacquer', 'dfe2df', .03)
-    p.box((0, 1.24, -.12), (w, .38, d-.24), 'lacquer', '3d7f8c', .03)
-    p.box((-.28, .88, d/2-.03), (1.22, .74, .05), 'lacquer', '2b3134', .012)
-    p.box((-.28, .90, d/2-.002), (.98, .54, .012), 'black_glass', '1a2529', .004)
-    p.box((.24, .86, d/2+.018), (.03, .40, .03), 'chrome', 'c2c7c9', .008)
-    p.box((.80, .98, d/2+.02), (.42, .54, .10), 'lacquer', '39424a', .015, turn(y=-6))
-    p.picture('screen_console0', (.795, 1.10, d/2+.0745), (.34, .22), turn(y=-6), glow=.8)
-    if p.detail < 2:
-        for i in range(5):
-            for j in range(3):
-                p.box((.66+i*.065, .92-j*.055, d/2+.071-(i-2)*.007), (.045, .035, .012), 'plastic', ('c9cdcb', 'd9a92b', 'b2261d')[0 if (i+j) % 5 else 1+j % 2], .003, turn(y=-6))
-    p.box((0, .24, d/2+.05), (1.6, .10, .22), 'steel', '9aa0a4', .008)
+    """cover 2.19 x 1.43 x 1.24: a machining centre: sheet housing in panels, sliding door, desk on its arm, tray of chips."""
+    p.size = 1024
+    w, h, d, white, blue = 2.19, 1.43, 1.24, 'c9cecb', '3d7f8c'
+    for x in (-.95, 0, .95):
+        for z in (-.48, .48):
+            foot(p, (x, 0, z), .07, .045)
+    p.box((0, .11, 0), (w-.10, .10, d-.12), 'lacquer', '23282b', .004)
+    rbox(p, (0, .61, -.02), (w, .90, d-.04), 'lacquer', white, .03, .005)
+    rbox(p, (0, 1.245, -.12), (w, .37, d-.24), 'lacquer', blue, .03, .005)
+    z = d/2-.04
+    # Its mouth: a frame, the dark within, the spindle with its chuck, and the door half over it.
+    p.box((-.28, .88, z+.002), (1.26, .74, .004), 'lacquer', '0d0f10', 0)
+    panel(p, (-.28, .88, z+.022), (1.34, .82), .040, 'lacquer', '2b3134', [(0, 0, 1.18, .66, .02)], IDENT, .02, .004)
+    p.lathe((-.70, .90, z+.004), Z, [(0, .15), (.012, .15), (.016, .135), (.030, .13), (.032, .04), (.024, .038), (.024, .0006)], 'steel', '8f969a', 40, caps=False)
+    for k in range(3):
+        a = k*TAU/3+.3
+        p.box((-.70+math.cos(a)*.085, .90+math.sin(a)*.085, z+.038), (.075, .032, .020), 'steel', 'b4babd', .003, turn(z=math.degrees(a)))
+    p.cyl((-.70, .90, z+.035), Z, .030, .04, 'aluminium', 'c9ced0', bevel=.002)
+    panel(p, (.03, .88, z+.052), (.60, .74), .022, 'lacquer', blue, [(-.02, .02, .44, .52, .03)], IDENT, .02, .003)
+    p.box((.01, .90, z+.048), (.47, .55, .006), 'black_glass', '22343b', 0)
+    p.outline(rr(.47, .55, .035, 4), .003, (.01, .90, z+.0525), IDENT, 'rubber', '15181a', 0)
+    handle(p, (.292, .88, z+.063), IDENT, .34, .045, .011, 'chrome', 'c2c7c9')
+    for y in (.485, 1.275):
+        section(p, (-.96, y, z+.052), (.42, y, z+.052), 'C', .035, .022, .003, 'steel', '9aa0a4')
+    for x in (-w/2+.02, .50, w/2-.02):
+        p.seam((x, .18, d/2-.04), (x, 1.04, d/2-.04), .004, .003)
+    # The desk of its control, on an arm.
+    t = turn(y=-10)
+    q = lambda x, y, zz=0.: Vector((.80, .99, z+.075))+t @ Vector((x, y, zz))
+    p.pipe([(.80, 1.36, .30), (.80, 1.36, z+.05), (.80, 1.24, z+.06)], .025, 'lacquer', '2b3134', bend=.05)
+    rbox(p, q(0, 0), (.42, .52, .09), 'lacquer', '39424a', .02, .005, t, 'z')
+    panel(p, q(0, .10, .047), (.38, .26), .006, 'plastic', '15181a', [(0, 0, .345, .225, .004)], t, .008, .001)
+    p.picture('screen_console0', q(0, .10, .0462), (.34, .22), t, glow=.8)
+    for i in range(7):
+        for j in range(3):
+            k = (i*5+j*3) % 11
+            p.box(q(-.15+i*.040, -.075-j*.036, .049), (.030, .026, .010), 'plastic', 'd9a92b' if k == 0 else '2f7a4b' if k == 1 else 'c9cdcb', .003, t)
+    p.lathe(q(.165, -.11, .046), t @ Z, [(0, .026), (.006, .026), (.007, .014), (.016, .014), (.018, .023), (.030, .023), (.034, .018), (.034, .0006)], 'plastic', 'b2261d', 26, caps=False)
+    p.lathe(q(-.10, -.205, .046), t @ Z, [(0, .036), (.012, .036), (.015, .030), (.015, .0006)], 'aluminium', '9aa0a4', 30, caps=False)
+    p.cyl(q(-.082, -.19, .068), t @ Z, .006, .022, 'plastic', '15181a', bevel=.001)
+    # The tray for chips, on its wheels, half out.
+    panel(p, (-.28, .20, d/2+.03), (1.3, .24), .004, 'steel', '8f969a', (), turn(x=-90), .01, .001)
+    for a, s in (((-.28, .245, d/2+.15), (1.3, .09, .004)), ((-.93, .245, d/2+.03), (.004, .09, .24)), ((.37, .245, d/2+.03), (.004, .09, .24))):
+        p.box(a, s, 'steel', '8f969a', 0)
+    handle(p, (-.28, .25, d/2+.152), turn(z=90), .22, .03, .006, 'steel', '9aa0a4')
+    r = p.random
+    for k in range((60, 18, 0)[p.detail]):               # curls of steel
+        x, zz = -.28+r.uniform(-.58, .58), d/2+.03+r.uniform(-.09, .09)
+        a = r.uniform(0, TAU)
+        p.pipe([(x+math.cos(a+j*1.3)*.016+j*.004, .206+j*.007, zz+math.sin(a+j*1.3)*.016) for j in range(5)], .0014, 'steel', 'c4c9cb', bend=-1, caps=False)
     for s in (-1, 1):
-        for k in range(7 if p.detail < 2 else 0):
-            p.box((s*(w/2+.004), .35+k*.05, -.2), (.010, .02, .5), 'lacquer', '2b3134', .002)
-    p.cyl((-.92, 1.52, .2), Y, .035, .16, 'glow', '58e08a', 14, 0, glow=1.2)
+        louvre(p, (s*(w/2+.002), .60, -.18), (.52, .40), 9, 'lacquer', white, turn(y=90*s), 38, .016, .016)
+        lock(p, (s*w/2, .96, .25), turn(y=90*s), .013)
+        p.picture('label_volt', (s*(w/2+.0012), .92, -.18), (.24, .06), turn(y=90*s))
+    letters(p, '한결', (-.72, 1.25, d/2-.24+.002), .11, .006, IDENT, 'e6e8e4', 0)
+    plate(p, (-.05, 1.25, d/2-.2395), (.15, .10), IDENT, 'plate_motor')
+    p.lathe((-.92, h, .2), Y, [(0, .032), (.02, .032), (.022, .028)], 'plastic', '22282b', caps=False)     # the three lights
+    for k, c in enumerate(('58e08a', 'ffb03a', 'ff5040')):
+        p.lathe((-.92, h+.022+k*.045, .2), Y, [(0, .028), (.043, .028), (.044, .026)], 'glow', c, 24, glow=(1.6, .12, .12)[k])
+    p.grime((-.28, .5, z), .5, .6)
+    p.drip((-.6, .47, z+.06), .05, .2, .5)
+    p.dent((w/2, .4, .3), .08, .004)
 
 
-def crate(p):
-    """cover 1.24 x 1.24 x 1.24."""
+def crate(p, straps=(-.32, .32), tone=('a08868', '9a8262')):
+    """cover 1.24 x 1.24 x 1.24: ply inside a frame of sawn boards, nailed, stencilled, with room for the forks."""
     s = 1.24
-    p.box((0, s/2, 0), (s-.05, s-.05, s-.05), 'plywood', 'b8a184', .004)
+    p.size = 1024
+    for x in (-.50, 0, .50):
+        p.box((x, .045, 0), (.10, .09, s-.02), 'boards', '8d7455', .004, along='z')
+    p.box((0, s/2+.045, 0), (s-.062, s-.09, s-.062), 'plywood', 'b8a184', .002)
     for a in (0, 90, 180, 270):
-        r = turn(y=a)
+        r, turned = turn(y=a), a in (90, 270)
+        e = s/2-.055 if not turned else s/2-.081          # the corners lap over each other
         for x in (-1, 1):
-            p.box(r @ Vector((x*(s/2-.055), s/2, s/2-.012)), (.11, s, .028), 'boards', 'a08868', .004, r, along='y')
-        for y in (.055, s-.055):
-            p.box(r @ Vector((0, y, s/2-.010)), (s-.22, .11, .024), 'boards', 'a08868', .004, r, along='x')
-        b = r @ turn(z=45)
-        p.box(r @ Vector((0, s/2, s/2-.016)), (1.36, .10, .018), 'boards', '957e60', .003, b, along='x')
+            p.box(r @ Vector((x*e, s/2+.045, s/2-.013)), (.108, s-.09, .026), 'boards', tone[turned], .003, r, along='y')
+        for y in (.145, s-.055):
+            p.box(r @ Vector((0, y, s/2-.0135)), (2*e-.110, .108, .024), 'boards', ('a58d6c', '9d8565')[y > 1], .003, r, along='x')
+        side = 1 if a < 180 else -1
+        l = math.hypot(2*e-.108, s-.31)
+        p.box(r @ Vector((0, s/2+.045, s/2-.018)), (l-.05, .098, .018), 'boards', '957e60', .003, r @ turn(z=side*math.degrees(math.atan2(s-.31, 2*e-.108))), along='x')
         if p.detail == 0:
-            p.bolts([r @ Vector((x, y, s/2+.002)) for x in (-s/2+.055, s/2-.055) for y in (.03, .08, s-.03, s-.08)], r @ Z, .007, 'steel')
-        if a in (0, 180):
-            p.picture('label_care' if a else 'label_store_' if 0 else 'label_care', r @ Vector((-.25, .92, s/2-.012)), (.44, .11), r)
+            nails = [(x*e+i*.028, y+j*.026) for x in (-1, 1) for y in (.145, s-.055) for i in (-1, 1) for j in (-1, 1)]
+            for x, y in nails:
+                p.lathe(r @ Vector((x, y, s/2)), r @ Z, [(-.001, .0052), (.0006, .0050), (.0012, .0036), (.0013, .0004)], 'steel', '7d8488', 8, caps=False)
+        if not turned:
+            p.picture('label_care', r @ Vector((-side*.23, .90, s/2-.0300)), (.42, .105), r)
+        else:
+            p.picture('label_freight', r @ Vector((side*.24, .92, s/2-.0300)), (.24, .16), r)
+        p.grime(r @ Vector((0, .12, s/2)), .5, .6)
+    n = 9
+    for k in range(n):                                   # the lid, plank by plank
+        x = -s/2+(k+.5)*s/n
+        p.box((x, s-.011, 0), (s/n-.004, .022, s), 'boards', ('a58d6c', '9a8262', 'a8916f')[k*5 % 3], .003, along='z')
+    for z in (-.50, .50):
+        p.box((0, s+.009, z), (s-.04, .018, .09), 'boards', '957e60', .003, along='x')
+        if p.detail == 0:
+            p.bolts([(-s/2+(k+.5)*s/n, s+.018, z) for k in range(n)], Y, .006, 'steel', '7d8488')
+    for x in straps:                                     # steel strap, drawn tight
+        for a, q, z in (((x, s+.0008, 0), (.019, .0012, s+.002), 0), ((x, s/2+.04, s/2+.0008), (.019, s-.08, .0012), 0), ((x, s/2+.04, -s/2-.0008), (.019, s-.08, .0012), 0)):
+            p.box(a, q, 'steel', '5d656a', 0)
+        p.box((x, s+.002, .22), (.027, .003, .045), 'steel', '8f969a', .0005)
+    p.dent((s/2, .7, .2), .05, .003)
 
 
 def steel_shelf(p):
-    """cover 2.57 x 1.71 x .48: a rack for stock."""
-    w, h, d = 2.57, 1.71, .48
-    for x in (-w/2+.03, 0, w/2-.03):
-        for z in (-d/2+.03, d/2-.03):
-            p.box((x, h/2, z), (.05, h, .05), 'lacquer', '2c5f8a', .004)
-    for x in (-w/2+.03, 0, w/2-.03):
-        p.beam((x, .12, -d/2+.05), (x, 1.6, d/2-.05), .02, .02, 'lacquer', '2c5f8a', 0)
+    """cover 2.57 x 1.71 x .48: posts with their holes, beams hooked in, decks of ply, what a store keeps."""
+    p.size = 1024
+    w, h, d, blue, orange = 2.57, 1.71, .48, '2c5f8a', 'c9562a'
+    for x in (-w/2+.025, 0, w/2-.025):
+        for s in (-1, 1):
+            z = s*(d/2-.022)
+            section(p, (x, .006, z), (x, h, z), 'C', .05, .04, .0025, 'lacquer', blue, Z*-s)
+            p.box((x, .003, z), (.085, .006, .07), 'steel', '8f969a', .001)
+            p.bolts([(x+.030, .006, z+s*.018)], Y, .008)
+            if p.detail == 0:
+                for k in range(26):
+                    p.box((x, .08+k*.063, z+s*.0202), (.012, .026, .0012), 'plastic', '0d1114', 0)
+        y = .16
+        k = 0
+        while y < 1.2:                                   # the lacing of the frame
+            a, b = (-1, 1) if k % 2 else (1, -1)
+            p.beam((x, y, a*(d/2-.04)), (x, y+.42, b*(d/2-.04)), .022, .012, 'lacquer', blue, 0)
+            y, k = y+.44, k+1
     for y in (.14, .64, 1.14, 1.62):
-        for z in (-d/2+.03, d/2-.03):
-            p.box((0, y, z), (w-.06, .07, .035), 'lacquer', 'd4552a', .003)
-        p.box((0, y+.04, 0), (w-.08, .015, d-.06), 'plywood', 'b98f5f', 0)
+        for s in (-1, 1):
+            for m in (-1, 1):
+                x0, x1 = (.03, w/2-.052) if m > 0 else (-w/2+.052, -.03)
+                section(p, (x0, y, s*(d/2-.028)), (x1, y, s*(d/2-.028)), 'box', .035, .075, .002, 'lacquer', orange)
+                for x in (x0-.004 if m > 0 else x0-.004, x1+.004):
+                    p.box((x, y-.012, s*(d/2-.001)), (.036, .13, .004), 'lacquer', orange, .001)
+                    if p.detail == 0:
+                        p.bolts([(x, y+.035, s*(d/2+.001))], Z*s, .006)
+        for m in (-1, 1):
+            p.box((m*(w/4-.002), y+.044, 0), (w/2-.012, .014, d-.05), 'plywood', 'b39265', .001)
+    for i, y in enumerate((.14, .64, 1.14)):
+        for m in (-1, 1):
+            p.picture('label_freight', (m*.9, y, d/2-.0095), (.09, .06))
     r = p.random
-    for y in (.19, .69, 1.19):
-        x = -w/2+.12
-        while x < w/2-.3:
-            b, t = r.uniform(.26, .42), r.uniform(.18, .34)
-            if x < 0 < x+b+.03:
-                x = .05
-            if r.random() < .55:
-                p.box((x+b/2, y+t/2, 0), (b, t, .36), 'plaster', r.choice(('a98a68', '9e8060')), .004, turn(y=r.uniform(-3, 3)))
-                p.picture('carton', (x+b/2, y+t/2, .184), (b*.8, t*.8))
-            elif r.random() < .6:
-                p.box((x+b/2, y+.09, 0), (b, .18, .36), 'plastic', r.choice(('2c6fa8', 'c2392b', '3a4448')), .012)
-                p.box((x+b/2, y+.165, 0), (b-.03, .03, .33), 'gravel', '6d6a66', 0)
-            else:
-                for k in range(3):
-                    p.cyl((x+.06+k*.10, y+.13, 0), Y, .045, .26, 'gloss', r.choice(('d9dcd9', 'b5281e', '2c6fa8')), 14)
-            x += b+r.uniform(.03, .14)
+    for lv, y in enumerate((.191, .691, 1.191)):
+        for m in (-1, 1):
+            x, end, k = (-w/2+.07 if m < 0 else .05), (-.05 if m < 0 else w/2-.07), lv*2+(m > 0)
+            while x < end-.22:
+                b, kind = r.uniform(.26, .38), k % 4
+                b = min(b, end-x)
+                c = x+b/2
+                if kind == 0:
+                    t = r.uniform(.20, .32)
+                    carton(p, (c, y, 0), (b, t, .36), turn(y=r.uniform(-3, 3)), label=k//4+1)
+                    if t < .24:
+                        carton(p, (c, y+t+.001, .01), (b*.7, .13, .28), turn(y=r.uniform(-6, 6)), label=0)
+                elif kind == 1:
+                    tote(p, (c, y, 0), (b, .19, .37), ('2c6fa8', 'c2392b', '3a4448')[(k//4+lv) % 3], k)
+                elif kind == 2:
+                    for j in range(3):
+                        for q in (-.09, .09):
+                            tin(p, (x+.055+j*.112, y, q), ('d9dcd9', 'b5281e', '2c6fa8')[(j+lv) % 3], .22)
+                    b = .34
+                else:
+                    for j in range(2):
+                        p.lathe((c, y+.055+j*.112, 0), Z, [(-.15, .035), (-.148, .15*.36), (-.145, .054), (-.14, .040), (.14, .040), (.145, .054), (.148, .054), (.15, .035)], 'plastic', ('d9a92b', '2f7a4b')[j], 28)
+                        for q in range(steps(p, 12, 5, 0)):
+                            p.ring((c, y+.055+j*.112, -.13+q*.26/steps(p, 11, 4, 1)), Z, .044, .011, 'rubber', ('1d1f21', 'b2261d')[j], 16, 4)
+                    b = .26
+                    c = x+.13
+                x += b+r.uniform(.03, .06)
+                k += 1
+    p.grime((0, .1, d/2), 1.2, .3)
 
 
-def pallet(p, at=(0, 0, 0)):
-    a = Vector(at)
-    for z in (-.35, 0, .35):
-        p.box(a+Vector((0, .125, z*1.0)), (1.2, .02, .10), 'boards', '9c7a52', .002, along='x')
-        for x in (-.54, 0, .54):
-            p.box(a+Vector((x, .065, z)), (.12, .09, .10), 'boards', '8d6d49', .002)
-        p.box(a+Vector((0, .01, z)), (1.2, .02, .10), 'boards', '9c7a52', .002, along='x')
-    for k in range(7):
-        p.box(a+Vector((-.55+k*.183, .145, 0)), (.115, .02, .80), 'boards', 'a5825a', .002, along='z')
+def tin(p, at, tint, h=.26, r=.048):
+    """A can of paint or solvent, seamed at both ends, with its label."""
+    at = Vector(at)
+    p.lathe(at, Y, [(0, r-.003), (.001, r+.0015), (.005, r+.0015), (.006, r), (h-.006, r), (h-.005, r+.0015), (h-.001, r+.0015), (h, r-.002), (h-.004, r-.004), (h-.004, .0006)], 'steel', 'b0b6b8', 20, caps=False)
+    p.lathe(at, Y, [(h*.16, r+.0002), (h*.16+.0004, r+.0006), (h*.86, r+.0006), (h*.86+.0004, r+.0002)], 'paper', tint, 20, caps=False)
+    p.lathe(at, Y, [(h*.44, r+.0007), (h*.44+.0002, r+.0009), (h*.64, r+.0009), (h*.64+.0002, r+.0007)], 'paper', 'e6e2d6', 20, caps=False)
+    p.lathe(at+Y*(h-.004), Y, [(0, .018), (.012, .018), (.014, .015), (.014, .0006)], 'plastic', '1d1f21', 18, caps=False)
+
+
+def tote(p, at, size, tint, k=0):
+    """A box of moulded plastic with its lip and ribs, full of small parts."""
+    at, (w, h, d) = Vector(at), size
+    a, b = rr(w-.05, d-.05, .02, 3), rr(w-.012, d-.012, .025, 3)
+    n = len(a)
+
+    def wall(u, v):
+        i = round(u*n) % n
+        q = Vector(a[i]).lerp(Vector(b[i]), v)
+        return at+Vector((q.x, .002+v*(h-.004), q.y))
+    surface(p, wall, n, 2, 'plastic', tint, .003, around=True, soft=None)
+    p.box(at+Y*.004, (w-.056, .005, d-.056), 'plastic', tint, 0)
+    p.pipe([at+Vector((x*(1+.006/w), h-.004, z*(1+.006/d))) for x, z in b+[b[0]]], .006, 'plastic', tint, bend=-1, caps=False)
+    for s in (-1, 1):
+        for i in range(steps(p, 4, 2, 0)):
+            x = -w*.36+i*w*.72/steps(p, 3, 1, 1)
+            p.beam(at+Vector((x*.96, .01, s*(d/2-.024))), at+Vector((x, h-.012, s*(d/2-.006))), .004, .010, 'plastic', tint, 0)
+    p.box(at+Vector((0, h*.55, d/2-.0085)), (.11, .05, .003), 'paper', 'eeece4', 0, turn(x=-4))
+    p.box(at+Y*h*.70, (w-.035, .02, d-.035), 'gravel', '54585a', 0)
+    r = p.random
+    for i in range((16, 5, 0)[p.detail]):
+        q = at+Vector((r.uniform(-w*.40, w*.40), h*.73+r.uniform(0, .012), r.uniform(-d*.40, d*.40)))
+        v = Vector((r.uniform(-1, 1), r.uniform(-.2, .4), r.uniform(-1, 1))).normalized()
+        if k % 2:
+            p.lathe(q, v, [(0, .009), (.006, .009)], 'galvanised', 'a9aeb2', 6, exact=True)
+            p.cyl(q-v*.02, v, .0045, .04, 'galvanised', 'a9aeb2', bevel=0)
+        else:
+            p.lathe(q, v, [(0, .016), (.018, .016), (.018, .012), (0, .012)], 'cast', '6d757a', 14, closed=True)
+
+
+def pallet(p, at=(0, 0, 0), size=(1.2, .8)):
+    """Three runners, nine blocks, seven boards on top; nails where they meet."""
+    a, (w, d), r = Vector(at), size, p.random
+    zs = (-d/2+.05, 0, d/2-.05)
+    for z in zs:
+        p.box(a+Vector((0, .121, z)), (w, .020, .098), 'boards', '9c7a52', .002, along='x')
+        for x in (-w/2+.06, 0, w/2-.06):
+            p.box(a+Vector((x, .066, z)), (.12, .088, .098), 'boards', ('8d6d49', '84653f')[x == 0], .003, along='x')
+        p.box(a+Vector((0, .011, z)), (w, .022, .098), 'boards', '94724b', .002, along='x')
+    n = 7
+    for k in range(n):
+        x = -w/2+.058+k*(w-.116)/(n-1)
+        p.box(a+Vector((x, .142, 0)), (.115 if k not in (2, 4) else .098, .021, d), 'boards', ('a5825a', '9b7850', 'ad8a62')[k*2 % 3], .003, turn(y=r.uniform(-.5, .5)), along='z')
+        if p.detail == 0:
+            for z in zs:
+                for s in (-1, 1):
+                    p.lathe(a+Vector((x+s*.028, .1525, z+s*.012)), Y, [(-.001, .0046), (.0005, .0044), (.0010, .003), (.0011, .0004)], 'steel', '6d757a', 7, caps=False)
 
 
 def pallet_goods(p):
-    """cover 1.71 x .86 x 1.14: two pallets close together, wrapped cartons."""
+    """cover 1.71 x .86 x 1.14: two pallets close together; cartons laid crosswise, tied, half in their film."""
+    p.size = 1024
     r = p.random
-    for x in (-.43, .43):
-        for z in (-.38, 0, .38):
-            p.box((x, .055, z), (.84, .11, .09), 'boards', '8d6d49', .002, along='x')
-        p.box((x, .125, 0), (.84, .025, 1.12), 'boards', 'a5825a', .002, along='z')
-        for i in range(2):
-            for k in range(3):
-                h = .35
-                for j in range(2):
-                    if j == 1 and r.random() < .12:
-                        continue
-                    q = Vector((x+(i-.5)*.41, .14+h*(j+.5), (k-1)*.37))
-                    p.box(q, (.40, h-.004, .36), 'plaster', r.choice(('a98a68', '9e8060', 'a48562')), .006, turn(y=r.uniform(-2, 2)))
-                    if k == 2:
-                        p.picture('carton', q+Z*.1825, (.33, .28))
-                    if i == (0 if x < 0 else 1):
-                        s = -1 if x < 0 else 1
-                        p.picture('carton', q+X*s*.2025, (.30, .28), turn(y=90*s))
+    for s in (-1, 1):
+        x = s*.43
+        for q in (-.38, 0, .38):
+            for z in (-.51, 0, .51):
+                p.box((x+q, .058, z), (.098, .070, .11), 'boards', '8d6d49', .003, along='z')
+            p.box((x+q, .011, 0), (.098, .022, 1.14), 'boards', '94724b', .002, along='z')
+            p.box((x+q, .102, 0), (.098, .018, 1.14), 'boards', '9c7a52', .002, along='z')
+        for k in range(8):
+            p.box((x, .122, -.52+k*.1486), (.85, .020, .108), 'boards', ('a5825a', '9b7850', 'ad8a62')[k*2 % 3], .003, along='x')
+        for j in range(2):
+            for i in range(2):
+                for k in range(3):
+                    if j and s > 0 and (i, k) == (0, 2):
+                        continue                         # one has gone
+                    q = Vector((x+(i-.5)*.41, .133+j*.358, (k-1)*.372))
+                    front = turn(y=0 if k == 2 else 180 if k == 0 else 90*s)
+                    size = (.40, .354, .365) if k != 1 else (.365, .354, .40)
+                    carton(p, q, size, front @ turn(y=r.uniform(-1.4, 1.4)), label=(i+k+j) % 3)
+        for z in (-.30, .30):                            # straps
+            if s < 0:
+                p.box((x, .8505, z), (.838, .0012, .014), 'plastic', 'd8d4c4', 0)
+                for m in (-1, 1):
+                    p.box((x+m*.4185, .49, z), (.0012, .72, .014), 'plastic', 'd8d4c4', 0)
+                p.box((x+.1, .853, z), (.03, .004, .02), 'steel', '9aa0a4', .001)
+
+    p.grime((0, .05, .57), 1., .5)
 
 
 def workbench(p):
-    """2.0 x .75 x .9, a vice and the tools of the day; back to the wall."""
-    w, h, d = 2., .9, .75
-    p.box((0, h-.03, 0), (w, .06, d), 'oak', '9c8268', .008, along='x')
+    """2.0 x .75 x .9, a vice and the tools of the day on their board; back to the wall."""
+    p.size = 1024
+    w, h, d, blue = 2., .9, .75, '2c5f8a'
+    for k in range(6):
+        z = -d/2+(k+.5)*d/6
+        slat(p, (-w/2, h-.030, z), (w/2, h-.030, z), d/6-.001, .060, tint=('9c8268', '94795f', 'a48a70')[k % 3], r=.004)
     for x in (-w/2+.08, w/2-.08):
         for z in (-d/2+.08, d/2-.08):
-            p.box((x, (h-.06)/2, z), (.08, h-.06, .08), 'lacquer', '2c5f8a', .006)
-        p.box((x, .18, 0), (.05, .05, d-.2), 'lacquer', '2c5f8a', .004)
-    p.box((0, .2, 0), (w-.12, .03, d-.12), 'plywood', 'b98f5f', .003)
-    p.box((.55, h-.19, d/2-.16), (.62, .24, .3), 'lacquer', '2c5f8a', .006)
-    drawers(p, (.55, h-.19, d/2-.005), (.60, .22), 1, 2, 'lacquer', '356fa0')
-    p.box((-.66, h+.05, d/2-.10), (.16, .10, .20), 'lacquer', '3b6a4a', .015)
-    p.box((-.66, h+.13, d/2-.16), (.18, .08, .05), 'steel', '8f969a', .008)
-    p.box((-.66, h+.13, d/2-.02), (.18, .08, .05), 'steel', '8f969a', .008)
-    p.cyl((-.66, h+.06, d/2+.08), Z, .014, .22, 'steel', 'a9afb2', 10)
-    p.cyl((-.66, h+.06, d/2+.17), X, .008, .22, 'steel', 'a9afb2', 8)
-    p.box((0, h+.45, -d/2+.02), (w, .80, .03), 'plywood', 'ab947a', .004)
-    r = p.random
-    for k in range(9 if p.detail < 2 else 0):
-        x, l = -.85+k*.2, r.uniform(.18, .34)
-        p.box((x, h+.62-l/2, -d/2+.05), (.028, l, .02), 'plastic' if k % 2 else 'steel', r.choice(('c2392b', 'd9a92b', '2c3337', '9aa0a4')), .006)
-        p.box((x, h+.64, -d/2+.05), (.07, .05, .018), 'steel', '9aa0a4', .006)
-    p.box((.35, h+.10, -.1), (.42, .20, .22), 'lacquer', 'b2261d', .012)
-    p.pipe([(.20, h+.20, -.1), (.20, h+.24, -.1), (.50, h+.24, -.1), (.50, h+.20, -.1)], .010, 'steel', '9aa0a4', 8, .03)
+            section(p, (x, .010, z), (x, h-.062, z), 'box', .07, .07, .003, 'lacquer', blue, Z)
+            p.box((x, .005, z), (.12, .010, .12), 'lacquer', blue, .002)
+            p.bolts([(x+.042, .010, z+.042), (x-.042, .010, z-.042)], Y, .009)
+            p.outline([(0, 0), (.12, 0), (0, -.12)], .006, (x+math.copysign(.035, -x), h-.063, z), turn(y=0 if x < 0 else 180), 'lacquer', blue, .001)
+        for y in (.18, h-.09):
+            section(p, (x, y, -d/2+.115), (x, y, d/2-.115), 'box', .05, .05, .003, 'lacquer', blue)
+        p.weld((x, .205, d/2-.115), (x, .155, d/2-.115))
+    section(p, (-w/2+.115, h-.09, -d/2+.08), (w/2-.115, h-.09, -d/2+.08), 'box', .05, .05, .003, 'lacquer', blue)
+    p.box((0, .214, 0), (w-.10, .018, d-.12), 'plywood', 'b39265', .002)
+    p.box((.52, h-.18, .06), (.66, .235, .50), 'lacquer', blue, .004)
+    drawers(p, (.52, h-.18, .314), (.64, .22), 2, 2, 'lacquer', '356fa0')
+    lock(p, (.52, h-.085, .326), IDENT, .008)
+    carton(p, (-.62, .223, .0), (.42, .28, .34), turn(y=5), label=1)
+    tote(p, (-.12, .223, .03), (.40, .19, .36), 'c2392b', 1)
+    for k in range(3):
+        tin(p, (.36+k*.115, .223, .12), ('d9dcd9', 'b5281e', '2c6fa8')[k], .25)
+    p.lathe((.80, .223, .05), Y, [(0, .10), (.004, .115), (.22, .13), (.224, .136), (.23, .130), (.02, .110), (.02, .0006)], 'plastic', '2b3134', 30, caps=False)
+    vice(p, (-.66, h, d/2-.19))
+    # The board: ply full of holes, each tool on its pegs.
+    y0, zb = h+.44, -d/2+.018
+    p.box((0, y0, zb), (w, .82, .018), 'plywood', 'ab947a', .002)
+    for x in (-w/2+.02, w/2-.02):
+        p.box((x, y0, zb+.012), (.04, .82, .012), 'boards', '94795f', .002, along='y')
+    if p.detail == 0:
+        for i in range(24):
+            for j in range(9):
+                p.lathe((-.92+i*.08, y0-.34+j*.085, zb+.0092), Z, [(0, .0036), (.0003, .0034), (.0003, .0004)], 'plastic', '14110d', 6, caps=False)
+    z = zb+.026
+    if p.detail < 2:
+        for k in range(6):                               # spanners, by size
+            spanner(p, (-.84+k*.085, y0+.16-k*.012, z), .30-k*.032)
+        for k in range(4):
+            screwdriver(p, (-.20+k*.075, y0+.20, z), ('c2392b', 'd9a92b', '2c6fa8', '2b3134')[k], .24-.02*(k % 2))
+        hammer(p, (.24, y0+.24, z))
+        hammer(p, (.40, y0+.24, z), .85, '2b3134')
+        saw(p, (.72, y0+.14, z))
+        for k in range(2):
+            pliers(p, (-.72+k*.16, y0-.22, z), ('c2392b', '2c6fa8')[k])
+        p.lathe((-.28, y0-.20, z+.01), Z, [(-.012, .085), (.012, .085), (.014, .080), (.014, .062), (-.012, .062)], 'gloss', 'd9a92b', 30, closed=True)
+        p.lathe((-.10, y0-.20, z+.01), Z, [(-.012, .075), (.012, .075), (.012, .055), (-.012, .055)], 'rubber', '1d1f21', 30, closed=True)
+        level = Vector((.36, y0-.10, z))
+        section(p, level-X*.30, level+X*.30, 'I', .022, .055, .003, 'lacquer', 'd9a92b')
+        p.cyl(level+Vector((0, .008, .010)), X, .006, .04, 'glow', 'c8e04a', bevel=0, glow=.25)
+    # The box of the day, with its lid ajar, and what lies about.
+    c = Vector((.36, h, -.10))
+    p.box(c+Y*.075, (.44, .15, .20), 'lacquer', 'a5281f', .006)
+    p.outline([(-.10, 0), (.10, 0), (.10, .03), (.05, .065), (-.05, .065), (-.10, .03)], .442, c+Y*.153, turn(y=90), 'lacquer', 'a5281f', .003)
+    p.seam(c+Vector((-.22, .152, .10)), c+Vector((.22, .152, .10)), .005, .004)
+    p.pipe([c+Vector((-.11, .215, 0)), c+Vector((-.10, .262, 0)), c+Vector((.10, .262, 0)), c+Vector((.11, .215, 0))], .009, 'steel', '9aa0a4', bend=.03)
+    for x in (-.12, .12):
+        p.box(c+Vector((x, .145, .103)), (.03, .05, .006), 'chrome', 'b9bdc0', .0015)
+    spanner(p, (.02, h+.004, .12), .24, turn(x=-90) @ turn(z=35))
+    screwdriver(p, (-.22, h+.014, .16), 'd9a92b', .22, turn(x=-90) @ turn(z=100))
+    papers(p, (.76, h, .06), turn(y=-12), 3)
+    p.grime((0, h, .1), .8, .3)
+    p.dent((.2, h, .3), .05, .003)
+
+
+def spanner(p, at, l=.26, rot=IDENT):
+    """Open at one end, ring at the other; hangs by the ring from `at`."""
+    at, r = Vector(at), l*.075
+    n = steps(p, 9, 5)
+    pts = [(-r*.42, -r*.6)]+[(-r*.40, -l+r*2.2), (-r*1.2, -l+r*1.5), (-r*1.15, -l+r*.45), (-r*.62, -l+r*.1), (-r*.55, -l+r*1.05), (r*.02, -l+r*1.25), (r*.62, -l+r*.95), (r*.62, -l), (r*1.2, -l+r*.6), (r*1.15, -l+r*1.6), (r*.40, -l+r*2.2)]+[(r*.42, -r*.6)]
+    p.outline(pts, .005, at, rot, 'chrome', 'b4babd', .001)
+    p.lathe(at, rot @ Z, [(-.0035, r), (.0035, r), (.0035, r*.58), (-.0035, r*.58)], 'chrome', 'b4babd', 20, closed=True)
+
+
+def screwdriver(p, at, tint, l=.24, rot=IDENT):
+    at, down = Vector(at), rot @ -Y
+    p.lathe(at, down, [(0, .004), (.002, .010), (.015, .0145), (.06, .013), (.085, .0105), (.095, .0125), (.10, .008)], 'gloss', tint, 14)
+    p.cyl(at+down*(.10+(l-.10)/2), down, .0034, l-.10, 'chrome', 'c2c7c9', bevel=0)
+    p.box(at+down*(l-.004), (.007, .014, .0014), 'steel', '7d8488', 0, rot)
+
+
+def hammer(p, at, s=1., tint='b2261d'):
+    at = Vector(at)
+    p.lathe(at-Y*.0, -Y, [(0, .011*s), (.17*s, .011*s), (.19*s, .015*s), (.30*s, .0165*s), (.315*s, .012*s)], 'oak' if s == 1 else 'rubber', 'b08a5a' if s == 1 else tint, 16)
+    p.lathe(at+Vector((-.055*s, .010, 0)), X, [(0, .015*s), (.004*s, .0175*s), (.022*s, .0175*s), (.028*s, .013*s), (.045*s, .013*s), (.05*s, .016*s), (.066*s, .016*s), (.085*s, .011*s)], 'steel', '6d757a', 18)
+    p.outline([(.0, -.013), (.05, -.004), (.072, -.018), (.060, .010), (.0, .015)], .020*s, at+Vector((.022*s, .010, 0)), IDENT, 'steel', '6d757a', .002)
+
+
+def pliers(p, at, tint):
+    at = Vector(at)
+    for s in (-1, 1):
+        p.pipe([at+Vector((s*.006, 0, 0)), at+Vector((s*.030, -.05, 0)), at+Vector((s*.030, -.11, 0)), at+Vector((s*.020, -.15, 0))], .0075, 'rubber', tint, bend=.03, thin=.8)
+        p.outline([(s*.001, .008), (s*.016, .004), (s*.014, .030), (s*.005, .068), (s*.001, .070)][::s], .010, at, IDENT, 'steel', '8f969a', .001)
+    p.lathe(at, Z, [(-.007, .011), (.007, .011), (.009, .008)], 'steel', '8f969a', 16)
+
+
+def saw(p, at):
+    at = Vector(at)
+    n = (46, 0, 0)[p.detail]
+    teeth = [(-.20+k*.40/max(1, n), -.045-(.004 if k % 2 else 0)) for k in range(n+1)] if n else [(-.20, -.047), (.20, -.047)]
+    p.outline(teeth+[(.20, .045), (-.20, -.005)], .0014, at, IDENT, 'steel', 'b0b6b8', 0)
+    p.outline(flow([(.18, -.055), (.30, -.050), (.315, .0), (.29, .055), (.20, .058), (.185, .02)], steps(p, 3, 2, 1)), .022, at, IDENT, 'oak', 'a5703f', .004)
+    p.outline(rr(.055, .05, .02, 4), .0226, at+Vector((.25, .002, 0)), IDENT, 'plastic', '1b1712', 0)
+
+
+def vice(p, at):
+    """Cast, bolted down: fixed jaw, sliding jaw, screw and its bar."""
+    a, c = Vector(at), '3b5a48'
+    q = lambda x, y, z: a+Vector((x, y, z))
+    p.outline(rr(.17, .19, .04, 4), .018, q(0, .009, 0), turn(x=-90), 'cast', c, .003)
+    p.bolts([q(x, .018, z) for x in (-.058, .058) for z in (-.066, .066)], Y, .011)
+    p.lathe(q(0, .018, 0), Y, [(0, .066), (.008, .062), (.03, .052), (.036, .052)], 'cast', c, 32, caps=False)
+    side = flow([(-.09, .045), (.075, .045), (.085, .075), (.05, .10), (.045, .165), (.015, .168), (-.02, .16), (-.06, .115), (-.10, .10)], steps(p, 4, 2, 1))
+    p.outline(side, .085, q(0, 0, 0), turn(y=-90), 'cast', c, .006)
+    p.box(q(0, .080, .115), (.052, .045, .20), 'steel', '8f969a', .004)
+    p.outline(flow([(.115, .045), (.21, .055), (.215, .10), (.165, .165), (.118, .168), (.110, .10)], steps(p, 4, 2, 1)), .085, q(0, 0, 0), turn(y=-90), 'cast', c, .006)
+    for z, s in ((.049, 1), (.112, -1)):
+        p.box(q(0, .158, z), (.13, .036, .012), 'steel', '9aa0a4', .001)
+        p.screw(q(-.04, .158, z), Z*s)
+        p.screw(q(.04, .158, z), Z*s)
+    p.cyl(q(0, .080, .235), Z, .013, .06, 'steel', 'a9afb2', bevel=.001)
+    p.lathe(q(0, .080, .262), Z, [(0, .020), (.026, .020), (.029, .016)], 'steel', '8f969a', 20)
+    p.cyl(q(.02, .080, .276), Vector((1, .35, 0)), .0065, .22, 'steel', 'a9afb2', bevel=0)
+    for s in (-1, 1):
+        v = Vector((1, .35, 0)).normalized()
+        p.lathe(q(.02, .080, .276)+v*s*.108, v*s, [(0, .0065), (.002, .011), (.010, .011), (.013, .006)], 'steel', 'a9afb2', 14)
 
 
 def drill(p):
-    """A pillar drill, 1.75 high."""
-    p.box((0, .05, .05), (.42, .10, .62), 'lacquer', '3b6a4a', .015)
-    p.cyl((0, .85, -.12), Y, .05, 1.55, 'steel', 'a9afb2', 18)
-    p.cyl((0, .82, .08), Y, .17, .04, 'steel', '8f969a', 24, .006)
-    p.box((0, .80, -.05), (.09, .07, .24), 'lacquer', '3b6a4a', .01)
-    p.box((0, 1.46, .04), (.24, .34, .56), 'lacquer', '3b6a4a', .03)
-    p.box((0, 1.67, .02), (.27, .10, .62), 'lacquer', '2b3134', .02)
-    p.cyl((0, 1.45, -.33), Y, .10, .26, 'lacquer', '39424a', 18, .01)
-    p.cyl((0, 1.22, .16), Y, .032, .18, 'steel', 'b9bec0', 14)
-    p.cyl((0, 1.08, .16), Y, .008, .14, 'chrome', 'c8ccce', 8, 0)
+    """A pillar drill, 1.75 high: cast base and head, column with its rack, table, chuck, three-armed wheel, belt cover, motor."""
+    p.size = 1024
+    green, col = '3b6a4a', (0, -.12)
+    p.outline(rr(.42, .62, .04, 5), .045, (0, .0225, .05), turn(x=-90), 'cast', green, .005)
+    p.outline(rr(.34, .40, .02, 4), .012, (0, .050, .13), turn(x=-90), 'cast', green, .002)
+    for x in (-.09, .09):                                 # the slots of its base
+        p.box((x, .0555, .15), (.018, .002, .30), 'plastic', '0f1112', 0)
+    p.bolts([(x, .045, z) for x in (-.17, .17) for z in (-.21, .31)], Y, .014)
+    p.lathe((0, .045, -.12), Y, [(0, .092), (.012, .092), (.03, .072), (.11, .068), (.115, .063), (.115, .050)], 'cast', green, 36, caps=False)
+    p.cyl((0, .90, -.12), Y, .046, 1.62, 'steel', 'a9afb2', bevel=.002)
+    p.box((.049, .74, -.12), (.014, .98, .020), 'steel', '7d8488', 0)
+    for k in range((74, 0, 0)[p.detail]):
+        p.box((.0575, .27+k*.0128, -.12), (.004, .0055, .018), 'steel', '6b7276', 0)
+    # The table with its bracket, its crank and its slots.
+    p.lathe((0, .75, -.12), Y, [(-.055, .068), (-.050, .072), (.050, .072), (.055, .068), (.055, .047)], 'cast', green, 32, caps=False)
+    p.outline(flow([(-.05, -.045), (.10, -.030), (.19, -.012), (.19, .012), (-.05, .045)], steps(p, 3, 2, 1)), .06, (0, .765, -.07), turn(y=-90), 'cast', green, .005)
+    p.lathe((0, .79, .10), Y, [(-.030, .05), (-.022, .15), (-.018, .172), (.012, .175), (.016, .171), (.016, .022), (-.01, .020), (-.01, .0006)], 'steel', '8f969a', 48, caps=False)
+    for k in range(4):
+        a = k*TAU/4+TAU/8
+        p.box((math.cos(a)*.10, .8065, .10+math.sin(a)*.10), (.10, .0016, .012), 'plastic', '0f1112', 0, turn(y=-math.degrees(a)))
+    p.lathe((.072, .73, -.12), X, [(0, .018), (.03, .018), (.032, .008), (.05, .008)], 'steel', '8f969a', 20)
+    p.beam((.118, .73, -.12), (.118, .655, -.09), .010, .018, 'steel', '8f969a', .002)
+    p.cyl((.148, .655, -.09), X, .010, .055, 'plastic', '1b1d1f', bevel=.003)
+    p.pipe([(-.066, .75, -.12), (-.11, .75, -.12), (-.13, .77, -.10)], .006, 'steel', '8f969a', bend=.01)
+    # The head.
+    head = flow([(-.22, 1.33), (.10, 1.31), (.22, 1.33), (.30, 1.40), (.31, 1.56), (.27, 1.60), (-.22, 1.60), (-.24, 1.56), (-.24, 1.37)], steps(p, 4, 2, 1))
+    p.outline(head, .19, (0, 0, 0), turn(y=-90), 'cast', green, .014)
+    p.lathe((0, 1.32, -.12), Y, [(-.03, .066), (-.028, .070), (.02, .078)], 'cast', green, 32, caps=False)
+    p.lathe((0, 1.34, .16), -Y, [(0, .056), (.03, .056), (.036, .046), (.040, .035)], 'cast', green, 32, caps=False)
+    p.cyl((0, 1.245, .16), Y, .031, .13, 'steel', 'b9bec0', bevel=.001)
+    p.lathe((0, 1.185, .16), -Y, [(0, .018), (.010, .020), (.012, .030), (.045, .030), (.048, .032), (.062, .032), (.085, .017), (.087, .0006)], 'chrome', 'a9afb2', 28, caps=False)
+    if p.detail == 0:
+        for k in range(3):
+            a = k*TAU/3
+            p.lathe((math.cos(a)*.030, 1.160, .16+math.sin(a)*.030), Vector((math.cos(a), 0, math.sin(a))), [(0, .0045), (.0007, .0045), (.0007, .0004)], 'plastic', '0f1112', 10, caps=False)
+        for s in (0, math.pi):                            # the bit, twisted
+            p.pipe([(math.cos(s+k*.55)*.0030, 1.10-k*.0062, .16+math.sin(s+k*.55)*.0030) for k in range(17)], .0034, 'steel', '6d757a', bend=-1)
+    p.cyl((0, 1.055, .16), Y, .0050, .09, 'steel', '6d757a', bevel=0)
+    # The wheel that lowers it.
+    p.lathe((.095, 1.42, .16), X, [(0, .042), (.018, .042), (.022, .030), (.055, .028), (.060, .022), (.060, .0006)], 'steel', '8f969a', 28, caps=False)
     for k in range(3):
-        a = k*2.09+.4
-        p.beam((.13, 1.40, .12), (.20, 1.40+math.sin(a)*.2, .12+math.cos(a)*.2), .012, .012, 'steel', 'a9afb2', 0)
-    p.box((0, 1.48, .325), (.12, .10, .01), 'plastic', 'd9a92b', .003)
+        a = k*TAU/3+.35
+        v = Vector((.25, math.sin(a), math.cos(a))).normalized()
+        o = Vector((.140, 1.42, .16))
+        p.cyl(o+v*.10, v, .0065, .18, 'chrome', 'b9bdc0', bevel=0)
+        p.lathe(o+v*.185, v, [(0, .008), (.004, .016), (.018, .020), (.032, .016), (.038, .006), (.0385, .0005)], 'gloss', '15181a', 18, caps=False)
+    # Belt cover, motor behind on its plate, switches.
+    hood = flow([(-.30, -.10), (-.05, -.135), (.20, -.13), (.31, -.07), (.31, .07), (.20, .13), (-.05, .135), (-.30, .10)], steps(p, 4, 2, 1))
+    p.outline(hood, .105, (0, 1.665, .0), turn(x=-90) @ turn(z=-90), 'lacquer', '2b3134', .012)
+    p.outline([(x*1.02, y*1.02) for x, y in hood], .006, (0, 1.612, .0), turn(x=-90) @ turn(z=-90), 'lacquer', '2b3134', .001)
+    p.lathe((0, 1.717, .11), Y, [(0, .022), (.006, .022), (.008, .011), (.022, .013), (.026, .010), (.026, .0006)], 'plastic', '15181a', 20, caps=False)
+    p.picture('sticker_red', (0, 1.7185, -.08), (.09, .09), turn(x=-90))
+    p.box((0, 1.47, -.265), (.16, .22, .014), 'steel', '7b8286', .002)
+    p.lathe((0, 1.35, -.36), Y, [(0, .050), (.004, .076), (.030, .082), (.034, .080), (.196, .080), (.200, .082), (.224, .078), (.228, .05), (.228, .0006)], 'cast', '39424a', 36, caps=False)
+    for k in range(steps(p, 20, 10, 0)):
+        a = k*TAU/steps(p, 20, 10)
+        p.box((math.cos(a)*.084, 1.465, -.36+math.sin(a)*.084), (.010, .150, .003), 'cast', '39424a', 0, turn(y=-math.degrees(a)))
+    p.box((-.095, 1.46, -.36), (.05, .08, .075), 'cast', '39424a', .006)
+    p.box((0, 1.47, .3105), (.105, .13, .012), 'plastic', '22282b', .003)
+    p.lathe((-.024, 1.49, .317), Z, [(0, .017), (.004, .017), (.005, .013), (.011, .012), (.012, .0006)], 'plastic', '2f8a4b', 20, caps=False)
+    p.lathe((.024, 1.49, .317), Z, [(0, .017), (.004, .017), (.005, .015), (.017, .015), (.019, .0006)], 'plastic', 'b2261d', 20, caps=False)
+    plate(p, (0, 1.435, .317), (.075, .030), IDENT, 'plate_motor')
+    curve(p, [(-.12, 1.44, -.36), (-.15, 1.36, -.33), (-.10, 1.0, -.20), (-.07, .5, -.17), (-.08, .10, -.17), (-.13, .05, -.24)], .005, 'rubber', '15181a')
+    p.grime((0, .05, .1), .3, .7)
+    p.drip((0, 1.32, .3), .04, .06, .5)
 
 
-def drum(p):
-    """A steel barrel."""
-    p.lathe((0, 0, 0), Y, [(0, .285), (.01, .295), (.02, .285), (.28, .285), (.295, .297), (.31, .285), (.57, .285), (.585, .297), (.60, .285), (.86, .285), (.87, .295), (.88, .285)], 'chipped', '2c6fa8', 32)
-    p.cyl((0, .868, 0), Y, .275, .008, 'chipped', '2c6fa8', 28, 0)
-    p.cyl((.17, .878, 0), Y, .032, .015, 'steel', '9aa0a4', 12)
+def drum(p, tint='2d5f8c'):
+    """A steel barrel of two hundred litres: rolled hoops, chimes, two bungs, its label, what has run down."""
+    r = .285
+    hoop = lambda y: [(y-.022, r), (y-.012, r+.004), (y, r+.011), (y+.012, r+.004), (y+.022, r)]
+    prof = [(.012, r-.020), (.0, r+.002), (.002, r+.007), (.010, r+.007), (.013, r)]+hoop(.30)+hoop(.585)+[(.867, r), (.870, r+.007), (.878, r+.007), (.880, r+.002), (.866, r-.006), (.862, r-.012), (.862, .0006)]
+    p.lathe((0, 0, 0), Y, prof, 'lacquer', tint, 56, caps=False)
+    for k in range(3):                                    # small ribs under the lid
+        p.lathe((0, .820-k*.014, 0), Y, [(-.005, r), (0, r+.0025), (.005, r)], 'lacquer', tint, 48, caps=False)
+    for x, s in ((.19, 1.), (-.20, .55)):
+        p.lathe((x, .862, 0), Y, [(0, .042*s), (.006, .042*s), (.008, .034*s), (.016, .034*s), (.017, .030*s), (.011, .026*s), (.011, .0006)], 'galvanised', '9aa0a4', 24, caps=False)
+        p.box((x, .876, 0), (.050*s, .006, .008), 'galvanised', '9aa0a4', .001)
+    p.weld((0, .02, -r), (0, .86, -r), .006)
+    n = steps(p, 8, 5, 3)
+    for k in range(n):                                    # a label follows the round: a band of paper
+        a0, a1 = -.42+.84*k/n, -.42+.84*(k+1)/n
+        q = lambda a, y: (math.sin(a)*(r+.0012), y, math.cos(a)*(r+.0012))
+        p.plate([q(a0, .355), q(a1, .355), q(a1, .53), q(a0, .53)], 'paper', 'd9c23a' if k in (0, n-1) else 'e6e2d6')
+    p.picture('label_freight', (0, .4425, r+.0030), (.10, .0667))
+    p.drip((.19, .86, .22), .05, .5, .8, .3)
+    p.drip((-.1, .30, r), .04, .22, .5, .9)
+    p.rusty((0, .01, r), .2, .8)
+    p.dent((.2, .45, .2), .07, .006)
+    p.dent((-.24, .18, .15), .05, .004)
 
 
 def lockers(p):
-    """Four, 1.2 x .45 x 1.8."""
-    w, h, d = 1.2, 1.8, .45
-    p.box((0, .05, 0), (w-.04, .1, d-.05), 'lacquer', '2b3134', 0)
-    p.box((0, h/2+.03, 0), (w, h-.06, d), 'lacquer', '6f8f9c', .008)
+    """Four, 1.2 x .45 x 1.8: doors with their folded rim, vents pressed in, number, hasp; a padlock on two."""
+    p.size = 1024
+    w, h, d, c = 1.2, 1.8, .45, '6f8f9c'
+    p.box((0, .05, 0), (w-.04, .10, d-.05), 'lacquer', '23292c', .001)
+    p.box((0, h/2+.045, -.012), (w, h-.09, d-.024), 'lacquer', '64828e', .002)
+    slope = [(-d/2, 0), (d/2, 0), (d/2, .012), (-d/2, .05)]
+    p.outline(slope, w, (0, h-.004, 0), turn(y=-90), 'lacquer', c, .001)
     for i in range(4):
         x = -w/2+(i+.5)*w/4
-        p.box((x, h/2+.03, d/2+.004), (w/4-.014, h-.1, .016), 'lacquer', '7d9daa', .004)
-        for y in (1.56, 1.52, 1.48, .30, .26):
-            p.box((x, y, d/2+.013), (.14, .012, .006), 'lacquer', '39474e', 0)
-        p.box((x+.09, .98, d/2+.018), (.02, .10, .02), 'chrome', 'b9bdc0', .004)
+        p.box((x, h/2+.045, d/2-.0115), (w/4-.010, h-.105, .002), 'plastic', '0f1315', 0)
+        rbox(p, (x, h/2+.045, d/2), (w/4-.014, h-.112, .020), 'lacquer', c, .004, .002, axis='z')
+        for y0 in (1.50, .26):
+            for k in range(6):
+                louvre_slot(p, (x, y0+k*.026, d/2+.010), .15, c)
+        for y in (.30, .95, 1.55):
+            hinge(p, (x-w/8+.006, y, d/2+.011), Y, .06, .0045)
+        p.outline(rr(.066, .036, .004, 2), .0012, (x, 1.42, d/2+.0106), IDENT, 'aluminium', 'c9ccca', 0)
+        letters(p, '가나다라'[i], (x, 1.42, d/2+.0112), .026, .0008, IDENT, '22282b', 0, '22282b')
+        rbox(p, (x+.095, .98, d/2+.012), (.046, .13, .008), 'plastic', '22282b', .01, .002, axis='z')
+        p.box((x+.095, .985, d/2+.020), (.012, .075, .012), 'chrome', 'b9bdc0', .003)
+        p.pipe([(x+.095, .925, d/2+.014), (x+.095, .925, d/2+.030), (x+.095, .910, d/2+.030), (x+.095, .910, d/2+.014)], .0025, 'chrome', 'b9bdc0', bend=.004)
+        if i in (0, 2):
+            p.pipe([(x+.083, .895, d/2+.026), (x+.083, .918, d/2+.026), (x+.107, .918, d/2+.026), (x+.107, .895, d/2+.026)], .0028, 'chrome', 'c2c7c9', bend=.010)
+            rbox(p, (x+.095, .880, d/2+.026), (.038, .034, .014), 'steel', 'b99a52', .006, .002, axis='z')
+    p.picture('sticker_red', (-.33, 1.20, d/2+.0106), (.07, .07), turn(z=7))
+    p.dent((.18, .6, d/2), .07, .004)
+    p.grime((0, .12, d/2), .8, .5)
+    p.drip((-.45, 1.5, d/2), .03, .3, .3)
+
+
+def louvre_slot(p, at, w, tint):
+    """One vent pressed out of the sheet: a lip over a dark line."""
+    at = Vector(at)
+    p.box(at-Y*.004, (w, .006, .0012), 'plastic', '0f1315', 0)
+    if p.detail < 2:
+        p.outline([(0, 0), (.007, -.006), (.007, -.0075), (0, .009)], w, at+Vector((0, .002, 0)), turn(y=-90), 'lacquer', tint, 0)
 
 
 # -------------------------------------------------------------- walls and roofs --
 def lamp_line(p):
     """A line of light hung from the ceiling: its pivot is up there; 2.4 long."""
+    p.lathe((-.9, 0, 0), -Y, [(0, .045), (.018, .045), (.024, .038), (.024, .0006)], 'lacquer', '2b3134', 28, caps=False)
     for x in (-.9, .9):
-        p.cyl((x, -.25, 0), Y, .004, .5, 'steel', STEEL, 6, 0)
-    p.box((0, -.53, 0), (2.4, .07, .07), 'lacquer', '2b3134', .006)
-    p.box((0, -.567, 0), (2.36, .008, .05), 'glow', 'fff3e0', 0, glow=2.2)
+        p.cyl((x, -.255, 0), Y, .0012, .49, 'steel', STEEL, bevel=0)
+        p.lathe((x, 0, 0), -Y, [(0, .011), (.022, .011), (.028, .004)], 'chrome', STEEL, 16)
+        p.lathe((x, -.495, 0), Y, [(0, .010), (.022, .009), (.030, .003)], 'chrome', STEEL, 16)
+    curve(p, [(-.9, -.02, 0), (-.93, -.12, .012), (-.915, -.30, .015), (-.86, -.45, .010), (-.84, -.496, 0)], .0032, 'rubber', '1b1d1f')
+    prof = [(-.036, 0), (.036, 0), (.036, -.068), (.030, -.068), (.030, -.060), (-.030, -.060), (-.030, -.068), (-.036, -.068)]
+    p.outline(prof, 2.39, (0, -.497, 0), turn(y=90), 'aluminium', '3a4044', .001)
+    for s in (-1, 1):
+        p.box((s*1.1975, -.531, 0), (.005, .070, .074), 'plastic', '23282b', .001)
+        p.screw((s*1.2, -.515, 0), X*s)
+    surface(p, lambda u, v: ((v-.5)*2.38, -.557-.007*math.sin(math.pi*u), (u-.5)*.059), steps(p, 6, 3, 1), 1, 'glow', 'fff1dc', glow=2.2)
     p.lamp((0, -.62, 0), colour=(3.6, 3.3, 2.9), reach=6.2)
 
 
-def lamp_pendant(p):
-    p.cyl((0, -.45, 0), Y, .004, .9, 'rubber', '1b1d1f', 6, 0)
-    p.cyl((0, -.01, 0), Y, .05, .02, 'lacquer', '2b3134', 16)
-    p.lathe((0, -1.12, 0), Y, [(0, .20), (.02, .20), (.14, .12), (.22, .045), (.25, .04)], 'lacquer', '2f4b3a', 26, caps=False)
-    p.lathe((0, -1.12, 0), Y, [(.005, .19), (.13, .11), (.20, .04)], 'lacquer', 'efeadb', 26, caps=False)
-    p.lathe((0, -1.07, 0), Y, [(0, .01), (.02, .04), (.07, .045), (.11, .02)], 'glow', 'ffe2b0', 14, glow=3.)
+def pendant(p, prof, inner, shell, tint, y=-1.12, lining='e4dfd0'):
+    """Rose, flex, lampholder, a shade with thickness and its bulb."""
+    p.lathe((0, 0, 0), -Y, [(0, .052), (.016, .052), (.024, .044), (.026, .012), (.034, .008), (.034, .0006)], shell, tint, 32, caps=False)
+    top = y+prof[-1][0]
+    curve(p, [(0, -.03, 0), (.004, -.35, .003), (-.003, -.7, 0), (0, top+.055, 0)], .0032, 'rubber', '1b1d1f')
+    p.lathe((0, top-.012, 0), Y, [(0, .034), (.020, .034), (.024, .024), (.050, .020), (.060, .008), (.068, .006)], 'chrome', 'b99a52', 28, caps=False)
+    p.lathe((0, y, 0), Y, prof, shell, tint, 48, caps=False)
+    p.lathe((0, y, 0), Y, inner[::-1], shell, lining, 48, caps=False)
+    a, b = prof[0], inner[0]
+    p.lathe((0, y, 0), Y, [(b[0], b[1]), (min(a[0], b[0])-.002, (a[1]+b[1])/2), (a[0], a[1])], shell, tint, 48, caps=False)
+    p.lathe((0, top-.012, 0), -Y, [(0, .020), (.045, .020), (.047, .015)], 'ceramic', 'd8d4c8', 24, caps=False)
+    p.lathe((0, top-.055, 0), -Y, [(0, .014), (.012, .015), (.030, .024), (.055, .032), (.078, .029), (.094, .016), (.098, .0006)], 'glow', 'ffe2b0', 28, glow=3., caps=False)
     p.lamp((0, -1.1, 0), colour=(4.4, 3.0, 1.7), reach=5., cone=.35)
+
+
+def lamp_pendant(p):
+    """A cone of enamelled steel."""
+    pendant(p, [(0, .200), (.004, .202), (.020, .198), (.14, .118), (.20, .062), (.225, .046), (.25, .042)], [(.004, .194), (.020, .192), (.138, .114), (.196, .058), (.235, .040)], 'enamel', '2f4b3a')
+
+
+def lamp_pendant2(p):
+    """A dome."""
+    n = 9
+    out = [(.0, .185), (.004, .187)]+[(.010+math.sin(k/n*math.pi/2)*.175, .185*math.cos(k/n*math.pi/2)**.8+.040*(k/n)) for k in range(n+1)]
+    pendant(p, out, [(.004, .180)]+[(y-.004, max(.034, r-.005)) for y, r in out[2:]], 'enamel', '8f3c29')
+
+
+def lamp_pendant3(p):
+    """Turned oak under a collar of brass."""
+    pendant(p, [(0, .130), (.004, .134), (.05, .150), (.11, .140), (.17, .100), (.215, .060), (.24, .044)], [(.004, .122), (.05, .140), (.108, .131), (.166, .092), (.225, .038)], 'oak', OAK, lining='c9a878')
+
+
+def bay(p, tint, cage):
+    p.lathe((0, 0, 0), -Y, [(0, .05), (.02, .05), (.026, .04), (.026, .0006)], 'galvanised', GALV, 28, caps=False)
+    p.pipe([(0, -.026, 0), (0, -.050, .018), (0, -.074, 0), (0, -.050, -.018), (0, -.026, 0)], .004, 'galvanised', GALV, bend=.012)
+    n = steps(p, 12, 6, 1)
+    for k in range(n):                                    # its chain
+        y = -.074-(k+.5)*.27/n
+        l = .27/n*.72
+        v = X if k % 2 else Z
+        p.pipe([Vector((0, y+l, 0)), Vector((0, y+l*.5, 0))+v*.009, Vector((0, y-l*.5, 0))+v*.009, Vector((0, y-l, 0)), Vector((0, y-l*.5, 0))-v*.009, Vector((0, y+l*.5, 0))-v*.009, Vector((0, y+l, 0))], .0026, 'galvanised', GALV, bend=.006)
+    curve(p, [(.02, -.02, 0), (.045, -.15, .01), (.035, -.30, .01), (.02, -.385, 0)], .005, 'rubber', '1b1d1f')
+    p.pipe([(0, -.345, .0), (.014, -.362, 0), (0, -.380, 0), (-.014, -.362, 0), (0, -.345, 0)], .005, 'steel', '8f969a', bend=.010)
+    p.lathe((0, -.375, 0), -Y, [(0, .020), (.010, .060), (.030, .072), (.150, .074), (.160, .085), (.190, .088), (.192, .05)], 'cast', tint, 36, caps=False)
+    for k in range(steps(p, 24, 12, 0)):                  # fins that cool it
+        a = k*TAU/steps(p, 24, 12)
+        p.outline([(.060, -.40), (.108, -.42), (.128, -.55), (.070, -.555)], .004, (0, 0, 0), turn(y=-math.degrees(a)), 'cast', tint, 0)
+    p.lathe((0, -.555, 0), -Y, [(0, .090), (.012, .132), (.030, .168), (.095, .236), (.104, .242), (.108, .240), (.104, .234), (.094, .228), (.032, .160), (.020, .126)], 'aluminium', 'c3c9cc', 52, caps=False)
+    p.lathe((0, -.590, 0), -Y, [(0, .160), (.004, .150), (.010, .06), (.012, .0006)], 'glow', 'fff0d8', 44, glow=2.6, caps=False)
+    p.lathe((0, -.588, 0), -Y, [(0, .172), (.010, .172), (.012, .158), (.004, .156)], 'plastic', '22282b', 44, caps=False)
+    if cage:
+        guard(p, (0, -.665, 0), -Y, .236, 5, 6, .0022, .03, 'steel', '8f969a')
+    p.lamp((0, -.7, 0), colour=(4.6, 4.1, 3.4), reach=6.8, cone=.2)
 
 
 def lamp_bay(p):
     """For high roofs."""
-    p.cyl((0, -.2, 0), Y, .006, .4, 'steel', STEEL, 6, 0)
-    p.cyl((0, -.48, 0), Y, .10, .16, 'aluminium', 'aeb4b7', 18)
-    for k in range(12 if p.detail == 0 else 0):
-        a = k*math.pi/6
-        p.box((math.cos(a)*.13, -.48, math.sin(a)*.13), (.06, .14, .006), 'aluminium', 'aeb4b7', 0, turn(y=-math.degrees(a)))
-    p.lathe((0, -.66, 0), Y, [(0, .24), (.02, .24), (.10, .12)], 'aluminium', 'c3c9cc', 26, caps=False)
-    p.cyl((0, -.65, 0), Y, .22, .01, 'glow', 'fff0d8', 26, 0, glow=2.6)
-    p.lamp((0, -.7, 0), colour=(4.6, 4.1, 3.4), reach=6.8, cone=.2)
+    bay(p, '7d868a', False)
+
+
+def lamp_bay2(p):
+    """The same, with a cage: where things swing about."""
+    bay(p, '4a5358', True)
 
 
 def ceiling_duct(p):
-    """A round duct under the slab, 3 m, with a grille; pivot at the ceiling."""
-    p.cyl((0, -.42, 0), X, .20, 3., 'galvanised', 'c8cdd0', 24, 0)
-    for x in (-1.48, -.5, .5, 1.48):
-        p.cyl((x, -.42, 0), X, .208, .03, 'galvanised', 'b4babd', 24, .003)
-    for x in (-1.1, 1.1):
-        p.box((x, -.11, 0), (.03, .22, .004), 'steel', STEEL, 0)
-        if p.detail == 0:
-            p.ring((x, -.42, 0), X, .206, .005, 'steel', STEEL, 24, 4)
-    p.box((0, -.50, .17), (.42, .14, .06), 'aluminium', 'd4d8d6', .004, turn(x=32))
-    for k in range(5 if p.detail < 2 else 0):
-        p.box((0, -.545+k*.024, .182+k*.010), (.38, .004, .05), 'aluminium', '6d757a', 0, turn(x=60))
+    """A round duct under the slab, 3 m, wound of strip, with a grille; pivot at the ceiling."""
+    p.size = 1024
+    y, r = -.42, .20
+    p.lathe((0, y, 0), X, [(-1.5, r-.002), (-1.5, r), (1.5, r), (1.5, r-.002)], 'galvanised', 'b4babd', 48, caps=False)
+    turns, m = 21, steps(p, 20, 0)
+    if m:                                                 # the seam that winds round it
+        pts = [(-1.44+k*2.88/(turns*m), y+math.cos(k*TAU/m)*(r+.001), math.sin(k*TAU/m)*(r+.001)) for k in range(turns*m+1)]
+        p.fine = True
+        p.pipe(pts, .0028, 'galvanised', 'a9b0b4', 4, bend=-1, caps=False)
+        p.fine = False
+    for x in (-1.485, 0, 1.485):                          # joints, with their ring and bolts
+        p.lathe((x, y, 0), X, [(-.015, r+.001), (-.014, r+.020), (.014, r+.020), (.015, r+.001)], 'galvanised', '9ba2a6', 48, caps=False)
+        p.box((x, y-r-.024, 0), (.030, .026, .040), 'galvanised', '9ba2a6', .002)
+        p.bolts([(x, y-r-.024, .020)], Z, .006)
+    for x in (-1.1, 1.1):                                 # hangers: a band and its two rods
+        n = steps(p, 24, 12, 8)
+        surface(p, lambda u, v: (x+(v-.5)*.028, y+math.cos(u*TAU)*(r+.003), math.sin(u*TAU)*(r+.003)), n, 1, 'galvanised', 'c9ced1', .0018, around=True)
+        for s in (-1, 1):
+            p.box((x, y+.012, s*(r+.018)), (.028, .004, .034), 'galvanised', 'c9ced1', 0)
+            p.cyl((x, y/2, s*(r+.022)), Y, .004, -y+.02, 'galvanised', 'a9aeb2', bevel=0)
+            p.bolts([(x, y+.018, s*(r+.022))], Y, .007)
+            p.box((x, -.004, s*(r+.022)), (.045, .008, .045), 'galvanised', 'a9aeb2', .001)
+    t = turn(x=32)                                        # where the air comes out, aslant
+    c = Vector((0, y, 0))+t @ Vector((0, 0, r+.012))
+    p.box(c-t @ Vector((0, 0, .022)), (.44, .16, .040), 'aluminium', 'a9b0b4', .001, t)
+    louvre(p, c+t @ Vector((0, 0, .008)), (.40, .12), 6, 'aluminium', 'c3c9cc', t, 40, .012, .012)
+    p.screw(c+t @ Vector((-.21, 0, .012)), t @ Z)
+    p.screw(c+t @ Vector((.21, 0, .012)), t @ Z)
+    p.dent((.7, y, r), .07, .004)
 
 
 def sprinklers(p):
-    """Pipes along the ceiling, 3 m."""
-    for z, r, c in ((-.1, .03, 'b2261d'), (.08, .022, 'd4d8d6'), (.17, .022, 'd4d8d6')):
-        p.cyl((0, -.13, z), X, r, 3., 'lacquer', c, 12, 0)
-    for x in (-1.2, 0, 1.2):
-        p.box((x, -.17, .03), (.03, .02, .38), 'galvanised', GALV, .002)
-        for z in (-.14, .20):
-            p.cyl((x, -.085, z), Y, .004, .17, 'galvanised', GALV, 6, 0)
-    p.cyl((.6, -.20, -.1), Y, .010, .09, 'lacquer', 'b2261d', 8)
-    p.cyl((.6, -.25, -.1), Y, .022, .006, 'chrome', 'b9bdc0', 12, 0)
+    """Pipes along the ceiling, 3 m: the red one with its grooved joints and heads, two of water in their clips."""
+    y = -.13
+    for z, r, c in ((-.10, .030, 'a5241c'), (.08, .022, 'b9bfc0'), (.17, .022, 'b9bfc0')):
+        p.lathe((0, y, z), X, [(-1.5, r), (1.5, r)], 'lacquer' if z < 0 else 'galvanised', c, 24)
+    for x in (-1.46, .30):                                # couplings of two halves, bolted
+        p.lathe((x, y, -.10), X, [(-.024, .030), (-.024, .041), (-.018, .045), (.018, .045), (.024, .041), (.024, .030)], 'cast', '8f2019', 28, caps=False)
+        for s in (-1, 1):
+            p.box((x, y+s*.0, -.10+s*.052), (.030, .026, .026), 'cast', '8f2019', .003)
+            p.bolts([(x, y+.013, -.10+s*.054)], Y, .007)
+    for x in (-1.2, 0, 1.2):                              # hangers: strut, rods, clips
+        section(p, (x, y-.052, -.17), (x, y-.052, .22), 'strut', .040, .021, .002, 'galvanised', GALV)
+        for z in (-.155, .205):
+            p.cyl((x, (y-.06)/2, z), Y, .004, -y+.07, 'galvanised', 'a9aeb2', bevel=0)
+            p.bolts([(x, y-.040, z)], Y, .008)
+            p.bolts([(x, y-.066, z)], -Y, .008)
+            p.box((x, -.003, z), (.04, .006, .04), 'galvanised', 'a9aeb2', .001)
+        for z, r in ((-.10, .030), (.08, .022), (.17, .022)):
+            saddle(p, (x, y, z), X, r, Y, .012)
+    for x in (-.6, .6):                                   # a head: tee, drop, frame, bulb, deflector
+        p.lathe((x, y-.022, -.10), -Y, [(0, .027), (.024, .027), (.028, .022), (.060, .013), (.062, .013)], 'cast', '8f2019', 22)
+        p.lathe((x, y-.082, -.10), -Y, [(0, .015), (.010, .015)], 'chrome', 'b99a52', 6, exact=True)
+        p.lathe((x, y-.092, -.10), -Y, [(0, .010), (.006, .010), (.010, .005)], 'chrome', 'b99a52', 16)
+        for s in (-1, 1):
+            p.pipe([(x+s*.007, y-.098, -.10), (x+s*.015, y-.110, -.10), (x+s*.015, y-.122, -.10), (x+s*.002, y-.138, -.10)], .0022, 'chrome', 'b99a52', bend=.006)
+        p.cyl((x, y-.117, -.10), Y, .0026, .030, 'glow', 'd8301c', bevel=0, glow=.5)
+        p.lathe((x, y-.138, -.10), -Y, [(0, .004), (.001, .019), (.002, .019), (.002, .0006)], 'chrome', 'b99a52', 18, caps=False)
+    p.box((-.32, y, -.0685), (.16, .030, .001), 'paper', 'e6e2d6', 0)
+    p.drip((.30, y, -.06), .02, .03, .5)
 
 
 def queue(p):
-    """The board of the turns, on the wall."""
-    p.box((0, 0, .04), (1.9, .80, .07), 'plastic', '15181a', .010)
-    p.picture('screen_queue', (0, 0, .0765), (1.82, .728), glow=1.5)
+    """The board of the turns, on the wall: case with its vents, rim, screen set back, printer of tickets below."""
+    for x in (-.6, .6):
+        p.box((x, 0, .006), (.12, .30, .012), 'galvanised', '9aa0a4', .001)
+    rbox(p, (0, 0, .040), (1.88, .78, .058), 'plastic', '17191b', .018, .006, axis='z')
+    panel(p, (0, 0, .071), (1.90, .80), .012, 'plastic', '101214', [(0, .008, 1.80, .708, .004)], IDENT, .012, .002)
+    p.picture('screen_queue', (0, .008, .0694), (1.80, .708), glow=1.5)
+    p.box((.86, -.376, .0776), (.008, .004, .001), 'glow', '58e08a', 0, glow=2.)
+    for s in (-1, 1):
+        for k in range(steps(p, 14, 6, 0)):
+            p.box((s*.55-.20+k*.4/steps(p, 13, 5, 1), .3905, .040), (.016, .001, .030), 'plastic', '050606', 0)
+    p.pipe([(.4, -.385, .03), (.4, -.42, .03), (.4, -.42, .004)], .006, 'plastic', '22282b', bend=.015)
 
 
 def directory(p):
-    """Standing, two sides."""
-    p.box((0, .03, 0), (.86, .06, .42), 'steel', '8f969a', .010)
-    p.box((0, 1.0, 0), (.80, 1.9, .14), 'lacquer', '20292d', .015)
+    """Standing, two sides: a slab of glass and steel on its base."""
+    p.outline(rr(.86, .42, .03, 5), .014, (0, .007, 0), turn(x=-90), 'steel', '8f969a', .003)
+    p.bolts([(x, .014, z) for x in (-.38, .38) for z in (-.17, .17)], Y, .008)
+    p.box((0, .05, 0), (.70, .08, .09), 'lacquer', '15181a', .002)
+    rbox(p, (0, 1.02, 0), (.80, 1.86, .118), 'lacquer', '20292d', .022, .003, axis='y')
+    for s in (-1, 1):
+        section(p, (s*.394, .10, 0), (s*.394, 1.94, 0), 'box', .014, .140, .002, 'aluminium', '9aa2a6', Z)
     for s in (0, 180):
-        p.picture('screen_directory', turn(y=s) @ Vector((0, 1.10, .0725)), (.70, 1.4), turn(y=s), glow=1.0)
+        t = turn(y=s)
+        q = lambda x, y, z=0.: t @ Vector((x, y, .0625+z))
+        rbox(p, q(0, 1.02), (.770, 1.83, .008), 'gloss', '0b0d0e', .010, .002, t, 'z')
+        p.picture('screen_directory', q(0, 1.12, .0046), (.70, 1.40), t, glow=1.0)
+        p.lathe(q(0, 1.89, .004), t @ Z, [(0, .007), (.001, .007), (.0014, .0006)], 'plastic', '22343b', 14, caps=False)
+        grille(p, q(0, .22, .006), (.42, .05), t, 30, 3, .0012, 'lacquer', '3a4044', 0)
+        letters(p, '하늘', q(0, .33, .0042), .060, .003, t, 'd8dcda', .3)
 
 
 def poster(p, n):
-    p.box((0, 0, .015), (.84, 1.62, .03), 'aluminium', '39424a', .004)
-    p.picture(f'poster{n}', (0, 0, .031), (.78, 1.56), glow=.25)
+    """A light box: frame mitred at its corners, the print behind its sheet."""
+    a, b = .42, .81
+    for s in (-1, 1):
+        for l, at, ax in ((2*b, Vector((s*(a-.0165), 0, .017)), Y), (2*a, Vector((0, s*(b-.0165), .017)), X)):
+            k = .0165
+            u = turn(z=90) if ax is Y else IDENT
+            v = -s if ax is Y else s
+            p.outline([(-l/2, v*k), (l/2, v*k), (l/2-.033, -v*k), (-l/2+.033, -v*k)][::v], .034, at, u, 'aluminium', '39424a', .0025)
+    p.box((0, 0, .010), (.79, 1.57, .012), 'plastic', '22282b', 0)
+    p.picture(f'poster{n}', (0, 0, .0175), (.778, 1.557), glow=.25)
+    for x in (-.30, .30):
+        lock(p, (x, -b+.0165, .034), IDENT, .006)
 
 
 def poster_a(p): poster(p, 0)
@@ -1260,18 +1733,32 @@ def poster_c(p): poster(p, 2)
 
 
 def clock(p):
-    p.cyl((0, 0, .02), Z, .17, .04, 'plastic', '22282b', 32, .008)
-    p.picture('clock', (0, 0, .0415), (.225, .225))
+    """Case, rim, dial set back, hands of their own, dome of glass."""
+    p.lathe((0, 0, 0), Z, [(0, .155), (.004, .166), (.030, .170), (.040, .168), (.044, .160), (.043, .155), (.026, .152)], 'plastic', '22282b', 56, caps=False)
+    p.lathe((0, 0, 0), Z, [(.025, .153), (.0255, .0006)], 'paper', 'e6e4dc', 48, caps=False)
+    p.picture('clock', (0, 0, .0262), (.215, .215))
 
 
 def notices(p):
-    p.box((0, 0, .012), (1.6, .82, .024), 'aluminium', 'b4babd', .004)
-    p.picture('notices', (0, 0, .025), (1.54, .77))
+    """Cork in its frame, sheets pinned to it."""
+    panel(p, (0, 0, .013), (1.6, .82), .026, 'aluminium', 'a9b0b4', [(0, 0, 1.55, .77, .002)], IDENT, .006, .002)
+    p.box((0, 0, .008), (1.56, .78, .012), 'cork', 'b08a5c', 0)
+    p.picture('notices', (0, 0, .0146), (1.54, .765))
+    if p.detail < 2:                                      # what was put up last, standing off it
+        for x, y, a, k in ((-.52, .12, 4, 0), (.10, -.10, -5, 1), (.58, .14, 3, 2)):
+            t = turn(z=a)
+            surface(p, lambda u, v: Vector((x, y, .0165))+t @ Vector(((u-.5)*.21, (v-.5)*.297, .016*max(0, .45-v)**2*4+.010*max(0, u-.7)**2*4)), 5, 7, 'paper', ('eeece4', 'e8d9a0', 'cfe0dc')[k], 0)
+            p.lathe((Vector((x, y, .0168))+t @ Vector((0, .13, 0))), Z, [(0, .003), (.006, .003), (.008, .007), (.014, .006), (.015, .0005)], 'gloss', ('b2261d', '2c6fa8', 'd9a92b')[k], 12, caps=False)
 
 
 def led(p, n=0):
-    p.box((0, 0, .04), (1.3, .36, .07), 'plastic', '101214', .008)
-    p.picture(f'led{n}', (0, 0, .0765), (1.24, .31), glow=2.6)
+    """A sign of points of light: case, rim, brackets, its cable."""
+    for x in (-.45, .45):
+        p.box((x, 0, .006), (.06, .30, .012), 'galvanised', '9aa0a4', .001)
+    p.box((0, 0, .040), (1.29, .35, .056), 'lacquer', '1b1e20', .003)
+    panel(p, (0, 0, .072), (1.30, .36), .012, 'aluminium', '2b3033', [(0, 0, 1.245, .315, .002)], IDENT, .004, .002)
+    p.picture(f'led{n}', (0, 0, .0692), (1.244, .314), glow=2.6)
+    curve(p, [(.60, .175, .04), (.62, .21, .03), (.62, .25, .010), (.62, .32, .006)], .005, 'rubber', '1b1d1f')
 
 
 def led_safe(p): led(p, 0)
@@ -1280,41 +1767,115 @@ def led_server(p): led(p, 1)
 
 def handrail(p):
     """Along a corridor, 2.4 m; back to the wall."""
-    p.cyl((0, .95, .075), X, .022, 2.4, 'oak', 'b98a58', 14, 0)
+    p.lathe((0, .95, .075), X, [(-1.2, .012), (-1.196, .019), (-1.188, .022), (1.188, .022), (1.196, .019), (1.2, .012)], 'oak', 'a8794a', 28)
     for x in (-.9, 0, .9):
-        p.pipe([(x, .90, 0), (x, .90, .075), (x, .93, .075)], .009, 'steel', STEEL, 8, .02)
-        p.cyl((x, .90, .005), Z, .03, .01, 'steel', STEEL, 14, 0)
+        p.pipe([(x, .880, .006), (x, .880, .075), (x, .930, .075)], .008, 'steel', STEEL, bend=.028)
+        p.lathe((x, .880, 0), Z, [(0, .034), (.006, .034), (.010, .030), (.011, .010)], 'steel', STEEL, 28, caps=False)
+        p.box((x, .930, .075), (.060, .005, .028), 'steel', STEEL, .001)
+        for a in range(3):
+            p.screw((x+math.cos(a*TAU/3+.5)*.022, .880+math.sin(a*TAU/3+.5)*.022, .010), Z)
+    p.grime((0, .97, .09), 1.2, .15)
 
 
 def switchboard(p):
-    """Fuses on a wall."""
-    p.box((0, 0, .07), (.5, .72, .13), 'lacquer', 'b9bfbd', .010)
-    p.box((0, 0, .138), (.45, .67, .012), 'lacquer', 'c3c9c7', .004)
-    p.box((.19, 0, .150), (.02, .08, .015), 'chrome', 'b4b8ba', .003)
-    p.picture('label_volt', (0, .22, .1455), (.30, .075))
-    for x in (-.12, .0, .12):
-        p.cyl((x, .66, .06), Y, .014, .6, 'galvanised', GALV, 10, 0)
+    """Fuses on a wall: box, door ajar over its breakers, lock, tubes that go up."""
+    p.box((0, 0, .062), (.50, .72, .124), 'lacquer', 'a9b0ae', .004)
+    panel(p, (0, 0, .127), (.50, .72), .012, 'lacquer', 'b3bab8', [(0, .02, .36, .22, .004)], IDENT, .006, .002)
+    p.box((0, .02, .1235), (.37, .23, .002), 'plastic', '22282b', 0)
+    for y in (.075, -.035):
+        for k in range(steps(p, 12, 12, 0)):
+            x = -.154+k*.028
+            p.box((x, y, .131), (.0265, .082, .018), 'plastic', 'd4d6d2', .001)
+            up = (k*7+int(y*100)) % 9 != 0
+            p.box((x, y+(.007 if up else -.007), .1435), (.012, .017, .010), 'plastic', '22282b' if up else 'b2261d', .002, turn(x=-18 if up else 18))
+    if p.detail == 2:
+        p.picture('breakers', (0, .02, .1300), (.34, .085))
+    p.picture('label_volt', (0, .26, .1336), (.26, .065))
+    p.picture('sheet_form', (.0, -.21, .1336), (.12, .17))
+    swing(p, (.205, .02, .133), IDENT, .09)
+    for y in (-.26, .26):
+        hinge(p, (-.247, y, .134), Y, .05, .005)
+    for x in (-.14, 0, .14):
+        gland(p, (x, .36, .06), Y, .011, 'galvanised', '9ba1a5')
+        p.cyl((x, .68, .06), Y, .012, .60, 'galvanised', GALV, bevel=0)
+        for y in (.52, .84):
+            saddle(p, (x, y, .06), Y, .012, Z, .012)
+    for y in (.52, .84):
+        section(p, (-.20, y, .022), (.20, y, .022), 'strut', .041, .041, .002, 'galvanised', GALV)
 
 
 def bridge_crane(p):
     """The one of the workshop: 17 m between rails, its hoist to one side. Pivot at the rail."""
-    l = 17.
+    l, c, dark = 17., 'd19a14', '39424a'
+    p.fine = True
+    for z in (-.42, .42):                                 # two girders of plate, ribbed
+        p.box((0, .30, z), (l, .60, .014), 'lacquer', c, 0)
+        for y in (-.01, .61):
+            p.box((0, y, z), (l, .022, .24), 'lacquer', c, .003)
+        for k in range(18 if p.detail < 2 else 0):
+            for s in (-1, 1):
+                p.outline([(0, -.29), (.10, -.29), (.10, .29), (0, .29)], .010, (-l/2+.5+k*(l-1.)/17, .30, z), turn(y=-90*s), 'lacquer', c, 0)
+        section(p, (-l/2+.2, .645, z), (l/2-.2, .645, z), 'box', .05, .045, 0, 'steel', '8f969a')
+    p.fine = False
+    for x in (-l/2+.12, l/2-.12):                         # the carriages at its ends
+        p.outline(rr(1.98, .32, .05, 4), .22, (x, .17, 0), turn(y=90), 'lacquer', c, .006)
+        for z in (-.72, .72):
+            p.lathe((x, .045, z), X, [(-.075, .165), (-.055, .165), (-.050, .14), (.050, .14), (.055, .165), (.075, .165)], 'steel', '7b8286', 36)
+            p.lathe((x+math.copysign(.112, x), .10, z), X*math.copysign(1, x), [(0, .075), (.02, .075), (.026, .045), (.04, .04), (.041, .0006)], 'cast', dark, 28, caps=False)
+            p.bolts([(x+math.copysign(.132, x), .10+math.sin(a)*.060, z+math.cos(a)*.060) for a in [k*TAU/6 for k in range(6)]], X*math.copysign(1, x), .009)
+        for z in (-1., 1.):
+            p.lathe((x, .17, z), Z*math.copysign(1, z), [(-.01, .05), (.02, .05), (.03, .042), (.075, .038), (.08, .030)], 'rubber', RUBBER, 24)
+        o = Vector((x-math.copysign(.14, x), .30, -.62))
+        p.cyl(o-Y*.02, X, .10, .10, 'cast', dark, bevel=.006)
+        p.lathe(o-X*math.copysign(.20, x), X, [(-.15, .05), (-.14, .078), (.12, .082), (.15, .070)], 'cast', '2f6f9a', 28)
+        p.bolts([(x-math.copysign(.111, x), y, z) for y in (.08, .26) for z in (-.32, .32)], -X*math.copysign(1, x), .016)
+    # The hoist: a frame on four wheels, drum with rope, motor, gear, panel.
+    h = 3.2
     for z in (-.42, .42):
-        p.box((0, .30, z), (l, .62, .05), 'lacquer', 'e0a512', .004)
-        for y in (-.02, .62):
-            p.box((0, y, z), (l, .04, .24), 'lacquer', 'e0a512', .004)
-        for k in range(12 if p.detail < 2 else 0):
-            p.box((-l/2+.7+k*(l-1.4)/11, .30, z), (.02, .56, .20), 'lacquer', 'e0a512', 0)
-    for x in (-l/2+.1, l/2-.1):
-        p.box((x, .16, 0), (.24, .34, 1.9), 'lacquer', 'e0a512', .012)
-        for z in (-.75, .75):
-            p.cyl((x, .06, z), X, .14, .12, 'steel', '8f969a', 20)
-    p.box((3.2, .80, 0), (1.1, .34, 1.06), 'lacquer', '39424a', .02)
-    p.cyl((3.2, 1.02, .0), Z, .17, .9, 'lacquer', '39424a', 20, .012)
-    p.box((3.2, .98, .62), (.4, .34, .25), 'lacquer', 'e0a512', .012)
-    for x in (3.12, 3.28):
-        p.cyl((x, -.35, 0), Y, .008, 2.0, 'steel', '6d757a', 6, 0)
-    p.box((3.2, -1.42, 0), (.24, .30, .16), 'lacquer', 'e0a512', .02)
-    p.pipe([(3.2, -1.55, 0), (3.2, -1.72, 0), (3.30, -1.84, 0), (3.2, -1.94, 0), (3.10, -1.86, 0)], .028, 'steel', '8f969a', 10, .06)
-    p.picture('label_safety', (-2.4, .30, .4465), (2.0, .5))
-    p.picture('label_safety', (-2.4, .30, -.4465), (2.0, .5), turn(y=180))
+        section(p, (h-.60, .745, z), (h+.60, .745, z), 'C', .07, .12, .008, 'lacquer', dark)
+        for x in (h-.42, h+.42):
+            p.lathe((x, .735, z), Z, [(-.045, .085), (-.032, .085), (-.028, .068), (.028, .068), (.032, .085), (.045, .085)], 'steel', '7b8286', 28)
+    for x in (h-.60, h+.60):
+        section(p, (x, .745, -.46), (x, .745, .46), 'C', .08, .12, .008, 'lacquer', dark)
+    drum_ = [(-.40, .19), (-.385, .19), (-.38, .145), (.38, .145), (.385, .19), (.40, .19)]
+    p.lathe((h, .98, 0), Z, drum_, 'steel', '7b8286', 40)
+    n = steps(p, 22, 0)
+    for k in range(n):
+        p.ring((h, .98, -.34+k*.68/n), Z, .150, .012, 'steel', '4a4f52', 32, 5)
+    for z in (-.43, .43):
+        p.outline([(-.20, -.26), (.20, -.26), (.13, .17), (-.13, .17)], .022, (h, .98, z), IDENT, 'lacquer', dark, .003)
+    p.lathe((h, .98, .45), Z, [(0, .16), (.10, .16), (.12, .12), (.13, .115)], 'cast', dark, 32)
+    p.lathe((h, .98, -.45), -Z, [(0, .12), (.02, .135), (.30, .135), (.31, .125), (.38, .11), (.381, .0006)], 'cast', '2f6f9a', 32, caps=False)
+    for k in range(steps(p, 24, 12, 0)):
+        a = k*TAU/steps(p, 24, 12)
+        p.box((h+math.cos(a)*.140, .98+math.sin(a)*.140, -.61), (.016, .004, .24), 'cast', '2f6f9a', 0, turn(z=math.degrees(a)))
+    rbox(p, (h+.48, .97, .10), (.22, .34, .46), 'lacquer', 'b9bfbd', .01, .003)
+    p.picture('label_volt', (h+.5906, 1.02, .10), (.30, .075), turn(y=90))
+    for x in (-.085, .085):
+        for z in (-.05, .05):
+            p.pipe([(h+x, .84, z*2), (h+x, -1.30, z)], .0055, 'steel', '4a4f52', caps=False)
+    # Block, sheaves, hook with its latch.
+    y = -1.38
+    for z in (-.062, .062):
+        p.outline(flow([(-.13, -.15), (.13, -.15), (.16, .02), (.09, .16), (-.09, .16), (-.16, .02)], steps(p, 3, 2, 1)), .016, (h, y, z), IDENT, 'lacquer', c, .003)
+    for z in (-.028, .028):
+        p.lathe((h, y+.02, z), Z, [(-.020, .115), (-.014, .115), (0, .095), (.014, .115), (.020, .115)], 'steel', '7b8286', 36)
+    p.cyl((h, y+.02, 0), Z, .026, .17, 'steel', '9aa0a4', bevel=.003)
+    p.picture('label_danger', (h, y-.08, .0706), (.18, .045))
+    p.cyl((h, y-.17, 0), Y, .045, .06, 'steel', '7b8286', bevel=.004)
+    p.pipe([(h, y-.19, 0), (h, y-.30, 0), (h+.015, y-.36, 0), (h+.10, y-.44, 0), (h+.05, y-.55, 0), (h-.06, y-.53, 0), (h-.095, y-.45, 0)], .030, 'steel', '8f5a2c', bend=.06, thin=.5)
+    p.beam((h+.018, y-.33, 0), (h-.080, y-.44, 0), .012, .018, 'galvanised', 'a9aeb2', .002)
+    # Its festoon of cable and the control that hangs from it.
+    p.fine = True
+    p.cyl((0, .10, .60), X, .010, l-.6, 'galvanised', 'a9aeb2', bevel=0)
+    for k in range(9 if p.detail < 2 else 0):
+        a, b = h+.3-k*.62, h+.3-(k+1)*.62
+        cable(p, (a, .085, .60), (b, .085, .60), .010, .22, 'rubber', '1b1d1f')
+    p.fine = False
+    curve(p, [(h+.45, .85, .30), (h+.55, .4, .52), (h+.56, -.5, .56), (h+.56, -1.45, .56)], .011, 'rubber', '1b1d1f')
+    rbox(p, (h+.56, -1.58, .56), (.075, .28, .06), 'plastic', 'd9a92b', .012, .004)
+    for k in range(5):
+        p.lathe((h+.56, -1.49-k*.042, .590), Z, [(0, .013), (.004, .013), (.005, .010), (.011, .009), (.012, .0006)], 'plastic', 'b2261d' if k == 0 else '1b1d1f', 16, caps=False)
+    for s in (-1, 1):
+        p.picture('label_safety', (-2.4, .30, s*.4285), (2.0, .5), IDENT if s > 0 else turn(y=180))
+        letters(p, '십톤', (-5.6, .30, s*.4275), .34, .006, IDENT if s > 0 else turn(y=180), '1b1d1f', 0, '1b1d1f')

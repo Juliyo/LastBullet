@@ -1,1 +1,1 @@
-{"name": "scaffold", "levels": 3, "zone": "Obra", "triangles": [976, 656, 400], "vertices": [1568, 1088, 768], "low": [-1.27, 0.0, -0.57], "high": [1.27, 2.03, 0.57], "materials": ["boards", "galvanised", "steel"]}
+{"name": "scaffold", "levels": 3, "zone": "Obra", "triangles": [10296, 5492, 1059], "vertices": [14891, 8722, 1571], "textures": [1024, 512, 0], "lamps": [], "low": [-1.278, 0.0, -0.575], "high": [1.278, 2.16, 0.581], "materials": ["boards", "cast", "chequer", "galvanised", "steel"]}

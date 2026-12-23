@@ -481,16 +481,47 @@ def cone(p):
 
 
 def extinguisher(p):
-    """In its bracket, with the sign over it: its back is the wall."""
-    p.cyl((0, .55, .12), Y, .08, .46, 'gloss', 'b71c14', 22, .02)
-    p.lathe((0, .78, .12), Y, [(0, .08), (.05, .05), (.06, .025), (.10, .025)], 'gloss', 'b71c14', 18)
-    p.box((0, .90, .13), (.03, .05, .12), 'plastic', '1b1d1f', .006)
-    p.box((0, .94, .15), (.025, .015, .16), 'chrome', 'b9bdc0', .003, turn(x=-14))
-    p.pipe([(0, .88, .19), (.10, .84, .2), (.115, .55, .16), (.105, .42, .15)], .011, 'rubber', '1b1d1f', 8, .08)
-    p.box((0, .56, .202), (.10, .15, .002), 'plastic', 'e9e6dc', 0)
-    p.box((0, .6, .02), (.05, .5, .04), 'steel', '9aa0a4', .003)
-    p.box((0, 1.5, .012), (.5, .14, .022), 'aluminium', 'b4babd', .003)
-    p.picture('label_fire', (0, 1.5, .0245), (.48, .12))
+    """Six kilos of powder in its bracket: cylinder with welded domes, valve, gauge, levers with pin and seal, hose with horn, label; the sign over it."""
+    c, red = Vector((0, .34, .125)), 'a3170f'
+    r = .080
+    dome = [(math.sin(k*math.pi/16)*0+.062-.062*math.cos(k*math.pi/16), r*math.sin(k*math.pi/16)**.75) for k in range(9)]
+    prof = [(.0, r*.80), (.004, r*.86), (.018, r*.88), (.022, r*.96), (.034, r)]+[(.44-.034, r), (.44-.030, r+.0012), (.44-.022, r+.0012), (.44-.018, r)]
+    prof += [(.422+.060*math.sin(k*math.pi/16), max(.022, r*math.cos(k*math.pi/16)**.8)) for k in range(1, 9)]
+    p.lathe(c, Y, prof, 'gloss', red, 44, caps=False)
+    p.lathe(c, Y, [(-.004, r*.84), (.0, r*.90), (.020, r*.92), (.022, r*.86)], 'plastic', '1b1d1f', 40, caps=False)
+    top = c+Y*.480
+    p.lathe(top, Y, [(-.004, .024), (.012, .024), (.014, .019), (.026, .019), (.028, .022), (.040, .022), (.044, .015)], 'chrome', 'b9a06a', 28, caps=False)
+    q = lambda x, y, z: top+Vector((x, y, z))
+    p.box(q(0, .054, .004), (.026, .040, .050), 'aluminium', 'a9afb2', .004)
+    p.outline([(-.05, -.004), (.10, -.018), (.105, -.008), (.02, .012), (-.05, .012)], .020, q(0, .062, .016), turn(y=-90), 'gloss', '15181a', .002)     # the handle that carries it
+    p.outline([(-.052, .0), (.02, .010), (.112, .030), (.112, .038), (.015, .022), (-.052, .012)], .020, q(0, .078, .016), turn(y=-90), 'gloss', red, .002)
+    p.cyl(q(0, .084, -.028), X, .004, .030, 'chrome', 'c2c7c9', bevel=0)
+    p.cyl(q(.004, .080, .030), X, .0022, .046, 'chrome', 'c2c7c9', bevel=0)
+    p.ring(q(.040, .080, .030), Z, .0125, .0016, 'chrome', 'c2c7c9', 22, 5)
+    p.pipe([q(.020, .080, .032), q(.018, .062, .040), q(-.006, .052, .038), q(-.018, .070, .036)], .0012, 'plastic', 'd9a92b', bend=.008)
+    p.lathe(q(0, .046, .030), Z, [(0, .013), (.004, .017), (.014, .017), (.016, .015), (.012, .014)], 'chrome', 'c2c7c9', 24, caps=False)
+    p.picture('gauge0', q(0, .046, .0425), (.026, .026))
+    p.lathe(q(.013, .050, .0), X, [(0, .010), (.014, .010), (.016, .013), (.030, .013), (.032, .009)], 'chrome', 'b9a06a', 16)
+    curve(p, [q(.045, .050, .0), q(.085, .040, .010), q(.110, -.06, .030), q(.104, -.20, .030), q(.098, -.29, .024)], .0085, 'rubber', '1b1d1f', 7)
+    p.lathe(q(.098, -.285, .024), Vector((-.02, -1, -.02)), [(0, .0095), (.004, .013), (.03, .014), (.05, .012), (.10, .021), (.104, .023), (.104, .019), (.06, .008)], 'plastic', '15181a', 22, caps=False)
+    n = steps(p, 9, 6, 3)
+    def band(u, v):                                      # its label follows the round
+        a = (u-.5)*2.1
+        return c+Vector((math.sin(a)*(r+.0006), .13+v*.20, math.cos(a)*(r+.0006)))
+    surface(p, band, n, 1, 'paper', 'e6e3d8')
+    for y0, y1, t in ((.300, .325, red), (.135, .150, '2b3134'), (.262, .272, '2b3134'), (.212, .222, '2b3134')):
+        surface(p, lambda u, v: c+Vector((math.sin((u-.5)*(1.9 if t == red else 1.3))*(r+.0012), y0+(y1-y0)*v, math.cos((u-.5)*(1.9 if t == red else 1.3))*(r+.0012))), n, 1, 'paper', t)
+    p.box((0, .60, .006), (.055, .36, .005), 'galvanised', '9aa0a4', .001)
+    p.bolts([(0, y, .009) for y in (.45, .74)], Z, .006)
+    p.box((0, .775, .030), (.034, .004, .05), 'galvanised', '9aa0a4', .001)
+    p.box((0, .355, .060), (.08, .004, .11), 'galvanised', '9aa0a4', .001)
+    m = steps(p, 22, 12, 8)
+    surface(p, lambda u, v: c+Vector((math.sin(u*TAU)*(r+.0025), .355+v*.020, math.cos(u*TAU)*(r+.0025))), m, 1, 'galvanised', '9aa0a4', .001, around=True)
+    p.box(c+Vector((.0, .365, r+.007)), (.022, .026, .010), 'galvanised', '8f969a', .002)
+    p.box((0, 1.5, .008), (.50, .14, .010), 'aluminium', 'b4babd', .002)
+    p.picture('label_fire', (0, 1.5, .0137), (.48, .12))
+    for x in (-.24, .24):
+        p.screw((x, 1.5, .013), Z)
 
 
 NAMES = {'gallery': ('0f8296', 'f1f1ec', '하늘 갤러리'), 'court': ('8d3f2c', 'f3ead8', '달빛 마당'), 'data': ('1d2a36', 'f2c21a', '해달 데이터'),
@@ -674,7 +705,6 @@ def vending(p):
                 p.box((x, y-.012, f-.0275), (.040, .016, .005), 'glow', '6fe3a0' if (r*5+k) % 7 else 'e35a3a', .001, glow=.7)
         if p.detail == 2:
             p.box((x0, y+.07, f-.09), (.74, .13, .05), 'plastic', palette[r], 0)
-    p.box((x0, y0, f-.0155), (.785, 1.105, .005), 'black_glass', '20262a', 0) if False else None
     # What takes the money.
     c = Vector((.40, y0+.01, f-.010))
     p.box(c-Z*.004, (.20, .62, .010), 'plastic', '22282b', .002)
@@ -694,7 +724,6 @@ def vending(p):
         p.box((-.08, y1+s*.10, f-.08), (.62, .006, .12), 'plastic', '15181a', 0)
         p.box((-.08+s*.31, y1, f-.08), (.006, .20, .12), 'plastic', '15181a', 0)
     p.box((-.08, y1+.012, f-.045), (.60, .165, .006), 'black_glass', '1a1f22', .001, turn(x=-9))
-    p.picture('name_gallery', (0, h+.0, f+.0045), (.98, .163)) if False else None
     p.picture('label_care', (-.36, .19, f+.0040), (.22, .055))
     p.picture('scan_me', (.40, .50, f+.0040), (.10, .10))
     for s in (-1, 1):

@@ -1,1 +1,1 @@
-{"name": "lockers", "levels": 3, "zone": "Interiores", "triangles": [712, 648, 360], "vertices": [1128, 1072, 720], "low": [-0.6, 0.0, -0.225], "high": [0.6, 1.8, 0.253], "materials": ["chrome", "lacquer"]}
+{"name": "lockers", "levels": 3, "zone": "Interiores", "triangles": [4445, 2525, 157], "vertices": [7374, 4611, 317], "textures": [1024, 512, 0], "lamps": [], "low": [-0.6, 0.0, -0.225], "high": [0.6, 1.846, 0.258], "materials": ["aluminium", "chrome", "galvanised", "glow", "lacquer", "plastic", "plates", "steel"]}

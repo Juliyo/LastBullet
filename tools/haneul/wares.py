@@ -128,18 +128,18 @@ def cup(p, at, tint='e9e6dc', saucer=True, yaw=0., s=1., full='3a2214'):
     p.fine = was
 
 
-def monitor(p, at, name, rot=IDENT, w=.56, h=.33, glow=.8, back=True, stand=True):
+def monitor(p, at, name, rot=IDENT, w=.56, h=.33, glow=.8, back=True, stand=True, rise=.12):
     """Thin, on its foot: the screen is set into its rim."""
     at = Vector(at)
     q = lambda x, y, z: at+rot @ Vector((x, y, z))
-    y = h/2+.12
+    y = h/2+rise
     rbox(p, q(0, y, 0), (w, h, .018), 'plastic', '1b1e20', .008, .002, rot, 'z')
     rbox(p, q(0, y, -.016), (w*.62, h*.62, .024), 'plastic', '1b1e20', .02, .006, rot, 'z')
     panel(p, q(0, y, .0105), (w-.002, h-.002), .004, 'plastic', '15181a', [(0, .004, w-.022, h-.030, .002)], rot, .007, .0008)
     p.picture(name, q(0, y+.004, .0094), (w-.022, h-.030), rot, glow=glow)
     p.box(q(w*.46, y-h/2+.008, .0128), (.006, .003, .001), 'glow', '58e08a', 0, rot, glow=2.)
     if stand:
-        rbox(p, q(0, .10, -.030), (.05, .20, .010), 'aluminium', '8d9498', .006, .001, rot @ turn(x=5), 'z')
+        rbox(p, q(0, rise/2+.04, -.030), (.05, rise+.08, .010), 'aluminium', '8d9498', .006, .001, rot @ turn(x=5), 'z')
         rbox(p, q(0, .006, -.012), (.24, .010, .17), 'aluminium', '8d9498', .02, .003, rot)
         curve(p, [q(.02, y-.05, -.03), q(.03, .08, -.055), q(.05, .012, -.075), q(.10, .004, -.12)], .003, 'rubber', '17191a')
 

@@ -13,6 +13,7 @@ ceiling behind it, which is found with a ray.
 import json
 import math
 import random
+import zlib
 import sys
 from pathlib import Path
 import numpy as np
@@ -25,6 +26,40 @@ ROOT = Path(__file__).resolve().parents[2]
 UNIT = 2.1
 WOOD, STEEL, CONCRETE = layout.WOOD, layout.STEEL, layout.CONCRETE
 INFO = {p.stem: json.loads(p.read_text()) for p in (ROOT/'art'/'haneul'/'props'/'list').glob('*.json')}
+# The room each took before it was remade: what stops a pilot, and what was measured, stays as it was.
+ROOM = {'antenna': (-1.28, 0, -1.57, 1.46, 6.2, 0.98), 'bakery': (-1, 0, -0.28, 1, 0.9, 0.28), 'barrow': (-1.06, -0, -0.32, 0.81, 0.6, 0.32), 
+         'bed': (-0.85, 0, -0.57, 0.83, 0.67, 0.57), 'bench': (-0.9, 0, -0.3, 0.9, 0.8, 0.27), 'blower': (-1.05, 0, -0.75, 1.05, 2.02, 0.75), 
+         'bridge_crane': (-8.52, -1.95, -0.95, 8.52, 1.19, 0.95), 'buckets': (-0.34, 0, -0.4, 0.32, 0.3, 0.26), 'cabinet': (-0.44, 0, -0.29, 0.44, 2.07, 0.26), 
+         'cafe_bar': (-1.28, 0, -0.21, 1.28, 1.36, 0.36), 'cafe_set': (-0.75, -0, -0.34, 0.75, 0.89, 0.34), 'ceiling_duct': (-1.5, -0.63, -0.21, 1.5, 0, 0.24), 
+         'cement': (-0.61, 0, -0.43, 0.61, 0.73, 0.42), 'chair': (-0.2, -0, -0.21, 0.2, 0.8, 0.2), 'chiller': (-2.35, 0, -1.09, 2.39, 2.26, 1.09), 
+         'condenser': (-0.5, 0, -0.5, 0.64, 0.88, 0.23), 'condenser2': (-0.52, 0, -0.5, 0.64, 1.5, 0.23), 'cone': (-0.19, 0, -0.19, 0.19, 0.68, 0.19), 
+         'crane': (-10.53, 0, -1.7, 30.03, 36.03, 1.86), 'crate': (-0.62, 0, -0.62, 0.62, 1.24, 0.62), 'debris_net': (-1.35, 0, -0.15, 1.35, 1.12, 0.15), 
+         'dish': (-0.55, 0, -0.25, 0.55, 1.54, 0.64), 'drill': (-0.21, 0, -0.43, 0.21, 1.72, 0.36), 'drip': (-0.25, 0, -0.27, 0.3, 1.93, 0.27), 
+         'drum_cable': (-0.55, 0, -0.4, 0.55, 1.1, 0.4), 'duct_elbow': (-0.61, -0.93, -0.43, 0.92, 0.73, 0.43), 'duct_leg': (-0.1, 0, -0.56, 0.1, 0.65, 0.56), 
+         'duct_mouth': (-0.4, -0.02, -0.55, 0.62, 1.04, 0.55), 'extinguisher': (-0.25, 0.32, -0, 0.25, 1.57, 0.23), 'fence': (-0.97, 0, -0.28, 0.97, 1.1, 0.28), 
+         'fence_wood': (-0.94, 0, -0.07, 0.94, 1.13, 0.07), 'flood': (-0.48, -0, -0.56, 0.5, 2.11, 0.3), 'floor_table': (-0.89, 0, -0.59, 0.89, 0.56, 0.59), 
+         'folding': (-0.94, 0.01, -0.11, 0.94, 1.68, 0.11), 'formwork': (-1.27, 0, -0.68, 1.26, 0.52, 0.66), 'generator': (-0.97, 0.02, -0.46, 0.97, 1.34, 0.46), 
+         'grasses': (-0.65, -0.05, -0.57, 0.66, 0.92, 0.77), 'handrail': (-1.2, 0.87, 0, 1.2, 0.97, 0.1), 'hatch': (-0.65, 0, -0.65, 0.65, 0.57, 0.65), 
+         'jars': (-0.95, 0, -0.45, 0.95, 0.87, 0.45), 'kitchen': (-0.71, 0, -0.34, 0.71, 1.08, 0.36), 'lamp_post': (-0.16, 0, -0.16, 1.11, 4.08, 0.16), 
+         'lantern': (-0.19, -0.64, -0.19, 0.19, 0, 0.19), 'lathe_machine': (-1.1, 0, -0.62, 1.1, 1.6, 0.78), 'led_safe': (-0.65, -0.18, 0.01, 0.65, 0.18, 0.08), 
+         'led_server': (-0.65, -0.18, 0.01, 0.65, 0.18, 0.08), 'lockers': (-0.6, 0, -0.23, 0.6, 1.8, 0.25), 'meadow': (-0.62, -0.01, -0.65, 0.63, 0.26, 0.61), 
+         'medicine': (-0.72, 0, -0.25, 0.72, 1.14, 0.25), 'mixer': (-0.57, -0.01, -0.44, 0.65, 1.32, 0.48), 'pipes_bend': (-0.6, 0.13, -0.47, 0.92, 1.27, 0.49), 
+         'planter': (-1.37, 0, -0.67, 1.35, 1.21, 0.53), 'planter_box': (-0.72, 0.01, -0.49, 0.74, 1.34, 0.42), 'planter_low': (-1.27, 0, -0.59, 1.29, 0.87, 0.53), 
+         'pot': (-0.65, 0, -0.75, 0.7, 1.39, 0.71), 'pots': (-0.61, 0, -0.38, 0.67, 0.77, 0.31), 'queue': (-0.95, -0.4, 0.01, 0.95, 0.4, 0.08), 
+         'rail': (-0.68, 0.01, -0.24, 0.68, 1.44, 0.24), 'rebar': (-0.33, -0.05, -0.33, 0.33, 1.25, 0.31), 'reception': (-1.05, 0, -0.17, 1.05, 1.4, 0.17), 
+         'scaffold': (-1.27, 0, -0.57, 1.27, 2.03, 0.57), 'screen': (-1.26, 0, -0.64, 1.26, 2, 0.12), 'shelf_low': (-1, 0, -0.28, 1, 1.18, 0.28), 
+         'shop_books': (-0.78, -0.24, 0.01, 0.78, 0.24, 0.12), 'shop_bread': (-0.78, -0.24, 0.01, 0.78, 0.24, 0.12), 'shop_flowers': (-0.78, -0.24, 0.01, 0.78, 0.24, 0.12), 
+         'shop_glasses': (-0.78, -0.24, 0.01, 0.78, 0.24, 0.12), 'shop_paper': (-0.78, -0.24, 0.01, 0.78, 0.24, 0.12), 'shrub': (-0.61, -0.07, -0.64, 0.6, 0.89, 0.59), 
+         'shrub_low': (-0.48, -0.06, -0.46, 0.47, 0.54, 0.48), 'sideboard': (-0.71, 0, -0.21, 0.71, 0.99, 0.25), 'sign_cafe': (-2.35, -0.43, -0, 2.35, 0.58, 0.2), 
+         'sign_clinic': (-3.25, -0.58, -0, 3.25, 0.73, 0.2), 'sign_court': (-2.55, -0.47, -0, 2.55, 0.61, 0.2), 'sign_data': (-3.25, -0.58, -0, 3.25, 0.73, 0.2), 
+         'sign_gallery': (-3.25, -0.58, -0, 3.25, 0.73, 0.2), 'sign_stand': (-0.31, -0, -0.2, 0.31, 0.9, 0.2), 'sign_works': (-3.25, -0.58, -0, 3.25, 0.73, 0.2), 
+         'site_hut': (-2.41, 0, -1.16, 2.41, 2.51, 1.25), 'sofa': (-1.1, 0, -0.47, 1.1, 0.81, 0.47), 'solar': (-1.04, 0, -0.8, 1.04, 1, 0.83), 
+         'steel_shelf': (-1.28, 0, -0.23, 1.28, 1.71, 0.23), 'strut': (-0.09, 0, -0.09, 0.1, 2.95, 0.09), 'switchboard': (-0.25, -0.36, 0.01, 0.25, 0.96, 0.16), 
+         'tank': (-0.88, 0, -0.82, 1.35, 2.45, 0.82), 'tree_old': (-4.21, -0.1, -3.61, 4.2, 9.22, 3.5), 'tree_young': (-2, -0.11, -1.9, 1.81, 5.28, 1.93), 
+         'tubes': (-1.53, 0, -0.55, 1.54, 0.71, 0.55), 'ups': (-0.53, 0, -0.54, 0.53, 0.58, 0.54), 'valve': (-0.18, 0.07, -0.48, 0.2, 0.61, 0.06), 
+         'vending': (-0.55, 0, -0.36, 0.55, 1.93, 0.41), 'vitrine': (-1.28, 0, -0.25, 1.28, 1.11, 0.21), 'workbench': (-1, 0, -0.38, 1, 1.75, 0.56)}
+for n, r in ROOM.items():
+    INFO[n]['low'], INFO[n]['high'] = list(r[:3]), list(r[3:])
 rng = random.Random(2026)
 models, copies, count = {}, [], {}
 taken = []             # x, z, radius, y, height of what already has its place
@@ -120,9 +155,20 @@ def turned(yaw):
     return (math.cos(yaw), -math.sin(yaw)), (math.sin(yaw), math.cos(yaw))
 
 
+# Sisters of the same size: which one, says the place.
+SISTERS = {'pot': ('pot', 'pot_sword', 'pot_fig'), 'lamp_pendant': ('lamp_pendant', 'lamp_pendant2', 'lamp_pendant3'), 'lamp_bay': ('lamp_bay', 'lamp_bay2', 'lamp_bay3'),
+           'rack': ('rack', 'rack2', 'rack3'), 'crate': ('crate', 'crate2', 'crate3'), 'drum': ('drum', 'drum2', 'drum3'), 'sofa': ('sofa', 'sofa2', 'sofa3'), 'cafe_set': ('cafe_set', 'cafe_set2', 'cafe_set3'),
+           'condenser': ('condenser', 'condenser_b', 'condenser_c'), 'condenser2': ('condenser2', 'condenser2_b', 'condenser2_c'), 'planter': ('planter', 'planter_b', 'planter_c'),
+           'tree_young': ('tree_young', 'tree_young2', 'tree_young3'), 'shrub': ('shrub', 'shrub_b', 'shrub_c')}
+TOGETHER = {'lamp_pendant': 24., 'lamp_bay': 400., 'condenser': 30., 'condenser2': 30.}      # alike within so many units: a room buys them at once
+
+
 def put(name, x, y, z, yaw=0., scale=1., hold=None, pitch=0., roll=0.):
     if name not in INFO:
         raise KeyError(name)
+    if name in SISTERS:
+        room = TOGETHER.get(name, .7)
+        name = SISTERS[name][zlib.crc32(f'{math.floor(x/room)} {math.floor(y/4)} {math.floor(z/room)}'.encode()) % 3]
     k = models.setdefault(name, len(models))
     copies.append([k, [x, y, z], yaw, pitch, roll, scale]+([hold] if hold is not None else []))
     count[name] = count.get(name, 0)+1

@@ -1,1 +1,1 @@
-{"name": "sprinklers", "levels": 3, "zone": "Interiores", "triangles": [520, 364, 212], "vertices": [752, 610, 402], "low": [-1.5, -0.253, -0.16], "high": [1.5, 0.0, 0.22], "materials": ["chrome", "galvanised", "lacquer"]}
+{"name": "sprinklers", "levels": 3, "zone": "Interiores", "triangles": [5826, 2576, 108], "vertices": [7888, 3535, 174], "textures": [1024, 512, 0], "lamps": [], "low": [-1.5, -0.27, -0.175], "high": [1.5, 0.005, 0.225], "materials": ["cast", "chrome", "galvanised", "glow", "lacquer", "paper"]}

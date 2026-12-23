@@ -1,1 +1,1 @@
-{"name": "debris_net", "levels": 3, "zone": "Obra", "triangles": [536, 536, 264], "vertices": [966, 966, 528], "low": [-1.35, 0.0, -0.15], "high": [1.35, 1.12, 0.15], "materials": ["boards", "plastic", "steel"]}
+{"name": "debris_net", "levels": 3, "zone": "Obra", "triangles": [4827, 2824, 560], "vertices": [5527, 3452, 852], "textures": [1024, 512, 0], "lamps": [], "low": [-1.35, 0.0, -0.15], "high": [1.35, 1.166, 0.15], "materials": ["cast", "lacquer", "plastic", "steel"]}

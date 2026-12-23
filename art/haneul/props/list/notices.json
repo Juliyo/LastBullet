@@ -1,1 +1,1 @@
-{"name": "notices", "levels": 3, "zone": "Interiores", "triangles": [46, 46, 14], "vertices": [68, 68, 28], "low": [-0.8, -0.41, -0.0], "high": [0.8, 0.41, 0.025], "materials": ["aluminium", "labels"]}
+{"name": "notices", "levels": 3, "zone": "Interiores", "triangles": [598, 309, 70], "vertices": [756, 401, 108], "textures": [1024, 512, 0], "lamps": [], "low": [-0.8, -0.41, -0.0], "high": [0.8, 0.41, 0.033], "materials": ["aluminium", "cork", "gloss", "labels", "paper"]}

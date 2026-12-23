@@ -1,1 +1,1 @@
-{"name": "queue", "levels": 3, "zone": "Interiores", "triangles": [110, 46, 14], "vertices": [124, 68, 28], "low": [-0.95, -0.4, 0.005], "high": [0.95, 0.4, 0.077], "materials": ["plastic", "screens"]}
+{"name": "queue", "levels": 3, "zone": "Interiores", "triangles": [883, 554, 89], "vertices": [1417, 916, 159], "textures": [1024, 512, 0], "lamps": [], "low": [-0.95, -0.426, -0.0], "high": [0.95, 0.4, 0.078], "materials": ["galvanised", "glow", "plastic", "screens"]}

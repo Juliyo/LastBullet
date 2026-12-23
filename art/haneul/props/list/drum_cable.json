@@ -1,1 +1,1 @@
-{"name": "drum_cable", "levels": 3, "zone": "Obra", "triangles": [4692, 836, 244], "vertices": [5439, 894, 324], "low": [-0.547, 0.0, -0.402], "high": [0.547, 1.1, 0.402], "materials": ["boards", "rubber", "steel"]}
+{"name": "drum_cable", "levels": 3, "zone": "Obra", "triangles": [12525, 2641, 607], "vertices": [15262, 4083, 857], "textures": [1024, 512, 0], "lamps": [], "low": [-0.55, -0.003, -0.424], "high": [0.577, 1.099, 0.424], "materials": ["boards", "chrome", "plates", "rubber", "steel"]}

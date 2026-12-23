@@ -1,0 +1,1 @@
+{"name": "shrub_b", "levels": 3, "zone": "Exterior", "triangles": [6807, 2120, 454], "vertices": [12300, 3912, 912], "textures": [1024, 512, 0], "lamps": [], "low": [-0.5, -0.003, -0.544], "high": [0.541, 0.948, 0.494], "materials": ["bark", "oval"]}

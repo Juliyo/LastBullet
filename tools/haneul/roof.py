@@ -126,7 +126,7 @@ def chiller(p):
                 section(p, q(a, -.76, 0), q(a, .76, 0), 'C', .05, .085, .003, 'galvanised', zinc, X*-a)
             for y in (-.75, .75):
                 p.box(q(0, y, 0), (1.27, .035, .085), 'galvanised', zinc, .002, r)
-            n = steps(p, 9, 4, 0)
+            n = steps(p, 6, 4, 0)
             for k in range(n):                    # the bends of its tubes
                 y = .66-k*1.32/max(1, n-1)
                 p.pipe([q(.655, y+.028, .012), q(.695, y+.028, .012), q(.695, y-.028, .012), q(.655, y-.028, .012)], .0075, 'steel', copper, bend=.03)
@@ -149,7 +149,7 @@ def chiller(p):
         for a in (0, 1, 2):
             v = Vector((math.cos(a*TAU/3+.5), 0, math.sin(a*TAU/3+.5)))
             p.beam(Vector((x, top-.05, 0))+v*.09, Vector((x, top-.05, 0))+v*.60, .035, .012, 'galvanised', zinc, .001)
-        guard(p, (x, top+.178, 0), Y, .595, 11, 8, .0026, .035, 'lacquer', '2b3033', .14)
+        guard(p, (x, top+.178, 0), Y, .595, 9, 6, .0026, .035, 'lacquer', '2b3033', .14)
         for a in range(8):
             v = Vector((math.cos(a*TAU/8+.4), 0, math.sin(a*TAU/8+.4)))
             p.bolts([Vector((x, top+.068, 0))+v*.618], Y, .006)

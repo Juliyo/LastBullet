@@ -1,1 +1,1 @@
-{"name": "drill", "levels": 3, "zone": "Interiores", "triangles": [1188, 652, 196], "vertices": [1344, 974, 372], "low": [-0.21, 0.0, -0.428], "high": [0.21, 1.72, 0.36], "materials": ["chrome", "lacquer", "plastic", "steel"]}
+{"name": "drill", "levels": 3, "zone": "Interiores", "triangles": [8123, 3684, 954], "vertices": [10203, 4754, 1103], "textures": [1024, 512, 0], "lamps": [], "low": [-0.21, -0.0, -0.449], "high": [0.21, 1.743, 0.366], "materials": ["aluminium", "cast", "chrome", "galvanised", "gloss", "lacquer", "plastic", "plates", "rubber", "steel"]}

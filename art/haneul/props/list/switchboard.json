@@ -1,1 +1,1 @@
-{"name": "switchboard", "levels": 3, "zone": "Interiores", "triangles": [306, 182, 86], "vertices": [432, 286, 166], "low": [-0.25, -0.36, 0.005], "high": [0.25, 0.96, 0.157], "materials": ["chrome", "galvanised", "labels", "lacquer"]}
+{"name": "switchboard", "levels": 3, "zone": "Interiores", "triangles": [4473, 2113, 184], "vertices": [7043, 3447, 286], "textures": [1024, 512, 0], "lamps": [], "low": [-0.252, -0.36, -0.0], "high": [0.25, 0.98, 0.156], "materials": ["chrome", "galvanised", "labels", "lacquer", "plastic", "plates"]}

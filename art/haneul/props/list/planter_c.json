@@ -1,0 +1,1 @@
+{"name": "planter_c", "levels": 3, "zone": "Exterior", "triangles": [13868, 3813, 607], "vertices": [20876, 6125, 1143], "textures": [1024, 512, 0], "lamps": [], "low": [-1.417, 0.0, -0.403], "high": [1.2, 1.01, 0.446], "materials": ["bark", "blades", "cast", "foliage", "gravel", "oval", "plastic", "rubber"]}

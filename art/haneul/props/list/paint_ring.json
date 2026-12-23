@@ -1,1 +1,1 @@
-{"name": "paint_ring", "levels": 1, "zone": "Exterior", "triangles": [2], "vertices": [4], "low": [-1.1, 0.006, -1.1], "high": [1.1, 0.006, 1.1], "materials": ["paints"]}
+{"name": "paint_ring", "levels": 1, "zone": "Exterior", "triangles": [2], "vertices": [4], "textures": [0], "lamps": [], "low": [-1.1, 0.006, -1.1], "high": [1.1, 0.006, 1.1], "materials": ["paints"]}

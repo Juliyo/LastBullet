@@ -1,1 +1,1 @@
-{"name": "clock", "levels": 3, "zone": "Interiores", "triangles": [382, 126, 38], "vertices": [394, 134, 64], "low": [-0.17, -0.17, -0.0], "high": [0.17, 0.17, 0.042], "materials": ["labels", "plastic"]}
+{"name": "clock", "levels": 3, "zone": "Interiores", "triangles": [727, 367, 185], "vertices": [762, 400, 187], "textures": [1024, 512, 0], "lamps": [], "low": [-0.17, -0.17, 0.0], "high": [0.17, 0.17, 0.044], "materials": ["labels", "paper", "plastic"]}
