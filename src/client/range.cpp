@@ -197,10 +197,10 @@ void Application::rangeInput()
     // Moving the weapon in first person, a step per press (held, it repeats).
     const bool healer = self.gear == Gear::Beam;
     const auto &base = gfx::weaponFit(self.arsenal.current, healer);
-    auto &fit = renderer->viewFits[size_t(&base - gfx::guns)];
+    auto &fit = viewFits[size_t(&base - gfx::guns)];
     if (!fit)
     {
-        fit = gfx::Renderer::ViewFit{base.hip, base.toe, base.cant};
+        fit = base;
     }
     auto pressed = [](int key) { return IsKeyPressed(key) || IsKeyPressedRepeat(key); };
     const float big = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT) ? 4.f : 1.f;
@@ -399,7 +399,7 @@ void Application::drawRange()
     if (range.tuning)
     {
         const auto &base = gfx::weaponFit(self.arsenal.current, healer);
-        const auto &fit = renderer->viewFits[size_t(&base - gfx::guns)];
+        const auto &fit = viewFits[size_t(&base - gfx::guns)];
         const Vec3 hip = fit ? fit->hip : base.hip;
         const float toe = fit ? fit->toe : base.toe, cant = fit ? fit->cant : base.cant;
         lines.push_back("Flechas  mover     Inicio / Fin  acercar / alejar");

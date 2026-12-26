@@ -350,6 +350,28 @@ void armBones(const ViewPose &pose, std::array<ArmBone, 2 * kArmBones> &out)
     }
 }
 
+namespace
+{
+constexpr const char *kFiles[] = {"Pistol", "Rifle", "Sniper", "Rocket", "Shotgun", "Machine", "Smg", "Carbine", "Healer"};
+static_assert(std::size(kFiles) == std::size(guns));
+} // namespace
+
+const GunMoves *movesOf(int held)
+{
+    static std::array<std::unique_ptr<std::optional<GunMoves>>, std::size(guns)> read;
+    auto &slot = read[size_t(held)];
+    if (!slot)
+    {
+        slot = std::make_unique<std::optional<GunMoves>>(loadMoves(std::string("art/fp/") + kFiles[size_t(held)] + ".json"));
+    }
+    return slot->has_value() ? &**slot : nullptr;
+}
+
+std::string viewModelPath(int held)
+{
+    return std::string("art/fp/") + kFiles[size_t(held)] + ".glb";
+}
+
 void ViewModel::reset()
 {
     *this = {};

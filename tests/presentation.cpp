@@ -190,6 +190,47 @@ void coinBatchTransform()
     world.buildCoinBatch({.99f, 0, 0}, "art/distrito/", batch);
     check(batch.instances.empty(), "Coin beyond the 60-unit cutoff was submitted");
 }
+
+void casingFlight()
+{
+    World world;
+    std::array<lb::gfx::ModelBatch, 2> batches;
+    world.spawnCasing({1, 2, 3}, {.velocity = {2, 1, 0}, .spin = {0, 0, 1},
+                                .basis = lb::Mat3::rotationY(lb::kPi / 2), .size = .3f, .gravity = 2, .turn = 9, .batch = 1});
+    world.prepareCasings(.1f, {10, 0, 0}, batches);
+    check(batches[0].instances.empty() && batches[1].instances.size() == 1 && world.casings() == 1,
+          "Expected one cartridge of its own model on the launch frame");
+    const auto &shell = batches[1].instances.front();
+    check(near(lb::distance(shell.position, {11.2f, 2.08f, 3}), 0), "Shell must move after gravity using the full delta, from the eye");
+    check(near(lb::distance(shell.basis.column(2), {std::cos(.9f), std::sin(.9f), 0}), 0),
+          "Tumble must rotate the initial weapon basis");
+    check(shell.scale == lb::Vec3{.3f, .3f, .3f}, "Wrong shell scale");
+    world.prepareCasings(0, {20, 0, 0}, batches);
+    check(near(batches[1].instances.front().position.x, 21.2f), "A shell in flight must follow the eye");
+}
+
+void casingClock()
+{
+    World world;
+    std::array<lb::gfx::ModelBatch, 1> batches;
+    auto &batch = batches.front();
+    world.spawnCasing({}, {.velocity = {1, 0, 0}, .spin = {0, 1, 0}, .duration = .9f});
+    for (int i = 0; i < 30; ++i)
+    {
+        world.update(.05f);
+    }
+    const auto timer = world.entities.create();
+    world.entities.add<Lifetime>(timer, {.duration = .01f});
+    world.prepareCasings(.9f, {}, batches);
+    check(batch.instances.size() == 1 && near(batch.instances.front().position.x, .9f),
+          "World updates advanced a hidden casing");
+    world.prepareCasings(.01f, {}, batches);
+    check(batch.instances.size() == 1 && near(batch.instances.front().position.x, .91f),
+          "Missing last frame on crossing the casing lifetime");
+    world.prepareCasings(.01f, {}, batches);
+    check(batch.instances.empty() && world.casings() == 0, "Expired casing remained in the reused batch");
+    check(world.entities.alive(timer), "Weapon frames advanced a world lifetime");
+}
 } // namespace
 
 int main()
@@ -204,6 +245,8 @@ int main()
         expiredCoinHandles();
         coinBatchVisibility();
         coinBatchTransform();
+        casingFlight();
+        casingClock();
         std::puts("Presentation tests passed");
         return 0;
     }

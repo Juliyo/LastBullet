@@ -318,7 +318,7 @@ void Application::runViewer()
         f.arsenal.tick(dt);
         if (s.inspect)
         {
-            renderer->inspect();
+            matchPresentation.weapon.inspect();
         }
         // The healing beam needs someone to mend: a mate a few steps away.
         const int mate = (me + 1) % kMaxPlayers;

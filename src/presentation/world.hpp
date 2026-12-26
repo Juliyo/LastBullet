@@ -4,7 +4,9 @@
 #include "runtime/ecs/registry.hpp"
 #include "runtime/graphics/model_batch.hpp"
 
+#include <cstddef>
 #include <deque>
+#include <span>
 #include <string_view>
 
 namespace lb::presentation
@@ -32,10 +34,22 @@ struct CoinMotion
 
 inline constexpr float kCoinSize = 0.15f;
 
+struct CasingMotion
+{
+    Vec3 velocity{}, spin{};
+    Mat3 basis{};
+    float size = 1, gravity = 0;
+    float turn = 26;      // radians a second
+    float duration = .8f; // seconds in flight
+    int batch = 0;        // which model it is, among those the bridge submits
+    float angle = 0, age = 0;
+};
+
 using Registry = ecs::Registry<
     Position,
     Lifetime,
-    CoinMotion
+    CoinMotion,
+    CasingMotion
 >;
 
 struct World
@@ -53,6 +67,11 @@ struct World
         Vec3 eye,
         std::string_view cityFolder,
         gfx::ModelBatch& out) const;
+
+    // Its Position is kept from the eye, in the directions of the world.
+    void spawnCasing(Vec3 fromEye, const CasingMotion& motion);
+    std::size_t casings() const;
+    void prepareCasings(float dt, Vec3 eye, std::span<gfx::ModelBatch> out);
 
 private:
     std::deque<ecs::Entity> coinOrder{};
