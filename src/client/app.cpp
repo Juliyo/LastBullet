@@ -202,7 +202,7 @@ void Application::applySettings()
 
 void Application::renderFrame(gfx::Frame frame)
 {
-    matchPresentation.prepare(frame);
+    matchPresentation.prepare(frame, viewFits);
 
     renderer->render(frame, *effects);
     // Pieces of the weapon in hand, each when the hands get to it. A light
@@ -212,7 +212,7 @@ void Application::renderFrame(gfx::Frame frame)
     // Out, In, Click, Back, Home, Shell, Cover, Belt, Spin: all are stored as loud.
     static constexpr float volumes[] = {.40f, .62f, .20f, .44f, .62f, .42f, .58f, .32f, .30f};
     static_assert(std::size(volumes) == size_t(gfx::Foley::Count));
-    for (const gfx::Foley what : renderer->foley())
+    for (const gfx::Foley what : matchPresentation.weapon.foley())
     {
         if (frame.state && frame.local >= 0)
         {
@@ -319,7 +319,7 @@ void Application::latchInput(bool active)
     reloadLatch |= IsKeyPressed(KEY_R);
     if (IsKeyPressed(KEY_F))
     {
-        renderer->inspect();
+        matchPresentation.weapon.inspect();
     }
     const auto &s=session->state();
     int slot=session->localSlot();
@@ -743,7 +743,7 @@ void Application::present(const GameEvent &e)
         Vec3 fwd = forwardFrom(f->yaw, f->pitch), right = rightFrom(f->yaw), upv = right.cross(fwd);
         bool local = e.actor == me;
         Vec3 muzzle = local ? e.a + fwd * .75f + right * .17f - upv * .16f : e.a + fwd * .9f + right * .3f - upv * .4f;
-        if (const auto tip = local && !spectator ? renderer->muzzle() : std::nullopt)
+        if (const auto tip = local && !spectator ? matchPresentation.weapon.muzzle() : std::nullopt)
         {
             muzzle = e.a + *tip;
         }
@@ -791,7 +791,7 @@ void Application::present(const GameEvent &e)
         audio->play(shootCue(w), e.a, local ? .7f : 1.f);
         if (local)
         {
-            renderer->kick(w == Weapon::Assault || w == Weapon::Machine || w == Weapon::Smg ? .35f : w == Weapon::Carbine ? .45f : 1.f, w);
+            matchPresentation.weapon.fired(w);
             viewKick += spec(w).recoil;
             if (w == Weapon::Rocket || w == Weapon::Shotgun)
             {
@@ -948,7 +948,7 @@ void Application::present(const GameEvent &e)
         if (e.value == 0)
         {
             // One's own is heard from the pieces as they move: renderFrame.
-            const bool own = e.actor == me && !spectator && renderer->hasFoley(Weapon(e.detail));
+            const bool own = e.actor == me && !spectator && gfx::movesOf(e.detail);
             if (const Fighter *f = own ? nullptr : fighter(e.actor))
             {
                 audio->play(reloadCue(Weapon(e.detail)), f->eye(), e.actor == me ? .8f : 1.f);
@@ -2560,9 +2560,9 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
                 }
                 arsenal.cooldown = 0;
                 // The blast itself, a moment after the trigger.
-                renderer->kick(.8f);
+                matchPresentation.weapon.fired(Weapon::Shotgun);
                 first("fp-blast.png", street, street + ahead * 20.f + Vec3{0, 3, 0});
-                renderer->kick(-1.f);
+                matchPresentation.weapon = {}; // at rest again
             }
         }
     }

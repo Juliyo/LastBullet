@@ -45,6 +45,8 @@ struct Frame
     Texture terminal{};           // the local action or medical instrument
 
     std::span<const ModelBatch> modelBatches{};
+    std::optional<WeaponPose> weaponPose{};
+    std::span<const ModelBatch> viewModelBatches{};
 };
 
 inline const char* cityFolder(const Frame& frame)
@@ -56,8 +58,6 @@ inline const char* cityFolder(const Frame& frame)
 
 // The colour of each squad, as a hue.
 inline constexpr float kTeamHues[8] = {.64f, .075f, .14f, .33f, 0, .8f, .5f, .92f};
-// The first person is drawn this small, close to the eye.
-inline constexpr float kViewShrink = .425f;
 
 // Where the pilot of the main menu stands in each arena.
 inline Vec3 heroStand(Arena arena)
@@ -91,34 +91,6 @@ class Renderer
     void blast(Vec3 point);
     Vec3 followBody(int slot, Vec3 fallback) const;
     void resetMatch();
-    // Local weapon feedback.
-    void kick(float amount, Weapon weapon = Weapon::Pistol)
-    {
-        viewModel.shot(weapon);
-        ejected += amount > 0;
-        recoil = std::clamp(recoil + amount, 0.f, 1.f);
-    }
-    // Where the end of the local barrel is on screen, from the eye; none in
-    // third person or with weapons that do not say.
-    std::optional<Vec3> muzzle() const
-    {
-        return gunMuzzle;
-    }
-    // What the weapon in hand has sounded like since the last time it was asked.
-    std::vector<Foley> foley()
-    {
-        return std::exchange(viewModel.heard, {});
-    }
-    // Whether its reload is heard piece by piece, and not as a single sound.
-    bool hasFoley(Weapon weapon)
-    {
-        return movesOf(int(weapon)) != nullptr;
-    }
-    // Turns the weapon over to look at it; anything else puts an end to it.
-    void inspect()
-    {
-        viewModel.inspect();
-    }
     void setQuality(int quality); // 0 low, 1 medium, 2 high, 3 ultra
     // Lines of the 3D scene, 0 for the display's own; the width follows its shape.
     void setResolution(int lines)
@@ -265,25 +237,9 @@ class Renderer
     CoreGlow coreGlow;
     std::vector<Beacon> beacons;
     unsigned shadowBinding = 0;
-    float recoil = 0, bob = 0, sway = 0, lower = 0, lastSpin = 0;
-    // Spent shotgun shells in flight from the first-person weapon.
-    struct Casing
-    {
-        Vec3 at, velocity, spin;
-        Mat3 basis;
-        float size = 1, angle = 0, age = 0;
-    };
-    std::vector<Casing> casings;
+    float lastSpin = 0;
 
   public:
-    // The training range sets these by hand: where each weapon sits at the
-    // hip in first person and how it is turned (indexed as guns[]).
-    struct ViewFit
-    {
-        Vec3 hip;
-        float toe = 0, cant = 0;
-    };
-    std::array<std::optional<ViewFit>, std::size(guns)> viewFits{};
     bool wires = false; // developer check: the meshes of the props
     static Vec3 sunDirection(const MapData &map);
     Props &furniture()
@@ -292,24 +248,13 @@ class Renderer
     }
 
   private:
-    ViewModel viewModel;
-    std::optional<int> inHands; // drawn now; the one before for an instant after a change
-    float beamTurn = 0, beamRate = 0; // of the emitter of the healing beam
-    float putAway = 0;             // seconds of that instant
-    std::optional<Vec3> gunMuzzle; // from the eye, seen where the weapon shows it
-    int ejected = 0;               // cases that have yet to come out
-    void drawCases(const Frame &f, const StaticModel *gun, const Mat3 &camera, const ViewPose &pose, const GunMoves &moves);
-    std::array<std::unique_ptr<std::optional<GunMoves>>, std::size(guns)> gunMoves{};
-    const GunMoves *movesOf(int held); // a weapon, or past them all the healing beam
-    void drawOwn(const Frame &f, const ViewPose &pose, const StaticModel *gun, const GunMoves *moves, const std::function<void()> &more);
+    // The arms and what they hold, with a lens and a shadow map of their own.
+    void drawOwn(const Frame &f, const ViewPose &pose, const StaticModel *gun, const std::function<void()> &more);
+    void drawWeapon(const Frame &f, const WeaponPose &weapon);
     // Telekinesis: `off` from its place, `rise` from 0 to 1.
     void drawFist(const Frame &f, Vec3 off, float rise, float roll);
-    bool drawFirstPerson(const Frame &f, const WeaponFit &fit, bool healer);
     // A model of art/fp: rigid pieces that move as the pose says, or on bones.
     void drawHero(const StaticModel *m, const Matrix &transform, const ViewPose *pose, const Matrix *place, bool glass, Shader shader);
-    bool shellOut = false;
-    Vec3 lastForward; // view model inertia follows the look direction
-    float lagYaw = 0, lagPitch = 0;
     // The figures of the fallen: the server moves them, this tips them over.
     struct Fallen
     {
@@ -324,13 +269,6 @@ class Renderer
     // Telekinesis: how far the hand is raised (0 to 1), and the load's sway.
     float holdIn = 0, holdYaw = 0, holdPitch = 0, holdSwing = 0;
     Vec3 holdForward, holdVelocity;
-    Weapon shownWeapon = Weapon::Pistol;
-    bool shownHealer = false;
-    float viewStride = 0; // first person: how much of a walk the weapon shows
-    float viewSprint = 0, viewWork = 0, viewGear = 0; // first person: sprint, busy hands, gadget out
-    float viewDash = 0;                               // the heavy charge: weapon tucked in
-    Gear shownGear = Gear::Weapon;
-    Task shownTask = Task::None;
     struct Loc
     {
         int viewPos, sunDir, sunColor, skyAmbient, groundAmbient, fogColor, fogDensity, cloudTop, emissiveGain, shadowTexel,
@@ -348,10 +286,8 @@ class Renderer
     // as finely as they are seen from here.
     const StaticModel *heistModel(const Frame &f, const std::string &name, Vec3 at);
     const MapData *piecesOf = nullptr; // the map whose pieces are already read
-    void drawStatic(const StaticModel *m, const Matrix &transform, Shader shader, const Mechanism *action = nullptr,
-                    int only = -1, Texture screen = {});
+    void drawStatic(const StaticModel *m, const Matrix &transform, Shader shader, Texture screen = {});
     void drawBatch(const ModelBatch& batch, Shader shader);
-    void drawHand(HandPose pose, Vec3 at, Mat3 basis, float size, Vec3 elbow, float tuck = 0);
     // build: -1 outside Atraco, else the gear that tells light, medium and heavy apart.
     bool drawOutfit(const rig::Pose &pose, Build build, Shader shader, const OutfitPose &suit);
     void drawPilot(const rig::Pose &pose, Shader shader, float bulk = 1, int build = -1);

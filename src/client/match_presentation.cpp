@@ -3,9 +3,11 @@
 
 namespace lb::client
 {
-void MatchPresentation::prepare(gfx::Frame& frame)
+void MatchPresentation::prepare(gfx::Frame& frame, const gfx::ViewFits& fits)
 {
     frame.modelBatches = {};
+    frame.weaponPose.reset();
+    frame.viewModelBatches = {};
 
     if (!frame.state)
     {
@@ -70,5 +72,6 @@ void MatchPresentation::prepare(gfx::Frame& frame)
 
     world.buildCoinBatch( {eye.x, eye.y, eye.z}, gfx::cityFolder(frame), coinBatch);
     frame.modelBatches = {&coinBatch, 1};
+    weapon.prepare(frame, fits, world);
 }
 } // namespace lb::client

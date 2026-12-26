@@ -108,6 +108,7 @@ class Application
     float coreBeep = 0; // time to the next heat alarm
     float workBeep = 0; // and to the next click of a vault or a station
     MatchPresentation matchPresentation{};
+    gfx::ViewFits viewFits{};
 
     void renderFrame(gfx::Frame frame);
     void resetPresentation();
