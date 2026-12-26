@@ -3,9 +3,10 @@
 
 namespace lb::client
 {
-void MatchPresentation::prepare(gfx::Frame& frame, const gfx::ViewFits& fits)
+void MatchPresentation::prepare(gfx::Frame& frame, const gfx::ViewFits& fits, const FallenBody& fallen)
 {
     frame.modelBatches = {};
+    frame.bodies = {};
     frame.weaponPose.reset();
     frame.viewModelBatches = {};
 
@@ -26,6 +27,14 @@ void MatchPresentation::prepare(gfx::Frame& frame, const gfx::ViewFits& fits)
         if (fighter.alive())
         {
             previous = fighter.motor.velocity;
+
+            // Back in play elsewhere: its body stays where it fell. Revived on
+            // the spot, it gets up instead.
+            const rig::Pose* body = fallen ? fallen(i) : nullptr;
+            if (body && distance((*body)[rig::Chest].centre, fighter.chest()) > 5)
+            {
+                world.leaveBody(*body, fighter.skin);
+            }
             continue;
         }
 
@@ -72,6 +81,10 @@ void MatchPresentation::prepare(gfx::Frame& frame, const gfx::ViewFits& fits)
 
     world.buildCoinBatch( {eye.x, eye.y, eye.z}, gfx::cityFolder(frame), coinBatch);
     frame.modelBatches = {&coinBatch, 1};
+
+    world.buildBodies(bodies);
+    frame.bodies = bodies;
+
     weapon.prepare(frame, fits, world);
 }
 } // namespace lb::client
