@@ -4,6 +4,7 @@
 #include "presentation/world.hpp"
 #include "sim/world.hpp"
 #include <array>
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -48,15 +49,19 @@ private:
     void eject(const gfx::Frame& frame, const gfx::WeaponPose& weapon, presentation::World& world);
 };
 
+// The body of a pilot as it lies on the floor, or null if it has not fallen.
+using FallenBody = std::function<const rig::Pose*(int slot)>;
+
 class MatchPresentation
 {
 public:
     WeaponPresentation weapon{};
-    void prepare(gfx::Frame& frame, const gfx::ViewFits& fits);
+    void prepare(gfx::Frame& frame, const gfx::ViewFits& fits, const FallenBody& fallen = {});
 
 private:
     presentation::World world{};
     gfx::ModelBatch coinBatch{};
+    std::vector<gfx::BodyInstance> bodies{};
 
     std::array<std::optional<Vec3>, kMaxPlayers> previousVelocity{};
     std::array<bool, heist::loots> previousShut{};

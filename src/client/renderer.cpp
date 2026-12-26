@@ -59,9 +59,6 @@ std::string statueOf(const Fighter &p)
     static constexpr const char *builds[kBuildCount] = {"light", "medium", "heavy"};
     return std::string("statue_") + builds[size_t(p.build)] + "_" + "abcd"[p.squad % 4];
 }
-// Bodies left on the floor: how many, how long they lie, and the final sink.
-constexpr size_t kMaxCorpses = 12;
-constexpr float kCorpseLife = 12.f, kCorpseSink = 2.f;
 // Original blue, then orange, yellow and green teams, then extra colours.
 
 // Fully saturated colour of a hue in 0..1.
@@ -1771,7 +1768,6 @@ void Renderer::resetMatch()
     dynamics.reset();
     dynamicMap = staticShadowMap = nearShadowMap = layeredMap = nullptr;
     city->clear();
-    corpses.clear();
     for (auto &a : actors)
     {
         a.wasAlive = a.fitted = false;
@@ -1825,6 +1821,11 @@ Vec3 Renderer::followBody(int slot, Vec3 fallback) const
         return fallback;
     }
     return actors.at(slot).rig[rig::Chest].centre;
+}
+
+const rig::Pose *Renderer::fallenBody(int slot) const
+{
+    return dynamics && dynamics->active(slot) ? &actors.at(size_t(slot)).rig : nullptr;
 }
 
 VertexAnimation::Instance &Renderer::instance(Actor &actor, size_t clip)
@@ -1908,15 +1909,6 @@ void Renderer::poseActors(const Frame &f)
             clamped(n, (f.time - a.deathTime) / (float(n) * .025f), fa, fb, t);
             clips[Death]->pose(instance(a, Death), fa, fb, t);
             continue;
-        }
-        if (!a.wasAlive && dynamics->active(i) && distance(a.rig[rig::Chest].centre, fighter.chest()) > 5)
-        {
-            // Respawned: the body stays where it fell, detached from the pilot.
-            if (corpses.size() >= kMaxCorpses)
-            {
-                corpses.erase(corpses.begin());
-            }
-            corpses.push_back({a.rig, kTeamHues[fighter.skin % std::size(kTeamHues)], f.time});
         }
         dynamics->remove(i);
         if (!a.wasAlive)
@@ -2165,24 +2157,16 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
             SetShaderValue(lit, loc.ghost, &solid, SHADER_UNIFORM_FLOAT);
         }
     }
-    std::erase_if(corpses, [&](const Corpse &c) { return f.time - c.since > kCorpseLife || f.time < c.since; });
-    for (const auto &c : corpses)
+    for (const auto &body : f.bodies)
     {
         if (tintLoc >= 0)
         {
             float tint[4] = {1, 1, 1, 0};
             SetShaderValue(shader, tintLoc, tint, SHADER_UNIFORM_VEC4);
-            SetShaderValue(shader, loc.teamHue, &c.hue, SHADER_UNIFORM_FLOAT);
+            const float hue = kTeamHues[size_t(body.skin) % std::size(kTeamHues)];
+            SetShaderValue(shader, loc.teamHue, &hue, SHADER_UNIFORM_FLOAT);
         }
-        // Sink below the floor during the last seconds.
-        float sink = std::clamp((f.time - c.since - (kCorpseLife - kCorpseSink)) / kCorpseSink, 0.f, 1.f);
-        rig::Pose pose = c.pose;
-        for (auto &bone : pose)
-        {
-            bone.centre.y -= sink * .6f;
-            bone.pivot.y -= sink * .6f;
-        }
-        drawPilot(pose, shader);
+        drawPilot(body.pose, shader);
     }
     if (tintLoc >= 0)
     {

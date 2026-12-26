@@ -202,7 +202,7 @@ void Application::applySettings()
 
 void Application::renderFrame(gfx::Frame frame)
 {
-    matchPresentation.prepare(frame, viewFits);
+    matchPresentation.prepare(frame, viewFits, [this](int slot) { return renderer->fallenBody(slot); });
 
     renderer->render(frame, *effects);
     // Pieces of the weapon in hand, each when the hands get to it. A light
@@ -3535,6 +3535,19 @@ void Application::renderShots()
             time = start + .05f + .45f * float(k);
             capture(names[k], cam, false);
         }
+        // Back in play somewhere else: the body stays, and in the end it sinks.
+        f.health = 100;
+        f.respawn = 0;
+        f.motor.position = f.motor.position + forwardFrom(self.yaw) * 60.f;
+        capture("body-left.png", cam, false);
+        for (int k = 0; k < 220; k++)
+        {
+            time += .05f;
+            BeginDrawing();
+            renderFrame(frameFor(cam, .05f));
+            EndDrawing();
+        }
+        capture("body-sinks.png", cam, false);
         time = start;
         world.fighters = live;
         resetPresentation();

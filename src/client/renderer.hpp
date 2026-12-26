@@ -12,6 +12,7 @@
 #include "client/outfit.hpp"
 #include "client/ruins.hpp"
 #include "client/viewmodel.hpp"
+#include "runtime/graphics/body_instance.hpp"
 #include "runtime/graphics/model_batch.hpp"
 #include "sim/ragdoll.hpp"
 #include "sim/world.hpp"
@@ -45,6 +46,7 @@ struct Frame
     Texture terminal{};           // the local action or medical instrument
 
     std::span<const ModelBatch> modelBatches{};
+    std::span<const BodyInstance> bodies{}; // left behind by pilots back in play
     std::optional<WeaponPose> weaponPose{};
     std::span<const ModelBatch> viewModelBatches{};
 };
@@ -90,6 +92,8 @@ class Renderer
     void fall(int slot, Vec3 velocity);
     void blast(Vec3 point);
     Vec3 followBody(int slot, Vec3 fallback) const;
+    // As it was last drawn; null while that pilot has no body on the floor.
+    const rig::Pose *fallenBody(int slot) const;
     void resetMatch();
     void setQuality(int quality); // 0 low, 1 medium, 2 high, 3 ultra
     // Lines of the 3D scene, 0 for the display's own; the width follows its shape.
@@ -156,14 +160,6 @@ class Renderer
     std::array<std::unique_ptr<VertexAnimation>, kClipCount> clips;
     std::array<Actor, kMaxPlayers> actors;
     std::array<std::vector<rig::Pose>, Death> keys;
-    // Bodies left behind when their pilot respawns. Cosmetic only: nothing
-    // collides with them. They lie still, then sink through the floor.
-    struct Corpse
-    {
-        rig::Pose pose{};
-        float hue = -1, since = 0;
-    };
-    std::vector<Corpse> corpses;
     std::unique_ptr<RagdollWorld> dynamics;
     const MapData *dynamicMap = nullptr;
     const MapData *layeredMap = nullptr;
