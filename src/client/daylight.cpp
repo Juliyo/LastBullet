@@ -1,3 +1,4 @@
+#include "client/uniforms.hpp"
 #include "client/daylight.hpp"
 #include "client/gl33.hpp"
 #include "core/crew.hpp"
@@ -1025,7 +1026,7 @@ bool DayScene::follow(const MapData &now, const PhysicsWorld *physics, Vec3 sun)
 void DayScene::describe(Shader shader) const
 {
     auto unit = [&](const char *name, int u) {
-        if (const int at = GetShaderLocation(shader, name); at >= 0)
+        if (const int at = uniformAt(shader, name); at >= 0)
         {
             SetShaderValue(shader, at, &u, SHADER_UNIFORM_INT);
         }
@@ -1049,20 +1050,20 @@ void DayScene::describe(Shader shader) const
         return;
     }
     const float azimuth = std::atan2(sunDir.x, sunDir.z);
-    SetShaderValue(shader, GetShaderLocation(shader, "sunAzimuth"), &azimuth, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(shader, uniformAt(shader, "sunAzimuth"), &azimuth, SHADER_UNIFORM_FLOAT);
     if (light.ready())
     {
         const Vec3 step{1 / light.cell.x, 1 / light.cell.y, 1 / light.cell.z};
         const int size[3] = {light.nx, light.ny, light.nz};
-        SetShaderValue(shader, GetShaderLocation(shader, "probeFrom"), &light.origin, SHADER_UNIFORM_VEC3);
-        SetShaderValue(shader, GetShaderLocation(shader, "probeStep"), &step, SHADER_UNIFORM_VEC3);
-        SetShaderValue(shader, GetShaderLocation(shader, "probeSize"), size, SHADER_UNIFORM_IVEC3);
+        SetShaderValue(shader, uniformAt(shader, "probeFrom"), &light.origin, SHADER_UNIFORM_VEC3);
+        SetShaderValue(shader, uniformAt(shader, "probeStep"), &step, SHADER_UNIFORM_VEC3);
+        SetShaderValue(shader, uniformAt(shader, "probeSize"), size, SHADER_UNIFORM_IVEC3);
     }
-    if (const int at = GetShaderLocation(shader, "pictureWorn"); at >= 0)
+    if (const int at = uniformAt(shader, "pictureWorn"); at >= 0)
     {
         SetShaderValueV(shader, at, worn.data(), SHADER_UNIFORM_VEC2, int(std::min<size_t>(worn.size(), 16)));
     }
-    if (const int at = GetShaderLocation(shader, "materials"); at >= 0)
+    if (const int at = uniformAt(shader, "materials"); at >= 0)
     {
         std::vector<Vector4> a(kMaterials), b(kMaterials), under(kMaterials), age(kMaterials);
         for (size_t i = 0; i < materials.size(); i++)
@@ -1073,19 +1074,19 @@ void DayScene::describe(Shader shader) const
             under[i] = {m.bare.x, m.bare.y, m.bare.z, m.bareMetal};
             age[i] = m.age;
         }
-        SetShaderValueV(shader, GetShaderLocation(shader, "bare"), under.data(), SHADER_UNIFORM_VEC4, kMaterials);
-        SetShaderValueV(shader, GetShaderLocation(shader, "age"), age.data(), SHADER_UNIFORM_VEC4, kMaterials);
+        SetShaderValueV(shader, uniformAt(shader, "bare"), under.data(), SHADER_UNIFORM_VEC4, kMaterials);
+        SetShaderValueV(shader, uniformAt(shader, "age"), age.data(), SHADER_UNIFORM_VEC4, kMaterials);
         SetShaderValueV(shader, at, a.data(), SHADER_UNIFORM_VEC4, kMaterials);
-        SetShaderValueV(shader, GetShaderLocation(shader, "polish"), b.data(), SHADER_UNIFORM_VEC4, kMaterials);
+        SetShaderValueV(shader, uniformAt(shader, "polish"), b.data(), SHADER_UNIFORM_VEC4, kMaterials);
         std::vector<Vector4> faces(size_t(kLooks * kFinishes)), accents(static_cast<size_t>(kLooks));
         for (size_t i = 0; i < looks.size(); i++)
         {
             std::copy(looks[i].finishes.begin(), looks[i].finishes.end(), faces.begin() + long(i * kFinishes));
             accents[i] = {looks[i].accent.x, looks[i].accent.y, looks[i].accent.z, looks[i].pattern};
         }
-        SetShaderValueV(shader, GetShaderLocation(shader, "looks"), faces.data(), SHADER_UNIFORM_VEC4, int(faces.size()));
-        SetShaderValueV(shader, GetShaderLocation(shader, "accents"), accents.data(), SHADER_UNIFORM_VEC4, kLooks);
-        SetShaderValueV(shader, GetShaderLocation(shader, "stuffs"), stuff.data(), SHADER_UNIFORM_VEC4, kStuffCount);
+        SetShaderValueV(shader, uniformAt(shader, "looks"), faces.data(), SHADER_UNIFORM_VEC4, int(faces.size()));
+        SetShaderValueV(shader, uniformAt(shader, "accents"), accents.data(), SHADER_UNIFORM_VEC4, kLooks);
+        SetShaderValueV(shader, uniformAt(shader, "stuffs"), stuff.data(), SHADER_UNIFORM_VEC4, kStuffCount);
     }
 }
 

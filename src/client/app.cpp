@@ -1,10 +1,17 @@
 #include "core/profile.hpp"
 #include "client/app.hpp"
+#include "client/pace.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <raymath.h>
 #include <rlgl.h>
 #include <stdexcept>
+
+#ifdef _WIN32
+// windows.h and raylib share names.
+extern "C" __declspec(dllimport) void *__stdcall GetCurrentThread();
+extern "C" __declspec(dllimport) int __stdcall SetThreadPriority(void *thread, int priority);
+#endif
 
 namespace lb::client
 {
@@ -55,7 +62,10 @@ gfx::Cue reloadCue(Weapon w)
 
 Application::Application(Options o) : options(std::move(o))
 {
-    const bool automated = options.smoke || !options.shots.empty() || !options.provingShots.empty();
+    // LASTBULLET_REAL: with --watch, on the screen as the player has it, with
+    // their settings, their sound and in step with the display.
+    const bool real = options.watch > 0 && std::getenv("LASTBULLET_REAL");
+    const bool automated = !real && (options.smoke || !options.shots.empty() || !options.provingShots.empty());
     if (!automated)
     {
         settings.load();
@@ -99,6 +109,16 @@ Application::Application(Options o) : options(std::move(o))
     {
         throw std::runtime_error("No se pudo crear la ventana OpenGL 3.3");
     }
+    // Plain vertical sync, and not the kind that shows a late frame at once: that
+    // one held an empty window for 45 ms every six seconds (see RENDIMIENTO.md).
+    // raylib writes all that it draws on the fly in the same buffer, and to write
+    // it again waits for the graphics card to be done with the frame before. With
+    // a good many in turns there is always one free.
+    static rlRenderBatch batches = rlLoadRenderBatch(96, 2048);
+    rlSetRenderBatchActive(&batches);
+#ifdef _WIN32
+    SetThreadPriority(GetCurrentThread(), 1); // above normal: the helpers must not take its place
+#endif
     SetWindowMinSize(960, 540);
     SetExitKey(KEY_NULL);
 #ifndef _WIN32
@@ -124,7 +144,7 @@ Application::Application(Options o) : options(std::move(o))
     selectArena(settings.arena);
     renderer = std::make_unique<gfx::Renderer>(assets);
     effects = std::make_unique<gfx::Effects>();
-    audio = std::make_unique<gfx::Audio>(assets, options.mute || options.smoke || !options.shots.empty() || !options.provingShots.empty());
+    audio = std::make_unique<gfx::Audio>(assets, options.mute || (options.smoke && !real) || !options.shots.empty() || !options.provingShots.empty());
     applySettings();
 }
 
@@ -508,7 +528,8 @@ void Application::step(bool active, ai::Bot *pilot)
     {
         rangeDrive();
     }
-    session->tick(proving.script ? *proving.script : host ? pilot->think(host->simulation()) : pilot ? stroll() : sampleInput(active));
+    session->tick(proving.script ? *proving.script : host ? std::exchange(pilotSays, {}) : pilot ? stroll() : sampleInput(active));
+    pilotAsks = true;
     if (range.on)
     {
         rangeKeep();
@@ -1646,6 +1667,7 @@ int Application::run()
     // --watch: a bot plays for the local pilot and the frame times are kept.
     std::unique_ptr<ai::NavGraph> watchGraph;
     std::unique_ptr<ai::Bot> watchPilot;
+    std::unique_ptr<Worker> pilotHand; // last: it uses the other two
     float watchWorst = 0, watchReport = 30, watchSpan = 0;
     int watchFrames = 0, watchSlow = 0;
     // LASTBULLET_FOLLOW: with --watch, this client does not play: it looks at
@@ -1661,9 +1683,45 @@ int Application::run()
     float walked = 0, followSide = .55f;
     profile::Frames bench;
     Phase watchPhase = Phase::Playing;
+    // LASTBULLET_RAZE: with --watch, in Haneul, a building after another comes
+    // down in the middle of the match, before the camera.
+    struct Raze
+    {
+        float at;
+        Vec3 from, look;
+        std::vector<Vec3> charges;
+        float next = 0;
+    };
+    std::vector<Raze> razes;
+    if (const char *which = std::getenv("LASTBULLET_RAZE"))
+    {
+        auto both = [](std::initializer_list<Vec3> at, float off) {
+            std::vector<Vec3> all;
+            for (Vec3 p : at)
+            {
+                all.push_back(p + Vec3{off, 0, 0});
+                all.push_back(p - Vec3{off, 0, 0});
+            }
+            return all;
+        };
+        razes = {{13, {-14, 20, 122}, {30, 13, 68}, both({{34.5f, 3, 75}, {56.5f, 3, 75}, {34.5f, 3, 55.7f}, {56.5f, 3, 55.7f}, {10.5f, 3, 75}, {10.5f, 3, 55.7f}}, 1.7f)},
+                 {33, {74, 24, 226}, {8, 12, 178}, both({{18.75f, 3, 169.25f}, {-5.5f, 3, 169.25f}, {18.75f, 3, 190}, {-5.5f, 3, 190}}, 1.6f)},
+                 {55, {106, 90, 40}, {62, 80, -14}, {{76.3f, 74, 1.7f}, {59.5f, 74, 1.7f}, {76.3f, 74, -15.2f}, {51, 74, -28.5f}}}};
+        if (const int only = std::atoi(which); only >= 2 && only <= 4) // that one alone, and soon
+        {
+            razes = {razes[size_t(only - 2)]};
+            razes[0].at = 6;
+        }
+        for (Raze &r : razes)
+        {
+            r.next = r.at + 1;
+        }
+    }
+    Pace pace;
     while (!WindowShouldClose())
     {
         float dt = std::min(GetFrameTime(), .1f);
+        pace.step(dt);
         time += dt;
         if (IsKeyPressed(KEY_F11))
         {
@@ -1758,10 +1816,6 @@ int Application::run()
                     }
                     while (accumulator >= kTickDt && steps < 5)
                     {
-                        if (watchGraph)
-                        {
-                            watchGraph->follow(session->physics());
-                        }
                         const profile::Scope watched(profile::Tick);
                         step(active, watchPilot.get());
                         if (watchPilot)
@@ -1792,6 +1846,20 @@ int Application::run()
                     audio->listen(vv(camera.position), yaw);
                     heard = vv(camera.position);
                     inMatch = true;
+                }
+                for (auto &r : razes)
+                {
+                    if (!inMatch || smokeTime < r.at)
+                    {
+                        continue;
+                    }
+                    spectator = true;
+                    camera = {rv(r.from), rv(r.look), {0, 1, 0}, 62, CAMERA_PERSPECTIVE};
+                    for (; !r.charges.empty() && smokeTime > r.next; r.next += .45f)
+                    {
+                        detonate(r.charges.front());
+                        r.charges.erase(r.charges.begin());
+                    }
                 }
                 if (options.watch > 0 && inMatch && session->online() && s.match.phase == Phase::Playing)
                 {
@@ -1849,21 +1917,34 @@ int Application::run()
                 std::fclose(log);
             }
         }
-        BeginDrawing();
-        ClearBackground(BLACK);
+        BeginDrawing(); // the picture covers all of it: nothing to clear, and touching the screen so soon would wait for it
         HudInfo info;
         if (inMatch)
         {
             info = hudFor(camera);
         }
         gfx::Frame frame = frameFor(camera, dt);
-        if (heistArena(frame.map->arena) && frame.map->arena != Arena::Alameda)
+        if (frame.map->arena == Arena::Distrito) // the only one with giant screens
         {
             frame.screen = ui->billboard(inMatch ? &info : nullptr, time);
         }
         if (inMatch && heistArena(frame.map->arena))
         {
             frame.terminal = ui->deviceScreen(info);
+        }
+        if (session && inMatch)
+        {
+            session->idle(); // the bots decide while the picture is drawn
+            // And the one that stands for the player, that nobody else has.
+            auto *host = watchPilot ? dynamic_cast<HostSession *>(session.get()) : nullptr;
+            if (host && std::exchange(pilotAsks, false))
+            {
+                pilotHand = pilotHand ? std::move(pilotHand) : std::make_unique<Worker>();
+                pilotHand->start([this, host, &watchGraph, &watchPilot] {
+                    watchGraph->follow(host->simulation().physics());
+                    pilotSays = watchPilot->think(host->simulation());
+                });
+            }
         }
         {
             const profile::Scope watched(profile::Draw);
@@ -1917,6 +1998,7 @@ int Application::run()
                     return 0;
                 }
                 range.show = range.shot % 12;
+                session->wake();
                 placeActors();
             }
         }
@@ -1925,18 +2007,20 @@ int Application::run()
             DrawFPS(10, GetScreenHeight() - 24);
         }
         {
-            if (session)
-            {
-                session->idle();
-            }
             {
                 const profile::Scope watched(profile::Swap);
+                pace.before();
                 EndDrawing();
+                pace.after();
             }
             if (session)
             {
                 const profile::Scope watched(profile::Wait);
                 session->wake();
+                if (pilotHand)
+                {
+                    pilotHand->wait();
+                }
             }
         }
         if (!session)
@@ -2002,6 +2086,10 @@ int Application::run()
                 {
                     const float raw = GetFrameTime();
                     bench.take(smokeTime > 12);
+                    if (smokeTime <= 12)
+                    {
+                        pace.watch();
+                    }
                     watchWorst = std::max(watchWorst, raw);
                     watchSlow += raw > 1 / 45.f;
                     watchFrames++;
@@ -2031,6 +2119,13 @@ int Application::run()
                 {
                     double luminance = renderer->sceneLuminance();
                     bench.report();
+                    pace.report();
+                    if (profile::on)
+                    {
+                        const auto interval = reinterpret_cast<int (*)()>(glfwGetProcAddress("wglGetSwapIntervalEXT"));
+                        std::printf("bench: focused %d, hidden %d, %dx%d at %d Hz, swap interval %d\n", IsWindowFocused(), IsWindowHidden(), GetRenderWidth(),
+                                    GetRenderHeight(), GetMonitorRefreshRate(GetCurrentMonitor()), interval ? interval() : 99);
+                    }
                     if (film)
                     {
 #ifdef _WIN32

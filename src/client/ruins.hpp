@@ -5,10 +5,13 @@
 // charges share another mesh and the same texture.
 #include "client/effects.hpp"
 #include "sim/physics.hpp"
-#include <future>
 #include <memory>
 #include <vector>
 
+namespace lb
+{
+class Worker;
+}
 namespace lb::gfx
 {
 class Ruins
@@ -25,18 +28,23 @@ class Ruins
     void update(const MapData &map, const PhysicsWorld *physics, Effects &effects, float dt, float alpha);
     void clear(); // loose rubble only
 
-    struct Part // a building, or all the furniture
+    struct Part // a block of a building, or of the furniture
     {
         std::vector<int> chunks, movers;
         Mesh skin{}, panes{};   // what is seen of it when whole
         Mesh flesh{}, shards{}; // and the broken faces, once there are any
-        Vec3 middle;
+        Vec3 low, high; // as built
+        Vec3 middle;    // and with what has fallen from it
         float radius = 0;
         float rest = 9; // since anything of it last moved
-        uint32_t stamp = 0;
-        int look = -1; // frames since something new was seen; none yet
-        bool broken = false, ready = false;
-        std::future<std::shared_ptr<Flesh>> coming;
+        bool broken = false, furniture = false, asked = false;
+        unsigned baked = 0; // the maps of still shadows that have it
+
+        void bound(Vec3 a, Vec3 b)
+        {
+            middle = (a + b) * .5f;
+            radius = (b - a).length() * .5f;
+        }
 
         bool still() const
         {
@@ -65,6 +73,9 @@ class Ruins
     {
         return yard;
     }
+    // The still shadows of map 0 (all of it) or 1 (around the player) are being
+    // drawn again: with the blocks at rest, which until next time are its own.
+    void bake(int map);
     // Something has started or stopped moving since the last call: whatever
     // was cached of the parts that stay still is out of date.
     bool takeChange()
@@ -90,16 +101,30 @@ class Ruins
         Stuff stuff = Stuff::Concrete;
         bool resting = false;
         float check = 0; // until it makes sure of its support
+        float due = 0;   // time that has gone by since it was moved
     };
     static constexpr int kLumps = 700, kRods = 520, kCharges = 24, kRow = 256;
 
     const MapData *source = nullptr;
     const Structure *followed = nullptr;
+    struct Site
+    {
+        std::vector<size_t> parts;
+        uint32_t stamp = 0;
+        int look = -1; // frames since something new was seen; none yet
+    };
+    std::vector<Site> sites; // the last one, the furniture
     std::vector<Part> parts;
+    std::vector<size_t> waiting; // blocks just broken
+    size_t carving = 0;
+    std::vector<Structure::Chunk> shapes;
+    Blueprint plan;
+    std::unique_ptr<Flesh> carved;
+    std::unique_ptr<Worker> carver;
     std::vector<Heap> heaps;
     Mesh scrap{}, yard{};
     int still = 0; // the entry of what never moves
-    int turn = 0;
+    int turn = 0, beat = 0;
     bool changed = false;
     std::vector<bool> dirty; // rows of the texture
     Texture places{};
@@ -112,7 +137,9 @@ class Ruins
     void build(const MapData &map, const Structure &structure);
     void unload();
     void pile(const Structure &structure);
-    void track(size_t part, const Structure &structure, float dt, float alpha);
+    void track(size_t site, const Structure &structure, float dt, float alpha);
+    void settle(Part &part, bool moved, float dt);
+    void open();
     bool write(int entry, const Mat3 &basis, Vec3 scale, Vec3 to, Vec3 origin, Vector4 extra);
     void lump(Vec3 at, Vec3 velocity, float size, Stuff stuff);
 };

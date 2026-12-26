@@ -49,7 +49,6 @@ constexpr int kSubsteps = 2;
 constexpr float kAdrift = 200, kLoose = 4; // a displacement nothing whole comes near; the load of what parts there
 constexpr float kExact = .02f; // error in the balance of each chunk, over its weight
 constexpr int kCrowd = 450; // contacts between parts from which one step has to do
-constexpr int kCracks = 160;      // that open at once in a building: the rest wait for what falls first
 constexpr int kMaxBodies = 420, kMaxLinks = 260;
 constexpr float kLinkForce = 900.f; // per unit of crack, over the weight of a unit cube
 constexpr int kDebris = btBroadphaseProxy::DebrisFilter, kLight = btBroadphaseProxy::DefaultFilter;
@@ -115,7 +114,7 @@ uint64_t digest(const Blueprint &plan)
     };
     for (const Slab &s : plan.slabs)
     {
-        for (Vec3 v : {s.corner, s.u, s.v, Vec3{s.width, s.height, s.depth}, Vec3{s.grain, float(s.loose), float(s.site)},
+        for (Vec3 v : {s.corner, s.u, s.v, Vec3{s.width, s.height, s.depth}, Vec3{s.grain, float(s.loose) + 2.f * float(s.hidden), float(s.site)},
                        Vec3{float(s.stuff), float(s.front), float(s.back)}})
         {
             mix(v);
@@ -152,7 +151,7 @@ struct Structure::Impl
         std::vector<Bond> bonds;
         std::vector<std::vector<int>> held;
         std::vector<std::shared_ptr<btConvexHullShape>> hulls;
-        std::vector<int> sheet;
+        std::vector<int> sheet, bearer;
         std::vector<float> built; // the solution of the whole buildings
         std::shared_ptr<const std::vector<float>> stiff;
         Random random{90210};
@@ -165,6 +164,7 @@ struct Structure::Impl
     {
         std::vector<int> members, seams; // its chunks and its bonds
         std::vector<int> standing;
+        uint32_t told = 0; // the stamp of the one it shows, when it was last looked at
         solver::System system;
         float far = 0; // the most any of it gives
         bool restart = true, solved = false, dirty = false;
@@ -181,7 +181,7 @@ struct Structure::Impl
     struct Body
     {
         std::unique_ptr<btRigidBody> rigid;
-        std::unique_ptr<btCompoundShape> shape;
+        std::shared_ptr<btCompoundShape> shape; // the same in what shows it
         std::vector<int> chunks;
         Vec3 com; // where its centre of mass was built
         btTransform before;
@@ -199,7 +199,7 @@ struct Structure::Impl
         bool frozen = false;
         float rest = 0; // for how long it has been all but motionless
         float fuse = 0; // small parts turn to rubble when it runs out
-        int links = 0, site = 0;
+        int links = 0, site = 0, group = 0;
         uint32_t serial = 0;
         std::vector<std::pair<int, Vec3>> blows; // recent impulses on its chunks, fading
     };
@@ -213,6 +213,10 @@ struct Structure::Impl
     std::vector<std::unique_ptr<btCollisionObject>> statics;
     std::vector<int> state;
     std::vector<float> health, wear;
+    // What stands in for a prop holds nothing up, however it touches: it hangs
+    // from one chunk of the building, its weight counts there, and they fall together.
+    std::vector<int> bearer; // that chunk; kNone, on the ground; kSelf, of the building itself
+    static constexpr int kNone = -1, kSelf = -2;
     std::vector<Vec3> kick;
     std::vector<float> extra, pressed; // what rests on a standing chunk: used, measured
     std::vector<std::unique_ptr<Body>> bodies;
@@ -254,6 +258,7 @@ struct Structure::Impl
             hulls = recipe->hulls;
             sheet = recipe->sheet;
             random = recipe->random;
+            bearer = recipe->bearer;
             stiff = recipe->stiff;
         }
         else
@@ -275,6 +280,7 @@ struct Structure::Impl
         if (!recipe)
         {
             join();
+            hang();
             group();
             stiffen();
         }
@@ -283,7 +289,7 @@ struct Structure::Impl
         reset();
         if (!recipe)
         {
-            recipe = std::make_shared<Cooked>(Cooked{key, chunks, bonds, held, hulls, sheet, built, stiff, random});
+            recipe = std::make_shared<Cooked>(Cooked{key, chunks, bonds, held, hulls, sheet, bearer, built, stiff, random});
             std::lock_guard lock(kitchen);
             shelf.push_back(recipe);
             if (shelf.size() > 3)
@@ -314,7 +320,10 @@ struct Structure::Impl
         }
         for (size_t e = 0; e < bonds.size(); e++)
         {
-            sites[size_t(home[size_t(bonds[e].a)])].seams.push_back(int(e));
+            if (carries(bonds[e]))
+            {
+                sites[size_t(home[size_t(bonds[e].a)])].seams.push_back(int(e));
+            }
         }
     }
     Site &siteOf(int chunk)
@@ -584,6 +593,107 @@ struct Structure::Impl
         }
     }
 
+    bool prop(int chunk) const
+    {
+        return plan.slabs[size_t(chunks[size_t(chunk)].slab)].hidden;
+    }
+    bool carries(const Bond &b) const // whether it is part of the structure
+    {
+        return bearer[size_t(b.a)] == kSelf && (b.b < 0 || bearer[size_t(b.b)] == kSelf);
+    }
+    // Leaves each prop one bond with the rest: best with what is under it.
+    void hang()
+    {
+        bearer.assign(chunks.size(), kSelf);
+        std::vector<int> root(plan.slabs.size(), kSelf); // of each prop, once it has one
+        std::vector<int> only(plan.slabs.size(), -1);
+        std::vector<std::vector<int>> touching(plan.slabs.size());
+        std::vector<int> waiting;
+        for (size_t e = 0; e < bonds.size(); e++)
+        {
+            const Bond &b = bonds[e];
+            const int sa = chunks[size_t(b.a)].slab, sb = b.b < 0 ? -1 : chunks[size_t(b.b)].slab;
+            for (int s : {sa, sb})
+            {
+                if (sa != sb && s >= 0 && plan.slabs[size_t(s)].hidden)
+                {
+                    touching[size_t(s)].push_back(int(e));
+                }
+            }
+        }
+        for (size_t s = 0; s < plan.slabs.size(); s++)
+        {
+            if (plan.slabs[s].hidden)
+            {
+                waiting.push_back(int(s));
+            }
+        }
+        // Those that touch the building first, then what stands on them.
+        for (size_t before = waiting.size() + 1; waiting.size() < before;)
+        {
+            before = waiting.size();
+            std::vector<std::pair<int, std::pair<int, int>>> found;
+            for (int s : waiting)
+            {
+                float best = 0;
+                std::pair<int, int> pick{-1, kNone};
+                for (int e : touching[size_t(s)])
+                {
+                    const Bond &b = bonds[size_t(e)];
+                    const int own = chunks[size_t(b.a)].slab == s ? b.a : b.b, other = own == b.a ? b.b : b.a;
+                    const int on = other < 0 ? s : chunks[size_t(other)].slab;
+                    if (other >= 0 && prop(other) && only[size_t(on)] < 0)
+                    {
+                        continue;
+                    }
+                    const bool under = std::abs(b.normal.y) > .7f && b.centre.y < chunks[size_t(own)].centre.y;
+                    if (const float worth = b.area() + (other < 0 ? 2000.f : under ? 1000.f : 0.f) + 1e-3f; worth > best)
+                    {
+                        best = worth;
+                        pick = {e, other < 0 ? kNone : prop(other) ? root[size_t(on)] : other};
+                    }
+                }
+                if (pick.first >= 0)
+                {
+                    found.push_back({s, pick});
+                }
+            }
+            for (const auto &[s, pick] : found)
+            {
+                only[size_t(s)] = pick.first;
+                root[size_t(s)] = pick.second;
+            }
+            std::erase_if(waiting, [&](int s) { return only[size_t(s)] >= 0; });
+        }
+        for (size_t i = 0; i < chunks.size(); i++)
+        {
+            if (prop(int(i)))
+            {
+                const int r = root[size_t(chunks[i].slab)];
+                bearer[i] = r == kSelf ? kNone : r;
+            }
+        }
+        std::vector<Bond> left;
+        held.assign(chunks.size(), {});
+        for (size_t e = 0; e < bonds.size(); e++)
+        {
+            const Bond &b = bonds[e];
+            const int sa = chunks[size_t(b.a)].slab, sb = b.b < 0 ? -1 : chunks[size_t(b.b)].slab;
+            const bool own = sa == sb || carries(b);
+            if (!own && only[size_t(sa)] != int(e) && (sb < 0 || only[size_t(sb)] != int(e)))
+            {
+                continue;
+            }
+            held[size_t(b.a)].push_back(int(left.size()));
+            if (b.b >= 0)
+            {
+                held[size_t(b.b)].push_back(int(left.size()));
+            }
+            left.push_back(b);
+        }
+        bonds = std::move(left);
+    }
+
     void touch(int a, int b, const std::pair<btVector3, btVector3> &ba, const std::pair<btVector3, btVector3> &bb)
     {
         constexpr float slack = .05f;
@@ -718,12 +828,23 @@ struct Structure::Impl
         {
             x = recipe->built;
         }
+        if (mirrored)
+        {
+            stats.settled = true;
+            return; // nothing to work out
+        }
         Crew::shared().each(int(sites.size()), [&](int i) {
             solve(sites[size_t(i)], 4000);
             measure(sites[size_t(i)]);
             sites[size_t(i)].calm = 9;
             sites[size_t(i)].waited = 0;
         });
+        // What has just come in is sorted during the first steps: better now
+        // than when the first wall falls.
+        for (int k = 0; k < 3; k++)
+        {
+            world.getBroadphase()->calculateOverlappingPairs(world.getDispatcher());
+        }
         stats.settled = true;
         built = x;
     }
@@ -734,7 +855,7 @@ struct Structure::Impl
         s.standing.clear();
         for (int i : s.members)
         {
-            if (state[size_t(i)] == Standing)
+            if (state[size_t(i)] == Standing && bearer[size_t(i)] == kSelf)
             {
                 s.standing.push_back(i);
             }
@@ -799,7 +920,7 @@ struct Structure::Impl
         stiff = std::move(out);
     }
     // The system of those chunks and the bonds left between them.
-    void assemble(const std::vector<int> &nodes, solver::System &m)
+    void assemble(const std::vector<int> &nodes, solver::System &m, bool props = false)
     {
         using solver::kBlock, solver::kWide;
         const int n = int(nodes.size());
@@ -815,7 +936,7 @@ struct Structure::Impl
             for (int e : held[size_t(i)])
             {
                 const Bond &b = bonds[size_t(e)];
-                if (b.strength <= 0)
+                if (b.strength <= 0 || !(props || carries(b)))
                 {
                     continue;
                 }
@@ -919,6 +1040,13 @@ struct Structure::Impl
                 // glass could be left hanging from nothing and never be noticed.
                 m.weight[k] = 1 / std::max(.02f, chunks[i].mass);
             }
+            for (int c : s.members)
+            {
+                if (const int on = bearer[size_t(c)]; on >= 0 && state[size_t(c)] == Standing && state[size_t(on)] == Standing)
+                {
+                    m.r[size_t(local[size_t(on)]) * solver::kWide + 1] -= chunks[size_t(c)].mass;
+                }
+            }
             solver::start(m, false);
         }
         if (!s.solved && !s.standing.empty())
@@ -1007,7 +1135,7 @@ struct Structure::Impl
         const auto &nodes = body.chunks;
         std::vector<int> edges;
         gather(nodes, edges);
-        assemble(nodes, scratch);
+        assemble(nodes, scratch, true);
         for (size_t k = 0; k < nodes.size(); k++)
         {
             const int i = nodes[k];
@@ -1163,7 +1291,6 @@ struct Structure::Impl
             return;
         }
         std::sort(worst.rbegin(), worst.rend());
-        int open = 0;
         for (auto [over, i] : worst)
         {
             // A crack opens where the load peaks and runs on from its ends,
@@ -1175,11 +1302,6 @@ struct Structure::Impl
             b.strength -= alone || peak(i) ? .14f + (alone ? 1.f : .5f) * (over - 1) : .006f;
             if (b.strength <= .12f)
             {
-                if (++open > kCracks)
-                {
-                    b.strength = .13f;
-                    break;
-                }
                 tear(i, 1);
             }
             else if (random.unit() < .12f)
@@ -1211,7 +1333,7 @@ struct Structure::Impl
         // and hangs, a ramp to whoever comes next.
         const bool hinge = b.b >= 0 && sheet[size_t(chunks[size_t(b.a)].slab)] == sheet[size_t(chunks[size_t(b.b)].slab)] && level(b.a) && bars > .9f;
         const float chance = hinge ? (of(sa).bars > 0 ? 1.f : 0.f) : std::min(of(sa).bars, of(sb).bars) * bars;
-        if (chance > 0 && random.unit() < chance && links.size() < size_t(kMaxLinks))
+        if (chance > 0 && carries(b) && random.unit() < chance && links.size() < size_t(kMaxLinks))
         {
             const float tough = std::min(of(sa).tension, of(sb).tension) / of(Stuff::Concrete).tension;
             links.push_back({b.a, b.b, i, b.centre, b.along, b.length,
@@ -1769,13 +1891,13 @@ struct Structure::Impl
     std::vector<int> part; // of each chunk, while the topology settles
 
     // A part on its own: from the building, or from a body that broke.
-    struct Order // from the server
+    struct Word // from the server
     {
         size_t slot;
         uint32_t serial;
         btTransform at;
     };
-    void launch(const std::vector<int> &part, const Body *from, const Order *told = nullptr)
+    void launch(const std::vector<int> &part, const Body *from, const Word *told = nullptr)
     {
         auto body = std::make_unique<Body>();
         body->chunks = part;
@@ -1858,8 +1980,8 @@ struct Structure::Impl
                 world.removeCollisionObject(statics[size_t(c)].get());
             }
         }
-        world.addRigidBody(body->rigid.get(), small || (part.size() == 1 && reach < .9f) ? kLight : kDebris,
-                           btBroadphaseProxy::AllFilter ^ kMound);
+        body->group = small || (part.size() == 1 && reach < .9f) ? kLight : kDebris;
+        world.addRigidBody(body->rigid.get(), body->group, btBroadphaseProxy::AllFilter ^ kMound);
         size_t slot = 0;
         while (slot < bodies.size() && bodies[slot])
         {
@@ -2425,7 +2547,14 @@ struct Structure::Impl
         }
         for (size_t c = 0; c < chunks.size(); c++)
         {
-            if (state[c] != Standing)
+            if (const int on = bearer[c]; on >= 0 && state[c] == Standing)
+            {
+                pressed[size_t(on)] += pressed[c];
+            }
+        }
+        for (size_t c = 0; c < chunks.size(); c++)
+        {
+            if (state[c] != Standing || bearer[c] != kSelf)
             {
                 continue;
             }
@@ -2493,6 +2622,13 @@ struct Structure::Impl
             const Vec3 goal = far > 1e-4f ? off * (most * std::tanh(far / most) / far) : Vec3{};
             sag[size_t(c)] += (goal - sag[size_t(c)]) * .06f;
         }
+        for (int c : s.members)
+        {
+            if (const int on = bearer[size_t(c)]; on >= 0)
+            {
+                sag[size_t(c)] = sag[size_t(on)];
+            }
+        }
     }
     std::vector<float> rested;
 
@@ -2528,6 +2664,225 @@ struct Structure::Impl
 
     // ------------------------------------------------------------- network --
     std::vector<uint8_t> heard; // the damage of each chunk, in a mirror
+
+    // ---------------------------------------------------------- side by side --
+    // One is simulated in a thread of its own and another, in the world of the
+    // game, shows it. What is asked of the second is passed on to the first.
+    bool relayed = false;
+    float hop = 1 / 60.f; // from one place shown to the next
+    std::vector<Order> orders;
+    std::vector<float> harm, burdens; // of each chunk, to be shown
+    Stats shown;
+    std::vector<uint32_t> tilesSeen;
+    uint64_t eventsSeen = 0;
+    float harmed(int chunk) const
+    {
+        float worst = wear[size_t(chunk)];
+        for (int e : held[size_t(chunk)])
+        {
+            if (const Bond &b = bonds[size_t(e)]; b.strength > 0)
+            {
+                worst = std::max(worst, (1 - b.strength) * .9f);
+            }
+        }
+        return std::min(1.f, worst);
+    }
+    float burdened(int chunk) const
+    {
+        float worst = 0;
+        for (int e : held[size_t(chunk)])
+        {
+            worst = std::max(worst, bonds[size_t(e)].load);
+        }
+        return worst;
+    }
+    // Leaves at hand what the other one takes.
+    void publish()
+    {
+        harm.resize(chunks.size());
+        burdens.resize(chunks.size());
+        for (Site &s : sites)
+        {
+            if (s.told != s.stamp)
+            {
+                s.told = s.stamp;
+                for (int c : s.members)
+                {
+                    harm[size_t(c)] = harmed(c);
+                    burdens[size_t(c)] = burdened(c);
+                }
+            }
+        }
+    }
+    void leave(size_t slot)
+    {
+        world.removeRigidBody(bodies[slot]->rigid.get());
+        for (int c : bodies[slot]->chunks)
+        {
+            if (state[size_t(c)] == int(slot))
+            {
+                state[size_t(c)] = Gone;
+            }
+        }
+        bodies[slot].reset();
+    }
+    void adopt(size_t slot, const Body &from)
+    {
+        auto body = std::make_unique<Body>();
+        body->chunks = from.chunks;
+        body->site = from.site;
+        body->serial = from.serial;
+        body->com = from.com;
+        body->mass = from.mass;
+        body->group = from.group;
+        body->shape = from.shape;
+        btRigidBody::btRigidBodyConstructionInfo info(from.mass, nullptr, body->shape.get(), btVector3(1, 1, 1));
+        info.m_startWorldTransform = from.rigid->getWorldTransform();
+        info.m_friction = .9f;
+        body->rigid = std::make_unique<btRigidBody>(info);
+        body->rigid->setUserIndex(-1);
+        body->rigid->setUserPointer(body.get());
+        body->before = body->old = body->shown = body->from = body->to = info.m_startWorldTransform;
+        for (int c : body->chunks)
+        {
+            if (state[size_t(c)] == Standing)
+            {
+                world.removeCollisionObject(statics[size_t(c)].get());
+            }
+            state[size_t(c)] = int(slot);
+        }
+        world.addRigidBody(body->rigid.get(), body->group, btBroadphaseProxy::AllFilter ^ kMound);
+        siteOf(body->chunks[0]).stamp++;
+        bodies[slot] = std::move(body);
+    }
+    void show(const Impl &o, float over)
+    {
+        hop = over;
+        const size_t slots = std::max(bodies.size(), o.bodies.size());
+        bodies.resize(slots);
+        bool other = false;
+        auto there = [&](size_t s) { return s < o.bodies.size() ? o.bodies[s].get() : nullptr; };
+        for (size_t s = 0; s < slots; s++)
+        {
+            const Body *b = there(s);
+            if (bodies[s] && (!b || b->serial != bodies[s]->serial || b->chunks.size() != bodies[s]->chunks.size()))
+            {
+                siteOf(bodies[s]->chunks[0]).stamp++;
+                leave(s);
+                other = true;
+            }
+        }
+        for (size_t s = 0; s < slots; s++)
+        {
+            const Body *b = there(s);
+            if (!b)
+            {
+                continue;
+            }
+            if (!bodies[s])
+            {
+                adopt(s, *b);
+                other = true;
+            }
+            Body &mine = *bodies[s];
+            const btTransform &now = b->rigid->getWorldTransform();
+            if (!(mine.to == now))
+            {
+                mine.from = mine.rigid->getWorldTransform();
+                mine.to = now;
+                mine.way = 0;
+            }
+            mine.rigid->forceActivationState(b->rigid->isActive() ? ACTIVE_TAG : ISLAND_SLEEPING);
+        }
+        harm.resize(chunks.size());
+        burdens.resize(chunks.size());
+        for (size_t t = 0; t < sites.size(); t++)
+        {
+            const Site &from = o.sites[t];
+            Site &s = sites[t];
+            if (s.told == from.stamp)
+            {
+                continue;
+            }
+            s.told = from.stamp;
+            s.stamp++;
+            for (int i : s.members)
+            {
+                const size_t c = size_t(i);
+                if (state[c] != o.state[c]) // the parts that move are already in place
+                {
+                    if (o.state[c] == Standing)
+                    {
+                        stand(i);
+                    }
+                    else if (state[c] == Standing)
+                    {
+                        world.removeCollisionObject(statics[c].get());
+                    }
+                    state[c] = o.state[c];
+                    other = true;
+                }
+                harm[c] = o.harm[c];
+                burdens[c] = o.burdens[c];
+                sag[c] = o.sag[c];
+                coat[c] = o.coat[c];
+            }
+        }
+        changed += other;
+        tilesSeen.resize(mound.tiles.size(), 0);
+        bool heaped = false;
+        for (size_t t = 0; t < mound.tiles.size(); t++)
+        {
+            if (tilesSeen[t] == o.mound.tiles[t])
+            {
+                continue;
+            }
+            tilesSeen[t] = o.mound.tiles[t];
+            mound.tiles[t]++;
+            heaped = true;
+            const int i0 = int(t) % mound.across * Mound::tile, j0 = int(t) / mound.across * Mound::tile;
+            const int wide = std::min(mound.columns, i0 + Mound::tile) - i0;
+            for (int j = j0; j < std::min(mound.rows, j0 + Mound::tile); j++)
+            {
+                const size_t k = size_t(j * mound.columns + i0);
+                std::copy_n(&o.mound.heights[k], wide, &mound.heights[k]);
+                std::copy_n(&o.piled[k], wide, &piled[k]);
+            }
+        }
+        if (heaped)
+        {
+            mound.version++;
+            crest = o.crest;
+            peakVersion = mound.version;
+        }
+        size_t bars = 0;
+        bool same = true;
+        for (const Link &l : o.links)
+        {
+            same &= !l.joint || (bars < links.size() && links[bars].bond == l.bond);
+            bars += l.joint != nullptr;
+        }
+        if (!same || bars != links.size())
+        {
+            links.clear();
+            for (const Link &l : o.links)
+            {
+                if (l.joint)
+                {
+                    links.push_back(l);
+                    links.back().joint = nullptr;
+                }
+            }
+        }
+        const uint64_t end = o.eventsBefore + o.events.size();
+        for (uint64_t e = std::max(eventsSeen, o.eventsBefore); e < end; e++)
+        {
+            const Event &happened = o.events[size_t(e - o.eventsBefore)];
+            tell(happened.kind, happened.chunk, happened.at, happened.direction, happened.size);
+        }
+        eventsSeen = end;
+        shown = o.shown;
+    }
     void glide(float dt)
     {
         for (auto &b : bodies)
@@ -2542,7 +2897,7 @@ struct Structure::Impl
                 continue;
             }
             siteOf(b->chunks[0]).stamp++;
-            b->way = std::min(1.f, b->way + dt / kHop);
+            b->way = std::min(1.f, b->way + dt / (relayed ? hop : kHop));
             b->rigid->setWorldTransform(btTransform(b->from.getRotation().slerp(b->to.getRotation(), b->way),
                                                     b->from.getOrigin().lerp(b->to.getOrigin(), b->way)));
             world.updateSingleAabb(b->rigid.get());
@@ -2577,6 +2932,10 @@ struct Structure::Impl
     {
         if (mirrored)
         {
+            if (relayed)
+            {
+                orders.push_back({Order::Blast, -1, radius, power, at, {}});
+            }
             return;
         }
         for (int i = 0; i < int(chunks.size()); i++)
@@ -2591,7 +2950,7 @@ struct Structure::Impl
             const float gap = std::max(0.f, away.length() - c.reach * .45f);
             // Thick members and steel take more.
             const float tough = std::sqrt(std::max(.5f, std::min(slab.depth, std::min(slab.width, slab.height)) / .6f)) *
-                                (slab.stuff == Stuff::Steel ? 1.7f : slab.stuff == Stuff::Glass ? .45f : 1.f);
+                                (slab.stuff == Stuff::Steel ? 1.55f : slab.stuff == Stuff::Glass ? .45f : 1.f);
             const float d = gap * tough / (radius * std::sqrt(power));
             if (d > 1.9f)
             {
@@ -2647,6 +3006,10 @@ struct Structure::Impl
     {
         if (mirrored || i < 0 || i >= int(chunks.size()) || state[size_t(i)] == Gone)
         {
+            if (relayed)
+            {
+                orders.push_back({Order::Strike, i, amount, 0, at, direction});
+            }
             return;
         }
         const Chunk &c = chunks[size_t(i)];
@@ -2701,7 +3064,57 @@ Structure::~Structure() = default;
 
 void Structure::rebuild()
 {
+    if (impl->relayed)
+    {
+        impl->orders.assign(1, {Order::Rebuild, -1, 0, 0, {}, {}});
+    }
     impl->reset();
+}
+void Structure::relay()
+{
+    // Nobody asks this world what touches what: no need to keep account of it.
+    struct Never : btOverlapFilterCallback
+    {
+        bool needBroadphaseCollision(btBroadphaseProxy *, btBroadphaseProxy *) const override
+        {
+            return false;
+        }
+    };
+    static Never never;
+    impl->world.getPairCache()->setOverlapFilterCallback(&never);
+    impl->mirrored = impl->relayed = true;
+}
+std::vector<Structure::Order> Structure::orders()
+{
+    return std::exchange(impl->orders, {});
+}
+void Structure::obey(const Order &o)
+{
+    switch (o.kind)
+    {
+    case Order::Rebuild:
+        rebuild();
+        break;
+    case Order::Blast:
+        blast(o.at, o.size, o.power);
+        break;
+    case Order::Strike:
+        strike(o.chunk, o.size, o.at, o.direction);
+        break;
+    case Order::Clear:
+        clear(o.at, o.direction);
+        break;
+    }
+}
+void Structure::publish()
+{
+    impl->publish();
+    impl->shown = stats();
+    peak();
+}
+void Structure::show(const Structure &other, float over)
+{
+    impl->show(*other.impl, over);
 }
 void Structure::step(float dt)
 {
@@ -2778,6 +3191,10 @@ void Structure::clear(Vec3 feet, Vec3 velocity)
 {
     if (impl->mirrored)
     {
+        if (impl->relayed && std::any_of(impl->bodies.begin(), impl->bodies.end(), [](const auto &b) { return b != nullptr; }))
+        {
+            impl->orders.push_back({Order::Clear, -1, 0, 0, feet, velocity});
+        }
         return;
     }
     struct Near : btCollisionWorld::ContactResultCallback
@@ -2893,12 +3310,7 @@ int Structure::state(int chunk) const
 }
 float Structure::load(int chunk) const
 {
-    float worst = 0;
-    for (int e : impl->held[size_t(chunk)])
-    {
-        worst = std::max(worst, impl->bonds[size_t(e)].load);
-    }
-    return worst;
+    return impl->relayed ? impl->burdens[size_t(chunk)] : impl->burdened(chunk);
 }
 float Structure::coat(int chunk) const
 {
@@ -2919,20 +3331,11 @@ const Structure::Mound &Structure::mound() const
 }
 float Structure::damage(int chunk) const
 {
-    if (impl->mirrored)
+    if (impl->relayed)
     {
-        return float(impl->heard[size_t(chunk)]) / 255;
+        return impl->harm[size_t(chunk)];
     }
-    float worst = impl->wear[size_t(chunk)];
-    for (int e : impl->held[size_t(chunk)])
-    {
-        const Bond &b = impl->bonds[size_t(e)];
-        if (b.strength > 0)
-        {
-            worst = std::max(worst, (1 - b.strength) * .9f);
-        }
-    }
-    return std::min(1.f, worst);
+    return impl->mirrored ? float(impl->heard[size_t(chunk)]) / 255 : impl->harmed(chunk);
 }
 Structure::Pose Structure::pose(int chunk, float alpha) const
 {
@@ -2959,6 +3362,10 @@ std::vector<Structure::Bar> Structure::bars() const
 }
 Structure::Stats Structure::stats() const
 {
+    if (impl->relayed)
+    {
+        return impl->shown;
+    }
     Stats s = impl->stats;
     for (int i : impl->state)
     {
@@ -3218,7 +3625,7 @@ std::vector<std::vector<uint8_t>> Structure::news(Told &told) const
     std::vector<uint16_t> bars;
     for (const auto &l : m.links)
     {
-        if (l.joint)
+        if (l.joint || m.relayed)
         {
             bars.push_back(uint16_t(l.bond));
         }
@@ -3378,8 +3785,8 @@ bool Structure::hear(const uint8_t *data, size_t size)
                     return false;
                 }
                 m.forget(slot);
-                const Impl::Order order{slot, serial, at};
-                m.launch(part, nullptr, &order);
+                const Impl::Word word{slot, serial, at};
+                m.launch(part, nullptr, &word);
                 break;
             }
             case Say::Wear:

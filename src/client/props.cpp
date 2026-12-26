@@ -1,3 +1,4 @@
+#include "client/uniforms.hpp"
 #include "client/props.hpp"
 #include "client/effects.hpp"
 #include <algorithm>
@@ -257,7 +258,15 @@ void Props::follow(const MapData &now, const Structure *built, Effects *effects,
     }
 }
 
-void Props::draw(Shader shader, int surfaceLoc, int instancedLoc, const std::array<Vector4, 6> &frustum, Vec3 eye, bool shadows, bool still, bool moving)
+void Props::bake(int map)
+{
+    for (Copy &c : copies)
+    {
+        c.baked = c.moving || c.gone ? c.baked & ~(1u << map) : c.baked | 1u << map;
+    }
+}
+
+void Props::draw(Shader shader, int surfaceLoc, int instancedLoc, const std::array<Vector4, 6> &frustum, Vec3 eye, bool shadows, unsigned still, bool moving)
 {
     if (copies.empty())
     {
@@ -272,7 +281,7 @@ void Props::draw(Shader shader, int surfaceLoc, int instancedLoc, const std::arr
     for (const Copy &c : copies)
     {
         const Model &kind = kinds[size_t(c.model)];
-        if (c.gone || !kind.levels[0] || (c.moving ? !moving : !still) || (shadows && !kind.shade))
+        if (c.gone || !kind.levels[0] || (still && bool(c.baked & still) == moving) || (shadows && !kind.shade))
         {
             continue;
         }
@@ -286,7 +295,7 @@ void Props::draw(Shader shader, int surfaceLoc, int instancedLoc, const std::arr
             continue;
         }
         // How large it looks says how much of it is worth drawing.
-        const float seen = c.radius / std::max(1.f, (c.middle - eye).length());
+        const float seen = c.radius / std::max(1.f, (c.middle - eye).length() - (still == 2 ? kSlack : 0));
         if (seen < (shadows ? .012f : .0035f))
         {
             continue;
@@ -337,8 +346,8 @@ void Props::draw(Shader shader, int surfaceLoc, int instancedLoc, const std::arr
     rlSetUniform(instancedLoc, &on, RL_SHADER_UNIFORM_INT, 1);
     rlDisableBackfaceCulling(); // leaves and thin sheets
     rlSetUniformMatrix(shader.locs[SHADER_LOC_MATRIX_MVP], MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection()));
-    const int slot = rlGetLocationAttrib(shader.id, "instanceTransform");
-    const int ownAt = rlGetLocationUniform(shader.id, "ownAt"), scanAt = rlGetLocationUniform(shader.id, "scanAt");
+    const int slot = attributeAt(shader, "instanceTransform");
+    const int ownAt = uniformAt(shader, "ownAt"), scanAt = uniformAt(shader, "scanAt");
     size_t from = 0;
     for (size_t i = 0; i < lists.size() && slot >= 0; i++)
     {

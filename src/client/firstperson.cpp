@@ -1,5 +1,6 @@
 // Draws what ViewModel works out: the arms and the weapon of the local pilot,
 // lit like everything else, with a lens of their own.
+#include "client/uniforms.hpp"
 #include "client/renderer.hpp"
 #include <algorithm>
 #include <cmath>
@@ -144,7 +145,7 @@ void Renderer::drawOwn(const Frame &f, const ViewPose &pose, const StaticModel *
     }
     auto bend = [&](Shader shader) {
         rlEnableShader(shader.id);
-        rlSetUniformMatrices(GetShaderLocation(shader, "joints[0]"), joints.data(), int(joints.size()));
+        rlSetUniformMatrices(uniformAt(shader, "joints[0]"), joints.data(), int(joints.size()));
     };
 
     // Whether the sun gets to the face: the shadow maps hold the pilot's own
@@ -185,10 +186,10 @@ void Renderer::drawOwn(const Frame &f, const ViewPose &pose, const StaticModel *
     rlActiveTextureSlot(0);
     const int unit = kOwnShadowUnit;
     const float one = 1, zero = 0;
-    SetShaderValue(lit, GetShaderLocation(lit, "ownShadow"), &unit, SHADER_UNIFORM_INT);
-    SetShaderValueMatrix(lit, GetShaderLocation(lit, "ownVP"), ownVP);
-    SetShaderValue(lit, GetShaderLocation(lit, "ownSun"), &ownSun, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(lit, GetShaderLocation(lit, "ownView"), &one, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(lit, uniformAt(lit, "ownShadow"), &unit, SHADER_UNIFORM_INT);
+    SetShaderValueMatrix(lit, uniformAt(lit, "ownVP"), ownVP);
+    SetShaderValue(lit, uniformAt(lit, "ownSun"), &ownSun, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(lit, uniformAt(lit, "ownView"), &one, SHADER_UNIFORM_FLOAT);
 
     Matrix close = MatrixPerspective(50.f * DEG2RAD, double(width) / height, .007, 2.);
     close.m10 = .18f * close.m10 + .82f;
@@ -198,7 +199,7 @@ void Renderer::drawOwn(const Frame &f, const ViewPose &pose, const StaticModel *
     const Vector3 aimWay = rv(ahead);
     SetShaderValue(lit, loc.ghost, &see, SHADER_UNIFORM_FLOAT);
     SetShaderValue(lit, loc.teamHue, &hue, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(lit, GetShaderLocation(lit, "aimWay"), &aimWay, SHADER_UNIFORM_VEC3);
+    SetShaderValue(lit, uniformAt(lit, "aimWay"), &aimWay, SHADER_UNIFORM_VEC3);
 
     bend(lit);
     if (armed)
@@ -222,7 +223,7 @@ void Renderer::drawOwn(const Frame &f, const ViewPose &pose, const StaticModel *
     }
     SetShaderValue(lit, loc.teamHue, &noHue, SHADER_UNIFORM_FLOAT);
     SetShaderValue(lit, loc.ghost, &solid, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(lit, GetShaderLocation(lit, "ownView"), &zero, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(lit, uniformAt(lit, "ownView"), &zero, SHADER_UNIFORM_FLOAT);
     rlEnableBackfaceCulling();
     rlSetMatrixProjection(previous);
 }

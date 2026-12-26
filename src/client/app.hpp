@@ -65,6 +65,8 @@ class Application
     Vec3 eyePrevious, eyeCurrent;
     bool eyeValid = false;
     bool viewPortalTurn = false;
+    Command pilotSays; // --watch: what the bot that stands for the player has decided
+    bool pilotAsks = false;
     float accumulator = 0, time = 0;
     // The last two ticks and the blend of both which is drawn this frame.
     WorldState before, after, shown;

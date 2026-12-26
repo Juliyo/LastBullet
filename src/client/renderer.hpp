@@ -207,11 +207,29 @@ class Renderer
     Texture staticShadowColor{}, staticShadowDepth{};
     unsigned nearShadowFbo = 0; // around the player, in Haneul
     Texture nearShadowColor{}, nearShadowDepth{};
+    std::array<unsigned, 2> nearStillFbo{}; // what stands still in it, moved from one to the other
+    std::array<Texture, 2> nearStillColor{}, nearStillDepth{};
+    int nearKept = 0;              // which of the two is good
+    std::array<int, 2> nearAt{};   // where it was drawn for
+    Vec3 nearEye;
+    const MapData *nearShadowMap = nullptr;
+    int stillMap = 0;              // being drawn: the far map (0) or the near one
+    std::array<bool, 2> stale{};   // something has started or stopped moving since
+    std::array<double, 2> bakedAt{};
     unsigned ownShadowFbo = 0; // the arms and the weapon in the player's hands
     Texture ownShadowColor{}, ownShadowDepth{};
     float ownSun = 1; // how much of the sun gets to the player's face
     const MapData *staticShadowMap = nullptr;
     int cutCables = 0; // when the static shadows were drawn
+    unsigned frameCount = 0;
+    unsigned farDrawn = 0; // the frame of the last far shadows
+    long shadowTick = -1;
+    struct Worn
+    {
+        unsigned frame = 0;
+        OutfitPose pose;
+    };
+    std::array<Worn, kMaxPlayers> suits{};
     struct Dressed
     {
         const StaticModel *model;

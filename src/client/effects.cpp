@@ -1,8 +1,14 @@
 #include "client/effects.hpp"
+#include "client/gl33.hpp"
+#include "client/uniforms.hpp"
+#include "core/crew.hpp"
 #include "client/renderer.hpp"
 #include "sim/world.hpp"
 #include <algorithm>
+#include <cstddef>
+#include <raymath.h>
 #include <rlgl.h>
+#include <utility>
 
 namespace lb::gfx
 {
@@ -47,15 +53,40 @@ unsigned char opacity(float value)
     return static_cast<unsigned char>(std::clamp(value, 0.f, 255.f));
 }
 
+// What is to be drawn is written here first, by another thread, while the rest
+// of the picture is on its way: see Effects::prepare.
+struct Ink
+{
+    struct Spot
+    {
+        float x, y, z, u, v;
+        Color colour;
+    };
+    struct Batch
+    {
+        Texture texture;
+        float strength;
+        bool additive;
+        size_t from, count;
+    };
+    std::vector<Spot> spots; // four to a quad
+    std::vector<Batch> batches;
+    Color colour{};
+};
+thread_local Ink *ink = nullptr;
+
+void tint(unsigned char r, unsigned char g, unsigned char b, unsigned char a)
+{
+    ink->colour = {r, g, b, a};
+}
 void corner(Vec3 p, float u, float v)
 {
-    rlTexCoord2f(u, v);
-    rlVertex3f(p.x, p.y, p.z);
+    ink->spots.push_back({p.x, p.y, p.z, u, v, ink->colour});
 }
 
 void quad(Vec3 p, Vec3 x, Vec3 y, Color colour)
 {
-    rlColor4ub(colour.r, colour.g, colour.b, colour.a);
+    tint(colour.r, colour.g, colour.b, colour.a);
     corner(p - x - y, 0, 0);
     corner(p + x - y, 1, 0);
     corner(p + x + y, 1, 1);
@@ -64,12 +95,12 @@ void quad(Vec3 p, Vec3 x, Vec3 y, Color colour)
 
 void ribbon(Vec3 a, Vec3 b, Vec3 left, Vec3 right, Color colour, float tail = 1)
 {
-    rlColor4ub(colour.r, colour.g, colour.b, opacity(colour.a * tail));
+    tint(colour.r, colour.g, colour.b, opacity(colour.a * tail));
     corner(a - left, .5f, 0);
-    rlColor4ub(colour.r, colour.g, colour.b, colour.a);
+    tint(colour.r, colour.g, colour.b, colour.a);
     corner(b - right, .5f, 0);
     corner(b + right, .5f, 1);
-    rlColor4ub(colour.r, colour.g, colour.b, opacity(colour.a * tail));
+    tint(colour.r, colour.g, colour.b, opacity(colour.a * tail));
     corner(a + left, .5f, 1);
 }
 
@@ -719,7 +750,16 @@ void Effects::landing(Vec3 at, float speed)
     }
 }
 
-Effects::Effects()
+struct Effects::Studio
+{
+    Ink ink;
+    unsigned array = 0, points = 0, order = 0;
+    size_t room = 0;
+    bool begun = false;
+    Worker hand; // last: it uses the rest
+};
+
+Effects::Effects() : studio(std::make_unique<Studio>())
 {
     glow = procedural(64, [](float u, float v) {
         float d = std::sqrt(u * u + v * v);
@@ -755,6 +795,18 @@ Effects::Effects()
 
 Effects::~Effects()
 {
+    studio->hand.wait();
+    for (unsigned b : {studio->points, studio->order})
+    {
+        if (b)
+        {
+            rlUnloadVertexBuffer(b);
+        }
+    }
+    if (studio->array)
+    {
+        rlUnloadVertexArray(studio->array);
+    }
     UnloadTexture(glow);
     UnloadTexture(smoke);
     UnloadTexture(hole);
@@ -1159,32 +1211,32 @@ void Effects::collectLights(std::vector<DynamicLight> &out) const
     }
 }
 
-void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> pads, const MapData &map, float time,
-                   int quality, const Ferry &ferry, const CoreGlow &core, std::span<const Beacon> beacons,
-                   std::span<const Aura> auras, Texture screen, const PhysicsWorld *physics) const
+void Effects::prepare(const Camera3D &camera, std::span<const Pad> pads, const MapData &map, float time, int quality,
+                      const Ferry &ferry, const CoreGlow &core, std::span<const Beacon> beacons, std::span<const Aura> auras,
+                      Texture screen, const PhysicsWorld *physics)
 {
+    studio->hand.wait();
+    studio->begun = true;
+    studio->hand.start([=, this, &map] { write(*studio, camera, pads, map, time, quality, ferry, core, beacons, auras, screen, physics); });
+}
+
+void Effects::write(Studio &room, const Camera3D &camera, std::span<const Pad> pads, const MapData &map, float time, int quality,
+                    const Ferry &ferry, const CoreGlow &core, std::span<const Beacon> beacons, std::span<const Aura> auras,
+                    Texture screen, const PhysicsWorld *physics) const
+{
+    Ink &on = room.ink;
+    ink = &on;
+    on.spots.clear();
+    on.batches.clear();
     Vec3 eye{camera.position.x, camera.position.y, camera.position.z};
     Vec3 front = (Vec3{camera.target.x, camera.target.y, camera.target.z} - eye).normalized();
     Vec3 right = front.cross({camera.up.x, camera.up.y, camera.up.z}).normalized();
     Vec3 up = right.cross(front);
-    rlDisableDepthMask();
-    rlDisableBackfaceCulling();
-    BeginShaderMode(sprite);
-    int loc = GetShaderLocation(sprite, "intensity");
-    auto batch = [&](Texture tex, float strength) {
-        SetShaderValue(sprite, loc, &strength, SHADER_UNIFORM_FLOAT);
-        rlSetTexture(tex.id);
-        rlBegin(RL_QUADS);
-    };
-    auto flush = [] {
-        rlEnd();
-        rlDrawRenderBatchActive();
-        rlSetTexture(0);
-    };
-    BeginBlendMode(BLEND_ALPHA);
+    bool additive = false;
+    auto batch = [&](Texture tex, float strength) { on.batches.push_back({tex, strength, additive, on.spots.size(), 0}); };
+    auto flush = [&] { on.batches.back().count = on.spots.size() - on.batches.back().from; };
     if (!map.transits.empty())
     {
-        SetShaderValue(sprite, GetShaderLocation(sprite, "phase"), &time, SHADER_UNIFORM_FLOAT);
         batch(flame, -2.f);
         for (const auto &t : map.transits)
         {
@@ -1261,8 +1313,7 @@ void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> p
     }
     flush();
 
-    EndBlendMode();
-    BeginBlendMode(BLEND_ADDITIVE);
+    additive = true;
     batch(glow, 5.f);
     for (const auto &p : particles)
     {
@@ -1367,8 +1418,89 @@ void Effects::draw(const Camera3D &camera, Shader sprite, std::span<const Pad> p
         }
     }
     flush();
-    EndBlendMode();
-    EndShaderMode();
+}
+
+void Effects::draw(Shader sprite, float time)
+{
+    if (!std::exchange(studio->begun, false))
+    {
+        return;
+    }
+    studio->hand.wait();
+    const Ink &on = studio->ink;
+    if (on.spots.empty())
+    {
+        return;
+    }
+    const auto &gl = *gl33::functions();
+    using Spot = Ink::Spot;
+    if (!studio->array)
+    {
+        studio->array = rlLoadVertexArray();
+    }
+    rlDrawRenderBatchActive();
+    rlEnableVertexArray(studio->array);
+    if (on.spots.size() > studio->room)
+    {
+        for (unsigned *b : {&studio->points, &studio->order})
+        {
+            if (*b)
+            {
+                rlUnloadVertexBuffer(*b);
+            }
+        }
+        studio->room = on.spots.size() * 3 / 2 / 4 * 4 + 16384;
+        studio->points = rlLoadVertexBuffer(nullptr, int(studio->room * sizeof(Spot)), true);
+        const auto place = [](int slot, int size, int kind, bool unit, size_t at) {
+            rlEnableVertexAttribute(unsigned(slot));
+            rlSetVertexAttribute(unsigned(slot), size, kind, unit, int(sizeof(Spot)), int(at));
+        };
+        place(sprite.locs[SHADER_LOC_VERTEX_POSITION], 3, RL_FLOAT, false, offsetof(Spot, x));
+        place(sprite.locs[SHADER_LOC_VERTEX_TEXCOORD01], 2, RL_FLOAT, false, offsetof(Spot, u));
+        place(sprite.locs[SHADER_LOC_VERTEX_COLOR], 4, RL_UNSIGNED_BYTE, true, offsetof(Spot, colour));
+        std::vector<unsigned> order;
+        for (unsigned q = 0; q < unsigned(studio->room); q += 4)
+        {
+            order.insert(order.end(), {q, q + 1, q + 2, q, q + 2, q + 3});
+        }
+        studio->order = rlLoadVertexBufferElement(order.data(), int(order.size() * sizeof(unsigned)), false);
+    }
+    rlEnableVertexBuffer(studio->points);
+    // All anew, so as not to wait for the frame that is still using the last ones.
+    gl.bufferData(gl33::ArrayBuffer, std::ptrdiff_t(studio->room * sizeof(Spot)), nullptr, gl33::StreamDraw);
+    rlUpdateVertexBuffer(studio->points, on.spots.data(), int(on.spots.size() * sizeof(Spot)), 0);
+    rlDisableDepthMask();
+    rlDisableBackfaceCulling();
+    rlEnableShader(sprite.id);
+    rlSetUniformMatrix(sprite.locs[SHADER_LOC_MATRIX_MVP], MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection()));
+    const float white[4] = {1, 1, 1, 1};
+    if (sprite.locs[SHADER_LOC_COLOR_DIFFUSE] >= 0)
+    {
+        rlSetUniform(sprite.locs[SHADER_LOC_COLOR_DIFFUSE], white, RL_SHADER_UNIFORM_VEC4, 1);
+    }
+    const int unit = 0;
+    rlSetUniform(sprite.locs[SHADER_LOC_MAP_DIFFUSE], &unit, RL_SHADER_UNIFORM_INT, 1);
+    rlSetUniform(uniformAt(sprite, "phase"), &time, RL_SHADER_UNIFORM_FLOAT, 1);
+    rlActiveTextureSlot(0);
+    for (const auto &b : on.batches)
+    {
+        if (!b.count)
+        {
+            continue;
+        }
+        // Changing it sends off what raylib had in store, that lets go of these two.
+        rlSetBlendMode(b.additive ? RL_BLEND_ADDITIVE : RL_BLEND_ALPHA);
+        rlEnableShader(sprite.id);
+        rlEnableVertexArray(studio->array);
+        rlEnableTexture(b.texture.id);
+        rlSetUniform(uniformAt(sprite, "intensity"), &b.strength, RL_SHADER_UNIFORM_FLOAT, 1);
+        gl.drawElements(gl33::Triangles, int(b.count / 4 * 6), gl33::UnsignedInt, reinterpret_cast<const void *>(b.from / 4 * 6 * sizeof(unsigned)));
+    }
+    rlDisableTexture();
+    rlDisableVertexArray();
+    rlDisableVertexBuffer();
+    rlDisableShader();
+    rlSetBlendMode(RL_BLEND_ALPHA);
     rlEnableBackfaceCulling();
     rlEnableDepthMask();
 }

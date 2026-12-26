@@ -1,5 +1,6 @@
 // Destruction in the city maps. Walls and floors come apart piece by
 // piece, what loses its support falls, and the canisters help with it.
+#include "core/crew.hpp"
 #include "sim/world.hpp"
 #include <algorithm>
 
@@ -74,13 +75,101 @@ void World::settle()
     {
     }
 }
+
+struct World::Backstage
+{
+    PhysicsWorld physics;
+    std::vector<uint8_t> panels;
+    std::vector<float> sunk;
+    std::vector<Structure::Order> orders;
+    int ticks = 0; // since it was last seen
+    std::unique_ptr<Worker> worker; // last: it uses the rest
+
+    explicit Backstage(const MapData &map) : physics(map)
+    {
+        physics.structure()->publish();
+    }
+    void step()
+    {
+        Structure &building = *physics.structure();
+        for (const auto &o : orders)
+        {
+            building.obey(o);
+        }
+        orders.clear();
+        physics.setPanels(panels, sunk);
+        building.step(kTickDt);
+        building.publish();
+    }
+};
+World::~World() = default;
+
+void World::part()
+{
+    if (auto *building = physics_->structure(); building && !backstage_)
+    {
+        building->relay();
+        backstage_ = std::make_shared<Backstage>(*map_);
+        building->show(*backstage_->physics.structure(), kTickDt);
+    }
+}
+void World::trade(bool aside)
+{
+    if (!backstage_)
+    {
+        return;
+    }
+    Backstage &b = *backstage_;
+    Structure &front = *physics_->structure(), &back = *b.physics.structure();
+    b.ticks++;
+    const bool playing = state_.match.phase == Phase::Playing;
+    if (b.worker && !aside)
+    {
+        b.worker->wait();
+    }
+    if (!b.worker || b.worker->idle())
+    {
+        auto next = front.orders();
+        // What it was before being built again is not worth showing.
+        const bool anew = !next.empty() && next.front().kind == Structure::Order::Rebuild;
+        auto give = [&] {
+            b.orders = std::move(next);
+            b.panels = state_.panels;
+            b.sunk = state_.sunk;
+        };
+        if (aside)
+        {
+            if (!anew)
+            {
+                front.show(back, float(std::min(b.ticks, 6)) * kTickDt);
+            }
+            if (playing || !next.empty())
+            {
+                give();
+                b.worker = b.worker ? std::move(b.worker) : std::make_unique<Worker>();
+                b.worker->start([&b] { b.step(); });
+            }
+        }
+        else
+        {
+            if (playing || !next.empty())
+            {
+                give();
+                b.step();
+            }
+            front.show(back, kTickDt);
+        }
+        b.ticks = 0;
+    }
+    front.step(kTickDt);
+}
 bool World::settleSome()
 {
     if (!unsettled_)
     {
         return false;
     }
-    if (auto *building = physics_->structure(); building && building->stepSome(kTickDt))
+    if (auto *building = physics_->structure(); building && !backstage_ && building->stepSome(kTickDt))
     {
         return true;
     }

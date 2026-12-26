@@ -218,7 +218,6 @@ World::World(std::shared_ptr<const MapData> map, MatchRules rules)
         resetBarrels();
     }
 }
-World::~World() = default;
 
 int World::join(std::string name, bool bot)
 {

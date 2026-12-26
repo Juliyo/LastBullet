@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <string_view>
 #include <vector>
 
 namespace lb::profile
@@ -23,20 +24,35 @@ enum Part : int
     Ghosts,
     Draw,
     RuinsUpdate,
+    RuinsEvents,
+    RuinsTrack,
+    RuinsPile,
+    RuinsLumps,
+    RuinsUpload,
     Pose,
+    Follow,
     Shadows,
+    ShadowFar,
+    ShadowActors,
+    Dress,
+    Lights,
     Scene,
     EffectsPass,
     Hud,
     Swap,
     Wait,
-    Parts
+    Card, // what the graphics card takes, some frames later: one for each stage of the renderer
+    Parts = Card + 11
 };
 inline constexpr std::array<const char *, Parts> names = {
     "tick",   "  bots",     "  world", "    building", "      bullet", "      stress", "      collide", "  ragdolls",
-    "render", "  ruins",    "  pose",  "  shadows",    "  scene",      "  effects",    "hud",           "swap",       "wait"};
+    "render", "  ruins", "    events", "    track", "    pile", "    lumps", "    upload",
+    "  pose",  "  follow", "  shadows", "    far", "    actors", "    dress", "  lights",   "  scene",      "  effects",    "hud",           "swap",       "wait",
+    "card: pose",  "  shadows",    "  sky",      "  scene",        "  effects",      "  viewmodel", "  ssao+ssr",      "  post",
+    "  far still", "  far moving", "  near still"};
 inline const bool on = std::getenv("LASTBULLET_BENCH") != nullptr;
-inline std::array<std::atomic<float>, Parts> now{};
+inline const bool card = on && std::atoi(std::getenv("LASTBULLET_BENCH")) == 2;
+inline std::array<std::atomic<float>, Parts + 1> now{};
 
 struct Scope
 {
@@ -54,7 +70,7 @@ struct Scope
     {
         if (on)
         {
-            now[part].fetch_add(std::chrono::duration<float, std::milli>(Clock::now() - began).count(), std::memory_order_relaxed);
+            now[size_t(part)].fetch_add(std::chrono::duration<float, std::milli>(Clock::now() - began).count(), std::memory_order_relaxed);
         }
     }
     Scope(const Scope &) = delete;
@@ -90,6 +106,26 @@ struct Frames
         {
             return;
         }
+        if (const char *path = std::getenv("LASTBULLET_BENCH_LOG")) // every frame, in order
+        {
+            if (FILE *log = std::fopen(path, "w"))
+            {
+                std::fprintf(log, "frame");
+                for (int p = 0; p < Card; p++)
+                {
+                    std::fprintf(log, ",%s", names[size_t(p)] + std::string_view(names[size_t(p)]).find_first_not_of(' '));
+                }
+                for (const Row &r : rows)
+                {
+                    std::fprintf(log, "\n%.3f", r.ms);
+                    for (int p = 0; p < Card; p++)
+                    {
+                        std::fprintf(log, ",%.3f", r.parts[size_t(p)]);
+                    }
+                }
+                std::fclose(log);
+            }
+        }
         std::sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) { return a.ms > b.ms; });
         auto mean = [&](size_t n, int part) {
             double sum = 0;
@@ -99,13 +135,17 @@ struct Frames
             }
             return sum / double(n);
         };
-        const size_t all = rows.size(), one = all / 100, tenth = std::max<size_t>(1, all / 1000);
+        const size_t all = rows.size(), ten = all / 10, one = all / 100, tenth = std::max<size_t>(1, all / 1000);
         std::printf("bench: %zu frames, %.0f FPS, 1%% low %.0f, 0.1%% low %.0f, worst %.1f ms, median %.2f ms\n", all, 1000 / mean(all, -1),
                     1000 / mean(one, -1), 1000 / mean(tenth, -1), rows[0].ms, rows[all / 2].ms);
-        std::printf("%-16s %8s %8s %8s\n", "ms per frame", "all", "slow 1%", "0.1%");
-        for (int p = -1; p < Parts; p++)
+        auto beyond = [&](float ms) {
+            return 100. * double(std::count_if(rows.begin(), rows.end(), [&](const Row &r) { return r.ms > ms; })) / double(all);
+        };
+        std::printf("bench: over 5 ms %.2f%%, over 8 ms %.2f%%, over 16 ms %.2f%% of the frames\n", beyond(5), beyond(8), beyond(16));
+        std::printf("%-16s %8s %8s %8s %8s\n", "ms per frame", "all", "slow 10%", "1%", "0.1%");
+        for (int p = -1; p < (card ? Parts : Card); p++)
         {
-            std::printf("%-16s %8.3f %8.3f %8.3f\n", p < 0 ? "frame" : names[size_t(p)], mean(all, p), mean(one, p), mean(tenth, p));
+            std::printf("%-16s %8.3f %8.3f %8.3f %8.3f\n", p < 0 ? "frame" : names[size_t(p)], mean(all, p), mean(ten, p), mean(one, p), mean(tenth, p));
         }
         std::fflush(stdout);
     }

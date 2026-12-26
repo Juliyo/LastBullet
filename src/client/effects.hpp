@@ -3,6 +3,7 @@
 // lights they cast. Driven by GameEvents, independent from the simulation.
 #include "core/math.hpp"
 #include "sim/map.hpp"
+#include <memory>
 #include <raylib.h>
 #include <span>
 #include <vector>
@@ -109,9 +110,12 @@ class Effects
 
     void clear();
     void update(float dt);
-    void draw(const Camera3D &camera, Shader sprite, std::span<const Pad> pads, const MapData &map, float time,
-              int quality, const Ferry &ferry, const CoreGlow &core, std::span<const Beacon> beacons,
-              std::span<const Aura> auras = {}, Texture screen = {}, const PhysicsWorld *physics = nullptr) const;
+    // Works out aside what is to be seen; draw() waits for it. In between,
+    // nothing may be added here nor change in what is passed.
+    void prepare(const Camera3D &camera, std::span<const Pad> pads, const MapData &map, float time, int quality,
+                 const Ferry &ferry, const CoreGlow &core, std::span<const Beacon> beacons, std::span<const Aura> auras,
+                 Texture screen, const PhysicsWorld *physics);
+    void draw(Shader sprite, float time);
     void collectLights(std::vector<DynamicLight> &out) const;
     float shakeAmount() const
     {
@@ -161,5 +165,10 @@ class Effects
     Random random{77};
     float shake = 0;
     void emit(const Particle &p);
+    struct Studio;
+    std::unique_ptr<Studio> studio;
+    void write(Studio &room, const Camera3D &camera, std::span<const Pad> pads, const MapData &map, float time, int quality,
+               const Ferry &ferry, const CoreGlow &core, std::span<const Beacon> beacons, std::span<const Aura> auras,
+               Texture screen, const PhysicsWorld *physics) const;
 };
 } // namespace lb::gfx

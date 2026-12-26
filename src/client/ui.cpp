@@ -99,9 +99,13 @@ struct Canvas
     ~Canvas()
     {
         EndMode2D();
-        if (!IsCursorHidden())
+        // Only when it changes: each time asks the system what lies under it,
+        // that may take long to answer, and leaves one more cursor made.
+        static int shown = MOUSE_CURSOR_DEFAULT;
+        const int now = hand ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_DEFAULT;
+        if (!IsCursorHidden() && now != shown)
         {
-            SetMouseCursor(hand ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_DEFAULT);
+            SetMouseCursor(shown = now);
         }
     }
     Vector2 project(Vector2 screen) const

@@ -96,7 +96,7 @@ float sunlight(vec3 at, vec3 g) {
     vec2 e = abs(p.xy - .5);
     float inner = 1. - smoothstep(.44, .49, max(e.x, e.y));
     float near = 1., far = 1.;
-    if (inner > 0. && p.z < 1.) near = penumbra(nearShadow, p, shadowTexels.x, .0003, leaning(nearVP, g));
+    if (inner > 0. && p.z < 1.) near = penumbra(nearShadow, p, shadowTexels.x, .00025, leaning(nearVP, g));
     if (inner < 1.) {
         size = 2. * shadowTexels.y / length(vec3(farVP[0][0], farVP[1][0], farVP[2][0]));
         l = farVP * vec4(at + g * size * slope, 1.);

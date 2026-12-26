@@ -16,6 +16,7 @@ HostSession::HostSession(std::shared_ptr<const MapData> map, const GameSettings 
       bots(*map, settings.difficulty)
 {
     world.putOff(true);
+    world.part();
     prepared = false;
     if (!localName.empty())
     {
@@ -103,6 +104,7 @@ void HostSession::tick(const Command &localCommand)
     pump();
     prepare(true);
     prepared = false;
+    world.trade(aside != nullptr);
     if (auto *building = world.physics().structure())
     {
         building->present();
@@ -144,6 +146,10 @@ void HostSession::tick(const Command &localCommand)
                                      std::to_string(players()) + "/" + std::to_string(capacity(m.mode, world.map().arena)));
     }
     pending.insert(pending.end(), events.begin(), events.end());
+    // Floors on their way down carry the pilots: not while the picture is drawn.
+    while (aside && world.settleSome())
+    {
+    }
 }
 
 // What comes between one step of the world and the next, all of it or only

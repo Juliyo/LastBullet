@@ -67,11 +67,37 @@ struct PenetrationCallback : btCollisionWorld::ContactResultCallback
 };
 } // namespace
 
+// The bots look around while the picture is drawn, which asks as well. Bullet's
+// searches only share the memory in which they keep what is left to visit:
+// here each thread has its own. Nothing may move meanwhile, nor contactTest be used.
+struct Lookout : btDbvtBroadphase
+{
+    void rayTest(const btVector3 &from, const btVector3 &to, btBroadphaseRayCallback &ray, const btVector3 &low, const btVector3 &high) override
+    {
+        struct Visit : btDbvt::ICollide
+        {
+            btBroadphaseRayCallback &ray;
+            explicit Visit(btBroadphaseRayCallback &r) : ray(r)
+            {
+            }
+            void Process(const btDbvtNode *leaf) override
+            {
+                ray.process(static_cast<btDbvtProxy *>(leaf->data));
+            }
+        } visit(ray);
+        thread_local btAlignedObjectArray<const btDbvtNode *> left;
+        for (const btDbvt &set : m_sets)
+        {
+            set.rayTestInternal(set.m_root, from, to, ray.m_rayDirectionInverse, ray.m_signs, ray.m_lambda_max, low, high, left, visit);
+        }
+    }
+};
+
 struct PhysicsWorld::Impl
 {
     btDefaultCollisionConfiguration config;
     btCollisionDispatcher dispatcher{&config};
-    btDbvtBroadphase broadphase;
+    Lookout broadphase;
     btSequentialImpulseConstraintSolver solver;
     std::unique_ptr<btCollisionWorld> owned;
     btCollisionWorld &world;
