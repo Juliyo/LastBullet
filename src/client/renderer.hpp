@@ -247,6 +247,7 @@ class Renderer
     // The arms and what they hold, with a lens and a shadow map of their own.
     void drawOwn(const Frame &f, const ViewPose &pose, const StaticModel *gun, const std::function<void()> &more);
     void drawWeapon(const Frame &f, const WeaponPose &weapon);
+    void warmHands(); // everything a hand can hold, read before the match
     // Telekinesis: `off` from its place, `rise` from 0 to 1.
     void drawFist(const Frame &f, Vec3 off, float rise, float roll);
     // A model of art/fp: rigid pieces that move as the pose says, or on bones.

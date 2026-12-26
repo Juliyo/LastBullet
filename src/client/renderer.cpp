@@ -233,6 +233,7 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     furnishing->maps = [this](const std::string &name, bool scan) { return haneul ? haneul->own(name, scan) : Vector4{0, 0, 0, -1}; };
     // Warm up the embedded maps before the first shot or respawn. LoadModel
     // decodes the PNGs synchronously and would stall a frame on first use.
+    warmHands();
     for (const auto &gun : guns)
     {
         if (!models->get(gun.path))
