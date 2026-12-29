@@ -297,6 +297,10 @@ Con `--stage` lo hace en un plató vacío, con zona al sol, techo para la sombra
 con `--character-shots CARPETA` guarda hojas de contacto de cada acción y termina.
 Decisiones, licencias y estado de cada elemento, en `docs/personajes/`.
 
+**F10** muestra los FPS, el 1 % low (la media del 1 % de fotogramas más lentos de los
+últimos 1000) y una gráfica con los milisegundos de cada fotograma; los tirones, que
+tardan más del doble de lo habitual, salen en rojo. `LASTBULLET_FPS=1` lo activa al arrancar.
+
 **F3** muestra datos de depuración y **F12** guarda la vista y su cámara en
 `screenshots.txt`. Puedes reproducir cámaras con `LASTBULLET_CAM` y
 `--shots`. Para grabar las demos en MP4 a 60 fps necesitas Python 3 y FFmpeg
