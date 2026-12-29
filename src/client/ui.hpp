@@ -1,6 +1,7 @@
 #pragma once
 // Menus and the in-game HUD, drawn on a virtual 1280x720 canvas with the 2017
 // fonts and HUD sprite sheet.
+#include "client/frame_meter.hpp"
 #include "client/settings.hpp"
 #include "net/transport.hpp"
 #include <cstdlib>
@@ -121,6 +122,8 @@ class Interface
     void demoCard(bool credits, bool hint, Arena arena);
     Texture billboard(const HudInfo *hud, float time);
     Texture deviceScreen(const HudInfo &hud);
+    // F10: FPS, 1% low and how long each of the last frames took.
+    void performance(const FrameMeter &meter);
     // A block of lines on a dark panel at (x, y); the first one is its title.
     void notes(const std::vector<std::string> &lines, float x, float y);
 

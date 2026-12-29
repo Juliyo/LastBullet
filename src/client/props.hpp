@@ -32,7 +32,11 @@ class Props
     // Reads the props of this map the first time, and follows what holds them.
     void follow(const MapData &map, const Structure *structure, Effects *effects, float alpha);
     // The nearest `reach` for each pass: 0 leaves none out for its distance.
-    void draw(Shader shader, int surfaceLoc, int instancedLoc, const std::array<Vector4, 6> &frustum, Vec3 eye, bool shadows, bool still, bool moving);
+    void draw(Shader shader, int surfaceLoc, int instancedLoc, const std::array<Vector4, 6> &frustum, Vec3 eye, bool shadows, unsigned still = 0, bool moving = false);
+    // As Ruins::bake: what stands still from now on in a map of shadows.
+    void bake(int map);
+    // How far the eye goes before the still shadows around it are drawn again.
+    static constexpr float kSlack = 18;
     // Alone on a grey floor, for the pictures by which it is judged. Returns
     // its corners, and leaves the map without the rest until it is read again.
     BoundingBox stage(const std::string &name, Vec3 at, float yaw);
@@ -68,6 +72,7 @@ class Props
         Vec3 middle;
         float radius = 0;
         bool gone = false, moving = false;
+        unsigned baked = 0; // the maps of still shadows that have it
     };
     ModelLibrary &models;
     std::vector<Model> kinds;

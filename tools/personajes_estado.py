@@ -14,6 +14,7 @@ MARKS = ('malla', 'texturas', 'materiales', 'deformacion', 'animaciones', 'trans
 
 
 def main():
+    sys.stdout.reconfigure(encoding='utf-8')
     data = json.loads(FILE.read_text(encoding='utf-8'))
     if len(sys.argv) > 2:
         for pair in sys.argv[2:]:

@@ -117,6 +117,10 @@ int main(int argc, char **argv)
         {
             options.viewer = true;
         }
+        else if (!std::strcmp(argv[i], "--stage"))
+        {
+            options.viewer = options.stage = true;
+        }
         else if (!std::strcmp(argv[i], "--character-shots") && i + 1 < argc)
         {
             // Developer check: a contact sheet of every action, then exit.
@@ -140,7 +144,7 @@ int main(int argc, char **argv)
         {
             std::fprintf(stderr, "LastBullet [--name NAME] [--connect HOST[:PORT]] [--mute] [--size WxH]\n"
                                  "           [--map landing|vertice|distrito|haneul] [--demo] [--smoke]\n"
-                                 "           [--shots DIR [--quick-shots]] [--range] [--demolition] [--viewer]\n");
+                                 "           [--shots DIR [--quick-shots]] [--range] [--demolition] [--viewer [--stage]]\n");
             return !std::strcmp(argv[i], "--help") ? 0 : 2;
         }
     }

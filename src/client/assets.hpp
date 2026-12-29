@@ -1,6 +1,7 @@
 #pragma once
 // GPU resources: textures, static OBJ models with their material catalog
 // (assets/models.json) and the soldier's baked vertex animation.
+#include <array>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -76,9 +77,20 @@ struct StaticModel
         Outfit,
         Alameda,
         Building,
-        Fitted // made for the shader of Haneul
+        Fitted, // made for the shader of Haneul
+        Hero,   // the pilots' own: occlusion, roughness, metal and what each part is
+        HeroSkin // the same, on bones
     };
     Surface surface = Surface::Actor;
+    // The pilots' clothes (tools/personajes/trajes.py): what each mesh is made
+    // of and, for further away, the same vertices with fewer triangles.
+    struct Cloth
+    {
+        int weave = 0;
+        float tiles = 1, fibre = 0, relief = 0;
+        std::array<Mesh, 2> far{};
+    };
+    std::vector<Cloth> cloth;
 };
 
 class ModelLibrary
