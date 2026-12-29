@@ -25,7 +25,7 @@
 | 21 | Los bots saltan hasta 2,35 unidades y cruzan grietas de una zancada al buscar camino | Es menos de lo que alcanza un salto (2,64); antes daban por cortadas cubiertas a las que sí se llega |
 | 22 | El juego comprueba la malla de los bots al exportar y quita los enlaces que su física no permite | Los calculaba un programa aparte, que no ve todos los choques |
 | 23 | Un bot que vigila un objetivo en una planta sin acceso lo cubre desde la suya | Se quedaba quieto al pie de la escalera caída |
-| 24 | 160 grietas nuevas como mucho por edificio y análisis | Un tirón de 60 ms al caer la nave; además caen piezas mayores |
+| 24 | *Retirada, ver la 61.* 160 grietas nuevas como mucho por edificio y análisis | Un tirón de 60 ms al caer la nave; además caen piezas mayores |
 | 25 | Dos escalones fijos junto a las plataformas del noreste | Se bajaba de su cubierta, pero no se volvía a subir |
 | 26 | La luz indirecta se aclara en las sombras profundas | No es física, pero en un juego no puede haber salas donde no se vea a nadie |
 | 27 | Los puntos de paso de las escaleras suben 2,4 como mucho | Los bots descartan lo que esté a más de 3,55 por encima: se quedaban al pie de las 40 escaleras. Hay una prueba que lo vigila |
@@ -62,3 +62,9 @@
 | 58 | Las cuatro piezas salen de un solo programa (`heist.py`) para Haneul y Distrito | Distrito usa el mismo modelo sin mapas propios, porque su shader no los lee |
 | 59 | Los niveles de detalle se llaman `rack_1`, `rack_2`; `rack2` es solo la variante | Diez ficheros servían para las dos cosas y uno pisaba al otro: esas variantes salían simplificadas de cerca |
 | 60 | La exportación pregunta los nombres al catálogo y compone los mapas al final, una sola vez | Se saltaba 43 modelos, y siete copias a la vez agotaban la memoria |
+| 61 | Se quita el tope de 160 grietas (24): los edificios vuelven a romperse como en la maqueta aprobada | Con el tope caía bastante menos: la clínica, 1.120 piezas en vez de 1.499; la nave, 578 en vez de 1.030 |
+| 62 | La simulación de los edificios va en su propio hilo y la partida ve una copia, uno o dos pasos más tarde | Es lo que quita los tirones sin recortar la destrucción |
+| 63 | El acero aguanta las explosiones un 55 % más que el hormigón, en vez de un 70 % | Al quitar el tope, el puente cubierto dejaba de caer en dos de los cuatro cortes de la prueba. Ahora cae en los 21 puntos probados, y por las ruinas se sigue pudiendo trepar |
+| 64 | El objetivo pasa de 90 a 200 fps en una RTX 5080, a 1440p y calidad alta | Pedido por el usuario |
+| 65 | Sincronización vertical normal, y un solo fotograma en cola | La adaptativa daba un tirón de 45 ms cada 6 s, y con varios en cola el movimiento temblaba. Se probaron también suavizar el reloj y un ritmo propio sin sincronizar: los dos medían peor |
+| 66 | Los tirones se miden a pantalla completa, en primer plano y sincronizado | Con la ventana oculta no se veían |

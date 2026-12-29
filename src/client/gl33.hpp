@@ -59,7 +59,11 @@ enum : unsigned
     ColorBit = 0x4000,
     DepthBit = 0x100,
     Multisample = 0x809D,
-    SeamlessCube = 0x884F
+    SeamlessCube = 0x884F,
+    ArrayBuffer = 0x8892,
+    StreamDraw = 0x88E0,
+    Triangles = 0x0004,
+    UnsignedInt = 0x1405
 };
 
 struct Functions
@@ -90,6 +94,8 @@ struct Functions
     unsigned(LB_GL *getError)();
     unsigned(LB_GL *checkFramebufferStatus)(unsigned);
     void(LB_GL *colorMask)(unsigned char, unsigned char, unsigned char, unsigned char);
+    void(LB_GL *bufferData)(unsigned, std::ptrdiff_t, const void *, unsigned);
+    void(LB_GL *drawElements)(unsigned, int, unsigned, const void *);
 };
 
 // Null where the driver lacks any of them.
@@ -131,6 +137,8 @@ inline const Functions *functions()
             take(f.getError, "glGetError");
             take(f.checkFramebufferStatus, "glCheckFramebufferStatus");
             take(f.colorMask, "glColorMask");
+            take(f.bufferData, "glBufferData");
+            take(f.drawElements, "glDrawElements");
         }
     } loaded;
     return loaded.ok ? &loaded.f : nullptr;

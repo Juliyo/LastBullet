@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <limits>
 #include <stdexcept>
+#include <vector>
 
 using namespace lb::presentation;
 
@@ -190,6 +191,101 @@ void coinBatchTransform()
     world.buildCoinBatch({.99f, 0, 0}, "art/distrito/", batch);
     check(batch.instances.empty(), "Coin beyond the 60-unit cutoff was submitted");
 }
+
+void casingFlight()
+{
+    World world;
+    std::array<lb::gfx::ModelBatch, 2> batches;
+    world.spawnCasing({1, 2, 3}, {.velocity = {2, 1, 0}, .spin = {0, 0, 1},
+                                .basis = lb::Mat3::rotationY(lb::kPi / 2), .size = .3f, .gravity = 2, .turn = 9, .batch = 1});
+    world.prepareCasings(.1f, {10, 0, 0}, batches);
+    check(batches[0].instances.empty() && batches[1].instances.size() == 1 && world.casings() == 1,
+          "Expected one cartridge of its own model on the launch frame");
+    const auto &shell = batches[1].instances.front();
+    check(near(lb::distance(shell.position, {11.2f, 2.08f, 3}), 0), "Shell must move after gravity using the full delta, from the eye");
+    check(near(lb::distance(shell.basis.column(2), {std::cos(.9f), std::sin(.9f), 0}), 0),
+          "Tumble must rotate the initial weapon basis");
+    check(shell.scale == lb::Vec3{.3f, .3f, .3f}, "Wrong shell scale");
+    world.prepareCasings(0, {20, 0, 0}, batches);
+    check(near(batches[1].instances.front().position.x, 21.2f), "A shell in flight must follow the eye");
+}
+
+void casingClock()
+{
+    World world;
+    std::array<lb::gfx::ModelBatch, 1> batches;
+    auto &batch = batches.front();
+    world.spawnCasing({}, {.velocity = {1, 0, 0}, .spin = {0, 1, 0}, .duration = .9f});
+    for (int i = 0; i < 30; ++i)
+    {
+        world.update(.05f);
+    }
+    const auto timer = world.entities.create();
+    world.entities.add<Lifetime>(timer, {.duration = .01f});
+    world.prepareCasings(.9f, {}, batches);
+    check(batch.instances.size() == 1 && near(batch.instances.front().position.x, .9f),
+          "World updates advanced a hidden casing");
+    world.prepareCasings(.01f, {}, batches);
+    check(batch.instances.size() == 1 && near(batch.instances.front().position.x, .91f),
+          "Missing last frame on crossing the casing lifetime");
+    world.prepareCasings(.01f, {}, batches);
+    check(batch.instances.empty() && world.casings() == 0, "Expired casing remained in the reused batch");
+    check(world.entities.alive(timer), "Weapon frames advanced a world lifetime");
+}
+
+lb::rig::Pose lying(float x)
+{
+    lb::rig::Pose pose{};
+    for (auto &bone : pose)
+    {
+        bone.centre = bone.pivot = {x, 1, 0};
+    }
+    return pose;
+}
+
+void bodySinks()
+{
+    World world;
+    std::vector<lb::gfx::BodyInstance> bodies;
+    world.leaveBody(lying(3), 5);
+    const auto age = [&](int frames) {
+        for (int i = 0; i < frames; ++i)
+        {
+            world.update(.05f);
+        }
+        world.buildBodies(bodies);
+    };
+    age(0);
+    check(bodies.size() == 1 && bodies[0].skin == 5 && bodies[0].pose[lb::rig::Head].centre == lb::Vec3{3, 1, 0},
+          "A body must lie as its pilot fell");
+    age(198); // 9.9 s
+    check(bodies.size() == 1 && near(bodies[0].pose[lb::rig::Hips].centre.y, 1), "A body moved before its last seconds");
+    age(22); // 11 s
+    check(bodies.size() == 1 && std::abs(bodies[0].pose[lb::rig::Hips].centre.y - .7f) < .01f &&
+              bodies[0].pose[lb::rig::Hips].pivot.y == bodies[0].pose[lb::rig::Hips].centre.y,
+          "A body must sink whole at the end");
+    world.buildBodies(bodies);
+    check(bodies.size() == 1, "Submitting twice added a body");
+    age(25);
+    check(bodies.empty(), "An expired body is still submitted");
+}
+
+void bodyLimit()
+{
+    World world;
+    std::vector<lb::gfx::BodyInstance> bodies;
+    for (int i = 0; i < 14; ++i)
+    {
+        world.leaveBody(lying(float(i)), i);
+        world.update(.01f);
+    }
+    world.buildBodies(bodies);
+    check(bodies.size() == 12, "Wrong number of bodies at the limit");
+    for (const auto &body : bodies)
+    {
+        check(body.skin >= 2, "The oldest bodies must go first");
+    }
+}
 } // namespace
 
 int main()
@@ -204,6 +300,10 @@ int main()
         expiredCoinHandles();
         coinBatchVisibility();
         coinBatchTransform();
+        casingFlight();
+        casingClock();
+        bodySinks();
+        bodyLimit();
         std::puts("Presentation tests passed");
         return 0;
     }

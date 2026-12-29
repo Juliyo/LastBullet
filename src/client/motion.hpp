@@ -30,6 +30,11 @@ class PilotMotion
                   const PhysicsWorld *physics, float time, float dt, int slot, rig::Pose &out);
     // What the clothes' skeleton plays: the same smoothed state.
     Gait gait(bool armed) const;
+    // Hurt: pushed this way (right, up, back of where it faces).
+    void struck(Vec3 push)
+    {
+        blow += push;
+    }
 
   private:
     bool started = false, grounded = false, usedJump = false, portal = false;
@@ -41,6 +46,10 @@ class PilotMotion
     // carried over the head, the swing of a throw, a dash and a gadget.
     float sprint = 0, work = 0, haul = 0, throwAge = 1, rush = 0, gear = 0, speed = 0;
     float lowered = 0; // the weapon carried low on the move, between shots
+    float kickback = 0, landing = 0, nextShot = 0;
+    Vec3 drift, blow;
+    bool kneel = false, dry = false;
+    float loading = -1, draw = 0;
     bool wasHauling = false;
 };
 } // namespace lb::gfx

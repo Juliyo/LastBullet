@@ -1,4 +1,5 @@
 #include "ai/bot.hpp"
+#include <utility>
 
 namespace lb::ai
 {

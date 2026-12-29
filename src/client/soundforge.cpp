@@ -1,4 +1,5 @@
 #include "client/soundforge.hpp"
+#include "client/viewmodel.hpp"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -440,6 +441,62 @@ Buf reload(Weapon w, uint32_t seed)
         break;
     }
     return finish(reverb(b, .6f, .5f, .08f, .3f), .8f);
+}
+
+// One piece of the weapon in hand, on its own: the reload the pilot sees is
+// put together from these as the hands get to each one.
+Buf foley(Foley what, uint32_t seed)
+{
+    Random random(seed);
+    Buf b = blank(.5f);
+    const float own = random.range(.95f, 1.05f);
+    switch (what)
+    {
+    case Foley::Out: // it lets go and slides down its well
+        clack(b, 0, 1.05f * own, .55f, random);
+        hiss(b, .012f, .13f, 1500, 2300, 1.6f, .34f, random);
+        break;
+    case Foley::In: // the catch bites, with the slap of the palm under it
+        hiss(b, 0, .02f, 2300, 1500, 1.6f, .2f, random);
+        clack(b, .004f, .92f * own, 1.f, random);
+        clack(b, .022f, 1.35f * own, .5f, random, 1.2f);
+        break;
+    case Foley::Click:
+        clack(b, 0, 1.7f * own, .5f, random, 1.3f);
+        break;
+    case Foley::Back:
+        hiss(b, 0, .085f, 1700, 2900, 2.f, .4f, random);
+        clack(b, .078f, 1.08f * own, .8f, random, 1.2f);
+        break;
+    case Foley::Home:
+        clack(b, 0, .82f * own, 1.1f, random, 1.2f);
+        clack(b, .016f, 1.25f * own, .45f, random, 1.3f);
+        break;
+    case Foley::Shell:
+        hiss(b, 0, .03f, 1500, 2100, 1.8f, .25f, random);
+        clack(b, .01f, 1.18f * own, .8f, random);
+        clack(b, .055f, 1.5f * own, .35f, random);
+        break;
+    case Foley::Cover: // sheet steel
+        clack(b, 0, .72f * own, 1.f, random);
+        ring(b, .003f, {{640, 24, .16f}, {1480, 32, .10f}}, .7f, own, random);
+        break;
+    case Foley::Belt:
+        for (int k = 0; k < 6; k++)
+        {
+            clack(b, .024f * float(k) + random.range(0, .010f), random.range(1.5f, 1.9f), .32f, random, 1.4f);
+        }
+        break;
+    case Foley::Spin: // a ratchet that runs down
+        for (float at = 0, step = .018f; at < .38f; at += step, step *= 1.10f)
+        {
+            clack(b, at, 1.55f * own, .42f * (1 - at), random, 1.3f);
+        }
+        break;
+    case Foley::Count:
+        break;
+    }
+    return finish(reverb(b, .5f, .6f, .06f, .15f), .8f);
 }
 
 // ------------------------------------------------------------------ body --
@@ -1192,6 +1249,13 @@ void forgeSounds(const std::function<void(Forged &&)> &sink)
             put(shots[w], shot(Weapon(w), 100 * uint32_t(w) + 50 + v, true), 4, true);
         }
         put(reloads[w], reload(Weapon(w), 900 + uint32_t(w)), 3);
+    }
+    for (uint32_t k = 0; k < uint32_t(Foley::Count); k++)
+    {
+        for (uint32_t v = 0; v < 3; v++)
+        {
+            put(Cue(uint32_t(Cue::FoleyOut) + k), foley(Foley(k), 950 + 10 * k + v), 2);
+        }
     }
     for (uint32_t v = 0; v < 8; v++)
     {
