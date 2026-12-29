@@ -1,6 +1,7 @@
 // The demolition test: the proving ground with nobody else in it, every
 // weapon, charges to plant, and a few keys to look at the simulation.
 #include "client/app.hpp"
+#include "client/pointer.hpp"
 #include "sim/scout.hpp"
 #include <fstream>
 #include <cmath>
@@ -318,7 +319,7 @@ void Application::startProving()
     ui->show(Screen::Match);
     if (options.provingShots.empty())
     {
-        DisableCursor();
+        pointer::capture();
     }
     audio->setMusic(false);
 }

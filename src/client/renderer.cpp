@@ -1,4 +1,5 @@
 #include "core/profile.hpp"
+#include "client/uniforms.hpp"
 #include "client/renderer.hpp"
 #include "client/pilot.hpp"
 #include "client/gl33.hpp"
@@ -12,24 +13,13 @@
 #include <rlgl.h>
 #include <stdexcept>
 #include <tuple>
+#include <utility>
 
 namespace lb::gfx
 {
 namespace
 {
 constexpr float kSoldierScale = rig::scale;
-// Preserve the original view-model framing while increasing depth precision
-// at the opposite end of the courtyard (notably the LCDs and decals).
-// The weapons in first person, a size up so they fill the gloves' grip.
-// Third person keeps the fit table's scale.
-constexpr float kViewGun = 1.3f;
-// At the hip the weapon sits close under the right eye (WeaponFit::hip)
-// and turns out to the right (WeaponFit::toe), so it is seen from behind:
-// the back of the sight about two thirds across and 60 percent down, the
-// receiver running straight down out of the screen below it.
-// Its own lens, narrower than the camera's: large and with little
-// distortion, the same on every field of view and through the aim zoom.
-constexpr float kViewLens = 50.f;
 constexpr float kNear = .1f, kFar = 1300;
 // Depth offset, in normalized device units, between stacked coplanar props.
 // About 1 cm at 20 m with the near plane above; far below a wall's thickness.
@@ -70,9 +60,6 @@ std::string statueOf(const Fighter &p)
     static constexpr const char *builds[kBuildCount] = {"light", "medium", "heavy"};
     return std::string("statue_") + builds[size_t(p.build)] + "_" + "abcd"[p.squad % 4];
 }
-// Bodies left on the floor: how many, how long they lie, and the final sink.
-constexpr size_t kMaxCorpses = 12;
-constexpr float kCorpseLife = 12.f, kCorpseSink = 2.f;
 // Original blue, then orange, yellow and green teams, then extra colours.
 
 // Fully saturated colour of a hue in 0..1.
@@ -210,26 +197,26 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
             throw std::runtime_error("No se pudieron compilar los shaders (se necesita OpenGL 3.3)");
         }
     }
-    lit.locs[SHADER_LOC_MAP_EMISSION] = GetShaderLocation(lit, "emissionMap");
-    lit.locs[SHADER_LOC_MAP_OCCLUSION] = GetShaderLocation(lit, "detailMap");
-    depthSurface = GetShaderLocation(depth, "surface");
-    lit.locs[SHADER_LOC_MAP_HEIGHT] = GetShaderLocation(lit, "chunkMap");
-    depth.locs[SHADER_LOC_MAP_HEIGHT] = GetShaderLocation(depth, "chunkMap");
-    day.locs[SHADER_LOC_MAP_HEIGHT] = GetShaderLocation(day, "chunkMap");
-    daySurface = GetShaderLocation(day, "surface");
-    dayInstanced = GetShaderLocation(day, "instanced");
-    dayOwn = GetShaderLocation(day, "ownAt");
-    dayScan = GetShaderLocation(day, "scanAt");
+    lit.locs[SHADER_LOC_MAP_EMISSION] = uniformAt(lit, "emissionMap");
+    lit.locs[SHADER_LOC_MAP_OCCLUSION] = uniformAt(lit, "detailMap");
+    depthSurface = uniformAt(depth, "surface");
+    lit.locs[SHADER_LOC_MAP_HEIGHT] = uniformAt(lit, "chunkMap");
+    depth.locs[SHADER_LOC_MAP_HEIGHT] = uniformAt(depth, "chunkMap");
+    day.locs[SHADER_LOC_MAP_HEIGHT] = uniformAt(day, "chunkMap");
+    daySurface = uniformAt(day, "surface");
+    dayInstanced = uniformAt(day, "instanced");
+    dayOwn = uniformAt(day, "ownAt");
+    dayScan = uniformAt(day, "scanAt");
     haneul = std::make_unique<DayScene>(root.parent_path() / "art");
     // Samplers of different kinds may not share a unit, used or not.
     for (Shader s : {lit, day, daySky, composite, depth})
     {
         haneul->describe(s);
     }
-    depthInstanced = GetShaderLocation(depth, "instanced");
-    litInstanced = GetShaderLocation(lit, "instanced");
-    lit.locs[SHADER_LOC_MAP_BRDF] = GetShaderLocation(lit, "shadowMap");
-    auto L = [&](const char *n) { return GetShaderLocation(lit, n); };
+    depthInstanced = uniformAt(depth, "instanced");
+    litInstanced = uniformAt(lit, "instanced");
+    lit.locs[SHADER_LOC_MAP_BRDF] = uniformAt(lit, "shadowMap");
+    auto L = [&](const char *n) { return uniformAt(lit, n); };
     loc = {L("viewPos"),    L("sunDir"),       L("sunColor"),    L("skyAmbient"), L("groundAmbient"), L("fogColor"),
            L("fogDensity"), L("cloudTop"), L("emissiveGain"), L("shadowTexel"), L("lightGrid"), L("gridFrom"), L("gridScale"), L("lightPos"),      L("lightColor"),
            L("lightDir"),   L("tint"),         L("lightVP"),     L("teamHue"),    L("rim"),           L("surface"),
@@ -247,6 +234,7 @@ Renderer::Renderer(const std::filesystem::path &assets) : root(assets)
     furnishing->maps = [this](const std::string &name, bool scan) { return haneul ? haneul->own(name, scan) : Vector4{0, 0, 0, -1}; };
     // Warm up the embedded maps before the first shot or respawn. LoadModel
     // decodes the PNGs synchronously and would stall a frame on first use.
+    warmHands();
     for (const auto &gun : guns)
     {
         if (!models->get(gun.path))
@@ -316,14 +304,14 @@ Renderer::~Renderer()
             p.reset();
         }
     }
-    for (unsigned fbo : {shadowFbo, staticShadowFbo, nearShadowFbo, ownShadowFbo})
+    for (unsigned fbo : {shadowFbo, staticShadowFbo, nearShadowFbo, nearStillFbo[0], nearStillFbo[1], ownShadowFbo})
     {
         if (fbo)
         {
             rlUnloadFramebuffer(fbo); // also releases the attached depth texture
         }
     }
-    for (Texture t : {shadowColor, staticShadowColor, nearShadowColor, ownShadowColor})
+    for (Texture t : {shadowColor, staticShadowColor, nearShadowColor, nearStillColor[0], nearStillColor[1], ownShadowColor})
     {
         if (t.id)
         {
@@ -350,6 +338,7 @@ Renderer::~Renderer()
     {
         UnloadShader(s);
     }
+    uniforms::forget();
 }
 
 void Renderer::setQuality(int q)
@@ -360,14 +349,14 @@ void Renderer::setQuality(int q)
     {
         return;
     }
-    for (unsigned fbo : {shadowFbo, staticShadowFbo, nearShadowFbo, ownShadowFbo})
+    for (unsigned fbo : {shadowFbo, staticShadowFbo, nearShadowFbo, nearStillFbo[0], nearStillFbo[1], ownShadowFbo})
     {
         if (fbo)
         {
             rlUnloadFramebuffer(fbo); // also releases the attached depth texture
         }
     }
-    for (Texture t : {shadowColor, staticShadowColor, nearShadowColor, ownShadowColor})
+    for (Texture t : {shadowColor, staticShadowColor, nearShadowColor, nearStillColor[0], nearStillColor[1], ownShadowColor})
     {
         if (t.id)
         {
@@ -395,13 +384,19 @@ void Renderer::setQuality(int q)
     if (quality >= 1)
     {
         target(nearShadowFbo, nearShadowColor, nearShadowDepth, size);
+        for (size_t i = 0; i < 2; i++)
+        {
+            target(nearStillFbo[i], nearStillColor[i], nearStillDepth[i], size);
+        }
     }
     else
     {
         nearShadowFbo = 0;
         nearShadowColor = nearShadowDepth = {};
+        nearStillFbo = {};
+        nearStillColor = nearStillDepth = {};
     }
-    staticShadowMap = nullptr;
+    staticShadowMap = nearShadowMap = nullptr;
     float texel = 1.f / float(size);
     SetShaderValue(lit, loc.shadowTexel, &texel, SHADER_UNIFORM_FLOAT);
 }
@@ -501,63 +496,6 @@ void Renderer::resize()
 }
 
 // Local transforms for the parts of a weapon that are free to move.
-// Bone coordinates are in the same space as the imported meshes.
-static Matrix jointTransform(Hardware part, const Mechanism &action)
-{
-    Mat3 turn;
-    Vec3 pivot, travel;
-    switch (part)
-    {
-    case Hardware::Magazine:
-        travel = action.magazine;
-        break;
-    case Hardware::Handle:
-        if (action.weapon == Weapon::Sniper)
-        {
-            pivot = {0, .0468f, .072f};
-            turn = Mat3::rotationZ(-.98f * action.rack);
-        }
-        else
-        {
-            travel.z = -.062f * action.rack;
-            break;
-        }
-        [[fallthrough]];
-    case Hardware::Bolt:
-        travel.z = -action.cycle * (action.weapon == Weapon::Sniper ? .08f : .042f);
-        break;
-    case Hardware::Slide:
-        travel.z = -.035f * action.cycle;
-        break;
-    case Hardware::Lever:
-        turn = Mat3::rotationX(-1.06f * action.cycle);
-        break;
-    case Hardware::Hammer:
-        turn = Mat3::rotationX(-.51f * action.cycle);
-        break;
-    case Hardware::Rocket:
-        travel.z = .66f * action.reload;
-        travel.x = .33f * action.reload;
-        break;
-    case Hardware::Shell:
-        if (action.spent || (action.closed && action.cycle < .02f))
-        {
-            // Thrown out of the port; the next one is still on its way up.
-            // With the action closed the chamber hides it.
-            return compose({0, .066f, -.011f}, Mat3{}, {1e-4f, 1e-4f, 1e-4f});
-        }
-        travel.y = .029f * action.cycle;
-        break;
-    case Hardware::Vent:
-        pivot = {-.004f, .03f, 0};
-        turn = Mat3::rotationZ(action.vent);
-        break;
-    default:
-        return MatrixIdentity();
-    }
-    return compose(pivot - turn * pivot + travel, turn, {1, 1, 1});
-}
-
 // Gribb-Hartmann planes of the current camera, pointing inwards and normalized.
 void Renderer::aimCulling()
 {
@@ -653,9 +591,9 @@ void Renderer::spreadLights(const std::vector<Vector4> &lamps)
     SetShaderValue(lit, loc.gridScale, &scale, SHADER_UNIFORM_VEC3);
     if (byDay)
     {
-        SetShaderValue(day, GetShaderLocation(day, "lightGrid"), &unit, SHADER_UNIFORM_INT);
-        SetShaderValue(day, GetShaderLocation(day, "gridFrom"), &low, SHADER_UNIFORM_VEC3);
-        SetShaderValue(day, GetShaderLocation(day, "gridScale"), &scale, SHADER_UNIFORM_VEC3);
+        SetShaderValue(day, uniformAt(day, "lightGrid"), &unit, SHADER_UNIFORM_INT);
+        SetShaderValue(day, uniformAt(day, "gridFrom"), &low, SHADER_UNIFORM_VEC3);
+        SetShaderValue(day, uniformAt(day, "gridScale"), &scale, SHADER_UNIFORM_VEC3);
     }
 }
 
@@ -682,8 +620,7 @@ const StaticModel *Renderer::heistModel(const Frame &f, const std::string &name,
     return m;
 }
 
-void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader shader, const Mechanism *action,
-                          int only, Texture screen)
+void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader shader, Texture screen)
 {
     if (!m)
     {
@@ -709,7 +646,7 @@ void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader 
     }
     else if (shader.id == xray.id)
     {
-        SetShaderValue(shader, GetShaderLocation(xray,"surface"), &surface, SHADER_UNIFORM_INT);
+        SetShaderValue(shader, uniformAt(xray,"surface"), &surface, SHADER_UNIFORM_INT);
     }
     const bool rigid = m->surface != StaticModel::Surface::Outfit;
     float stretch = 1;
@@ -722,10 +659,6 @@ void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader 
     }
     for (int i = 0; i < m->model.meshCount; i++)
     {
-        if (only >= 0 && i != only)
-        {
-            continue;
-        }
         if (culling && rigid && size_t(i) < m->spheres.size())
         {
             const Vector4 &s = m->spheres[size_t(i)];
@@ -760,11 +693,6 @@ void Renderer::drawStatic(const StaticModel *m, const Matrix &transform, Shader 
             albedo = screen;
             DrawMesh(mesh, mat, transform);
             albedo = previous;
-        }
-        else if (action && mesh.colors)
-        {
-            const auto part = Hardware(255 - mesh.colors[3]);
-            DrawMesh(mesh, mat, MatrixMultiply(jointTransform(part, *action), transform));
         }
         else
         {
@@ -823,7 +751,7 @@ bool Renderer::drawOutfit(const rig::Pose &pose, Build build, Shader shader, con
         transforms[i] = compose(bone.origin,bone.basis,{1,1,1});
     }
     rlEnableShader(shader.id);
-    rlSetUniformMatrices(GetShaderLocation(shader,"joints[0]"),transforms.data(),int(transforms.size()));
+    rlSetUniformMatrices(uniformAt(shader,"joints[0]"),transforms.data(),int(transforms.size()));
     // As many triangles as can be seen. Shadows do with fewer.
     const float seen = distance(pose[rig::Hips].centre, viewEye) / viewZoom;
     clothLevel = (seen > 62 ? 1 : seen > 17 ? 0 : -1) + (shader.id == depth.id && seen > 9 ? 1 : 0);
@@ -990,7 +918,10 @@ void Renderer::drawScene(const Frame &f, Shader shader, bool shadowPass, Layer l
     {
         if (f.state)
         {
-            drawActors(f, shader, shadowPass);
+            {
+                const profile::Scope watched(shadowPass ? profile::ShadowActors : profile::Parts);
+                drawActors(f, shader, shadowPass);
+            }
 
             for (const auto& batch : f.modelBatches)
             {
@@ -1027,18 +958,70 @@ void Renderer::drawRuins(Shader shader, bool shadowPass, Layer layer, bool glass
     if (shader.id != depth.id)
     {
         const float strain = buildings.strainView ? 1.f : 0.f;
-        SetShaderValue(shader, GetShaderLocation(shader, "strainView"), &strain, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(shader, uniformAt(shader, "strainView"), &strain, SHADER_UNIFORM_FLOAT);
     }
     if (shader.id == day.id)
     {
         const int panes = glass;
-        SetShaderValue(day, GetShaderLocation(day, "glass"), &panes, SHADER_UNIFORM_INT);
+        SetShaderValue(day, uniformAt(day, "glass"), &panes, SHADER_UNIFORM_INT);
     }
     Material mat = stock;
     MaterialMap maps[12];
     std::copy_n(stock.maps, 12, maps);
     mat.maps = maps;
     mat.shader = shader;
+    // The blocks are many and all alike: what they share is only said once.
+    auto begin = [&] {
+        rlDrawRenderBatchActive();
+        rlEnableShader(shader.id);
+        const Matrix one = MatrixIdentity();
+        const Matrix view = rlGetMatrixModelview(), projection = rlGetMatrixProjection();
+        const float white[4] = {1, 1, 1, 1};
+        auto put = [&](int slot, const Matrix &m) {
+            if (shader.locs[slot] >= 0)
+            {
+                rlSetUniformMatrix(shader.locs[slot], m);
+            }
+        };
+        put(SHADER_LOC_MATRIX_MODEL, one);
+        put(SHADER_LOC_MATRIX_NORMAL, one);
+        put(SHADER_LOC_MATRIX_VIEW, view);
+        put(SHADER_LOC_MATRIX_PROJECTION, projection);
+        put(SHADER_LOC_MATRIX_MVP, MatrixMultiply(view, projection));
+        if (shader.locs[SHADER_LOC_COLOR_DIFFUSE] >= 0)
+        {
+            rlSetUniform(shader.locs[SHADER_LOC_COLOR_DIFFUSE], white, SHADER_UNIFORM_VEC4, 1);
+        }
+        for (int i = 0; i < 12; i++)
+        {
+            if (maps[i].texture.id && shader.locs[SHADER_LOC_MAP_DIFFUSE + i] >= 0)
+            {
+                rlActiveTextureSlot(i);
+                rlEnableTexture(maps[i].texture.id);
+                rlSetUniform(shader.locs[SHADER_LOC_MAP_DIFFUSE + i], &i, SHADER_UNIFORM_INT, 1);
+            }
+        }
+    };
+    auto block = [](const Mesh &mesh) {
+        if (mesh.vertexCount)
+        {
+            rlEnableVertexArray(mesh.vaoId);
+            mesh.indices ? rlDrawVertexArrayElements(0, mesh.triangleCount * 3, nullptr) : rlDrawVertexArray(0, mesh.vertexCount);
+        }
+    };
+    auto end = [&] {
+        rlDisableVertexArray();
+        for (int i = 0; i < 12; i++)
+        {
+            if (maps[i].texture.id && shader.locs[SHADER_LOC_MAP_DIFFUSE + i] >= 0)
+            {
+                rlActiveTextureSlot(i);
+                rlDisableTexture();
+            }
+        }
+        rlActiveTextureSlot(0);
+        rlDisableShader();
+    };
     maps[MATERIAL_MAP_ALBEDO].texture = textures->white();
     maps[MATERIAL_MAP_METALNESS].texture = maps[MATERIAL_MAP_EMISSION].texture = textures->black();
     maps[MATERIAL_MAP_NORMAL].texture = textures->flatNormal();
@@ -1061,36 +1044,41 @@ void Renderer::drawRuins(Shader shader, bool shadowPass, Layer layer, bool glass
     order.clear();
     for (const auto &part : buildings.buildings())
     {
-        const float away = (part.middle - viewEye).length() - part.radius * .6f;
+        const bool baked = part.baked >> stillMap & 1;
+        const bool some = (glass ? part.panes : part.skin).vertexCount || part.broken;
+        if (!some || (layer == Layer::Static && !baked) || (layer == Layer::Dynamic && baked) || !seen(part.middle, part.radius))
+        {
+            continue;
+        }
+        const float away = shadowPass ? 0 : (part.middle - viewEye).length() - part.radius * .6f;
         order.push_back({glass ? -away : away, &part});
     }
-    std::sort(order.begin(), order.end());
+    if (!shadowPass)
+    {
+        std::sort(order.begin(), order.end());
+    }
     if (!shadowPass && !glass)
     {
         rlDrawRenderBatchActive();
         rlEnableBackfaceCulling(); // every chunk is closed
     }
+    begin();
     for (const auto &[away, which] : order)
     {
         const auto &part = *which;
-        // The parts of a broken one may lie some way off.
-        if ((layer == Layer::Static && !part.still()) || (layer == Layer::Dynamic && part.still()) ||
-            !seen(part.middle, part.radius + (part.broken ? 14.f : 0.f)))
-        {
-            continue;
-        }
-        draw(glass ? part.panes : part.skin);
+        block(glass ? part.panes : part.skin);
         if (part.broken)
         {
-            draw(glass ? part.shards : part.flesh);
+            block(glass ? part.shards : part.flesh);
         }
     }
+    end();
     if (glass)
     {
         if (shader.id == day.id)
         {
             const int solid = 0;
-            SetShaderValue(day, GetShaderLocation(day, "glass"), &solid, SHADER_UNIFORM_INT);
+            SetShaderValue(day, uniformAt(day, "glass"), &solid, SHADER_UNIFORM_INT);
         }
         return;
     }
@@ -1246,8 +1234,8 @@ void Renderer::drawCity(const Frame &f, Shader shader, bool shadowPass, Layer la
         const bool main = shader.id != depth.id;
         furnishing->wires = wires && main;
         furnishing->draw(main ? day : depth, main ? daySurface : depthSurface, main ? dayInstanced : depthInstanced,
-                         culling ? frustum : everything, culling ? viewEye : Vec3{0, 60, 0}, shadowPass, layer != Layer::Dynamic,
-                         layer != Layer::Static);
+                         culling ? frustum : everything, culling ? viewEye : Vec3{0, 60, 0}, shadowPass,
+                         layer == Layer::All ? 0 : 1u << stillMap, layer == Layer::Dynamic);
     }
     if (layer != Layer::Dynamic)
     {
@@ -1450,10 +1438,6 @@ void Renderer::drawGadgets(const Frame &f, Shader shader)
 void Renderer::placeAuras(const Frame &f)
 {
     auras.clear();
-    if (!heistArena(f.map->arena))
-    {
-        return;
-    }
     for (int i = 0; f.map->arena == Arena::Distrito && i < 6; i++)
     {
         float a = float(i) * kPi / 3, t = f.reducedMotion ? 0.f : f.time;
@@ -1485,6 +1469,10 @@ void Renderer::placeAuras(const Frame &f)
             const auto &o = f.state->fighters[size_t(p.beam)];
             Vec3 ahead = forwardFrom(p.yaw, p.pitch), side = rightFrom(p.yaw);
             Vec3 from = p.eye() + ahead * .9f + side * .3f - Vec3{0, i == f.local ? .28f : 1.f, 0};
+            if (i == f.local && f.viewModel && f.weaponPose)
+            {
+                from = f.weaponPose->eye + f.weaponPose->muzzle; // the tip of the tool in hand
+            }
             auras.push_back({Aura::Beam, from, o.chest(), .5f, 1, {110, 255, 170, 255}});
         }
     }
@@ -1780,9 +1768,8 @@ void Renderer::resetMatch()
         g.live = false;
     }
     dynamics.reset();
-    dynamicMap = staticShadowMap = layeredMap = nullptr;
+    dynamicMap = staticShadowMap = nearShadowMap = layeredMap = nullptr;
     city->clear();
-    corpses.clear();
     for (auto &a : actors)
     {
         a.wasAlive = a.fitted = false;
@@ -1790,16 +1777,6 @@ void Renderer::resetMatch()
         a.deathTime = -1;
         a.lastVelocity = {};
     }
-    lastForward = {};
-    lagPitch = lagYaw = lower = recoil = bob = sway = 0;
-    viewModel.reset();
-    inHands.reset();
-    putAway = 0;
-    ejected = 0;
-    casings.clear();
-    shellOut = false;
-    viewSprint = viewWork = viewGear = viewDash = 0;
-    shownGear = Gear::Weapon;
     holdIn = holdYaw = holdPitch = holdSwing = 0;
     holdForward = holdVelocity = {};
 }
@@ -1846,6 +1823,11 @@ Vec3 Renderer::followBody(int slot, Vec3 fallback) const
         return fallback;
     }
     return actors.at(slot).rig[rig::Chest].centre;
+}
+
+const rig::Pose *Renderer::fallenBody(int slot) const
+{
+    return dynamics && dynamics->active(slot) ? &actors.at(size_t(slot)).rig : nullptr;
 }
 
 VertexAnimation::Instance &Renderer::instance(Actor &actor, size_t clip)
@@ -1929,15 +1911,6 @@ void Renderer::poseActors(const Frame &f)
             clamped(n, (f.time - a.deathTime) / (float(n) * .025f), fa, fb, t);
             clips[Death]->pose(instance(a, Death), fa, fb, t);
             continue;
-        }
-        if (!a.wasAlive && dynamics->active(i) && distance(a.rig[rig::Chest].centre, fighter.chest()) > 5)
-        {
-            // Respawned: the body stays where it fell, detached from the pilot.
-            if (corpses.size() >= kMaxCorpses)
-            {
-                corpses.erase(corpses.begin());
-            }
-            corpses.push_back({a.rig, kTeamHues[fighter.skin % std::size(kTeamHues)], f.time});
         }
         dynamics->remove(i);
         if (!a.wasAlive)
@@ -2125,8 +2098,16 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
                 const bool armed = !busy && !parade && fighter.task == Task::None &&
                                    (fighter.gear == Gear::Weapon || healer);
                 const float reload = std::sin(kPi * std::clamp(fighter.arsenal.reloading / spec(w).reloadTime,0.f,1.f));
-                suit = dress(bodies, fighter.build, a.locals, a.body.feet(), gaitOf(f, i), fighter.motor.position,
-                             Mat3::rotationY(-fighter.yaw), a.rig, a.mount.rotation, armed ? &gun : nullptr, reload);
+                // The same in all the passes of a frame.
+                auto &worn = suits[size_t(i)];
+                if (worn.frame != frameCount)
+                {
+                    const profile::Scope watched(profile::Dress);
+                    worn.frame = frameCount;
+                    worn.pose = dress(bodies, fighter.build, a.locals, a.body.feet(), gaitOf(f, i), fighter.motor.position,
+                                      Mat3::rotationY(-fighter.yaw), a.rig, a.mount.rotation, armed ? &gun : nullptr, reload);
+                }
+                suit = worn.pose;
                 clothed = drawOutfit(a.rig, fighter.build, shader, suit);
             }
             if (!clothed)
@@ -2178,24 +2159,16 @@ void Renderer::drawActors(const Frame &f, Shader shader, bool shadowPass)
             SetShaderValue(lit, loc.ghost, &solid, SHADER_UNIFORM_FLOAT);
         }
     }
-    std::erase_if(corpses, [&](const Corpse &c) { return f.time - c.since > kCorpseLife || f.time < c.since; });
-    for (const auto &c : corpses)
+    for (const auto &body : f.bodies)
     {
         if (tintLoc >= 0)
         {
             float tint[4] = {1, 1, 1, 0};
             SetShaderValue(shader, tintLoc, tint, SHADER_UNIFORM_VEC4);
-            SetShaderValue(shader, loc.teamHue, &c.hue, SHADER_UNIFORM_FLOAT);
+            const float hue = kTeamHues[size_t(body.skin) % std::size(kTeamHues)];
+            SetShaderValue(shader, loc.teamHue, &hue, SHADER_UNIFORM_FLOAT);
         }
-        // Sink below the floor during the last seconds.
-        float sink = std::clamp((f.time - c.since - (kCorpseLife - kCorpseSink)) / kCorpseSink, 0.f, 1.f);
-        rig::Pose pose = c.pose;
-        for (auto &bone : pose)
-        {
-            bone.centre.y -= sink * .6f;
-            bone.pivot.y -= sink * .6f;
-        }
-        drawPilot(pose, shader);
+        drawPilot(body.pose, shader);
     }
     if (tintLoc >= 0)
     {
@@ -2216,8 +2189,8 @@ void Renderer::drawMates(const Frame &f)
         return;
     }
     const Vec3 eye = vv(f.camera.position);
-    SetShaderValue(xray, GetShaderLocation(xray, "viewPos"), &eye, SHADER_UNIFORM_VEC3);
-    const int colour = GetShaderLocation(xray, "xrayColor");
+    SetShaderValue(xray, uniformAt(xray, "viewPos"), &eye, SHADER_UNIFORM_VEC3);
+    const int colour = uniformAt(xray, "xrayColor");
     // Only the ones that a wall hides from the eye, drawn over it whole.
     rlDrawRenderBatchActive();
     rlDisableDepthTest();
@@ -2429,24 +2402,8 @@ void Renderer::drawProjectiles(const Frame &f, Shader shader)
 constexpr float holdAhead = 1.25f, holdSide = .2f, holdBelow = .12f, holdLoot = .325f, holdFigure = .36f,
                 holdBarrel = .36f;
 
-void Renderer::drawHand(HandPose pose, Vec3 at, Mat3 basis, float size, Vec3 elbow, float tuck)
-{
-    drawStatic(models->get("art/equipment/Gloves.glb"), compose(at,basis,{size,size,size}),lit,nullptr,int(pose));
-    const Vec3 joint = at + basis*(wrist(pose)*size);
-    Vec3 axis = (joint - elbow).normalized();
-    Vec3 across = axis.cross(basis.column(2)).normalized();
-    if (across.lengthSq() < .5f) across = axis.cross(basis.column(0)).normalized();
-    const Mat3 bracer = fromColumns(across, axis, across.cross(axis));
-    // A bent wrist turns the cuff away from the forearm; tucking the sleeve
-    // further in, a little wider, keeps the cut edge inside the glove.
-    float radius = .0087f*size*(1+.16f*tuck);
-    drawStatic(models->get("art/landing/Sleeve.glb"),
-               compose(joint-axis*((.026f-.011f*tuck)*size),bracer,{radius,size*.013f,radius}),lit);
-}
-
 void Renderer::drawViewModel(const Frame &f)
 {
-    gunMuzzle.reset();
     if (f.local < 0 || !f.viewModel || f.scoped)
     {
         return;
@@ -2522,335 +2479,167 @@ void Renderer::drawViewModel(const Frame &f)
             DrawSphereEx(rv(mote), .008f, 4, 4, Fade(tone, .6f));
         }
         EndBlendMode();
-        lower = 1;
         return;
     }
     holdIn = 0;
-    const auto &arsenal = me.arsenal;
-    Weapon w = arsenal.current;
-    // The medium's healing beam is a tool of its own, held instead of the gun.
-    const bool healer = me.gear == Gear::Beam;
-    if (w != shownWeapon || healer != shownHealer)
+    if (f.weaponPose)
     {
-        shownWeapon = w;
-        shownHealer = healer;
-        lower = 1;
+        drawWeapon(f, *f.weaponPose);
     }
-    WeaponFit gun = weaponFit(w, healer);
-    if (const auto &v = viewFits[size_t(&weaponFit(w, healer) - guns)])
-    {
-        gun.hip = v->hip;
-        gun.toe = v->toe;
-        gun.cant = v->cant;
-    }
-    if (drawFirstPerson(f, gun, healer))
-    {
-        return;
-    }
-    const auto *model = models->get(gun.path);
-    if (!model)
-    {
-        return;
-    }
-    // Procedural motion: footsteps, idle sway, recoil, reload and switch dips.
-    // The footsteps keep a real cadence, about 1.7 a second walking and 2.8
-    // running; one cycle of bob is two steps. They fade in and out with the
-    // speed instead of snapping, and stop in the air.
-    const float speed = me.motor.grounded ? me.motor.velocity.flat().length() / tuning::runSpeed : 0;
-    const float gaitTarget = std::min(speed, 1.4f);
-    viewStride = f.instantExposure ? gaitTarget : std::lerp(viewStride, gaitTarget, 1 - std::exp(-f.dt * 7));
-    if (speed > .03f)
-    {
-        bob = std::fmod(bob + f.dt * kPi * (1.35f + 1.45f * gaitTarget), 2 * kPi);
-    }
-    sway += f.dt;
-    recoil = std::max(0.f, recoil - f.dt * 6);
-    lower = f.instantExposure ? 0.f : std::max(0.f, lower - f.dt * 4);
-    // Stay lowered while the new weapon is still being raised (Arsenal swaps).
-    if (!f.instantExposure)
-    {
-        lower = std::max(lower, std::min(1.f, arsenal.switching * 4));
-    }
-    const auto smooth = [](float from, float to, float t) {
-        float x = std::clamp((t-from)/(to-from),0.f,1.f);
-        return x*x*(3-2*x);
-    };
-    float progress = arsenal.reloading > 0 && !healer ? std::clamp(1-arsenal.reloading/spec(w).reloadTime,0.f,1.f) : 0.f;
-    float reload = smooth(0, .27f, progress) * (1-smooth(.71f, 1, progress));
-    const float elapsed = std::max(0.f, spec(w).fireInterval - arsenal.cooldown);
-    const float shot = !healer && arsenal.cooldown > 0 && arsenal.switching <= 0 && !f.reducedMotion
-                        ? std::sin(kPi*std::min(1.f, elapsed/.076f)) : 0.f;
-    const float t = elapsed/spec(w).fireInterval;
-    const float cycle = !healer && arsenal.reloading<=0 && !f.reducedMotion ?
-                         smooth(.25f,.51f,t)*(1-smooth(.55f,.81f,t)) : 0.f;
-    const float bolt = w == Weapon::Sniper ? cycle : 0.f;
-    const float pump = w == Weapon::Shotgun ? cycle : 0.f;
-    const float remove = smooth(.23f,.47f,progress)*(1-smooth(.52f,.73f,progress));
-    const float rack = smooth(.73f,.82f,progress)*(1-smooth(.82f,.91f,progress));
-    Mechanism action;
-    action.weapon = w;
-    action.cycle = std::max(shot, rack);
-    action.rack = rack;
-    if (w == Weapon::Sniper || w == Weapon::Shotgun)
-    {
-        action.cycle = std::max(rack,cycle);
-        action.rack = std::max(rack, smooth(.18f,.31f,t)*(1-smooth(.74f,.86f,t)));
-    }
-    action.reload = remove;
-    action.magazine = (w == Weapon::Machine ? Vec3{.095f,-.21f,-.06f}
-                         : w == Weapon::Pistol ? Vec3{.015f,-.18f,-.045f} : Vec3{.044f,-.245f,-.034f}) * remove;
-    action.vent = healer && me.beam >= 0 && !f.reducedMotion ? f.time*14 : 0;
-    // The shotgun's blast throws it back and up hard, then it settles.
-    const float blast = w == Weapon::Shotgun && !f.reducedMotion ? recoil * recoil : 0.f;
-    float aimK = f.aimBlend;
-    // Sprint carries it low and turned; hands on a machine put it away; a
-    // gadget or a grenade in the left hand pushes it down and to the side.
-    auto ease = [&](float &value, float target, float rate) {
-        value = f.instantExposure ? target : std::lerp(value, target, 1 - std::exp(-f.dt * rate));
-    };
-    if (me.gear != Gear::Weapon)
-    {
-        shownGear = me.gear;
-    }
-    ease(viewSprint, me.motor.sprinting && me.motor.grounded ? 1.f : 0.f, 9);
-    // The charge: the weapon tucked down and in against the chest like a
-    // shoulder going in, and it swings back up after.
-    ease(viewDash, me.motor.dashTime > 0 && me.build == Build::Heavy && !f.reducedMotion ? 1.f : 0.f,
-         me.motor.dashTime > 0 ? 12.f : 5.f);
-    if (me.task!=Task::None) shownTask=me.task;
-    ease(viewWork, me.task != Task::None ? 1.f : 0.f, 10);
-    ease(viewGear, me.gear != Gear::Weapon && me.gear != Gear::Beam ? 1.f : 0.f, 14);
-    const float sprintK = viewSprint * (1 - aimK), workK = viewWork, gearK = viewGear * (1 - workK);
-    // The view models face +Z with -X to the right, in camera space (right, up, ahead).
-    const float s0 = gun.scale * kViewGun;
-    // Aimed, the sight comes in to the eye at the depth the hip already
-    // holds it: the weapon never backs away; the camera's zoom brings the
-    // distance closer instead.
-    const Vec3 aim{gun.sight.x * s0, -s0 * gun.sight.y, std::min(gun.sight.z, gun.hip.z)};
-    Vec3 off = lerp(gun.hip, aim, aimK);
-    // Each footfall drops the weapon and it rises over the stride; it swings
-    // to the side of the planted foot once a cycle and rolls with it.
-    const float bobAmount = f.reducedMotion ? 0.f : (1 - aimK * .85f) * viewStride;
-    const float footfall = .5f - .5f * std::cos(2 * bob), swing = std::sin(bob);
-    off.x += swing * .011f * bobAmount + std::sin(sway * .9f) * .002f*(1-aimK);
-    off.y += -footfall * .013f * bobAmount + std::sin(sway * 1.3f) * .002f*(1-aimK);
-    off.z -= footfall * .005f * bobAmount;
-    off += Vec3{-.01f,.035f,.07f} * reload;
-    off.y -= lower * .17f;
-    off.z -= recoil * .053f + pump * .03f + blast * .09f;
-    off += Vec3{.05f, -.12f, -.12f} * viewDash;
-    off.y += blast * .045f;
-    off += Vec3{-.05f, -.05f, -.03f} * bolt + Vec3{-.02f, .02f, 0} * pump;
-    off += Vec3{-.01f, -.035f, .02f} * sprintK + Vec3{.02f, -.55f, -.1f} * workK + Vec3{.06f, -.31f, -.02f} * gearK;
-    off.y -= footfall * .016f * sprintK * (f.reducedMotion ? 0.f : 1.f);
-
-    Vec3 eye = vv(f.camera.position);
-    Vec3 fwd = (vv(f.camera.target) - eye).normalized();
-    Vec3 right = fwd.cross({0, 1, 0}).normalized();
-    Vec3 upv = right.cross(fwd);
-    // The weapon lags a little behind fast turns.
-    if (lastForward.lengthSq() < .5f)
-    {
-        lastForward = fwd;
-    }
-    float decay = std::exp(-f.dt * 12);
-    lagYaw = std::clamp(lagYaw * decay + (fwd - lastForward).dot(right), -.08f, .08f);
-    lagPitch = std::clamp(lagPitch * decay + (fwd - lastForward).dot(upv), -.08f, .08f);
-    if (f.reducedMotion)
-    {
-        lagYaw = lagPitch = 0;
-    }
-    lastForward = fwd;
-    off.x -= lagYaw * .3f * (1 - aimK * .7f);
-    off.y -= lagPitch * .3f * (1 - aimK * .7f);
-    float tilt = recoil * .08f + reload * .09f - footfall * .03f * bobAmount - lower * .4f - .25f * sprintK - .9f * workK - .25f * gearK +
-                 .12f * pump + .1f * bolt + .34f * blast - .45f * viewDash;
-    Vec3 fwd2 = fwd * std::cos(tilt) + upv * std::sin(tilt);
-    Vec3 up2 = upv * std::cos(tilt) - fwd * std::sin(tilt);
-    // Turned inwards and rolled while sprinting.
-    const float yawIn = gun.toe * (1 - aimK) + .22f * sprintK + .2f * bolt + .1f * pump + .26f*reload + swing * .025f * bobAmount,
-                roll = gun.cant * (1 - aimK) + swing * .04f * bobAmount + .42f * sprintK + .2f * gearK + .52f * bolt - .3f * pump + .08f * blast + .6f * viewDash
-                       + .62f*reload;
-    Vec3 right2 = right * std::cos(yawIn) + fwd2 * std::sin(yawIn);
-    fwd2 = fwd2 * std::cos(yawIn) - right * std::sin(yawIn);
-    Vec3 right3 = right2 * std::cos(roll) + up2 * std::sin(roll);
-    up2 = up2 * std::cos(roll) - right2 * std::sin(roll);
-    Mat3 basis = fromColumns(right3 * -1.f, up2, fwd2);
-    float s = s0 * kViewShrink;
-    Vec3 anchor = eye + (right * off.x + upv * off.y + fwd * off.z) * kViewShrink;
-    // Keep a consistent silhouette when aiming or widening the camera.
-    // The local view model is a separate, close-up pass, never replicated.
-    Matrix previous = rlGetMatrixProjection();
-    // A fixed lens, independent of the player's field of view and the aim zoom:
-    // the weapon keeps the same size and position on every setting.
-    const float modelFov = kViewLens;
-    // Compress its depth to the nearest slice of the buffer. This avoids
-    // slicing the model or letting walls peek through it in a tight corner.
-    Matrix close = MatrixPerspective(modelFov * DEG2RAD, double(width) / height, .007, 2.);
-    close.m10 = .18f * close.m10 + .82f;
-    close.m14 *= .18f;
-    rlSetMatrixProjection(close);
-    rlDisableBackfaceCulling();
-    // Cloaked: the weapon and the gloves are half there, like the pilot.
-    const float see = me.cloak > 0 ? .58f : 0.f;
-    SetShaderValue(lit, loc.ghost, &see, SHADER_UNIFORM_FLOAT);
-    if (workK < .88f && gearK < .97f)
-    {
-        // The lever thrown, the spent shell flies up out of the top of the
-        // receiver and over to the right, tumbling, and falls away; the
-        // chamber is empty until the lever closes again.
-        if (w == Weapon::Shotgun && !healer)
-        {
-            if (pump > .55f && !shellOut)
-            {
-                shellOut = true;
-                Casing c;
-                c.at = anchor + basis * (Vec3{0, .072f, .05f} * s);
-                // Slow for its size: this close to the eye a real
-                // ejection would cross the screen in a frame or two.
-                c.velocity = (right * .5f + upv * .22f) * kViewShrink;
-                c.spin = (fwd * .3f + upv).normalized();
-                // A size down: this close to the eye the real one fills a
-                // quarter of the screen.
-                c.size = .6f * s;
-                c.basis = basis;
-                casings.push_back(c);
-            }
-            else if (pump < .03f)
-            {
-                shellOut = false;
-            }
-            action.spent = shellOut;
-            action.closed = true;
-        }
-        drawStatic(model, compose(anchor, basis, {s,s,s}), lit, &action,-1,healer ? f.terminal:Texture{});
-        if (!casings.empty())
-        {
-            const auto *cartridge = models->get("art/equipment/Cartridge.glb");
-            for (auto &c : casings)
-            {
-                c.age += f.dt;
-                c.velocity.y -= 2.4f * kViewShrink * f.dt;
-                c.at += c.velocity * f.dt;
-                c.angle += 9.f * f.dt;
-                // Rodrigues: the tumble about the spin axis.
-                const Vec3 k = c.spin;
-                const float co = std::cos(c.angle), si = std::sin(c.angle);
-                auto turn = [&](Vec3 v) { return v * co + k.cross(v) * si + k * (k.dot(v) * (1 - co)); };
-                const Mat3 tumble = fromColumns(turn(c.basis.column(0)), turn(c.basis.column(1)), turn(c.basis.column(2)));
-                drawStatic(cartridge, compose(c.at, tumble, {c.size, c.size, c.size}), lit);
-            }
-            std::erase_if(casings, [](const Casing &c) { return c.age > .9f; });
-        }
-    }
-
-    float hue = kTeamHues[me.skin % std::size(kTeamHues)], noHue = -1;
-    SetShaderValue(lit, loc.teamHue, &hue, SHADER_UNIFORM_FLOAT);
-    const Mat3 camera = fromColumns(-right, upv, fwd);
-    auto point = [&](Vec3 local) { return eye + camera * (local*kViewShrink); };
-    auto hand = [&](HandPose pose, Vec3 at, Mat3 axes, float scale=1.f) {
-        const bool rightArm = pose==HandPose::Trigger || pose==HandPose::Point || pose==HandPose::Grip;
-        const Vec3 elbow=point({rightArm ? -.325f:.325f,-.41f,.04f});
-        drawHand(pose,at,axes,kViewShrink*scale,elbow);
-    };
-    if(workK < .88f && gearK < .97f)
-    {
-        const float pull = w == Weapon::Sniper ? action.rack : 0;
-        Vec3 gripPoint = lerp(gun.grip, Vec3{-.038f,.061f,.081f-.084f*bolt}, pull);
-        gripPoint += Vec3{0,-.055f,.054f}*pump;
-        hand(HandPose::Trigger,anchor+basis*(gripPoint*s),basis*Mat3::rotationX(radians(gun.rake)-.85f*pump+.35f*pull));
-        const float reach = smooth(.06f,.23f,progress)*(1-smooth(.74f,.97f,progress));
-        if((gun.support.lengthSq() > .0001f || reach > .01f) && gearK < .16f)
-        {
-            Vec3 left = gun.support.lengthSq() > .0001f ? gun.support : Vec3{.19f,-.36f,.15f};
-            Vec3 feed = gun.feed + action.magazine;
-            if(w == Weapon::Rocket) feed = gun.feed + Vec3{.33f,0,.66f}*remove;
-            Vec3 support = lerp(left,feed,reach);
-            support.x += .048f*std::sin(reach*kPi);
-            hand(HandPose::Support,anchor+basis*(support*s),basis*Mat3::rotationX(.09f-.24f*reach)*
-                 Mat3::rotationZ(reach*.85f),1.03f);
-        }
-    }
-
-    if (gearK > .02f && (shownGear == Gear::Grenade || shownGear == Gear::Gadget))
-    {
-        const auto &device=deviceFit(me.build,shownGear);
-        const float rise = 1-gearK;
-        const float drift = f.reducedMotion ? 0.f : std::sin(sway*2.15f);
-        Vec3 at = point({.17f,-.125f-.265f*rise+.004f*drift,.38f});
-        Mat3 hold = camera * Mat3::rotationZ(-.22f+.4f*rise) * Mat3::rotationY(-.74f) *
-                    Mat3::rotationX(&device==&pad ? -.55f:.12f);
-        const float size=device.handheld*kViewShrink;
-        drawStatic(models->get(device.path),compose(at-hold*(device.centre*size),hold,{size,size,size}),lit);
-        const bool round = &device==&pad || &device==&dome;
-        hand(round?HandPose::Support:HandPose::Carry,at+camera*(
-             Vec3{.006f,round?-.01f:.012f,-.01f}*kViewShrink),
-             camera*Mat3::rotationZ(-.3f)*Mat3::rotationX(-.14f),1.13f);
-    }
-
-    if (workK>.02f)
-    {
-        const float rise=1-workK;
-        const float phase=f.reducedMotion ? 0.f : float(me.taskTicks)*kTickDt;
-        // Reviving, opening a vault or robbing a station: the right hand held
-        // out like the one that lifts the barrels, but open, the palm towards
-        // the work and pushing a little with each pulse; the energy flows
-        // out of it in the squad's colour.
-        const float beat = std::pow(std::max(0.f, std::sin(phase * (shownTask == Task::Revive ? 9.f : 6.f))), 3.f);
-        const float drift = f.reducedMotion ? 0.f : std::sin(phase * 1.7f);
-        const Vec3 palm{-.15f, -.12f - .3f * rise + .006f * drift, .52f + .022f * beat};
-        // The palm turns to the work: the fallen figure on the floor, the
-        // vault, or the box in the station; the fingers rise past it.
-        Vec3 target = eye + fwd * 3.f - upv * 1.5f;
-        const auto &s = *f.state;
-        if (shownTask == Task::Revive && me.patient >= 0)
-        {
-            target = s.fighters[size_t(me.patient)].motor.position + Vec3{0, .6f, 0};
-        }
-        else if (shownTask == Task::Vault)
-        {
-            target = s.vault(*f.map, me.box).position + Vec3{0, 1.2f, 0};
-        }
-        else if (shownTask == Task::Station)
-        {
-            target = s.match.heist.loot[size_t(me.box)].position + Vec3{0, .5f, 0};
-        }
-        Vec3 facing = transpose(camera) * (target - eye);
-        facing = facing.lengthSq() > 1e-4f ? facing.normalized() : Vec3{0, -.6f, .8f};
-        // Never back towards the eye or far to the side.
-        facing.z = std::max(facing.z, .35f);
-        facing.x = std::clamp(facing.x, -.5f, .5f);
-        facing = facing.normalized();
-        const Vec3 rise2 = Vec3{.15f, 1, .25f + .1f * beat};
-        const Vec3 fingers = (rise2 - facing * rise2.dot(facing)).normalized();
-        const Mat3 open = camera * fromColumns(facing, fingers.cross(facing), fingers);
-        // The open glove is a left one: mirrored, it is the right hand.
-        const Mat3 mirrored = fromColumns(open.column(0) * -1.f, open.column(1), open.column(2));
-        drawHand(HandPose::Open, point(palm), mirrored, kViewShrink * .82f, point({-.32f, -.45f, .06f}), 1.8f);
-        const Color tone = skinColor(me.skin);
-        BeginBlendMode(BLEND_ADDITIVE);
-        const float t = f.reducedMotion ? 0.f : f.time;
-        for (int k = 0; k < 10; k++)
-        {
-            const float age = std::fmod(t * .9f + float(k) * .1f, 1.f);
-            const float a = float(k) * 2.4f + t * 1.3f;
-            const Vec3 mote = point(palm + fingers * .05f + facing * (.02f + .24f * age) +
-                                    Vec3{.03f * std::cos(a), .03f * std::sin(a), 0} * (1 + age));
-            DrawSphereEx(rv(mote), .0035f * (1.2f - age), 4, 4, Fade(tone, .7f * (1 - age) * workK));
-        }
-        EndBlendMode();
-    }
-    SetShaderValue(lit, loc.teamHue, &noHue, SHADER_UNIFORM_FLOAT);
-    const float solid = 0;
-    SetShaderValue(lit, loc.ghost, &solid, SHADER_UNIFORM_FLOAT);
-    rlEnableBackfaceCulling();
-    rlSetMatrixProjection(previous);
 }
 
 Vec3 Renderer::sunDirection(const MapData &map)
 {
     return sunOver(map);
 }
+
+namespace
+{
+// LASTBULLET_PROFILE: waits for the GPU after each stage and prints the
+// average cost of every stage, CPU and GPU together, once per 600 frames.
+extern "C" void *glfwGetProcAddress(const char *name);
+// With LASTBULLET_BENCH=2, how long the graphics card takes over each of them,
+// without waiting for it. Asking still slows the driver down a little.
+struct CardClock
+{
+    static constexpr int kStages = 11, kFrames = 5;
+    using Many = void (*)(int, unsigned *);
+    using Stamp = void (*)(unsigned, unsigned);
+    using Read = void (*)(unsigned, unsigned, uint64_t *);
+    Stamp stamp = nullptr;
+    Read read = nullptr;
+    unsigned ids[kFrames][kStages + 1] = {};
+    bool asked[kFrames][kStages + 1] = {};
+    int order[kFrames][kStages + 1] = {}, count[kFrames] = {};
+    int at = 0;
+    void put(int stage)
+    {
+        rlDrawRenderBatchActive();
+        stamp(ids[at][stage], 0x8E28); // GL_TIMESTAMP
+        order[at][count[at]++] = stage;
+    }
+    void begin()
+    {
+        if (!stamp)
+        {
+            reinterpret_cast<Many>(glfwGetProcAddress("glGenQueries"))(kFrames * (kStages + 1), &ids[0][0]);
+            stamp = reinterpret_cast<Stamp>(glfwGetProcAddress("glQueryCounter"));
+            read = reinterpret_cast<Read>(glfwGetProcAddress("glGetQueryObjectui64v"));
+        }
+        at = (at + 1) % kFrames;
+        uint64_t last = 0;
+        for (int k = 0; k < count[at]; k++) // of five frames ago
+        {
+            uint64_t t = 0;
+            read(ids[at][order[at][k]], 0x8866, &t); // GL_QUERY_RESULT
+            if (k)
+            {
+                profile::now[size_t(profile::Card + order[at][k])].fetch_add(float(double(t - last) * 1e-6));
+            }
+            last = t;
+        }
+        count[at] = 0;
+        put(kStages);
+    }
+};
+struct StageClock
+{
+    CardClock card;
+    bool on = std::getenv("LASTBULLET_PROFILE") != nullptr;
+    void (*finish)() = nullptr;
+    std::array<double, 12> total{};
+    std::array<const char *, 12> names{};
+    double last = 0;
+    int frames = 0;
+    void begin()
+    {
+        if (profile::card)
+        {
+            card.begin();
+        }
+        if (!on)
+        {
+            return;
+        }
+        if (!finish)
+        {
+            finish = reinterpret_cast<void (*)()>(glfwGetProcAddress("glFinish"));
+        }
+        rlDrawRenderBatchActive();
+        finish();
+        last = GetTime();
+    }
+    void mark(size_t i, const char *name)
+    {
+        if (profile::card && i < size_t(CardClock::kStages))
+        {
+            card.put(int(i));
+        }
+        if (!on)
+        {
+            return;
+        }
+        rlDrawRenderBatchActive();
+        finish();
+        double now = GetTime();
+        total[i] += now - last;
+        names[i] = name;
+        last = now;
+    }
+    void end()
+    {
+        if (!on || ++frames < 600)
+        {
+            return;
+        }
+        for (size_t i = 0; i < total.size(); ++i)
+        {
+            if (names[i])
+            {
+                std::printf("%-10s %.3f ms\n", names[i], 1000 * total[i] / frames);
+            }
+        }
+        std::printf("--\n");
+        total = {};
+        frames = 0;
+    }
+};
+StageClock stageClock;
+} // namespace
+
+
+namespace
+{
+// The end of a pass that is not the last. EndTextureMode goes back to the
+// screen, and that waits until the frame before has left it: nothing more could
+// be sent to the graphics card meanwhile.
+void leaveTexture()
+{
+    rlDrawRenderBatchActive();
+}
+// A part of a map of shadows to another. Texture to texture where it can be:
+// a blit unpacks the depths and takes several times longer.
+void copyDepth(const Texture &from, const Texture &to, int x, int y, int tox, int toy, int w, int h)
+{
+    using Copy = void (*)(unsigned, unsigned, int, int, int, int, unsigned, unsigned, int, int, int, int, int, int, int);
+    static const auto direct = reinterpret_cast<Copy>(glfwGetProcAddress("glCopyImageSubData"));
+    rlDrawRenderBatchActive();
+    if (direct)
+    {
+        constexpr unsigned kTexture2D = 0x0DE1;
+        direct(from.id, kTexture2D, 0, x, y, 0, to.id, kTexture2D, 0, tox, toy, 0, w, h, 1);
+        return;
+    }
+    static const std::array<unsigned, 2> ends{rlLoadFramebuffer(), rlLoadFramebuffer()};
+    rlFramebufferAttach(ends[0], from.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
+    rlFramebufferAttach(ends[1], to.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
+    rlBindFramebuffer(RL_READ_FRAMEBUFFER, ends[0]);
+    rlBindFramebuffer(RL_DRAW_FRAMEBUFFER, ends[1]);
+    rlBlitFramebuffer(x, y, x + w, y + h, tox, toy, tox + w, toy + h, 0x00000100); // GL_DEPTH_BUFFER_BIT
+    rlBindFramebuffer(RL_READ_FRAMEBUFFER, 0);
+    rlBindFramebuffer(RL_DRAW_FRAMEBUFFER, 0);
+}
+} // namespace
 
 void Renderer::shadowPass(const Frame &f)
 {
@@ -2867,37 +2656,58 @@ void Renderer::shadowPass(const Frame &f)
     light.projection = CAMERA_ORTHOGRAPHIC;
     shadowBinding = 0;
     rlSetClipPlanes(1, wide ? 630 : 400);
-    if (staticShadowMap != f.map)
+    // What stands still keeps its shadows from one frame to the next. When
+    // something starts or stops moving they are drawn again, but not at every
+    // piece of a collapse, nor those of both maps in the same frame.
+    constexpr double kPatience = .3;
+    const double now = GetTime();
+    stillMap = 0;
+    bool busy = false;
+    if (staticShadowMap != f.map || (stale[0] && now - bakedAt[0] > kPatience))
     {
-        // The station: once per map and shadow resolution.
+        busy = true;
+        stale[0] = false;
+        bakedAt[0] = now;
+        buildings.bake(0);
+        furnishing->bake(0);
         RenderTexture still{staticShadowFbo, staticShadowColor, staticShadowDepth};
         BeginTextureMode(still);
         ClearBackground(WHITE);
         BeginMode3D(light);
         drawScene(f, depth, true, Layer::Static);
         EndMode3D();
-        EndTextureMode();
+        leaveTexture();
         staticShadowMap = f.map;
     }
+    stageClock.mark(8, "still");
+    std::optional<profile::Scope> watched;
+    watched.emplace(profile::ShadowFar);
     // Copy the station's depth, then add what moves on top of it.
-    rlDrawRenderBatchActive();
-    rlBindFramebuffer(RL_READ_FRAMEBUFFER, staticShadowFbo);
-    rlBindFramebuffer(RL_DRAW_FRAMEBUFFER, shadowFbo);
-    rlBlitFramebuffer(0, 0, shadowSize, shadowSize, 0, 0, shadowSize, shadowSize, 0x00000100); // GL_DEPTH_BUFFER_BIT
-    rlBindFramebuffer(RL_READ_FRAMEBUFFER, 0);
-    rlBindFramebuffer(RL_DRAW_FRAMEBUFFER, 0);
-    RenderTexture target{shadowFbo, shadowColor, shadowDepth};
-    BeginTextureMode(target);
-    BeginMode3D(light);
-    lightVP = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
-    drawScene(f, depth, true, Layer::Dynamic);
-    EndMode3D();
-    EndTextureMode();
+    // With a map of its own around the player, what moves far from there is
+    // seen as well with a third of the frames: rather not the ones in which the
+    // world has taken a step, that have enough to do.
+    const bool stepped = f.state && std::exchange(shadowTick, long(f.state->tick)) != long(f.state->tick);
+    const unsigned since = frameCount - farDrawn;
+    if (busy || !byDay || !nearShadowFbo || since >= 5 || (since >= 3 && !stepped))
+    {
+        farDrawn = frameCount;
+        copyDepth(staticShadowDepth, shadowDepth, 0, 0, 0, 0, shadowSize, shadowSize);
+        RenderTexture target{shadowFbo, shadowColor, shadowDepth};
+        BeginTextureMode(target);
+        BeginMode3D(light);
+        lightVP = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+        drawScene(f, depth, true, Layer::Dynamic);
+        EndMode3D();
+        leaveTexture();
+    }
     SetShaderValueMatrix(lit, loc.lightVP, lightVP);
+    stageClock.mark(9, "far");
+    watched.reset();
     if (byDay)
     {
-        // A second map around the player, with texels of a centimetre and a half,
-        // drawn whole every frame. It moves by whole texels so as not to shimmer.
+        // A second map around the player, with texels of three centimetres. It
+        // moves by whole texels so as not to shimmer, and many at a time: what
+        // stands still is kept, and only drawn where the map had not been yet.
         Matrix nearVP = lightVP;
         if (nearShadowFbo)
         {
@@ -2906,30 +2716,86 @@ void Renderer::shadowPass(const Frame &f)
             Vec3 centre = vv(f.camera.position) + ahead * (kReach * .62f);
             const Vec3 side = Vec3{0, 1, 0}.cross(sun).normalized(), rise = sun.cross(side);
             const float grain = 2 * kReach / float(shadowSize);
-            const float u = centre.dot(side), v = centre.dot(rise);
-            centre += side * (std::floor(u / grain) * grain - u) + rise * (std::floor(v / grain) * grain - v);
-            light.position = rv(centre + sun * 150);
+            constexpr int kStride = 64;
+            const std::array<int, 2> at{int(std::floor(centre.dot(side) / (grain * kStride))), int(std::floor(centre.dot(rise) / (grain * kStride)))};
+            const float u = float(at[0]) * grain * kStride, v = float(at[1]) * grain * kStride;
+            // Along the sun it stays where it is, or what is kept would be of no use.
+            centre = side * u + rise * v + sun * mid.dot(sun);
+            light.position = rv(centre + sun * 190);
             light.target = rv(centre);
             light.fovy = 2 * kReach;
-            rlSetClipPlanes(1, 330);
+            stillMap = 1;
+            const int du = (at[0] - nearAt[0]) * kStride, dv = (at[1] - nearAt[1]) * kStride;
+            // Part of `kept`, in texels, with what stands still in it.
+            auto still = [&](int x, int y, int w, int h) {
+                BeginTextureMode({nearStillFbo[size_t(nearKept)], nearStillColor[size_t(nearKept)], nearStillDepth[size_t(nearKept)]});
+                BeginMode3D(light);
+                rlDrawRenderBatchActive();
+                rlEnableScissorTest();
+                rlScissor(x, y, w, h);
+                ClearBackground(WHITE);
+                aimCulling();
+                const float left = u - kReach + float(x) * grain, low = v - kReach + float(y) * grain;
+                frustum[0] = {side.x, side.y, side.z, -left};
+                frustum[1] = {-side.x, -side.y, -side.z, left + float(w) * grain};
+                frustum[2] = {rise.x, rise.y, rise.z, -low};
+                frustum[3] = {-rise.x, -rise.y, -rise.z, low + float(h) * grain};
+                culling = true;
+                drawScene(f, depth, true, Layer::Static);
+                culling = false;
+                rlDrawRenderBatchActive();
+                rlDisableScissorTest();
+                EndMode3D();
+                leaveTexture();
+            };
+            rlSetClipPlanes(1, 400);
+            if (nearShadowMap != f.map || (stale[1] && !busy && now - bakedAt[1] > kPatience) || distance(nearEye, viewEye) > Props::kSlack ||
+                std::max(std::abs(du), std::abs(dv)) > shadowSize * 3 / 4)
+            {
+                nearShadowMap = f.map;
+                stale[1] = false;
+                bakedAt[1] = now;
+                nearEye = viewEye;
+                buildings.bake(1);
+                furnishing->bake(1);
+                still(0, 0, shadowSize, shadowSize);
+            }
+            else if (du || dv)
+            {
+                const int w = shadowSize - std::abs(du), h = shadowSize - std::abs(dv);
+                const int from = nearKept;
+                nearKept = 1 - nearKept;
+                copyDepth(nearStillDepth[size_t(from)], nearStillDepth[size_t(nearKept)], std::max(du, 0), std::max(dv, 0), std::max(-du, 0),
+                     std::max(-dv, 0), w, h);
+                if (du)
+                {
+                    still(du > 0 ? w : 0, 0, std::abs(du), shadowSize);
+                }
+                if (dv)
+                {
+                    still(std::max(-du, 0), dv > 0 ? h : 0, w, std::abs(dv));
+                }
+            }
+            nearAt = at;
+            stageClock.mark(10, "near still");
+            copyDepth(nearStillDepth[size_t(nearKept)], nearShadowDepth, 0, 0, 0, 0, shadowSize, shadowSize);
             RenderTexture close{nearShadowFbo, nearShadowColor, nearShadowDepth};
             BeginTextureMode(close);
-            ClearBackground(WHITE);
             BeginMode3D(light);
             nearVP = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
             aimCulling();
             culling = true;
-            drawScene(f, depth, true, Layer::All);
+            drawScene(f, depth, true, Layer::Dynamic);
             culling = false;
             EndMode3D();
-            EndTextureMode();
+            leaveTexture();
         }
         const float texels[2] = {1.f / float(shadowSize), 1.f / float(shadowSize)};
         for (Shader s : {lit, day})
         {
-            SetShaderValueMatrix(s, GetShaderLocation(s, "nearVP"), nearVP);
-            SetShaderValueMatrix(s, GetShaderLocation(s, "farVP"), lightVP);
-            SetShaderValue(s, GetShaderLocation(s, "shadowTexels"), texels, SHADER_UNIFORM_VEC2);
+            SetShaderValueMatrix(s, uniformAt(s, "nearVP"), nearVP);
+            SetShaderValueMatrix(s, uniformAt(s, "farVP"), lightVP);
+            SetShaderValue(s, uniformAt(s, "shadowTexels"), texels, SHADER_UNIFORM_VEC2);
         }
         haneul->bind();
         for (auto [unit, map] : {std::pair{int(DayScene::NearShadowUnit), nearShadowFbo ? nearShadowDepth.id : shadowDepth.id},
@@ -2996,11 +2862,11 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
         fogDensity = .0022f;
     }
     const int on = byDay;
-    SetShaderValue(lit, GetShaderLocation(lit, "byDay"), &on, SHADER_UNIFORM_INT);
+    SetShaderValue(lit, uniformAt(lit, "byDay"), &on, SHADER_UNIFORM_INT);
     auto alsoByDay = [&](const char *name, const void *value, int kind, int count = 1) {
         if (byDay)
         {
-            SetShaderValueV(day, GetShaderLocation(day, name), value, kind, count);
+            SetShaderValueV(day, uniformAt(day, name), value, kind, count);
         }
     };
     alsoByDay("viewPos", &eye, SHADER_UNIFORM_VEC3);
@@ -3018,7 +2884,7 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
     SetShaderValue(lit, loc.cloudTop, &cloudTop, SHADER_UNIFORM_FLOAT);
     SetShaderValue(lit, loc.emissiveGain, &emissive, SHADER_UNIFORM_FLOAT);
     static const int debugMask = std::getenv("LASTBULLET_DEBUG") ? std::atoi(std::getenv("LASTBULLET_DEBUG")) : 0;
-    SetShaderValue(lit, GetShaderLocation(lit, "debugMask"), &debugMask, SHADER_UNIFORM_INT);
+    SetShaderValue(lit, uniformAt(lit, "debugMask"), &debugMask, SHADER_UNIFORM_INT);
     float noHue = -1;
     SetShaderValue(lit, loc.teamHue, &noHue, SHADER_UNIFORM_FLOAT);
     float noRim[4] = {0, 0, 0, 0};
@@ -3272,7 +3138,7 @@ void Renderer::setLights(const Frame &f, const Effects &effects)
         rlActiveTextureSlot(unit);
         rlEnableTexture(lampTable);
         rlActiveTextureSlot(0);
-        SetShaderValue(day, GetShaderLocation(day, "lampTable"), &unit, SHADER_UNIFORM_INT);
+        SetShaderValue(day, uniformAt(day, "lampTable"), &unit, SHADER_UNIFORM_INT);
     }
     int count = int(std::min(pos.size(), size_t(gl::kMaxLights)));
     if (count > 0)
@@ -3299,7 +3165,7 @@ void Renderer::drawSky(const Frame &f)
                                "earthDay",   "earthNight", "clouds",   "moonMap", "arena"};
         for (size_t i = 0; i < skyLoc.size(); ++i)
         {
-            skyLoc[i] = GetShaderLocation(skyShader, names[i]);
+            skyLoc[i] = uniformAt(skyShader, names[i]);
         }
     }
     SetShaderValue(skyShader, skyLoc[0], &fwd, SHADER_UNIFORM_VEC3);
@@ -3313,10 +3179,10 @@ void Renderer::drawSky(const Frame &f)
     {
         for (auto [name, value] : {std::pair{"forwardDir", &fwd}, std::pair{"side", &right}, std::pair{"vertical", &upv}, std::pair{"viewPos", &eye}})
         {
-            SetShaderValue(daySky, GetShaderLocation(daySky, name), value, SHADER_UNIFORM_VEC3);
+            SetShaderValue(daySky, uniformAt(daySky, name), value, SHADER_UNIFORM_VEC3);
         }
-        SetShaderValue(daySky, GetShaderLocation(daySky, "sunDir"), &sunOver(*f.map), SHADER_UNIFORM_VEC3);
-        SetShaderValue(daySky, GetShaderLocation(daySky, "sunColor"), DayScene::kSun, SHADER_UNIFORM_VEC3);
+        SetShaderValue(daySky, uniformAt(daySky, "sunDir"), &sunOver(*f.map), SHADER_UNIFORM_VEC3);
+        SetShaderValue(daySky, uniformAt(daySky, "sunColor"), DayScene::kSun, SHADER_UNIFORM_VEC3);
         BeginShaderMode(daySky);
     }
     else
@@ -3359,17 +3225,17 @@ void Renderer::occlusion(const Frame &f)
     float clip[2] = {kNear, kFar};
     float texel[2] = {1.f / float(width), 1.f / float(height)};
     float radius = 1.5f;
-    SetShaderValue(ssao, GetShaderLocation(ssao, "tanHalf"), tanHalf, SHADER_UNIFORM_VEC2);
-    SetShaderValue(ssao, GetShaderLocation(ssao, "clip"), clip, SHADER_UNIFORM_VEC2);
-    SetShaderValue(ssao, GetShaderLocation(ssao, "texel"), texel, SHADER_UNIFORM_VEC2);
-    SetShaderValue(ssao, GetShaderLocation(ssao, "radius"), &radius, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(ssao, uniformAt(ssao, "tanHalf"), tanHalf, SHADER_UNIFORM_VEC2);
+    SetShaderValue(ssao, uniformAt(ssao, "clip"), clip, SHADER_UNIFORM_VEC2);
+    SetShaderValue(ssao, uniformAt(ssao, "texel"), texel, SHADER_UNIFORM_VEC2);
+    SetShaderValue(ssao, uniformAt(ssao, "radius"), &radius, SHADER_UNIFORM_FLOAT);
     int shafts = 0, atmosphere = quality >= 2 ? 1 : 0, daylight = byDay;
-    SetShaderValue(ssao, GetShaderLocation(ssao, "byDay"), &daylight, SHADER_UNIFORM_INT);
-    SetShaderValue(ssao, GetShaderLocation(ssao, "atmosphere"), &atmosphere, SHADER_UNIFORM_INT);
+    SetShaderValue(ssao, uniformAt(ssao, "byDay"), &daylight, SHADER_UNIFORM_INT);
+    SetShaderValue(ssao, uniformAt(ssao, "atmosphere"), &atmosphere, SHADER_UNIFORM_INT);
     if (atmosphere)
     {
         auto vec = [&](const char *name, Vec3 v) {
-            SetShaderValue(ssao, GetShaderLocation(ssao, name), &v, SHADER_UNIFORM_VEC3);
+            SetShaderValue(ssao, uniformAt(ssao, name), &v, SHADER_UNIFORM_VEC3);
         };
         Vec3 eye = vv(f.camera.position);
         Vec3 forward = (vv(f.camera.target) - eye).normalized();
@@ -3380,28 +3246,28 @@ void Renderer::occlusion(const Frame &f)
         Vec3 vertical = right.cross(forward);
         vec("upDir", vertical);
         Vec3 upInView{right.y, vertical.y, -forward.y};
-        SetShaderValue(ssr, GetShaderLocation(ssr, "upInView"), &upInView, SHADER_UNIFORM_VEC3);
-        SetShaderValue(ssr, GetShaderLocation(ssr, "tanHalf"), tanHalf, SHADER_UNIFORM_VEC2);
-        SetShaderValue(ssr, GetShaderLocation(ssr, "clip"), clip, SHADER_UNIFORM_VEC2);
+        SetShaderValue(ssr, uniformAt(ssr, "upInView"), &upInView, SHADER_UNIFORM_VEC3);
+        SetShaderValue(ssr, uniformAt(ssr, "tanHalf"), tanHalf, SHADER_UNIFORM_VEC2);
+        SetShaderValue(ssr, uniformAt(ssr, "clip"), clip, SHADER_UNIFORM_VEC2);
         // Use the first bloom target as scratch space until postProcess.
         // A tent resolve removes isolated subpixel hits on the deck.
         const auto &scratch = bloom.front();
         BeginTextureMode(scratch);
         BeginShaderMode(ssr);
-        SetShaderValueTexture(ssr, GetShaderLocation(ssr, "depthMap"), hdr.depth);
+        SetShaderValueTexture(ssr, uniformAt(ssr, "depthMap"), hdr.depth);
         blit(hdr.texture, scratch.texture.width, scratch.texture.height);
         EndShaderMode();
-        EndTextureMode();
+        leaveTexture();
 
         float step[2] = {1.33f / scratch.texture.width, 1.33f / scratch.texture.height};
-        SetShaderValue(up, GetShaderLocation(up, "texel"), step, SHADER_UNIFORM_VEC2);
+        SetShaderValue(up, uniformAt(up, "texel"), step, SHADER_UNIFORM_VEC2);
         BeginTextureMode(reflected);
         BeginShaderMode(up);
         blit(scratch.texture, reflected.texture.width, reflected.texture.height);
         EndShaderMode();
-        EndTextureMode();
+        leaveTexture();
         vec("sunDir", sunOver(*f.map));
-        SetShaderValueMatrix(ssao, GetShaderLocation(ssao, "lightVP"), lightVP);
+        SetShaderValueMatrix(ssao, uniformAt(ssao, "lightVP"), lightVP);
         std::array<Vector4, 12> sources{};
         for (const auto &p : f.map->props)
         {
@@ -3422,42 +3288,42 @@ void Renderer::occlusion(const Frame &f)
         }
         if (shafts)
         {
-            SetShaderValueV(ssao, GetShaderLocation(ssao, "shafts"), sources.data(), SHADER_UNIFORM_VEC4, shafts);
+            SetShaderValueV(ssao, uniformAt(ssao, "shafts"), sources.data(), SHADER_UNIFORM_VEC4, shafts);
         }
     }
-    SetShaderValue(ssao, GetShaderLocation(ssao, "shaftCount"), &shafts, SHADER_UNIFORM_INT);
+    SetShaderValue(ssao, uniformAt(ssao, "shaftCount"), &shafts, SHADER_UNIFORM_INT);
     BeginTextureMode(ao);
     ClearBackground(WHITE);
     BeginShaderMode(ssao);
-    SetShaderValueTexture(ssao, GetShaderLocation(ssao, "occluders"), shadowDepth);
+    SetShaderValueTexture(ssao, uniformAt(ssao, "occluders"), shadowDepth);
     blit(hdr.depth, ao.texture.width, ao.texture.height);
     EndShaderMode();
-    EndTextureMode();
+    leaveTexture();
 
     float aoTexel[2] = {1.f / float(ao.texture.width), 1.f / float(ao.texture.height)};
-    SetShaderValue(ssaoBlur, GetShaderLocation(ssaoBlur, "texel"), aoTexel, SHADER_UNIFORM_VEC2);
-    SetShaderValue(ssaoBlur, GetShaderLocation(ssaoBlur, "clip"), clip, SHADER_UNIFORM_VEC2);
+    SetShaderValue(ssaoBlur, uniformAt(ssaoBlur, "texel"), aoTexel, SHADER_UNIFORM_VEC2);
+    SetShaderValue(ssaoBlur, uniformAt(ssaoBlur, "clip"), clip, SHADER_UNIFORM_VEC2);
     BeginTextureMode(aoBlurred);
     ClearBackground(WHITE);
     BeginShaderMode(ssaoBlur);
-    SetShaderValueTexture(ssaoBlur, GetShaderLocation(ssaoBlur, "depthMap"), hdr.depth);
+    SetShaderValueTexture(ssaoBlur, uniformAt(ssaoBlur, "depthMap"), hdr.depth);
     blit(ao.texture, aoBlurred.texture.width, aoBlurred.texture.height);
     EndShaderMode();
-    EndTextureMode();
+    leaveTexture();
 }
 
 void Renderer::adaptExposure(const Frame &f)
 {
     // About a second to adapt, like the eye going from a corridor to the open.
     float rate = f.instantExposure ? 1.f : 1 - std::exp(-std::max(0.f, f.dt) * 1.4f);
-    SetShaderValue(luminance, GetShaderLocation(luminance, "rate"), &rate, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(luminance, uniformAt(luminance, "rate"), &rate, SHADER_UNIFORM_FLOAT);
     BeginTextureMode(lum);
     BeginBlendMode(BLEND_ALPHA);
     BeginShaderMode(luminance);
     blit(hdr.texture, 1, 1);
     EndShaderMode();
     EndBlendMode();
-    EndTextureMode();
+    leaveTexture();
 }
 
 float Renderer::sceneLuminance() const
@@ -3487,55 +3353,56 @@ void Renderer::postProcess(const Frame &f)
     {
         float texel[2] = {1.f / float(source.width), 1.f / float(source.height)};
         float threshold = i == 0 ? 1.2f : 0.f;
-        SetShaderValue(down, GetShaderLocation(down, "texel"), texel, SHADER_UNIFORM_VEC2);
-        SetShaderValue(down, GetShaderLocation(down, "threshold"), &threshold, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(down, uniformAt(down, "texel"), texel, SHADER_UNIFORM_VEC2);
+        SetShaderValue(down, uniformAt(down, "threshold"), &threshold, SHADER_UNIFORM_FLOAT);
         BeginTextureMode(bloom[i]);
         ClearBackground(BLACK);
         BeginShaderMode(down);
         blit(source, bloom[i].texture.width, bloom[i].texture.height);
         EndShaderMode();
-        EndTextureMode();
+        leaveTexture();
         source = bloom[i].texture;
     }
     for (size_t i = bloom.size(); i-- > 1;)
     {
         Texture small = bloom[i].texture;
         float texel[2] = {1.f / float(small.width), 1.f / float(small.height)};
-        SetShaderValue(up, GetShaderLocation(up, "texel"), texel, SHADER_UNIFORM_VEC2);
+        SetShaderValue(up, uniformAt(up, "texel"), texel, SHADER_UNIFORM_VEC2);
         BeginTextureMode(bloom[i - 1]);
         BeginBlendMode(BLEND_ADDITIVE);
         BeginShaderMode(up);
         blit(small, bloom[i - 1].texture.width, bloom[i - 1].texture.height);
         EndShaderMode();
         EndBlendMode();
-        EndTextureMode();
+        leaveTexture();
     }
     float texel[2] = {1.f / float(width), 1.f / float(height)};
     float exposure = byDay ? 1.02f : 1.15f, strength = byDay ? .055f : .08f;
-    SetShaderValue(composite, GetShaderLocation(composite, "texel"), texel, SHADER_UNIFORM_VEC2);
-    SetShaderValue(composite, GetShaderLocation(composite, "exposure"), &exposure, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(composite, GetShaderLocation(composite, "bloomStrength"), &strength, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(composite, uniformAt(composite, "texel"), texel, SHADER_UNIFORM_VEC2);
+    SetShaderValue(composite, uniformAt(composite, "exposure"), &exposure, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(composite, uniformAt(composite, "bloomStrength"), &strength, SHADER_UNIFORM_FLOAT);
     float damage = f.damage * (f.reducedMotion ? .28f : 1.f);
-    SetShaderValue(composite, GetShaderLocation(composite, "damage"), &damage, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(composite, GetShaderLocation(composite, "time"), &f.time, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(composite, uniformAt(composite, "damage"), &damage, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(composite, uniformAt(composite, "time"), &f.time, SHADER_UNIFORM_FLOAT);
     static const bool aoDebug = std::getenv("LASTBULLET_AO") != nullptr;
     float aoStrength = aoDebug ? -1.f : quality == 0 ? 0.f : 1.f, adaptKey = kAdaptKey;
-    SetShaderValue(composite, GetShaderLocation(composite, "aoStrength"), &aoStrength, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(composite, GetShaderLocation(composite, "adaptKey"), &adaptKey, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(composite, uniformAt(composite, "aoStrength"), &aoStrength, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(composite, uniformAt(composite, "adaptKey"), &adaptKey, SHADER_UNIFORM_FLOAT);
     const int onHaneul = byDay;
-    SetShaderValue(composite, GetShaderLocation(composite, "byDay"), &onHaneul, SHADER_UNIFORM_INT);
+    SetShaderValue(composite, uniformAt(composite, "byDay"), &onHaneul, SHADER_UNIFORM_INT);
     int reflectDeck = reflected.id != 0;
-    SetShaderValue(composite, GetShaderLocation(composite, "reflectDeck"), &reflectDeck, SHADER_UNIFORM_INT);
+    SetShaderValue(composite, uniformAt(composite, "reflectDeck"), &reflectDeck, SHADER_UNIFORM_INT);
+    EndTextureMode(); // from here on, the screen
     BeginShaderMode(composite);
     if (reflectDeck)
     {
-        SetShaderValueTexture(composite, GetShaderLocation(composite, "radiance"), reflected.texture);
+        SetShaderValueTexture(composite, uniformAt(composite, "radiance"), reflected.texture);
     }
-    SetShaderValueTexture(composite, GetShaderLocation(composite, "aoMap"), aoBlurred.texture);
-    SetShaderValueTexture(composite, GetShaderLocation(composite, "lumMap"), lum.texture);
+    SetShaderValueTexture(composite, uniformAt(composite, "aoMap"), aoBlurred.texture);
+    SetShaderValueTexture(composite, uniformAt(composite, "lumMap"), lum.texture);
     if (!bloom.empty())
     {
-        SetShaderValueTexture(composite, GetShaderLocation(composite, "bloomMap"), bloom[0].texture);
+        SetShaderValueTexture(composite, uniformAt(composite, "bloomMap"), bloom[0].texture);
     }
     blit(hdr.texture, GetScreenWidth(), GetScreenHeight());
     EndShaderMode();
@@ -3659,70 +3526,10 @@ void Renderer::layerProps(const MapData &map)
     layeredMap = &map;
 }
 
-namespace
-{
-// LASTBULLET_PROFILE: waits for the GPU after each stage and prints the
-// average cost of every stage, CPU and GPU together, once per 600 frames.
-extern "C" void *glfwGetProcAddress(const char *name);
-struct StageClock
-{
-    bool on = std::getenv("LASTBULLET_PROFILE") != nullptr;
-    void (*finish)() = nullptr;
-    std::array<double, 12> total{};
-    std::array<const char *, 12> names{};
-    double last = 0;
-    int frames = 0;
-    void begin()
-    {
-        if (!on)
-        {
-            return;
-        }
-        if (!finish)
-        {
-            finish = reinterpret_cast<void (*)()>(glfwGetProcAddress("glFinish"));
-        }
-        rlDrawRenderBatchActive();
-        finish();
-        last = GetTime();
-    }
-    void mark(size_t i, const char *name)
-    {
-        if (!on)
-        {
-            return;
-        }
-        rlDrawRenderBatchActive();
-        finish();
-        double now = GetTime();
-        total[i] += now - last;
-        names[i] = name;
-        last = now;
-    }
-    void end()
-    {
-        if (!on || ++frames < 600)
-        {
-            return;
-        }
-        for (size_t i = 0; i < total.size(); ++i)
-        {
-            if (names[i])
-            {
-                std::printf("%-10s %.3f ms\n", names[i], 1000 * total[i] / frames);
-            }
-        }
-        std::printf("--\n");
-        total = {};
-        frames = 0;
-    }
-};
-StageClock stageClock;
-} // namespace
-
 void Renderer::render(const Frame &f, Effects &effects)
 {
     stageClock.begin();
+    frameCount++;
     resize();
     viewEye = vv(f.camera.position);
     viewZoom = 1 / std::tan(radians(f.camera.fovy) * .5f);
@@ -3758,6 +3565,7 @@ void Renderer::render(const Frame &f, Effects &effects)
             }
         }
         byDay = haneul->ready();
+        const profile::Scope watched(profile::Follow);
         furnishing->follow(*f.map, f.physics->structure(), &effects, f.alpha);
     }
     int cut = 0;
@@ -3767,7 +3575,7 @@ void Renderer::render(const Frame &f, Effects &effects)
     }
     if (buildings.takeChange() || std::exchange(cutCables, cut) != cut)
     {
-        staticShadowMap = nullptr;
+        stale = {true, true};
     }
     if (heistArena(f.map->arena))
     {
@@ -3783,7 +3591,7 @@ void Renderer::render(const Frame &f, Effects &effects)
         }
         if (city->takeChange())
         {
-            staticShadowMap = nullptr;
+            stale = {true, true};
         }
     }
     placeCore(f);
@@ -3804,6 +3612,15 @@ void Renderer::render(const Frame &f, Effects &effects)
             }
         }
     }
+    auto prepare = [&] {
+        effects.prepare(f.camera, pads, *f.map, f.time, quality, ferry, coreGlow, beacons, auras, f.screen, f.physics);
+    };
+    // The pads of the pickups are only known once these are drawn; Heist has none.
+    const bool ahead = f.state && f.state->match.mode == GameMode::Heist;
+    if (ahead)
+    {
+        prepare();
+    }
     if (f.state)
     {
         const profile::Scope watched(profile::Pose);
@@ -3820,7 +3637,10 @@ void Renderer::render(const Frame &f, Effects &effects)
         shadowPass(f);
     }
     stageClock.mark(1, "shadows");
-    setLights(f, effects);
+    {
+        const profile::Scope watched(profile::Lights);
+        setLights(f, effects);
+    }
 
     const RenderTexture scene{samples ? samples : hdr.id, hdr.texture, hdr.depth};
     BeginTextureMode(scene);
@@ -3864,22 +3684,24 @@ void Renderer::render(const Frame &f, Effects &effects)
         drawMates(f);
     }
     const profile::Scope watched(profile::EffectsPass);
-    effects.draw(f.camera, sprite, pads, *f.map, f.time, quality, ferry, coreGlow, beacons, auras, f.screen,
-                 f.physics);
+    if (!ahead)
+    {
+        prepare();
+    }
+    effects.draw(sprite, f.time);
     stageClock.mark(4, "effects");
     if (f.state)
     {
         drawViewModel(f);
     }
     EndMode3D();
-    EndTextureMode();
+    leaveTexture();
     if (samples)
     {
         const auto &gl = *gl33::functions();
         gl.bindFramebuffer(gl33::ReadFramebuffer, samples);
         gl.bindFramebuffer(gl33::DrawFramebuffer, hdr.id);
         gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl33::ColorBit | gl33::DepthBit, gl33::Nearest);
-        gl.bindFramebuffer(gl33::Framebuffer, 0);
     }
     stageClock.mark(5, "viewmodel");
     shadowBinding = 0;

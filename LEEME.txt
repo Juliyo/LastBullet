@@ -148,6 +148,7 @@ Clic central         Marcar un punto para tu escuadra
 M                    Mostrar u ocultar el minimapa
 Tab                  Marcador
 Esc                  Pausa local o menú de la partida en red
+F10                  Mostrar FPS, 1% low y gráfica de tiempos
 F11                  Ventana o pantalla completa
 F12                  Captura de pantalla
 

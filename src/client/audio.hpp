@@ -69,6 +69,15 @@ enum class Cue
     Mend, // the healing beam, a soft pulse
     Alarm,    // a station being robbed: a two-tone siren, looped while it lasts
     Ricochet, // a bullet glancing off a dome
+    FoleyOut, // the pieces of the weapon in hand, in the order of Foley
+    FoleyIn,
+    FoleyClick,
+    FoleyBack,
+    FoleyHome,
+    FoleyShell,
+    FoleyCover,
+    FoleyBelt,
+    FoleySpin,
     Count
 };
 

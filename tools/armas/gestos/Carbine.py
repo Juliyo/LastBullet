@@ -7,7 +7,7 @@ RAKE = (0, -.37, .93)      # square to the pistol grip
 
 GRIPS = {
     'trigger': dict(hand='right', at=(-.0150, .0260, -.0360), palm=(.004, -.0190, .066), back=(-.93, .0, -.37), fingers=(-.26, -.37, .93), touch=('Frame',),
-                    index=dict(reach=(-.0025, .0500, .0540), **{'from': (30., 40., 20., 0.)}), thumb=dict(angles=(14, 16, 22), twist=(.1, .25, 1, -38))),
+                    index=dict(reach=(-.0025, .0500, .0540), low=(-15, 0, 0, -26), **{'from': (30., 40., 20., -10.)}), thumb=dict(angles=(14, 16, 22), twist=(.1, .25, 1, -38))),
     'ready': dict(hand='right', at=(-.0150, .0260, -.0360), palm=(.004, -.0190, .066), back=(-.93, .0, -.37), fingers=(-.26, -.37, .93), touch=('Frame',),
                   index=dict(angles=(2, 8, 5), spread=4), thumb=dict(angles=(14, 16, 22), twist=(.1, .25, 1, -38))),
     'support': dict(hand='left', at=(.002, .0735, .262), palm=(-.004, -.0190, .070), back=(.18, -.98, 0), fingers=(-.90, -.1, .42), touch=('Frame',),
