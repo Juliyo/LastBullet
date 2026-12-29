@@ -1,4 +1,8 @@
 #include "client/ruins.hpp"
+#include "core/crew.hpp"
+#include "core/profile.hpp"
+#include <map>
+#include <optional>
 #include <unordered_map>
 #include <cmath>
 #include <cstring>
@@ -18,6 +22,7 @@ struct Sculptor
 {
     std::vector<float> positions, normals, uv2;
     std::vector<unsigned char> colors;
+    std::vector<unsigned short> indices; // once welded
     float style = 0; // whose colours, and which way the building faces
 
     void triangle(Vec3 a, Vec3 b, Vec3 c, Vec3 n, int entry, int kind, float shade = 1)
@@ -53,6 +58,44 @@ struct Sculptor
             quad(p[q[0]], p[q[1]], p[q[2]], p[q[3]], entry, kind);
         }
     }
+    // Corners that are the same are kept once. Those of a face are near each
+    // other, so only the last ones are looked at.
+    void weld()
+    {
+        const size_t count = positions.size() / 3;
+        Sculptor few;
+        std::vector<unsigned short> which(count);
+        size_t kept = 0;
+        for (size_t v = 0; v < count; v++)
+        {
+            size_t same = kept;
+            for (size_t k = kept; k > 0 && k + 64 > kept; k--)
+            {
+                const size_t o = k - 1;
+                if (!std::memcmp(&few.positions[o * 3], &positions[v * 3], 12) && !std::memcmp(&few.normals[o * 3], &normals[v * 3], 12) &&
+                    !std::memcmp(&few.uv2[o * 2], &uv2[v * 2], 8) && !std::memcmp(&few.colors[o * 4], &colors[v * 4], 4))
+                {
+                    same = o;
+                    break;
+                }
+            }
+            if (same == kept)
+            {
+                if (kept == 65535)
+                {
+                    return; // too many for its indices: it stays as it was
+                }
+                few.positions.insert(few.positions.end(), {positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]});
+                few.normals.insert(few.normals.end(), {normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]});
+                few.uv2.insert(few.uv2.end(), {uv2[v * 2], uv2[v * 2 + 1]});
+                few.colors.insert(few.colors.end(), {colors[v * 4], colors[v * 4 + 1], colors[v * 4 + 2], colors[v * 4 + 3]});
+                kept++;
+            }
+            which[v] = static_cast<unsigned short>(same);
+        }
+        few.indices = std::move(which);
+        *this = std::move(few);
+    }
     // `keep` leaves a copy at hand, to change it later.
     Mesh upload(bool keep = false) const
     {
@@ -68,11 +111,12 @@ struct Sculptor
             return m;
         }
         m.vertexCount = int(positions.size() / 3);
-        m.triangleCount = m.vertexCount / 3;
+        m.triangleCount = int(indices.empty() ? positions.size() / 9 : indices.size() / 3);
         m.vertices = copy(positions);
         m.normals = copy(normals);
         m.texcoords2 = copy(uv2);
         m.colors = copy(colors);
+        m.indices = indices.empty() ? nullptr : copy(indices); // these stay: they say how to draw it
         UploadMesh(&m, keep);
         if (!keep)
         {
@@ -408,6 +452,15 @@ void join(const Structure::Chunk &chunk, const Slab &slab, int i, const Presence
     }
 }
 
+Vec3 least(Vec3 a, Vec3 b)
+{
+    return {std::min(a.x, b.x), std::min(a.y, b.y), std::min(a.z, b.z)};
+}
+Vec3 most(Vec3 a, Vec3 b)
+{
+    return {std::max(a.x, b.x), std::max(a.y, b.y), std::max(a.z, b.z)};
+}
+
 // Whose colours, and the way the building faces, in a single number.
 float style(const Blueprint &plan, const Slab &slab)
 {
@@ -424,7 +477,9 @@ struct Ruins::Flesh
     Sculptor solid, glass;
 };
 
-Ruins::Ruins() = default;
+Ruins::Ruins() : carver(std::make_unique<Worker>())
+{
+}
 Ruins::~Ruins()
 {
     unload();
@@ -439,12 +494,11 @@ void Ruins::unload()
         }
         m = {};
     };
+    carver->wait();
+    carved.reset();
+    waiting.clear();
     for (Part &p : parts)
     {
-        if (p.coming.valid())
-        {
-            p.coming.wait();
-        }
         drop(p.skin);
         drop(p.panes);
         drop(p.flesh);
@@ -479,20 +533,34 @@ void Ruins::build(const MapData &map, const Structure &structure)
     source = &map;
     const auto &chunks = structure.chunks();
     chunkCount = int(chunks.size());
+    shapes = chunks;
+    plan = map.building;
     Sculptor solid, open;
     const Presence there(map.building);
-    parts.resize(map.building.yaw.empty() ? 2 : map.building.yaw.size() + 1);
+    // Each building goes in blocks of a few rooms: only those in view are
+    // drawn, the nearest first, and only what moves is drawn again for its shadow.
+    std::map<std::tuple<int, int, int, int>, size_t> blocks;
+    sites.assign(map.building.yaw.empty() ? 2 : map.building.yaw.size() + 1, {});
     for (int i = 0; i < chunkCount; i++)
     {
         const Slab &slab = map.building.slabs[size_t(chunks[size_t(i)].slab)];
+        const Vec3 c = chunks[size_t(i)].centre;
         // The furniture goes on its own: it moves while its building does not.
-        parts[slab.loose ? parts.size() - 1 : size_t(slab.site)].chunks.push_back(i);
+        const int site = slab.loose ? int(sites.size()) - 1 : slab.site;
+        const auto [at, fresh] = blocks.try_emplace({site, int(std::floor(c.x / 19)), int(std::floor(c.y / 9.5f)), int(std::floor(c.z / 19))}, parts.size());
+        if (fresh)
+        {
+            parts.emplace_back();
+            parts.back().furniture = slab.loose;
+            sites[size_t(site)].parts.push_back(at->second);
+        }
+        parts[at->second].chunks.push_back(i);
     }
-    for (Part &part : parts)
-    {
-        Sculptor skin, panes;
+    std::vector<std::pair<Sculptor, Sculptor>> made(parts.size());
+    Crew::shared().each(int(parts.size()), [&](int k) {
+        Part &part = parts[size_t(k)];
+        auto &[skin, panes] = made[size_t(k)];
         Vec3 low{1e9f, 1e9f, 1e9f}, high = -low;
-        const bool furniture = &part == &parts.back();
         for (int i : part.chunks)
         {
             const auto &chunk = chunks[size_t(i)];
@@ -500,22 +568,24 @@ void Ruins::build(const MapData &map, const Structure &structure)
             skin.style = panes.style = style(map.building, slab);
             carve(chunk, slab, i, false, skin, panes);
             join(chunk, slab, i, there, skin);
-            if (furniture)
+            if (part.furniture)
             {
                 carve(chunk, slab, i, true, skin, panes);
             }
-            for (int k = 0; k < 3; k++)
-            {
-                float &l = k == 0 ? low.x : k == 1 ? low.y : low.z, &h = k == 0 ? high.x : k == 1 ? high.y : high.z;
-                const float c = k == 0 ? chunk.centre.x : k == 1 ? chunk.centre.y : chunk.centre.z;
-                l = std::min(l, c - chunk.reach);
-                h = std::max(h, c + chunk.reach);
-            }
+            const Vec3 r{chunk.reach, chunk.reach, chunk.reach};
+            low = least(low, chunk.centre - r);
+            high = most(high, chunk.centre + r);
         }
-        part.middle = (low + high) * .5f;
-        part.radius = (high - low).length() * .5f;
-        part.skin = skin.upload();
-        part.panes = panes.upload();
+        part.low = low;
+        part.high = high;
+        part.bound(low, high);
+        skin.weld();
+        panes.weld();
+    });
+    for (size_t k = 0; k < parts.size(); k++)
+    {
+        parts[k].skin = made[k].first.upload();
+        parts[k].panes = made[k].second.upload();
     }
     // Lumps: boxes with their corners pushed about.
     int entry = chunkCount;
@@ -610,7 +680,7 @@ void Ruins::pile(const Structure &structure)
         auto at = [&](int c, int r) { return from.heights[size_t(r * from.columns + c)]; };
         return (at(x, y) * (1 - u) + at(x + 1, y) * u) * (1 - v) + (at(x, y + 1) * (1 - u) + at(x + 1, y + 1) * u) * v;
     };
-    int budget = 10;
+    int budget = 2;
     for (size_t k = 0; k < heaps.size() && budget > 0; k++)
     {
         const size_t t = (k + size_t(turn)) % heaps.size();
@@ -693,74 +763,123 @@ void Ruins::pile(const Structure &structure)
 // Follows one building: where its chunks are, and what has to be drawn of it.
 void Ruins::track(size_t index, const Structure &structure, float dt, float alpha)
 {
-    Part &part = parts[index];
-    const bool furniture = index + 1 == parts.size();
+    Site &site = sites[index];
     // What can change does so once a tick; in between, only what is in the air
     // has to be moved along.
-    const uint32_t stamp = furniture ? structure.stamp(-1) : structure.stamp(int(index));
-    const bool news = stamp != part.stamp || part.look < 0;
-    part.stamp = stamp;
-    part.look = news ? 0 : part.look + 1;
-    bool moved = false;
-    if (news)
+    const uint32_t stamp = structure.stamp(index + 1 == sites.size() ? -1 : int(index));
+    const bool news = stamp != site.stamp || site.look < 0;
+    site.stamp = stamp;
+    site.look = news ? 0 : site.look + 1;
+    for (const size_t k : site.parts)
     {
-        part.broken = false;
-        part.movers.clear();
-        for (int i : part.chunks)
+        Part &part = parts[k];
+        if (!news && (site.look >= 40 || part.movers.empty()))
         {
-            const Vec3 centre = structure.chunks()[size_t(i)].centre;
-            const int state = structure.state(i);
-            part.broken |= state != Structure::Standing;
-            if (state == Structure::Gone)
-            {
-                moved |= write(i, Mat3{}, {0, 0, 0}, {0, -500, 0}, centre, {});
-                continue;
-            }
-            if (state >= 0)
-            {
-                part.movers.push_back(i);
-            }
-            const auto p = structure.pose(i, alpha);
-            // Its lights go out as it falls.
-            moved |= write(i, p.basis, {1, 1, 1}, p.position, centre,
-                           {structure.damage(i), structure.load(i), state >= 0 && !furniture ? -1.f : 0.f, structure.coat(i)});
+            settle(part, false, dt);
+            continue;
         }
-    }
-    else if (part.look < 40)
-    {
-        for (int i : part.movers)
+        bool moved = false;
+        Vec3 low = part.low, high = part.high;
+        auto carry = [&](int i, Vector4 extra) {
+            const auto &chunk = structure.chunks()[size_t(i)];
+            const auto p = structure.pose(i, alpha);
+            const Vec3 r{chunk.reach, chunk.reach, chunk.reach};
+            low = least(low, p.position - r);
+            high = most(high, p.position + r);
+            moved |= write(i, p.basis, {1, 1, 1}, p.position, chunk.centre, extra);
+        };
+        if (news)
         {
-            const auto p = structure.pose(i, alpha);
-            moved |= write(i, p.basis, {1, 1, 1}, p.position, structure.chunks()[size_t(i)].centre, texels[size_t(i * 4 + 3)]);
+            part.broken = false;
+            part.movers.clear();
+            for (int i : part.chunks)
+            {
+                const int state = structure.state(i);
+                part.broken |= state != Structure::Standing;
+                if (state == Structure::Gone)
+                {
+                    moved |= write(i, Mat3{}, {0, 0, 0}, {0, -500, 0}, structure.chunks()[size_t(i)].centre, {});
+                    continue;
+                }
+                // Its lights go out as it falls.
+                const Vector4 extra{structure.damage(i), structure.load(i), state >= 0 && !part.furniture ? -1.f : 0.f, structure.coat(i)};
+                if (state >= 0)
+                {
+                    part.movers.push_back(i);
+                    carry(i, extra);
+                }
+                else
+                {
+                    moved |= write(i, Mat3{}, {1, 1, 1}, {}, {}, extra);
+                }
+            }
         }
+        else
+        {
+            for (int i : part.movers)
+            {
+                carry(i, texels[size_t(i * 4 + 3)]);
+            }
+        }
+        part.bound(low, high);
+        settle(part, moved, dt);
     }
-    const bool rested = part.rest > .7f;
+}
+
+// Whether a block has come to rest, and the faces that its breaks uncover.
+void Ruins::settle(Part &part, bool moved, float dt)
+{
+    const bool rested = part.still();
     part.rest = moved ? 0 : part.rest + dt;
-    changed |= rested != (part.rest > .7f);
-    if (furniture || !part.broken || part.ready)
+    changed |= rested != part.still();
+    if (part.broken && !part.furniture && !part.asked)
+    {
+        part.asked = true;
+        waiting.push_back(size_t(&part - parts.data()));
+    }
+}
+
+// Works out aside what the breaks uncover, a block at a time.
+void Ruins::open()
+{
+    if (!carver->idle())
     {
         return;
     }
-    if (!part.coming.valid())
+    if (carved)
     {
-        part.coming = std::async(std::launch::async, [&structure, chunks = part.chunks] {
-            auto out = std::make_shared<Flesh>();
-            for (int i : chunks)
-            {
-                const auto &chunk = structure.chunks()[size_t(i)];
-                const Slab &slab = structure.blueprint().slabs[size_t(chunk.slab)];
-                out->solid.style = out->glass.style = style(structure.blueprint(), slab);
-                carve(chunk, slab, i, true, out->solid, out->glass);
-            }
-            return out;
-        });
+        Part &part = parts[carving];
+        part.flesh = carved->solid.upload();
+        part.shards = carved->glass.upload();
+        carved.reset();
+        return;
     }
-    else if (part.coming.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+    if (waiting.empty())
     {
-        const auto flesh = part.coming.get();
-        part.flesh = flesh->solid.upload();
-        part.shards = flesh->glass.upload();
-        part.ready = true;
+        return;
+    }
+    carving = waiting.front();
+    waiting.erase(waiting.begin());
+    carver->start([this] { // on its own copy: the building may go before it ends
+        auto out = std::make_unique<Flesh>();
+        for (int i : parts[carving].chunks)
+        {
+            const auto &chunk = shapes[size_t(i)];
+            const Slab &slab = plan.slabs[size_t(chunk.slab)];
+            out->solid.style = out->glass.style = style(plan, slab);
+            carve(chunk, slab, i, true, out->solid, out->glass);
+        }
+        out->solid.weld();
+        out->glass.weld();
+        carved = std::move(out);
+    });
+}
+
+void Ruins::bake(int map)
+{
+    for (Part &p : parts)
+    {
+        p.baked = p.still() ? p.baked | 1u << map : p.baked & ~(1u << map);
     }
 }
 
@@ -792,6 +911,8 @@ void Ruins::update(const MapData &map, const PhysicsWorld *physics, Effects &eff
         build(map, *structure);
         followed = structure;
     }
+    std::optional<profile::Scope> watched;
+    watched.emplace(profile::RuinsEvents);
     const auto events = structure->eventsSince(seen);
     // A big collapse is thousands of small events: share out what is drawn.
     const float share = std::min(1.f, 26.f / float(std::max<size_t>(1, events.size())));
@@ -853,33 +974,41 @@ void Ruins::update(const MapData &map, const PhysicsWorld *physics, Effects &eff
             break;
         }
     }
-    for (size_t i = 0; i < parts.size(); i++)
+    watched.emplace(profile::RuinsTrack);
+    for (size_t i = 0; i < sites.size(); i++)
     {
         track(i, *structure, dt, alpha);
     }
+    open();
+    watched.emplace(profile::RuinsPile);
     pile(*structure);
+    watched.emplace(profile::RuinsLumps);
+    beat++;
     int entry = chunkCount;
     for (int i = 0; i < kLumps; i++, entry++)
     {
         Lump &l = lumps[size_t(i)];
         const Vec3 home{float(i % 29) * 3.1f, float(i % 7) * 2.7f, float(i % 13) * 3.7f};
         l.age += dt;
+        l.due += dt;
+        // They fall in turns, a third in each frame: in between they go on as they were.
+        const bool turnOf = (i + beat) % 3 == 0;
         if (l.life <= 0 || l.age > l.life)
         {
             write(entry, Mat3{}, {0, 0, 0}, {0, -500, 0}, home, {});
             continue;
         }
-        if (l.resting && (l.check -= dt) <= 0)
+        if (turnOf && l.resting && (l.check -= l.due) <= 0)
         {
             // What it fell on may have fallen in turn.
             l.check = random.range(.2f, .5f);
             l.resting = physics->raycast(l.at, l.at - Vec3{0, l.size * .6f + .1f, 0}).hit;
             l.velocity = l.resting ? Vec3{} : l.velocity;
         }
-        if (!l.resting && dt > 0)
+        if (turnOf && !l.resting && l.due > 0)
         {
-            l.velocity.y -= 27 * dt;
-            const Vec3 next = l.at + l.velocity * dt;
+            l.velocity.y -= 27 * l.due;
+            const Vec3 next = l.at + l.velocity * l.due;
             if (const auto hit = physics->raycast(l.at, next + l.velocity.normalized() * (l.size * .3f)); hit.hit)
             {
                 l.at = hit.point + hit.normal * (l.size * .3f);
@@ -891,14 +1020,16 @@ void Ruins::update(const MapData &map, const PhysicsWorld *physics, Effects &eff
             {
                 l.at = next;
             }
-            l.angle += l.velocity.length() * dt * 1.3f / std::max(.2f, l.size);
+            l.angle += l.velocity.length() * l.due * 1.3f / std::max(.2f, l.size);
         }
+        l.due = turnOf ? 0 : l.due;
+        const float onward = l.resting ? 0 : l.due, angle = l.angle + l.velocity.length() * onward * 1.3f / std::max(.2f, l.size);
         const Vec3 x = l.spin, y = x.cross(std::abs(x.y) < .9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}).normalized(), z = x.cross(y);
-        const float c = std::cos(l.angle), s = std::sin(l.angle);
+        const float c = std::cos(angle), s = std::sin(angle);
         const Vec3 v = y * c + z * s, w = z * c - y * s;
         const Mat3 turn{{{x.x, v.x, w.x}, {x.y, v.y, w.y}, {x.z, v.z, w.z}}};
         const float size = l.size * std::min(1.f, (l.life - l.age) * 1.2f);
-        write(entry, turn, {size, size, size}, l.at, home, {0, 0, float(int(l.stuff) + 1), 0});
+        write(entry, turn, {size, size, size}, l.at + l.velocity * onward, home, {0, 0, float(int(l.stuff) + 1), 0});
     }
     // Each bar is drawn from inside one chunk to inside the other.
     const auto bars = structure->bars();
@@ -930,6 +1061,7 @@ void Ruins::update(const MapData &map, const PhysicsWorld *physics, Effects &eff
         const bool on = i < int(charges.size());
         write(entry, Mat3{}, on ? Vec3{1, 1, 1} : Vec3{}, on ? charges[size_t(i)] : Vec3{0, -500, 0}, {}, {0, 0, 0, 1});
     }
+    watched.emplace(profile::RuinsUpload);
     for (int row = 0; row < rows; row++)
     {
         int last = row;

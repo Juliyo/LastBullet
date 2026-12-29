@@ -255,6 +255,18 @@ ModelLibrary::~ModelLibrary()
     {
         if (m)
         {
+            for (auto &cloth : m->cloth)
+            {
+                for (auto &far : cloth.far)
+                {
+                    if (far.vaoId)
+                    {
+                        rlUnloadVertexArray(far.vaoId);
+                        rlUnloadVertexBuffer(far.vboId[6]);
+                        MemFree(far.vboId);
+                    }
+                }
+            }
             UnloadModel(m->model);
         }
     }
@@ -278,6 +290,87 @@ void ModelLibrary::setShader(Shader s)
         }
     }
 }
+
+namespace
+{
+// art/outfits/<Build>.wear beside the model.
+void dressUp(StaticModel &out, const std::filesystem::path &file)
+{
+    std::ifstream in(file, std::ios::binary);
+    auto read = [&](auto &value) { in.read(reinterpret_cast<char *>(&value), sizeof(value)); };
+    char magic[4]{};
+    uint32_t meshes = 0;
+    read(magic);
+    read(meshes);
+    if (!in || std::memcmp(magic, "WEAR", 4) != 0 || int(meshes) != out.model.meshCount)
+    {
+        TraceLog(LOG_WARNING, "MODEL: %s missing or of another model", file.string().c_str());
+        return;
+    }
+    for (uint32_t i = 0; i < meshes && in; i++)
+    {
+        Mesh &mesh = out.model.meshes[i];
+        StaticModel::Cloth cloth;
+        uint8_t weave;
+        uint32_t count = 0, levels = 0;
+        read(weave);
+        read(cloth.tiles);
+        read(cloth.fibre);
+        read(cloth.relief);
+        read(count);
+        cloth.weave = weave;
+        if (int(count) != mesh.vertexCount || !mesh.texcoords2)
+        {
+            TraceLog(LOG_WARNING, "MODEL: %s is of another model", file.string().c_str());
+            return;
+        }
+        // Six bits each, above the pair of joints of each coordinate.
+        std::vector<std::array<uint8_t, 2>> marks(count);
+        in.read(reinterpret_cast<char *>(marks.data()), std::streamsize(count * 2));
+        for (uint32_t v = 0; v < count; v++)
+        {
+            mesh.texcoords2[v * 2] += 16384.f * float(marks[v][0] >> 2);
+            mesh.texcoords2[v * 2 + 1] += 16384.f * float(marks[v][1] >> 2);
+        }
+        UpdateMeshBuffer(mesh, 5, mesh.texcoords2, int(count * 2 * sizeof(float)), 0);
+        read(levels);
+        for (uint32_t k = 0; k < levels && in; k++)
+        {
+            uint32_t indices = 0;
+            read(indices);
+            std::vector<uint16_t> list(indices);
+            in.read(reinterpret_cast<char *>(list.data()), std::streamsize(indices * 2));
+            if (!in || k >= cloth.far.size())
+            {
+                continue;
+            }
+            // Another reading order of the same buffers.
+            Mesh &far = cloth.far[k];
+            far = mesh;
+            far.triangleCount = int(indices / 3);
+            far.vaoId = rlLoadVertexArray();
+            far.vboId = static_cast<unsigned int *>(MemAlloc(sizeof(unsigned int) * 9));
+            std::copy_n(mesh.vboId, 7, far.vboId);
+            rlEnableVertexArray(far.vaoId);
+            const struct
+            {
+                int size, type;
+                bool unit;
+            } layout[] = {{3, RL_FLOAT, false}, {2, RL_FLOAT, false}, {3, RL_FLOAT, false},
+                          {4, RL_UNSIGNED_BYTE, true}, {4, RL_FLOAT, false}, {2, RL_FLOAT, false}};
+            for (unsigned a = 0; a < std::size(layout); a++)
+            {
+                rlEnableVertexBuffer(mesh.vboId[a]);
+                rlSetVertexAttribute(a, layout[a].size, layout[a].type, layout[a].unit, 0, 0);
+                rlEnableVertexAttribute(a);
+            }
+            far.vboId[6] = rlLoadVertexBufferElement(list.data(), int(indices * 2), false);
+            rlDisableVertexArray();
+        }
+        out.cloth.push_back(cloth);
+    }
+}
+} // namespace
 
 const StaticModel *ModelLibrary::get(const std::string &relative)
 {
@@ -405,6 +498,10 @@ const StaticModel *ModelLibrary::get(const std::string &relative)
                 }
             }
             result->model = model;
+            if (outfit)
+            {
+                dressUp(*result, std::filesystem::path(path).replace_extension(".wear"));
+            }
             result->bounds = GetModelBoundingBox(model);
             for (int i = 0; i < model.meshCount; i++)
             {

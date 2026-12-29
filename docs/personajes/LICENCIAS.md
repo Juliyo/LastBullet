@@ -10,6 +10,7 @@ Solo se aceptan licencias que permiten modificar y redistribuir. En el repositor
 Hecho para el juego, sin material ajeno:
 
 - Brazos, manos y armas de primera persona: `tools/personajes`, `tools/armas`.
+- Tejidos, oclusión, desgaste y niveles de detalle de los trajes: `tejidos.py` y `trajes.py`, en `tools/personajes`.
 - Recargas, cambio de arma, retroceso, pasos en el sitio y apoyo de los pies: calculados en `src/client`.
 
 Nada procede de THE FINALS: sus vídeos solo se han mirado como referencia.

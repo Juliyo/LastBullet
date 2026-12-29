@@ -77,6 +77,7 @@ add_library(lb_runtime STATIC
     src/runtime/ecs/entity_pool.cpp
     src/runtime/ecs/component_pool.hpp
     src/runtime/ecs/registry.hpp
+    src/runtime/graphics/body_instance.hpp
     src/runtime/graphics/model_batch.hpp
 )
 target_include_directories(lb_runtime PUBLIC src)
@@ -86,6 +87,8 @@ lb_warnings(lb_runtime)
 add_library(lb_presentation STATIC EXCLUDE_FROM_ALL
     src/presentation/world.hpp
     src/presentation/world.cpp
+    src/presentation/casings.cpp
+    src/presentation/bodies.cpp
 )
 target_link_libraries(lb_presentation PUBLIC lb_runtime)
 lb_warnings(lb_presentation)
@@ -138,6 +141,10 @@ if(LB_CLIENT)
     FetchContent_MakeAvailable(raylib)
     target_compile_definitions(raylib PRIVATE SUPPORT_FILEFORMAT_JPG=1 SUPPORT_FILEFORMAT_MP3=1)
 
+    add_executable(LastBulletCompareImages EXCLUDE_FROM_ALL tools/compare_images.cpp)
+    target_link_libraries(LastBulletCompareImages PRIVATE raylib)
+    lb_warnings(LastBulletCompareImages)
+
     add_library(lb_animation STATIC src/client/assets.cpp src/client/motion.cpp src/client/pilot.cpp src/client/outfit.cpp
         src/client/skeleton.cpp src/client/bodymotion.cpp src/client/viewmodel.cpp)
     target_link_libraries(lb_animation PUBLIC lb_sim raylib PRIVATE nlohmann_json::nlohmann_json)
@@ -187,6 +194,8 @@ if(LB_CLIENT)
             FILES_MATCHING PATTERN "*.jpg" PATTERN "*.png" PATTERN "*.env" PATTERN "*.bin" PATTERN "*.json")
     # The clothes' skeletons and the clips that move them (tools/rig_outfits.py).
     install(DIRECTORY art/outfits art/anim art/fp art/tp DESTINATION art FILES_MATCHING PATTERN "*.json" PATTERN "*.bin")
+    # Their cloth (tools/personajes), and the credit the captured motion asks for.
+    install(DIRECTORY art/outfits art/tp DESTINATION art FILES_MATCHING PATTERN "*.wear" PATTERN "*.png" PATTERN "LICENCIA.txt")
     install(DIRECTORY art/sounds DESTINATION art FILES_MATCHING PATTERN "*.wav")
     install(DIRECTORY art/orbit DESTINATION art FILES_MATCHING PATTERN "*.jpg" PATTERN "CREDITOS.txt")
     install(FILES ${raylib_SOURCE_DIR}/LICENSE DESTINATION licenses RENAME raylib.txt)
@@ -250,6 +259,11 @@ if(BUILD_TESTING)
     lb_warnings(LastBulletPresentationTests)
     add_test(NAME presentation COMMAND LastBulletPresentationTests)
 
+    add_executable(LastBulletFrameMeterTests tests/frame_meter.cpp)
+    target_include_directories(LastBulletFrameMeterTests PRIVATE src)
+    lb_warnings(LastBulletFrameMeterTests)
+    add_test(NAME frame-meter COMMAND LastBulletFrameMeterTests)
+
     add_executable(LastBulletTests tests/tests.cpp)
     target_link_libraries(LastBulletTests PRIVATE lb_game lb_ragdoll)
     lb_warnings(LastBulletTests)
@@ -301,6 +315,10 @@ if(BUILD_TESTING)
     add_test(NAME dedicated-server COMMAND LastBulletServer --ticks 600 --port 39611
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     if(LB_CLIENT)
+        add_executable(LastBulletWeaponPresentationTests tests/weapon_presentation.cpp)
+        target_link_libraries(LastBulletWeaponPresentationTests PRIVATE lb_client)
+        lb_warnings(LastBulletWeaponPresentationTests)
+        add_test(NAME weapon-presentation COMMAND LastBulletWeaponPresentationTests WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
         add_executable(LastBulletMotionTests tests/motion.cpp)
         target_link_libraries(LastBulletMotionTests PRIVATE lb_animation)
         lb_warnings(LastBulletMotionTests)

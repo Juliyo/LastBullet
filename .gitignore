@@ -14,3 +14,4 @@
 __pycache__/
 /screenshot*.png
 /screenshots.txt
+*.blend1

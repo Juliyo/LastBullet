@@ -154,9 +154,13 @@ struct Hold
 {
     Build build;
     bool secondary;
+    int weapon = -1; // out of the classic modes, that no class carries
+    bool beam = false;
 };
 constexpr Hold kHolds[] = {{Build::Light, false},  {Build::Light, true},  {Build::Medium, false},
-                           {Build::Medium, true}, {Build::Heavy, false}, {Build::Heavy, true}};
+                           {Build::Medium, true}, {Build::Heavy, false}, {Build::Heavy, true},
+                           {Build::Medium, true, int(Weapon::Pistol)}, {Build::Medium, false, int(Weapon::Assault)},
+                           {Build::Medium, false, -1, true}};
 
 // A straight, level stretch that starts in the sun or in the shade: an open
 // one to move about in, or the longest there is, to look from afar.
@@ -251,9 +255,11 @@ void Application::runViewer()
     auto &f = w.fighters[size_t(me)];
     float aside = 0; // turns the pilot from the way the stage runs
     std::array<Place, 4> places; // in the sun and in the shade, then the same from afar
+    // On the stage the sun comes from the front and a little from one side.
+    const Vec3 sunny = (Mat3::rotationY(.6f) * gfx::Renderer::sunDirection(*map).flat()).normalized();
     for (size_t i = 0; i < (script ? 4 : 2); i++)
     {
-        places[i] = options.stage ? Place{{i % 2 ? 75.f : 0.f, 0, 40}, {0, 0, -1}, 60}
+        places[i] = options.stage ? Place{{i % 2 ? 75.f : 0.f, 0, i % 2 ? -20.f : 0.f}, sunny, 60}
                                   : find(*map, session->physics(), i % 2 == 0, i > 1);
     }
     int place = 0, act = 0, hold = 2, skin = 0;
@@ -264,13 +270,18 @@ void Application::runViewer()
     auto reset = [&]() {
         const Place &p = places[size_t(place)];
         equipPilot(f, kHolds[hold].build, kHolds[hold].secondary);
+        if (kHolds[hold].weapon >= 0)
+        {
+            f.arsenal.loadout(Weapon(kHolds[hold].weapon));
+            f.arsenal.switching = 0;
+        }
         f.motor = {};
         f.motor.grounded = true;
         f.motor.position = start = p.at;
         floor = p.at.y;
         f.yaw = yaw = yawTowards(p.ahead);
         f.pitch = pitch = 0;
-        f.gear = Gear::Weapon;
+        f.gear = kHolds[hold].beam ? Gear::Beam : Gear::Weapon;
         f.task = Task::None;
         f.aiming = false;
         f.squad = uint8_t(skin % std::max(1, squadCount(map->arena)));
@@ -307,9 +318,23 @@ void Application::runViewer()
         f.arsenal.tick(dt);
         if (s.inspect)
         {
-            renderer->inspect();
+            matchPresentation.weapon.inspect();
         }
-        if (s.shoot && f.arsenal.ready())
+        // The healing beam needs someone to mend: a mate a few steps away.
+        const int mate = (me + 1) % kMaxPlayers;
+        auto &patient = w.fighters[size_t(mate)];
+        patient.active = kHolds[hold].beam && s.shoot;
+        f.beam = patient.active ? int8_t(mate) : int8_t(-1);
+        if (patient.active)
+        {
+            equipPilot(patient, Build::Light, 0);
+            patient.squad = f.squad;
+            patient.skin = f.skin;
+            patient.motor.position = start + places[size_t(place)].ahead * (3.6f * kMetre) - rightFrom(yaw) * (1.1f * kMetre);
+            patient.motor.grounded = true;
+            patient.yaw = yaw + kPi;
+        }
+        else if (s.shoot && f.arsenal.ready())
         {
             f.arsenal.consume();
             const Vec3 eye = f.eye(), end = eye + forwardFrom(f.yaw, f.pitch) * 60.f;
@@ -339,7 +364,7 @@ void Application::runViewer()
         HudInfo info = hudFor(camera);
         gfx::Frame frame = frameFor(camera, dt);
         frame.instantExposure = settle;
-        if (heistArena(map->arena))
+        if (heistArena(map->arena) || options.stage)
         {
             frame.screen = ui->billboard(&info, time);
             frame.terminal = ui->deviceScreen(info);

@@ -205,6 +205,27 @@ class Structure
     bool hear(const uint8_t *data, size_t size);
     bool follow(const uint8_t *data, size_t size);
 
+    // In two worlds at once: one simulates, from a thread of its own, and the
+    // one of the game shows what the first has published, and says what to do.
+    struct Order
+    {
+        enum Kind : uint8_t
+        {
+            Rebuild,
+            Blast,
+            Strike,
+            Clear
+        } kind;
+        int chunk;
+        float size, power;
+        Vec3 at, direction;
+    };
+    void relay(); // from now on it shows another one
+    std::vector<Order> orders(); // what has been asked of it since
+    void obey(const Order &order);
+    void publish(); // once a step is done
+    void show(const Structure &other, float over); // gets there in that time
+
     // Everything that has happened since `seen`, which is moved forward.
     std::vector<Event> eventsSince(uint64_t &seen) const;
     // The chunk behind a Bullet hit, or -1.

@@ -1,6 +1,7 @@
 #include "core/profile.hpp"
 #include "sim/world.hpp"
 #include <stdexcept>
+#include <utility>
 
 namespace lb
 {
@@ -218,7 +219,6 @@ World::World(std::shared_ptr<const MapData> map, MatchRules rules)
         resetBarrels();
     }
 }
-World::~World() = default;
 
 int World::join(std::string name, bool bot)
 {
