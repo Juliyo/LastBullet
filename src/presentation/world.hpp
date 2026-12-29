@@ -1,13 +1,16 @@
 #pragma once
 
 #include "core/math.hpp"
+#include "core/rig.hpp"
 #include "runtime/ecs/registry.hpp"
+#include "runtime/graphics/body_instance.hpp"
 #include "runtime/graphics/model_batch.hpp"
 
 #include <cstddef>
 #include <deque>
 #include <span>
 #include <string_view>
+#include <vector>
 
 namespace lb::presentation
 {
@@ -45,11 +48,20 @@ struct CasingMotion
     float angle = 0, age = 0;
 };
 
+// A pilot's body, left where it fell once the pilot is back in play. It lies
+// still, then sinks through the floor. Nothing collides with it.
+struct Body
+{
+    rig::Pose pose{};
+    int skin = 0;
+};
+
 using Registry = ecs::Registry<
     Position,
     Lifetime,
     CoinMotion,
-    CasingMotion
+    CasingMotion,
+    Body
 >;
 
 struct World
@@ -72,6 +84,10 @@ struct World
     void spawnCasing(Vec3 fromEye, const CasingMotion& motion);
     std::size_t casings() const;
     void prepareCasings(float dt, Vec3 eye, std::span<gfx::ModelBatch> out);
+
+    // The oldest one goes when there are too many.
+    void leaveBody(const rig::Pose& pose, int skin);
+    void buildBodies(std::vector<gfx::BodyInstance>& out) const;
 
 private:
     std::deque<ecs::Entity> coinOrder{};

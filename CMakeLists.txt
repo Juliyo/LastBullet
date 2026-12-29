@@ -77,6 +77,7 @@ add_library(lb_runtime STATIC
     src/runtime/ecs/entity_pool.cpp
     src/runtime/ecs/component_pool.hpp
     src/runtime/ecs/registry.hpp
+    src/runtime/graphics/body_instance.hpp
     src/runtime/graphics/model_batch.hpp
 )
 target_include_directories(lb_runtime PUBLIC src)
@@ -87,6 +88,7 @@ add_library(lb_presentation STATIC EXCLUDE_FROM_ALL
     src/presentation/world.hpp
     src/presentation/world.cpp
     src/presentation/casings.cpp
+    src/presentation/bodies.cpp
 )
 target_link_libraries(lb_presentation PUBLIC lb_runtime)
 lb_warnings(lb_presentation)
@@ -256,6 +258,11 @@ if(BUILD_TESTING)
     target_link_libraries(LastBulletPresentationTests PRIVATE lb_presentation)
     lb_warnings(LastBulletPresentationTests)
     add_test(NAME presentation COMMAND LastBulletPresentationTests)
+
+    add_executable(LastBulletFrameMeterTests tests/frame_meter.cpp)
+    target_include_directories(LastBulletFrameMeterTests PRIVATE src)
+    lb_warnings(LastBulletFrameMeterTests)
+    add_test(NAME frame-meter COMMAND LastBulletFrameMeterTests)
 
     add_executable(LastBulletTests tests/tests.cpp)
     target_link_libraries(LastBulletTests PRIVATE lb_game lb_ragdoll)

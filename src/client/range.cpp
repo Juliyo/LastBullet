@@ -2,6 +2,7 @@
 // tried on targets that stand up again, the first-person weapon can be moved
 // by hand, and the three builds show each of their animations side by side.
 #include "client/app.hpp"
+#include "client/pointer.hpp"
 #include <cmath>
 #include <cstdio>
 #include <raylib.h>
@@ -137,7 +138,7 @@ void Application::startRange()
     ui->show(Screen::Match);
     if (!options.smoke && options.rangeShots.empty())
     {
-        DisableCursor();
+        pointer::capture();
     }
     audio->setMusic(false);
 }

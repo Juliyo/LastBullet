@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <limits>
 #include <stdexcept>
+#include <vector>
 
 using namespace lb::presentation;
 
@@ -231,6 +232,60 @@ void casingClock()
     check(batch.instances.empty() && world.casings() == 0, "Expired casing remained in the reused batch");
     check(world.entities.alive(timer), "Weapon frames advanced a world lifetime");
 }
+
+lb::rig::Pose lying(float x)
+{
+    lb::rig::Pose pose{};
+    for (auto &bone : pose)
+    {
+        bone.centre = bone.pivot = {x, 1, 0};
+    }
+    return pose;
+}
+
+void bodySinks()
+{
+    World world;
+    std::vector<lb::gfx::BodyInstance> bodies;
+    world.leaveBody(lying(3), 5);
+    const auto age = [&](int frames) {
+        for (int i = 0; i < frames; ++i)
+        {
+            world.update(.05f);
+        }
+        world.buildBodies(bodies);
+    };
+    age(0);
+    check(bodies.size() == 1 && bodies[0].skin == 5 && bodies[0].pose[lb::rig::Head].centre == lb::Vec3{3, 1, 0},
+          "A body must lie as its pilot fell");
+    age(198); // 9.9 s
+    check(bodies.size() == 1 && near(bodies[0].pose[lb::rig::Hips].centre.y, 1), "A body moved before its last seconds");
+    age(22); // 11 s
+    check(bodies.size() == 1 && std::abs(bodies[0].pose[lb::rig::Hips].centre.y - .7f) < .01f &&
+              bodies[0].pose[lb::rig::Hips].pivot.y == bodies[0].pose[lb::rig::Hips].centre.y,
+          "A body must sink whole at the end");
+    world.buildBodies(bodies);
+    check(bodies.size() == 1, "Submitting twice added a body");
+    age(25);
+    check(bodies.empty(), "An expired body is still submitted");
+}
+
+void bodyLimit()
+{
+    World world;
+    std::vector<lb::gfx::BodyInstance> bodies;
+    for (int i = 0; i < 14; ++i)
+    {
+        world.leaveBody(lying(float(i)), i);
+        world.update(.01f);
+    }
+    world.buildBodies(bodies);
+    check(bodies.size() == 12, "Wrong number of bodies at the limit");
+    for (const auto &body : bodies)
+    {
+        check(body.skin >= 2, "The oldest bodies must go first");
+    }
+}
 } // namespace
 
 int main()
@@ -247,6 +302,8 @@ int main()
         coinBatchTransform();
         casingFlight();
         casingClock();
+        bodySinks();
+        bodyLimit();
         std::puts("Presentation tests passed");
         return 0;
     }

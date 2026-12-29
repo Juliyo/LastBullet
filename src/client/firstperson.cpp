@@ -188,6 +188,21 @@ void Renderer::drawOwn(const Frame &f, const ViewPose &pose, const StaticModel *
     rlSetMatrixProjection(previous);
 }
 
+// Reading one of these takes a tenth of a second or more: never in the middle
+// of a match, the first time a weapon is drawn.
+void Renderer::warmHands()
+{
+    for (int i = 0; i < int(std::size(guns)); i++)
+    {
+        models->get(viewModelPath(i));
+        movesOf(i);
+    }
+    for (const char *arms : kArms)
+    {
+        models->get(arms);
+    }
+}
+
 void Renderer::drawWeapon(const Frame &f, const WeaponPose &w)
 {
     const auto &me = f.state->fighters[size_t(f.local)];

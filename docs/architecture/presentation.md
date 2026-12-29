@@ -1,4 +1,4 @@
-# Presentation: Heist coins and first-person casings
+# Presentation: Heist coins, bodies and first-person casings
 
 When a pilot falls in Heist, coins scatter, bounce, settle and shrink away.
 They never change the score, collide with players or travel over the
@@ -42,6 +42,25 @@ network. This makes them a useful reference for client-only effects.
 `Application::resetPresentation` resets the bridge and the renderer together.
 Use that path when resetting a match or scripted scene so old effects and
 per-player history cannot leak into the next one.
+
+## Bodies left behind
+
+Outside Heist a fallen pilot is a ragdoll. When the pilot is back in play
+somewhere else, the [bridge](../../src/client/match_presentation.cpp) leaves the
+body where it was: `World::leaveBody` creates an entity with `Body` (its last
+pose) and `Lifetime`. Revived within five units, it leaves none.
+[Bodies](../../src/presentation/bodies.cpp) lie still for ten seconds and sink
+for two more; with twelve on the floor, the oldest goes first.
+
+The ragdoll itself stays in the renderer, next to the animation that starts it.
+`Renderer::fallenBody` lends the bridge the pose it last drew, and the bridge
+must ask **before** rendering, which removes the ragdoll of a living pilot.
+A body is fifteen posed segments, not one model, so it travels in
+`Frame::bodies` instead of a model batch. The renderer draws it in the shadow
+and colour passes. `dying*.png`, `body-left.png` and `body-sinks.png` show the
+whole sequence in a full `--shots` run on Landing. The clock of the script is
+still during each capture while presentation time is not: expect the last image
+to differ from revisions that aged bodies with the script's clock.
 
 ## First-person casings
 

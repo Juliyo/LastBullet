@@ -110,6 +110,48 @@ void ejection()
     check(!frame.weaponPose && frame.modelBatches.empty() && frame.viewModelBatches.empty(),
           "Menu inherited match submissions");
 }
+
+// The bridge decides when a pilot leaves its body behind.
+void bodies()
+{
+    lb::client::MatchPresentation presentation;
+    lb::WorldState state;
+    lb::MapData map;
+    lb::gfx::ViewFits fits;
+    lb::gfx::Frame frame{.state = &state, .map = &map};
+    frame.dt = 1.f / 60;
+    auto &pilot = state.fighters[3];
+    pilot.active = true;
+    pilot.skin = 2;
+    pilot.health = 0;
+    lb::rig::Pose pose{};
+    pose[lb::rig::Chest].centre = pilot.chest();
+    bool down = true;
+    const auto prepare = [&] {
+        presentation.prepare(frame, fits, [&](int slot) { return down && slot == 3 ? &pose : nullptr; });
+    };
+
+    prepare();
+    check(frame.bodies.empty(), "A pilot still down has left a body");
+    pilot.health = 100;
+    pilot.motor.position.x += 2;
+    prepare();
+    check(frame.bodies.empty(), "A pilot revived on the spot left a body");
+    pilot.motor.position.x += 40;
+    prepare();
+    check(frame.bodies.size() == 1 && frame.bodies[0].skin == 2, "A pilot back in play must leave its body");
+    down = false; // drawing the frame takes it out of the pilot's hands
+    prepare();
+    check(frame.bodies.size() == 1, "The body left behind was lost, or repeated");
+    presentation = lb::client::MatchPresentation{};
+    prepare();
+    check(frame.bodies.empty(), "Match reset retained bodies");
+    down = true;
+    prepare();
+    frame.state = nullptr;
+    prepare();
+    check(frame.bodies.empty(), "Menu inherited bodies");
+}
 } // namespace
 
 int main()
@@ -117,6 +159,7 @@ int main()
     try
     {
         ejection();
+        bodies();
         std::puts("Weapon presentation tests passed");
         return 0;
     }
