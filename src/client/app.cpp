@@ -1,11 +1,13 @@
 #include "core/profile.hpp"
 #include "client/app.hpp"
 #include "client/pace.hpp"
+#include "client/pointer.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <raymath.h>
 #include <rlgl.h>
 #include <stdexcept>
+#include <utility>
 
 #ifdef _WIN32
 // windows.h and raylib share names.
@@ -129,6 +131,10 @@ Application::Application(Options o) : options(std::move(o))
         UnloadImage(icon);
     }
 #endif
+    if (!automated)
+    {
+        pointer::start();
+    }
     ui = std::make_unique<Interface>(assets);
     settings.arena = options.arena.value_or(settings.arena);
     if (settings.arena == Arena::Alameda)
@@ -249,7 +255,7 @@ void Application::leave()
     stepTimers.fill(0);
     if (!options.smoke && options.shots.empty())
     {
-        EnableCursor();
+        pointer::release();
     }
     audio->setMusic(true);
     ui->show(Screen::Home);
@@ -263,7 +269,7 @@ void Application::startSolo()
     ui->show(Screen::Match);
     if (!options.smoke)
     {
-        DisableCursor();
+        pointer::capture();
     }
     audio->setMusic(false);
 }
@@ -380,7 +386,7 @@ void Application::latchInput(bool active)
         }
     }
     // Mouse look happens every frame for responsiveness.
-    Vector2 d = GetMouseDelta();
+    Vector2 d = pointer::delta();
     float zoom = 1;
     if (session && session->localSlot() >= 0)
     {
@@ -1772,11 +1778,11 @@ int Application::run()
                 const bool captureMouse = playing && IsWindowFocused() && !options.smoke && options.rangeShots.empty();
                 if (captureMouse && !IsCursorHidden())
                 {
-                    DisableCursor();
+                    pointer::capture();
                 }
                 else if (!captureMouse && IsCursorHidden())
                 {
-                    EnableCursor();
+                    pointer::release();
                 }
                 bool active = captureMouse;
                 latchInput(active);

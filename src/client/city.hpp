@@ -4,6 +4,7 @@
 #include "client/assets.hpp"
 #include "sim/world.hpp"
 #include <map>
+#include <utility>
 
 namespace lb::gfx
 {
