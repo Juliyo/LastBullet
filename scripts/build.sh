@@ -24,8 +24,21 @@ while (($#)); do
 done
 
 cd "$(dirname "$0")/.."
+source scripts/linux-env.sh
+if [[ $(uname -s) == Linux ]]; then
+    if $package; then
+        echo "--package only makes the macOS ZIP" >&2
+        exit 2
+    fi
+    compiler=(-DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++)
+else
+    compiler=(-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)
+fi
 ./scripts/tools.sh
-cmake -S . -B "$build" -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+if [[ $(uname -s) == Linux && -f $lb_tools/x11-ready ]]; then
+    compiler+=("-DCMAKE_PREFIX_PATH=$lb_tools/usr" "-DCMAKE_EXE_LINKER_FLAGS=-L$lb_libs")
+fi
+cmake -S . -B "$build" -G Ninja "${compiler[@]}" \
     -DCMAKE_BUILD_TYPE=Release -DLB_CLIENT=ON -DBUILD_TESTING=ON
 cmake --build "$build" --parallel 8
 

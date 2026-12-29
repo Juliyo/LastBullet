@@ -99,7 +99,10 @@ struct GunMoves
     std::optional<Panel> screen; // a live one
 };
 std::optional<GunMoves> loadMoves(const std::filesystem::path &file);
-// Hands that hold nothing of a weapon: art/fp/Hands.json.
+// What is held, as an index of guns[]: the weapon, or past them all the healing
+// beam. Read once from art/fp; null when it is not there.
+const GunMoves *movesOf(int held);
+std::string viewModelPath(int held);
 
 struct ViewInput
 {
@@ -137,6 +140,31 @@ struct ViewPose
     std::array<Frame3, kGunParts> part{};
     std::array<bool, kGunParts> shown{};
     std::array<ArmPose, 2> arm{};
+};
+
+// All that has to be known to draw the local weapon in one frame. It is worked
+// out once (WeaponPresentation) and Renderer only reads it.
+struct WeaponPose
+{
+    int held = 0;
+    ViewPose pose;
+    Vec3 eye;
+    Mat3 camera;       // left, up, ahead
+    float work = 0;    // 0 to 1: hands on a job, the weapon put away
+    struct Device      // in the left hand
+    {
+        const DeviceFit *fit;
+        Vec3 at;
+        Mat3 turn;
+    };
+    std::optional<Device> device;
+    Vec3 palm, palmWay; // of the hand that works
+    std::optional<GunMoves::Panel> screen;
+    Vec3 muzzle;        // from the eye, seen where the weapon shows it
+    bool visible() const
+    {
+        return work < .88f;
+    }
 };
 
 class ViewModel

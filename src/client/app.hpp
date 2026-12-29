@@ -4,6 +4,7 @@
 #include "client/audio.hpp"
 #include "client/controls.hpp"
 #include "client/effects.hpp"
+#include "client/frame_meter.hpp"
 #include "client/match_presentation.hpp"
 #include "client/renderer.hpp"
 #include "client/ui.hpp"
@@ -98,6 +99,9 @@ class Application
     void gasp(float level);
     int selectLatch = -1;
     bool debug = false;
+    FrameMeter meter;
+    bool meterShown = false, meterMatch = false;
+    int meterSkip = 30;
     bool spectator = false; // scripted cameras: no first person weapon
     // Presentation state.
     float hitMarker = 0, hurt = 0, notice = 0;
@@ -108,6 +112,7 @@ class Application
     float coreBeep = 0; // time to the next heat alarm
     float workBeep = 0; // and to the next click of a vault or a station
     MatchPresentation matchPresentation{};
+    gfx::ViewFits viewFits{};
 
     void renderFrame(gfx::Frame frame);
     void resetPresentation();

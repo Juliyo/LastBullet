@@ -1,6 +1,7 @@
 #include "core/profile.hpp"
 #include "sim/world.hpp"
 #include <stdexcept>
+#include <utility>
 
 namespace lb
 {
