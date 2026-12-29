@@ -1,11 +1,13 @@
 #include "core/profile.hpp"
 #include "client/app.hpp"
 #include "client/pace.hpp"
+#include "client/pointer.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <raymath.h>
 #include <rlgl.h>
 #include <stdexcept>
+#include <utility>
 
 #ifdef _WIN32
 // windows.h and raylib share names.
@@ -129,6 +131,11 @@ Application::Application(Options o) : options(std::move(o))
         UnloadImage(icon);
     }
 #endif
+    if (!automated)
+    {
+        pointer::start();
+    }
+    meterShown = std::getenv("LASTBULLET_FPS") != nullptr;
     ui = std::make_unique<Interface>(assets);
     settings.arena = options.arena.value_or(settings.arena);
     if (settings.arena == Arena::Alameda)
@@ -249,7 +256,7 @@ void Application::leave()
     stepTimers.fill(0);
     if (!options.smoke && options.shots.empty())
     {
-        EnableCursor();
+        pointer::release();
     }
     audio->setMusic(true);
     ui->show(Screen::Home);
@@ -263,7 +270,7 @@ void Application::startSolo()
     ui->show(Screen::Match);
     if (!options.smoke)
     {
-        DisableCursor();
+        pointer::capture();
     }
     audio->setMusic(false);
 }
@@ -380,7 +387,7 @@ void Application::latchInput(bool active)
         }
     }
     // Mouse look happens every frame for responsiveness.
-    Vector2 d = GetMouseDelta();
+    Vector2 d = pointer::delta();
     float zoom = 1;
     if (session && session->localSlot() >= 0)
     {
@@ -1722,6 +1729,14 @@ int Application::run()
     {
         float dt = std::min(GetFrameTime(), .1f);
         pace.step(dt);
+        if (meterSkip > 0) // the first ones still load what the match needs
+        {
+            meterSkip--;
+        }
+        else
+        {
+            meter.add(GetFrameTime() * 1000);
+        }
         time += dt;
         if (IsKeyPressed(KEY_F11))
         {
@@ -1731,6 +1746,10 @@ int Application::run()
         if (IsKeyPressed(KEY_F3))
         {
             debug = !debug;
+        }
+        if (IsKeyPressed(KEY_F10))
+        {
+            meterShown = !meterShown;
         }
         updatePresentation(dt);
 
@@ -1772,11 +1791,11 @@ int Application::run()
                 const bool captureMouse = playing && IsWindowFocused() && !options.smoke && options.rangeShots.empty();
                 if (captureMouse && !IsCursorHidden())
                 {
-                    DisableCursor();
+                    pointer::capture();
                 }
                 else if (!captureMouse && IsCursorHidden())
                 {
-                    EnableCursor();
+                    pointer::release();
                 }
                 bool active = captureMouse;
                 latchInput(active);
@@ -1917,6 +1936,12 @@ int Application::run()
                 std::fclose(log);
             }
         }
+        if (inMatch != meterMatch) // neither the loading nor the menu count for the match
+        {
+            meterMatch = inMatch;
+            meter.clear();
+            meterSkip = 30;
+        }
         BeginDrawing(); // the picture covers all of it: nothing to clear, and touching the screen so soon would wait for it
         HudInfo info;
         if (inMatch)
@@ -1954,6 +1979,10 @@ int Application::run()
         {
             const profile::Scope watched(profile::Hud);
             action = following ? Action{} : ui->draw(settings, inMatch ? &info : nullptr);
+            if (meterShown)
+            {
+                ui->performance(meter);
+            }
         }
         if (encoder && inMatch && session->state().match.phase == Phase::Playing && smokeTime > 4)
         {

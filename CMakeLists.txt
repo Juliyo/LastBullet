@@ -259,6 +259,11 @@ if(BUILD_TESTING)
     lb_warnings(LastBulletPresentationTests)
     add_test(NAME presentation COMMAND LastBulletPresentationTests)
 
+    add_executable(LastBulletFrameMeterTests tests/frame_meter.cpp)
+    target_include_directories(LastBulletFrameMeterTests PRIVATE src)
+    lb_warnings(LastBulletFrameMeterTests)
+    add_test(NAME frame-meter COMMAND LastBulletFrameMeterTests)
+
     add_executable(LastBulletTests tests/tests.cpp)
     target_link_libraries(LastBulletTests PRIVATE lb_game lb_ragdoll)
     lb_warnings(LastBulletTests)

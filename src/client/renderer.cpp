@@ -13,6 +13,7 @@
 #include <rlgl.h>
 #include <stdexcept>
 #include <tuple>
+#include <utility>
 
 namespace lb::gfx
 {
