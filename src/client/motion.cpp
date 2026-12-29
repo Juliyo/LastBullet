@@ -175,6 +175,22 @@ Gait PilotMotion::gait(bool armed) const
     g.travel = travel;
     g.speed = speed;
     g.armed = armed;
+    g.yaw = yaw;
+    g.turn = turn;
+    g.velocity = drift;
+    g.rise = velocity.y;
+    g.landed = landing;
+    g.kick = kickAge;
+    g.recoil = kickback;
+    g.blow = blow;
+    g.kneel = kneel;
+    g.reload = loading;
+    g.dry = dry;
+    g.draw = draw;
+    if (kneel)
+    {
+        g.crouch = 0;
+    }
     return g;
 }
 
@@ -199,6 +215,7 @@ Mount PilotMotion::animate(const PilotTracks &tracks, const Fighter &pilot, bool
     };
     float seed = float(slot + 1) * 1.655f;
     landAge += dt;
+    landing = 0;
     kickAge += dt;
     throwAge += dt;
     if (reset)
@@ -212,6 +229,7 @@ Mount PilotMotion::animate(const PilotTracks &tracks, const Fighter &pilot, bool
         {
             landAge = 0;
             landForce = std::clamp(-velocity.y / 19.f, .23f, 1.f);
+            landing = landForce;
         }
         if (!onGround && !usedJump && m.airJumpUsed)
         {
@@ -265,6 +283,30 @@ Mount PilotMotion::animate(const PilotTracks &tracks, const Fighter &pilot, bool
     smooth(rush, m.dashTime > 0 ? 1.f : 0.f, 16);
     smooth(gear, pilot.gear != Gear::Weapon && pilot.gear != Gear::Beam && !hauling ? 1.f : 0.f, 12);
     wasHauling = hauling;
+    drift = v;
+    kneel = pilot.task == Task::Revive;
+    // A round leaves when the wait for the next one starts again.
+    kickback *= std::exp(-dt * 13.f);
+    if (!reset && pilot.arsenal.cooldown > nextShot + .02f && pilot.arsenal.switching <= 0)
+    {
+        kickback = std::min(1.6f, kickback + 1);
+    }
+    nextShot = pilot.arsenal.cooldown;
+    const auto &held = pilot.arsenal;
+    if (held.reloading > 0)
+    {
+        if (loading < 0)
+        {
+            dry = held.clip[size_t(held.current)] <= 0;
+        }
+        loading = std::clamp(1 - held.reloading / spec(held.current).reloadTime, 0.f, 1.f);
+    }
+    else
+    {
+        loading = -1;
+    }
+    draw = std::clamp(held.switching / .25f, 0.f, 1.f);
+    blow = blow * std::exp(-dt * 8.f);
     if (speed > .25f)
     {
         travel = lerp(travel, v / speed, reset ? 1.f : 1 - std::exp(-dt * 15.f));

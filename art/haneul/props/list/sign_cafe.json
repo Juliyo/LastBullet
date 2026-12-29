@@ -1,1 +1,1 @@
-{"name": "sign_cafe", "levels": 3, "zone": "Exterior", "triangles": [198, 134, 38], "vertices": [252, 196, 76], "low": [-2.35, -0.432, -0.0], "high": [2.35, 0.582, 0.203], "materials": ["aluminium", "lacquer", "names"]}
+{"name": "sign_cafe", "levels": 3, "zone": "Exterior", "triangles": [2904, 2136, 952], "vertices": [4590, 3604, 1871], "textures": [1024, 512, 0], "lamps": [], "low": [-2.36, -0.432, -0.0], "high": [2.36, 0.682, 0.245], "materials": ["aluminium", "galvanised", "glow", "lacquer", "names", "plastic"]}

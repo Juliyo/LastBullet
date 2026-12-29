@@ -1,0 +1,181 @@
+# Última ronda, mirando build/aaa/despues_props (las mismas cámaras de la primera).
+# prop: silueta detalle_medio detalle_fino materiales credibilidad | estado | por qué
+condenser: 9 9 8 8 9 | REHECHO | aspas y batería detrás de la rejilla de alambre, juntas de chapa, placa, llaves y tubo aislado conectado; óxido solo bajo los tornillos
+condenser2: 9 9 8 8 9 | REHECHO | misma construcción con dos ventiladores; tres desgastes distintos
+chiller: 9 9 8 8 9 | REHECHO | baterías en V con aletas, ventiladores con hueco real, tuberías con brida; 60.023 triángulos, por encima del tope de héroe
+blower: 9 8 8 8 8 | REHECHO | voluta con pestañas, rodete visible por la boca, cubrecorreas y bancada con amortiguadores
+duct: 8 8 8 9 8 | REHECHO | chapa plegada con bridas, grapas y registro; flor de cinc a su escala
+duct_leg: 8 8 8 8 8 | REHECHO | perfil en U con pletinas, riostra, patín de goma y capuchón
+duct_elbow: 9 8 8 9 9 | REHECHO | cinco gajos engatillados y faldón en el paso de cubierta
+duct_mouth: 8 8 8 9 8 | REHECHO | visera, lamas profundas y malla detrás
+turbine: 9 8 8 8 9 | REHECHO | álabes curvos remachados sobre cuello y zócalo con lamas
+tank: 9 9 8 8 9 | REHECHO | nervios del molde, tapa, nivel, desagües y bancada con placa
+antenna: 8 8 8 8 8 | MEJORADO | abrazaderas, tirantes con tensor, amplificador y cable
+dish: 9 8 8 8 8 | REHECHO | disco con nervios y reborde, brazo, soporte orientable y lastre
+pipes: 8 9 8 8 8 | REHECHO | forro de aluminio con cintas, bridas rojas, cunas y flechas de sentido
+pipes_bend: 9 8 8 8 8 | REHECHO | codos por gajos, extremos con brida y bastidor
+valve: 9 9 9 8 9 | MEJORADO | cuerpo fundido, husillo, volante con radios, ocho pernos por brida y etiqueta
+railing: 8 8 8 8 8 | REHECHO | soldaduras, pletinas ancladas y rodapié
+screen: 8 8 8 8 8 | REHECHO | lamas en Z con clips, montantes y tornapuntas
+solar: 9 8 8 8 8 | REHECHO | células con barras, marco, cajas de conexión, carriles y lastres
+cabinet: 9 8 8 8 9 | REHECHO | puertas con bisagra y maneta, rejillas, avisos y prensaestopas
+hatch: 8 8 8 8 8 | MEJORADO | bisagras, asa, cierre y zócalo impermeabilizado
+tray: 8 8 8 8 8 | REHECHO | perforado con cables sueltos y atados
+coping: 8 8 8 8 8 | MEJORADO | pliegue, goterón y solape sellado; es una pieza de relleno
+bench: 9 9 8 8 9 | REHECHO | listones redondeados con pernos y patas de fundición ancladas
+bench_long: 9 8 8 9 8 | REHECHO | dos bloques de granito con junta, tarima atornillada y argolla
+tree_old: 9 8 8 8 8 | MEJORADO | ramas en tres órdenes, hoja de arce y corteza; 61.712 triángulos
+tree_young: 9 8 8 8 9 | MEJORADO | tutores con cincha, alcorque de fundición y tres copas distintas; unos 56.000 triángulos
+shrub: 8 8 8 8 8 | MEJORADO | tallos visibles, hoja con dos tonos y luz a través
+shrub_low: 8 8 8 8 8 | MEJORADO | igual, en mata baja
+hedge: 8 8 8 8 8 | MEJORADO | contorno irregular y huecos con sombra
+grasses: 8 8 8 8 8 | MEJORADO | briznas de distinta edad con puntas secas
+meadow: 8 8 8 8 8 | MEJORADO | mata más densa con flor; solo se ve desde lejos o a los pies
+monstera: 8 8 8 8 8 | MEJORADO | hojas hendidas con nervio y pecíolos arqueados
+planter: 9 8 8 9 9 | REHECHO | hormigón con poros, desagües y borde sucio; plantas mezcladas y tres variantes
+planter_box: 9 8 8 8 9 | REHECHO | lamas atornilladas en su bastidor y helechos
+planter_low: 9 8 8 8 8 | REHECHO | albardilla con filete de latón y tres especies
+pot: 9 8 8 8 9 | REHECHO | tres plantas en tres macetas con plato, sustrato y cal
+pots: 9 8 8 8 9 | MEJORADO | borde, plato y barro con cerco de cal
+lamp_post: 8 8 8 8 8 | REHECHO | registro, pletina con pernos y luminaria con óptica
+bollard: 8 8 8 8 8 | REHECHO | base atornillada, tapa y banda reflectante sucia
+bin: 9 8 8 8 9 | REHECHO | bocas huecas con aro, puertas con cerradura y óxido en el pie
+sign_stand: 9 8 8 8 9 | MEJORADO | marco de tubo, bisagra, cadena y lámina
+cone: 9 8 8 8 9 | MEJORADO | goma con roces, bandas y base con peso
+extinguisher: 9 9 8 8 9 | REHECHO | modelado: válvula, manómetro, manguera, soporte y cartel encima
+sign_gallery: 9 8 8 8 9 | REHECHO | letras en relieve sobre cajón con escuadras y cable
+sign_court: 9 8 8 8 9 | REHECHO | letras en relieve sobre cajón con escuadras y cable
+sign_data: 9 8 8 8 9 | REHECHO | letras en relieve sobre cajón con escuadras y cable
+sign_clinic: 9 8 8 8 9 | REHECHO | letras en relieve sobre cajón con escuadras y cable
+sign_works: 9 8 8 8 9 | REHECHO | letras en relieve sobre cajón con escuadras y cable
+sign_cafe: 9 8 8 8 9 | REHECHO | letras en relieve sobre cajón con escuadras y cable
+hang_info: 8 8 8 8 9 | REHECHO | perfil de aluminio, cables de acero y alimentación; rótulo nítido
+hang_exit: 8 8 8 8 9 | REHECHO | perfil de aluminio, cables de acero y alimentación; rótulo nítido
+hang_stairs: 8 8 8 8 9 | REHECHO | perfil de aluminio, cables de acero y alimentación; rótulo nítido
+hang_rest: 8 8 8 8 9 | REHECHO | perfil de aluminio, cables de acero y alimentación; rótulo nítido
+hang_store: 8 8 8 8 9 | REHECHO | perfil de aluminio, cables de acero y alimentación; rótulo nítido
+hang_server: 8 8 8 8 9 | REHECHO | perfil de aluminio, cables de acero y alimentación; rótulo nítido
+hang_wait: 8 8 8 8 9 | REHECHO | perfil de aluminio, cables de acero y alimentación; rótulo nítido
+shop_books: 8 8 8 8 9 | REHECHO | cajón con marco y dos focos de brazo
+shop_paper: 8 8 8 8 9 | REHECHO | cajón con marco y dos focos de brazo
+shop_glasses: 8 8 8 8 9 | REHECHO | cajón con marco y dos focos de brazo
+shop_flowers: 8 8 8 8 9 | REHECHO | cajón con marco y dos focos de brazo
+shop_bread: 8 8 8 8 9 | REHECHO | cajón con marco y dos focos de brazo
+label_volt: 8 8 8 8 8 | MEJORADO | chapa plegada con cuatro remaches
+label_works: 8 8 8 8 8 | MEJORADO | chapa plegada con cuatro remaches
+label_keep: 8 8 8 8 8 | MEJORADO | chapa plegada con cuatro remaches
+label_safety: 8 8 8 8 8 | MEJORADO | chapa plegada con cuatro remaches
+led_safe: 8 8 8 8 9 | MEJORADO | carcasa, visera, puntos redondos y cable
+led_server: 8 8 8 8 9 | MEJORADO | carcasa, visera, puntos redondos y cable
+poster_a: 8 8 8 8 8 | MEJORADO | marco con vidrio y separadores; curvas ya sin dientes
+poster_b: 8 8 8 8 8 | MEJORADO | marco con vidrio y separadores
+poster_c: 8 8 8 8 8 | MEJORADO | marco con vidrio y separadores
+paint_exit: 8 8 8 8 8 | CONSERVADO | pintura gastada, ahora al doble de resolución
+paint_stairs: 8 8 8 8 8 | CONSERVADO | pintura gastada, ahora al doble de resolución
+paint_info: 8 8 8 8 8 | CONSERVADO | pintura gastada, ahora al doble de resolución
+paint_works: 8 8 8 8 8 | CONSERVADO | pintura gastada, ahora al doble de resolución
+paint_arrow: 8 8 8 8 8 | MEJORADO | flecha entera, sin las rayas que se le metían encima
+paint_cross: 8 8 8 8 8 | CONSERVADO | pintura gastada, ahora al doble de resolución
+paint_ring: 8 8 8 8 8 | CONSERVADO | pintura gastada, ahora al doble de resolución
+paint_hazard: 8 8 8 8 8 | CONSERVADO | pintura gastada, ahora al doble de resolución
+stain: 5 5 5 5 5 | RETIRADO | lo sustituyen las marcas de uso del shader (marks.py)
+crate: 9 8 8 9 9 | REHECHO | tablas clavadas, tablero con veta, flejes y tres variantes
+bakery: 9 9 8 8 9 | REHECHO | panes distintos, bandejas de mimbre, etiquetas y vidrio curvo
+barrow: 9 8 8 8 9 | REHECHO | cuba embutida, chasis de tubo, rueda con tacos y mezcla dentro
+bed: 9 9 8 8 9 | REHECHO | camilla articulada con barandillas, ruedas con freno y mesilla
+bridge_crane: 9 8 8 8 8 | MEJORADO | testeros, polipasto, gancho y cable en guirnalda
+buckets: 9 8 8 8 9 | REHECHO | pared con grosor, nervios, asa y restos de mortero
+cabinet_low: 8 8 8 8 9 | REHECHO | tres puertas con maneta, instrumentos y rejillas
+cafe_bar: 9 9 8 8 9 | REHECHO | cafetera de dos grupos, molinillo, caja y frente alistonado
+cafe_set: 9 9 8 8 9 | REHECHO | asientos curvados, tubo doblado, mesa servida y tres variantes
+ceiling_duct: 9 8 8 9 9 | REHECHO | costura helicoidal, manguito, rejilla y varillas
+cement: 8 8 8 8 8 | REHECHO | sacos asentados con impresión que sigue su forma y uno roto
+chair: 9 8 8 8 9 | REHECHO | contrachapado curvado con remaches y tubo con tacos
+clock: 9 8 8 8 9 | REHECHO | marcas y agujas modeladas en una esfera redonda con su aro
+console: 9 9 8 8 9 | REHECHO | tres monitores con cable, botonera, torre y teclados
+crane: 9 9 8 8 9 | MEJORADO | celosía, cabina, plataformas, cables y contrapeso
+debris_net: 8 8 8 8 8 | REHECHO | malla combada atada a postes con pie
+desk: 9 9 8 8 9 | REHECHO | monitor, bandejas, cajonera con ruedas y tablero con canto
+directory: 9 8 8 8 9 | MEJORADO | tótem con marco, altavoz, base y pantalla
+drill: 9 9 8 8 9 | REHECHO | modelado: cabezal, portabrocas, cremallera, mesa ranurada y palanca
+drip: 9 8 8 8 9 | MEJORADO | cinco ruedas, bomba con pantalla, bolsa con líquido y tubo
+drum: 9 8 8 8 9 | REHECHO | aros y nervios, dos tapones, etiqueta, óxido al pie; cerrado el hueco tras la etiqueta
+drum_cable: 9 9 8 8 9 | MEJORADO | tablas con testa, pernos, refuerzos y cable enrollado
+fence: 9 8 8 8 9 | REHECHO | tubo curvado, barrotes soldados, cartel, baliza y pies de goma
+fence_wood: 9 8 8 8 8 | MEJORADO | ensambles a media madera, remates y dados de piedra
+flood: 9 8 8 8 9 | REHECHO | trípode con riostras, focos con lente y cable; ilumina
+floor_table: 9 8 8 8 9 | REHECHO | patas torneadas, tetera con vasos y cojines con ribete
+folding: 9 8 8 8 9 | REHECHO | tela fruncida en su bastidor con ruedas
+formwork: 8 8 8 8 8 | REHECHO | tableros de canto pintado, separadores y herramienta encima
+generator: 9 9 8 8 9 | REHECHO | modelado: puertas, lamas, tomas, escape y cuadro
+handrail: 8 8 8 8 8 | MEJORADO | soportes atornillados y remates
+jars: 9 8 8 8 9 | MEJORADO | esmalte irregular, bandas y tapa; cinco tamaños
+kitchen: 9 8 8 8 9 | REHECHO | fregadero hundido, grifo, encimera de granito y útiles
+lamp_bay: 9 8 8 8 9 | REHECHO | disipador, campana, cadena y cable; ilumina; tres variantes
+lamp_line: 8 8 8 8 8 | REHECHO | perfil hueco, difusor, cables y florón; ilumina
+lamp_pendant: 9 8 8 8 9 | REHECHO | pantalla con grosor, casquillo y bombilla; tres modelos
+lantern: 9 8 8 8 9 | MEJORADO | aros, papel tensado, remates de madera y borla
+lathe_machine: 8 8 8 8 8 | REHECHO | puerta corredera con vidrio, plato, control y bandeja de viruta
+lockers: 9 8 8 8 9 | REHECHO | lamas embutidas, bisagras, cerrojos y candados
+medicine: 9 9 8 8 9 | REHECHO | cajonera, vitrina con género y monitor
+mixer: 9 9 8 8 9 | REHECHO | corona dentada, volante, motor en su caja y dos ruedas
+notices: 9 8 8 8 9 | MEJORADO | corcho, hojas levantadas y chinchetas
+pallet: 9 8 8 8 9 | MEJORADO | tacos, tablas desiguales y clavos
+pallet_goods: 9 8 8 8 9 | MEJORADO | cartón con solapas, cinta y etiquetas; una caja falta
+queue: 8 8 8 8 9 | CONSERVADO | pantalla con marco y soporte; ya colocada en la clínica
+rack: 9 9 8 8 9 | REHECHO | puerta de malla, equipos por unidades, latiguillos y tres configuraciones
+rail: 9 9 8 8 8 | REHECHO | prendas con pliegues y mangas en perchas; tubo con ruedas
+rebar: 9 8 8 8 9 | REHECHO | corruga, estribos atados y setas de seguridad
+reception: 9 8 8 8 9 | REHECHO | dos alturas, pantallas, teléfono y rótulo
+scaffold: 9 9 8 8 9 | REHECHO | grapas, husillos, plataforma y rodapié
+seats: 9 8 8 8 9 | REHECHO | cuatro plazas con espuma, apoyabrazos y viga con patas
+shelf_low: 9 9 8 8 9 | REHECHO | libros de tamaños distintos, de canto y de frente
+sideboard: 9 8 8 8 9 | REHECHO | cajones, puerta alistonada, televisor y mando
+site_hut: 9 8 8 8 9 | MEJORADO | chapa ondulada, reja, puerta con bisagra, aire y peldaño
+sofa: 9 9 8 8 9 | REHECHO | cojines hundidos con costura y arrugas; tres telas
+sprinklers: 8 8 8 8 8 | REHECHO | ranurados, rociadores y varillas
+steel_shelf: 9 9 8 8 9 | MEJORADO | montantes ranurados, largueros con gancho y género; 44.903 triángulos
+strut: 9 8 8 8 9 | REHECHO | rosca, tuerca con asas, pasador y agujeros
+switchboard: 9 9 8 8 9 | REHECHO | magnetotérmicos, ventana, tubos con abrazadera
+table_goods: 9 9 8 8 9 | REHECHO | libros apilados y cajas impresas distintas
+tubes: 9 8 8 8 9 | MEJORADO | copa con junta, extremos huecos, fleje y calzos
+ups: 8 8 8 8 9 | REHECHO | pantalla, lamas, tapa de chapa y ruedas
+vending: 9 9 8 8 9 | REHECHO | latas en sus guías, luz interior, teclado y recogida
+vitrine: 9 8 8 8 9 | REHECHO | vidrio con canto, baldas, género y caja
+workbench: 9 9 8 8 9 | REHECHO | tornillo de banco, panel con herramienta y cajones
+condenser_b: 9 9 8 8 9 | NUEVO | variante de condenser con otro desgaste
+condenser_c: 9 9 8 8 9 | NUEVO | variante de condenser con otro desgaste
+condenser2_b: 9 9 8 8 9 | NUEVO | variante de condenser2 con otro desgaste
+condenser2_c: 9 9 8 8 9 | NUEVO | variante de condenser2 con otro desgaste
+planter_b: 9 8 8 9 9 | NUEVO | variante de planter con otras plantas
+planter_c: 9 8 8 9 9 | NUEVO | variante de planter con otras plantas
+tree_young2: 9 8 8 8 9 | NUEVO | variante de tree_young con otra copa
+tree_young3: 9 8 8 8 9 | NUEVO | variante de tree_young con otra copa
+shrub_b: 8 8 8 8 8 | NUEVO | variante de shrub con otras ramas
+shrub_c: 8 8 8 8 8 | NUEVO | variante de shrub con otras ramas
+pot_sword: 9 8 8 8 9 | NUEVO | variante de pot: sansevieria en maceta esmaltada
+pot_fig: 9 8 8 8 9 | NUEVO | variante de pot: ficus en maceta de terrazo
+crate2: 9 8 8 9 9 | NUEVO | variante de crate sin flejes
+crate3: 9 8 8 9 9 | NUEVO | variante de crate con un fleje
+drum2: 9 8 8 8 9 | NUEVO | variante de drum en rojo
+drum3: 9 8 8 8 9 | NUEVO | variante de drum en gris verdoso
+rack2: 9 9 8 8 9 | NUEVO | variante de rack con otros equipos
+rack3: 9 9 8 8 9 | NUEVO | variante de rack con otros equipos
+sofa2: 9 9 8 8 9 | NUEVO | variante de sofa en tostado
+sofa3: 9 9 8 8 9 | NUEVO | variante de sofa en gris
+cafe_set2: 9 9 8 8 9 | NUEVO | variante de cafe_set en nogal
+cafe_set3: 9 9 8 8 9 | NUEVO | variante de cafe_set con asientos de color
+lamp_pendant2: 9 8 8 8 9 | NUEVO | variante de lamp_pendant: cúpula
+lamp_pendant3: 9 8 8 8 9 | NUEVO | variante de lamp_pendant: madera
+lamp_bay2: 9 8 8 8 9 | NUEVO | variante de lamp_bay con jaula
+lamp_bay3: 9 8 8 8 9 | NUEVO | variante de lamp_bay en amarillo
+rug: 8 8 8 8 8 | NUEVO | cenefa, bandas y flecos; ondulación leve
+rug2: 8 8 8 8 8 | NUEVO | la misma en verde
+mat: 8 8 8 8 8 | NUEVO | costillas en marco de goma biselado
+loot_box: 9 9 8 8 9 | CONSERVAR | cubo negro con emblema de luz en cada cara, tapa, cierres, cantoneras y asa
+vault_shut: 9 9 8 8 9 | CONSERVAR | la caja se ve dentro de una jaula amarilla con pistones, rejillas y corona de cuatro pétalos
+vault_open: 9 8 8 8 9 | CONSERVAR | pétalos levantados, hueco forrado y monedas en el fondo
+cash_station: 9 8 8 8 9 | CONSERVAR | armario de 2 m con ventana de emblema en tres caras, boca, puerta, cerradura y rejillas
+statue_light_a: 9 8 8 9 9 | CONSERVAR | estatuilla fundida del traje ligero, con una mano en la cadera
+statue_medium_a: 9 8 8 9 9 | CONSERVAR | estatuilla del traje medio, con el puño en alto
+statue_heavy_a: 9 8 8 9 9 | CONSERVAR | estatuilla del traje pesado, plantada con las manos en el cinto

@@ -3,6 +3,7 @@
 #include "ai/navigation.hpp"
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace lb::ai
 {

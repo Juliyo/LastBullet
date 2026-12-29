@@ -1,0 +1,1 @@
+{"name": "statue_heavy_c", "levels": 3, "zone": "Atraco", "triangles": [11574, 3492, 1045], "vertices": [9125, 3313, 1144], "textures": [0, 0, 0], "lamps": [], "low": [-0.235, 0.0, -0.235], "high": [0.235, 0.806, 0.235], "materials": ["gloss", "glow"]}

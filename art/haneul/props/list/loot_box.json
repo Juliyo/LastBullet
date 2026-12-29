@@ -1,0 +1,1 @@
+{"name": "loot_box", "levels": 3, "zone": "Atraco", "triangles": [2488, 1969, 478], "vertices": [4121, 3441, 796], "textures": [1024, 512, 0], "lamps": [], "low": [-0.242, -0.236, -0.242], "high": [0.242, 0.249, 0.242], "materials": ["aluminium", "gloss", "glow", "lacquer", "plastic", "rubber", "steel"]}

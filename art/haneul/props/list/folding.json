@@ -1,1 +1,1 @@
-{"name": "folding", "levels": 3, "zone": "Interiores", "triangles": [588, 324, 300], "vertices": [876, 612, 576], "low": [-0.94, 0.005, -0.109], "high": [0.94, 1.68, 0.109], "materials": ["fabric", "rubber", "steel"]}
+{"name": "folding", "levels": 3, "zone": "Interiores", "triangles": [11662, 4305, 486], "vertices": [11710, 5801, 615], "textures": [1024, 512, 0], "lamps": [], "low": [-0.929, -0.014, -0.129], "high": [0.914, 1.712, 0.115], "materials": ["chrome", "fabric", "galvanised", "plastic", "rubber"]}

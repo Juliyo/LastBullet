@@ -2,14 +2,21 @@
 
 namespace lb::presentation
 {
-void World::spawnCasing(Vec3 position, const CasingMotion& motion)
+void World::spawnCasing(Vec3 fromEye, const CasingMotion& motion)
 {
     const auto casing = entities.create();
-    entities.add<Position>(casing, {position});
+    entities.add<Position>(casing, {fromEye});
     entities.add<CasingMotion>(casing, motion);
 }
 
-void World::prepareCasings(float dt, gfx::ModelBatch& out)
+std::size_t World::casings() const
+{
+    std::size_t count = 0;
+    entities.forEach<CasingMotion>([&](ecs::Entity, const CasingMotion&) { ++count; });
+    return count;
+}
+
+void World::prepareCasings(float dt, Vec3 eye, std::span<gfx::ModelBatch> out)
 {
     // Casings only age on visible weapon frames, including their launch frame.
     entities.forEach<CasingMotion, Position>(
@@ -17,20 +24,22 @@ void World::prepareCasings(float dt, gfx::ModelBatch& out)
             casing.age += dt;
             casing.velocity.y -= casing.gravity * dt;
             position.value += casing.velocity * dt;
-            casing.angle += 9.f * dt;
-            if (casing.age > .9f)
+            casing.angle += casing.turn * dt;
+            if (casing.age > casing.duration)
             {
                 entities.destroyLater(entity);
             }
         });
 
     // The frame that crosses the lifetime boundary still shows the shell.
-    out.modelPath = "art/equipment/Cartridge.glb";
-    out.instances.clear();
+    for (auto& batch : out)
+    {
+        batch.instances.clear();
+    }
     entities.forEach<CasingMotion, Position>(
         [&](ecs::Entity, const CasingMotion& casing, const Position& position) {
-            out.instances.push_back({
-                .position = position.value,
+            out[static_cast<std::size_t>(casing.batch)].instances.push_back({
+                .position = eye + position.value,
                 .basis = aboutAxis(casing.spin, casing.angle, casing.basis),
                 .scale = {casing.size, casing.size, casing.size}
             });

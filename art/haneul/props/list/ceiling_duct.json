@@ -1,1 +1,1 @@
-{"name": "ceiling_duct", "levels": 3, "zone": "Interiores", "triangles": [1356, 540, 176], "vertices": [1558, 678, 312], "low": [-1.5, -0.631, -0.211], "high": [1.5, 0.0, 0.236], "materials": ["aluminium", "galvanised", "steel"]}
+{"name": "ceiling_duct", "levels": 3, "zone": "Interiores", "triangles": [8444, 4361, 498], "vertices": [8735, 4999, 620], "textures": [1024, 512, 0], "lamps": [], "low": [-1.5, -0.657, -0.244], "high": [1.5, 0.01, 0.244], "materials": ["aluminium", "galvanised", "plastic"]}

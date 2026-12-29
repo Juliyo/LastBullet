@@ -164,6 +164,29 @@ arquitectura del Mac y `dist/LastBullet-macos.zip.sha256`. Extrae el ZIP entero,
 entra en la carpeta `LastBullet` y ejecuta `./LastBullet`. `--skip-tests` omite
 las pruebas y `--fast` además reduce la compresión del ZIP.
 
+### Linux y WSL
+
+En Ubuntu 24.04, con GCC 13, Git, CMake 3.28 y Python 3 (con `python3-venv`):
+
+```bash
+./scripts/build.sh
+./scripts/run-wsl.sh
+```
+
+`build.sh` compila en Release con GCC y ejecuta las pruebas. Si faltan Ninja, las
+cabeceras de X11 y OpenGL, Pillow o las bibliotecas de PulseAudio, las descarga en
+`~/.cache/LastBullet` sin usar `sudo`. Admite `--media`, `--build` y `--skip-tests`;
+`--package` solo genera el ZIP de macOS.
+
+En WSL 2 la ventana aparece en el escritorio de Windows gracias a WSLg. Mesa puede
+elegir por defecto el renderizado por CPU (`llvmpipe`), así que `run-wsl.sh` pide el
+controlador Direct3D 12 y la tarjeta NVIDIA. Para usar otra, define
+`MESA_D3D12_DEFAULT_ADAPTER_NAME` con parte de su nombre. Las opciones del juego se
+pasan tal cual, por ejemplo `./scripts/run-wsl.sh --map vertice --size 1600x900`.
+WSLg no deja que un programa de Linux retenga el cursor, así que `run-wsl.sh` usa
+`scripts/wsl-mouse.ps1` para hacerlo desde Windows mientras juegas.
+Con `LASTBULLET_LOG=1` el registro indica la tarjeta en la línea `Renderer`.
+
 ### CLion y CMake
 
 Abre la raíz del proyecto en CLion y activa uno de los perfiles de
@@ -197,14 +220,15 @@ regenerarlos con Blender 4.5 desde la raíz del proyecto
 blender -b --factory-startup --python-exit-code 1 --python tools/build_props.py
 blender -b --factory-startup --python-exit-code 1 --python tools/build_vertice.py
 blender -b --factory-startup --python-exit-code 1 --python tools/build_distrito.py
-blender -b --factory-startup --python-exit-code 1 --python tools/build_figure.py
 ```
 
 Haneul se rehace entero con `.\scripts\export-haneul.ps1`: los edificios salen de
 `tools/azoteas_layout.py`, los props de `tools/haneul/` y su colocación, de
-`tools/haneul/dress.py`. Con `-Blend` guarda además `build/Haneul.blend`, con los
-props por colecciones. La guía de estilo, las licencias, las decisiones y las
-limitaciones están en `docs/haneul/`.
+`tools/haneul/dress.py`. La caja del botín, las bóvedas, los puntos de cobro y las
+estatuillas de Atraco están en `tools/haneul/heist.py`, que las escribe para los dos
+mapas. Con `-Blend` guarda además `build/Haneul.blend`, con los props por
+colecciones. La guía de estilo, las licencias, las decisiones y las limitaciones
+están en `docs/haneul/`.
 
 Las escenas editables se guardan en `build/Landing.blend`,
 `build/Vertice.blend` y `build/Distrito.blend`. Los planos de Vértice y
@@ -267,6 +291,16 @@ Después de compilar con `-Package`, `test-portable.ps1` comprueba la suma
 del ZIP y lo extrae fuera del proyecto. Usa exclusivamente los ejecutables
 extraídos para jugar con dos clientes y un servidor en cada mapa y modo.
 
+`.\build\LastBullet.exe --viewer` abre el visor de personajes: cada clase y arma en
+primera y tercera persona, todas sus acciones, cámara orbital y velocidad ajustable.
+Con `--stage` lo hace en un plató vacío, con zona al sol, techo para la sombra y escalones;
+con `--character-shots CARPETA` guarda hojas de contacto de cada acción y termina.
+Decisiones, licencias y estado de cada elemento, en `docs/personajes/`.
+
+**F10** muestra los FPS, el 1 % low (la media del 1 % de fotogramas más lentos de los
+últimos 1000) y una gráfica con los milisegundos de cada fotograma; los tirones, que
+tardan más del doble de lo habitual, salen en rojo. `LASTBULLET_FPS=1` lo activa al arrancar.
+
 **F3** muestra datos de depuración y **F12** guarda la vista y su cámara en
 `screenshots.txt`. Puedes reproducir cámaras con `LASTBULLET_CAM` y
 `--shots`. Para grabar las demos en MP4 a 60 fps necesitas Python 3 y FFmpeg
@@ -288,6 +322,12 @@ distribuyen bajo [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 tratamiento en el renderizador. En el paquete, `licenses/` contiene las
 licencias de Bullet, raylib, GLFW, ENet y nlohmann/json. Las de las fuentes
 se encuentran en `assets/ui/`.
+
+Parte de los movimientos de los pilotos (`art/tp/`) procede de
+[The 100STYLE Dataset](https://zenodo.org/record/8127870), de Ian Mason, bajo
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), adaptada al esqueleto del
+juego; el resto, de la Universal Animation Library de
+[Quaternius](https://quaternius.com) (CC0). Detalle en `art/tp/LICENCIA.txt`.
 
 Los props de las calles de Distrito (`art/props/`) son CC0 (dominio
 público): barriles, cajas, bolsas, generadores y demás de

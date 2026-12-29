@@ -1,0 +1,1 @@
+{"name": "statue_medium_b", "levels": 3, "zone": "Atraco", "triangles": [11584, 3503, 1050], "vertices": [9721, 3545, 1215], "textures": [0, 0, 0], "lamps": [], "low": [-0.235, 0.0, -0.235], "high": [0.235, 0.877, 0.235], "materials": ["gloss", "glow"]}

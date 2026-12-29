@@ -151,6 +151,9 @@ class Bot
     BotProfile profile;
     NavGraph &graph;
     float planAgain = 0;       // after finding no way at all, not to insist on every tick
+    float cutSince = 0, cutLast = -10; // without any way at all, and when it was last seen
+    int cutTries = 0;
+    void noWay();
     uint32_t routeVersion = 0; // of the graph when the way was last checked
     Random rng;
     FuzzyModule fm;

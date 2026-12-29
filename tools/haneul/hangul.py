@@ -3,7 +3,10 @@
 No font is behind them: each syllable is put together from its two or three
 parts, as the script itself works, in the box that its shape leaves to each.
 """
-from PIL import Image, ImageDraw
+try:
+    from PIL import Image, ImageDraw
+except ImportError:         # inside Blender only their strokes are wanted
+    Image = ImageDraw = None
 
 LEAD = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'
 VOWEL = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ'
@@ -64,13 +67,10 @@ def _consonant(d, c, box, size, w):
         _strokes(d, CONSONANT[c], box, size, w)
 
 
-def syllable(ch, size, w=.105):
-    """White on black, twice as fine as asked."""
+def trace(d, ch, big, w=.105):
+    """Its strokes, on anything that draws rectangles, polygons and ellipses."""
     n = ord(ch)-0xAC00
     lead, vowel, tail = LEAD[n//588], VOWEL[n % 588//28], TAIL[n % 28]
-    big = size*3
-    im = Image.new('L', (big, big))
-    d = ImageDraw.Draw(im)
     t, low = w/2, .585 if tail != ' ' else .95
     if vowel in UPRIGHT:
         _consonant(d, lead, (.07+t, .10+t, .55-t, (low if tail != ' ' else .86)-t-.04), big, w)
@@ -87,6 +87,12 @@ def syllable(ch, size, w=.105):
         _strokes(d, UPRIGHT[b], (.66+t, .05+t, .97-t, low-t), big, w)
     if tail != ' ':
         _consonant(d, tail, (.17+t, .635+t, .90-t, .98-t), big, w)
+
+
+def syllable(ch, size, w=.105):
+    """White on black, three times as fine as asked."""
+    im = Image.new('L', (size*3, size*3))
+    trace(ImageDraw.Draw(im), ch, size*3, w)
     return im.resize((size, size), Image.LANCZOS)
 
 

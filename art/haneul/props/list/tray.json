@@ -1,1 +1,1 @@
-{"name": "tray", "levels": 3, "zone": "Cubiertas", "triangles": [2680, 544, 204], "vertices": [2960, 788, 381], "low": [-1.5, 0.0, -0.206], "high": [1.5, 0.1, 0.206], "materials": ["galvanised", "rubber"]}
+{"name": "tray", "levels": 3, "zone": "Cubiertas", "triangles": [5857, 1691, 197], "vertices": [7299, 2033, 327], "textures": [1024, 512, 0], "lamps": [], "low": [-1.5, 0.0, -0.217], "high": [1.5, 0.1, 0.217], "materials": ["galvanised", "plastic", "plates", "rubber"]}

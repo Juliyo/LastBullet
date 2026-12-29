@@ -614,6 +614,11 @@ class World
     {
         later_ = later;
     }
+    // The buildings in a world of their own, that this one only shows: they
+    // take what they need and the game never waits for them. `aside`, in
+    // another thread; if not, here and now.
+    void part();
+    void trade(bool aside);
     void settle();
     bool settleSome(); // a piece of it; false when nothing is left
     std::vector<GameEvent> takeEvents();
@@ -629,6 +634,8 @@ class World
     };
     std::shared_ptr<const MapData> map_;
     std::unique_ptr<PhysicsWorld> physics_;
+    struct Backstage;
+    std::shared_ptr<Backstage> backstage_;
     MatchRules rules_;
     WorldState state_;
     std::array<Inbox, kMaxPlayers> inbox_;

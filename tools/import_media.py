@@ -1,4 +1,4 @@
-"""Convert the 2017 models and textures for scripts/import-media.sh on macOS."""
+"""Convert the 2017 models and textures for scripts/import-media.sh on macOS and Linux."""
 from collections import defaultdict
 from functools import lru_cache
 import json
@@ -19,7 +19,7 @@ MODELS = {
     "weapons/rocket.obj": "Weapons/rocket.obj",
     "items/medkit.obj": "Weapons/MedkitFinalV2.obj",
     "items/platform.obj": "Props/Plataforma.obj",
-    "items/rocket_shell.obj": "Bullets/rocketbullet.obj",
+    "items/rocket_shell.obj": "bullets/rocketbullet.obj",
 }
 CLIPS = {
     "rifle_run": "0-16", "rifle_idle": "17-47", "rifle_jump": "94-117",
@@ -37,6 +37,31 @@ GUI = (
     "imagesets/LastBulletCarga.png", "imagesets/sniper.png", "fonts/Jura-DemiBold.ttf",
     "fonts/OpenSans.ttf", "fonts/LicenseSIL.txt", "fonts/LicenseApache.txt",
 )
+
+
+def convert_with_pillow(source, target, limit, alpha):
+    """The conversion sips does on macOS, for systems without it."""
+    from PIL import Image
+
+    with Image.open(source) as image:
+        if image.mode.startswith("I;16"):
+            # Pillow clips 16-bit greyscale instead of scaling it.
+            image = image.point(lambda v: v / 257).convert("L")
+        # Drop the alpha without blending it, as the other importers do.
+        image = image.convert("RGBA" if alpha else "RGB")
+        if max(image.size) > limit:
+            image.thumbnail((limit, limit), Image.Resampling.LANCZOS)
+        if alpha:
+            image.save(target)
+        else:
+            image.save(target, quality=92)
+
+
+def has_alpha(source):
+    from PIL import Image
+
+    with Image.open(source) as image:
+        return image.has_transparency_data
 
 
 class Importer:
@@ -62,16 +87,23 @@ class Importer:
 
     @lru_cache(maxsize=None)
     def convert(self, source, kind):
-        info = subprocess.check_output(["sips", "-g", "hasAlpha", "-g", "pixelWidth",
-                                        "-g", "pixelHeight", source], text=True)
-        props = dict(line.strip().split(": ", 1) for line in info.splitlines()[1:] if ": " in line)
-        alpha = kind == "albedo" and props["hasAlpha"] == "yes"
+        sips = shutil.which("sips")
+        if sips:
+            info = subprocess.check_output([sips, "-g", "hasAlpha", "-g", "pixelWidth",
+                                            "-g", "pixelHeight", source], text=True)
+            props = dict(line.strip().split(": ", 1) for line in info.splitlines()[1:] if ": " in line)
+            alpha = kind == "albedo" and props["hasAlpha"] == "yes"
+        else:
+            alpha = kind == "albedo" and has_alpha(source)
         limit = self.max_size if kind in ("albedo", "normal") else min(self.max_size, 1024)
         stem = re.sub(r"[^A-Za-z0-9_-]", "_", source.stem)
         if kind != "albedo":
             stem += "_" + kind
         name = "textures/" + stem + (".png" if alpha else ".jpg")
-        args = ["sips", "-s", "format", "png" if alpha else "jpeg"]
+        if not sips:
+            convert_with_pillow(source, OUT / name, limit, alpha)
+            return name
+        args = [sips, "-s", "format", "png" if alpha else "jpeg"]
         if not alpha:
             args += ["-s", "formatOptions", "92"]
         if max(int(props["pixelWidth"]), int(props["pixelHeight"])) > limit:

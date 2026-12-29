@@ -1,4 +1,4 @@
-# Presentation: Heist coins and first-person casings
+# Presentation: Heist coins, bodies and first-person casings
 
 When a pilot falls in Heist, coins scatter, bounce, settle and shrink away.
 They never change the score, collide with players or travel over the
@@ -43,20 +43,48 @@ network. This makes them a useful reference for client-only effects.
 Use that path when resetting a match or scripted scene so old effects and
 per-player history cannot leak into the next one.
 
+## Bodies left behind
+
+Outside Heist a fallen pilot is a ragdoll. When the pilot is back in play
+somewhere else, the [bridge](../../src/client/match_presentation.cpp) leaves the
+body where it was: `World::leaveBody` creates an entity with `Body` (its last
+pose) and `Lifetime`. Revived within five units, it leaves none.
+[Bodies](../../src/presentation/bodies.cpp) lie still for ten seconds and sink
+for two more; with twelve on the floor, the oldest goes first.
+
+The ragdoll itself stays in the renderer, next to the animation that starts it.
+`Renderer::fallenBody` lends the bridge the pose it last drew, and the bridge
+must ask **before** rendering, which removes the ragdoll of a living pilot.
+A body is fifteen posed segments, not one model, so it travels in
+`Frame::bodies` instead of a model batch. The renderer draws it in the shadow
+and colour passes. `dying*.png`, `body-left.png` and `body-sinks.png` show the
+whole sequence in a full `--shots` run on Landing. The clock of the script is
+still during each capture while presentation time is not: expect the last image
+to differ from revisions that aged bodies with the script's clock.
+
 ## First-person casings
 
-[WeaponPresentation](../../src/client/weapon_presentation.cpp) computes one
-weapon pose per displayed frame. The pose includes recoil, the pump cycle and
-the training range's fit overrides. The weapon and the ejection port use the
-same anchor, basis and scale. When the shotgun pump exceeds 0.55, eject once
-and mark the chamber spent. Rearm below 0.03, not on every firing event.
+[WeaponPresentation](../../src/client/weapon_presentation.cpp) works out one
+`WeaponPose` per displayed frame: arms, fingers, weapon pieces, muzzle and
+whatever the left hand holds. The motion itself (springs, recoil, clips) is in
+[ViewModel](../../src/client/viewmodel.hpp), which reads its data from `art/fp`.
+[Renderer::drawWeapon](../../src/client/firstperson.cpp) only draws the result,
+and must not advance it.
+
+`fired` tells it that a round has left the barrel. On the next visible frame the
+weapon throws out one case for each, from its port, scaled for the close-up lens.
+The shotgun and the sniper rifle have no port: their case is a piece of the clip
+that works the action by hand, so nothing is spawned for them.
 
 [Casings](../../src/presentation/casings.cpp) share the registry and `Position`
-with coins, **not the world lifetime clock**. Spawn before advancing, use
-the full frame delta and pause while the weapon is hidden. This also applies
-when scoped or carrying a load. Submit the final transform on the frame that
-crosses 0.9 seconds, then flush deferred destruction. Switching to another
-visible weapon does not delete in-flight shells.
+with coins, **not the world lifetime clock**. Their position is kept **from the
+eye**, in the directions of the world: a case stays behind a turn, not behind a
+step. Spawn before advancing, use the full frame delta and pause while the weapon
+is hidden. This also applies when scoped or carrying a load; shots fired then
+eject when the weapon is back. Submit the final transform on the frame that
+crosses the duration, then flush deferred destruction. There is one batch per
+weapon, with `ModelBatch::part` set to its case, so switching weapon neither
+deletes nor changes the shells in flight.
 
 A batch is **what** to draw; a pass determines **where and how** to draw it.
 `Frame::modelBatches` feeds the world and its shadows. `Frame::viewModelBatches`
@@ -104,7 +132,10 @@ directories without switching branches. `worktree` uses the local RelWithDebInfo
 preset. Both sides use the **current checkout's art, imported assets and fetched
 dependencies**. This checks code changes, not asset or dependency upgrades.
 It requests 960x540 at quality 2. `casings` covers nine Distrito images from
-hip fire through aim, reload, pump, four ejection frames and recoil. `coins`
+hip fire through aim, reload, pump, four ejection frames and recoil. They show
+the shotgun, whose case is part of its clip. For the cases in the registry use
+the viewer, on both revisions: `LASTBULLET_SHOTS=fp-fire LastBullet
+--character-shots <directory>` writes a sheet of 24 frames per weapon. `coins`
 covers the seven images below; `all` runs both sequences separately.
 
 The script prints a fresh `build/visuals.*` directory containing `base/`,

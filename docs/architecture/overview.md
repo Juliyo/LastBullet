@@ -31,9 +31,9 @@ Human input / bot decisions -> Commands -> Host simulation
 ```
 
 This is the path for migrated effects, not a diagram of every client feature.
-The renderer still reads match and physics data for legacy paths. Coins and
-first-person casings use the same presentation world but different draw
-submissions. [WeaponPresentation](../../src/client/weapon_presentation.cpp)
+The renderer still reads match and physics data for legacy paths. Coins, bodies
+left behind and first-person casings use the same presentation world but
+different draw submissions. [WeaponPresentation](../../src/client/weapon_presentation.cpp)
 prepares the local weapon pose and uses it to locate the ejection port.
 
 ## Where to make a change

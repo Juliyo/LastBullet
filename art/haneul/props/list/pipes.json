@@ -1,1 +1,1 @@
-{"name": "pipes", "levels": 3, "zone": "Cubiertas", "triangles": [2152, 304, 140], "vertices": [2568, 478, 264], "low": [-1.5, 0.0, -0.5], "high": [1.5, 0.309, 0.5], "materials": ["aluminium", "galvanised", "lacquer", "rubber"]}
+{"name": "pipes", "levels": 3, "zone": "Cubiertas", "triangles": [8499, 3134, 1042], "vertices": [10064, 4225, 1188], "textures": [1024, 512, 0], "lamps": [], "low": [-1.5, 0.0, -0.5], "high": [1.5, 0.298, 0.5], "materials": ["foil", "galvanised", "lacquer", "plastic", "plates", "rubber"]}

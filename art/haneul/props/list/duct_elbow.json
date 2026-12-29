@@ -1,1 +1,1 @@
-{"name": "duct_elbow", "levels": 3, "zone": "Cubiertas", "triangles": [1096, 536, 96], "vertices": [1342, 678, 158], "low": [-0.608, -0.93, -0.435], "high": [0.915, 0.735, 0.435], "materials": ["galvanised"]}
+{"name": "duct_elbow", "levels": 3, "zone": "Cubiertas", "triangles": [2954, 1096, 408], "vertices": [4853, 1950, 712], "textures": [1024, 512, 0], "lamps": [], "low": [-0.6, -0.93, -0.48], "high": [1.009, 0.735, 0.48], "materials": ["galvanised", "rubber"]}

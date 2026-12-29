@@ -56,6 +56,9 @@ inline const WeaponFit &weaponFit(Weapon weapon, bool healing = false)
 using ViewFits = std::array<std::optional<WeaponFit>, std::size(guns)>;
 // Shared by the weapon, hands and objects ejected into the close-up projection.
 inline constexpr float kViewShrink = .425f;
+// Its own lens, narrower than the camera's: large and with little distortion,
+// the same on every field of view and through the aim zoom.
+inline constexpr float kViewLens = 50.f;
 
 struct DeviceFit
 {
@@ -101,30 +104,4 @@ enum class Hardware : uint8_t
     Frame, Magazine, Bolt, Slide, Lever, Hammer, Rocket, Shell, Vent, Handle
 };
 
-// Articulation is entirely cosmetic. Never change when a round leaves the
-// chamber, when a magazine refills, or the server's hitscan direction.
-struct Mechanism
-{
-    Weapon weapon = Weapon::Pistol;
-    float cycle = 0, reload = 0, rack = 0, vent = 0;
-    Vec3 magazine{};
-    bool spent = false;
-    // In first person the closed action hides the chambered shell.
-    bool closed = false; // the shell has left the port: none in the chamber yet
-};
-
-struct WeaponPose
-{
-    WeaponFit gun{};
-    Mechanism action{};
-    Vec3 eye{}, right{}, up{}, forward{};
-    Vec3 anchor{};
-    Mat3 basis{};
-    float scale = 0, pump = 0, bolt = 0, reach = 0;
-    float work = 0, gear = 0, sway = 0;
-    Gear shownGear = Gear::Weapon;
-    Task shownTask = Task::None;
-
-    bool visible() const { return work < .88f && gear < .97f; }
-};
 } // namespace lb::gfx

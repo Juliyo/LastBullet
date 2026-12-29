@@ -1,0 +1,1 @@
+{"name": "statue_light_b", "levels": 3, "zone": "Atraco", "triangles": [11502, 3478, 1039], "vertices": [9620, 3532, 1242], "textures": [0, 0, 0], "lamps": [], "low": [-0.235, 0.0, -0.235], "high": [0.235, 0.804, 0.235], "materials": ["gloss", "glow"]}

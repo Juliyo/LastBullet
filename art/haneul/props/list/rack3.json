@@ -1,0 +1,1 @@
+{"name": "rack3", "levels": 3, "zone": "Interiores", "triangles": [29465, 12771, 1068], "vertices": [46081, 21246, 2004], "textures": [1024, 512, 0], "lamps": [], "low": [-0.305, 0.0, -0.519], "high": [0.305, 2.054, 0.528], "materials": ["chrome", "displays", "galvanised", "glow", "labels", "lacquer", "plastic", "rubber", "steel"]}

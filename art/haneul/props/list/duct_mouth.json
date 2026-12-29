@@ -1,1 +1,1 @@
-{"name": "duct_mouth", "levels": 3, "zone": "Cubiertas", "triangles": [428, 428, 132], "vertices": [708, 708, 264], "low": [-0.4, -0.02, -0.55], "high": [0.62, 1.04, 0.55], "materials": ["aluminium", "galvanised", "plastic"]}
+{"name": "duct_mouth", "levels": 3, "zone": "Cubiertas", "triangles": [2145, 683, 264], "vertices": [3192, 1181, 446], "textures": [1024, 512, 0], "lamps": [], "low": [-0.41, -0.015, -0.56], "high": [0.66, 1.02, 0.56], "materials": ["aluminium", "galvanised", "plastic", "plates"]}

@@ -1,1 +1,1 @@
-{"name": "shelf_low", "levels": 3, "zone": "Interiores", "triangles": [7156, 6516, 96], "vertices": [9758, 9477, 192], "low": [-1.0, 0.0, -0.285], "high": [1.0, 1.176, 0.285], "materials": ["fabric", "gloss", "lacquer", "oak", "plastic"]}
+{"name": "shelf_low", "levels": 3, "zone": "Interiores", "triangles": [9291, 3860, 701], "vertices": [12558, 6767, 871], "textures": [1024, 512, 0], "lamps": [], "low": [-1.001, 0.0, -0.285], "high": [1.001, 1.172, 0.285], "materials": ["cast", "ceramic", "chrome", "lacquer", "oak", "paper", "plates"]}

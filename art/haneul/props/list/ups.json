@@ -1,1 +1,1 @@
-{"name": "ups", "levels": 3, "zone": "Interiores", "triangles": [1068, 1004, 84], "vertices": [1524, 1474, 168], "low": [-0.525, 0.0, -0.535], "high": [0.525, 0.58, 0.535], "materials": ["black_glass", "chequer", "glow", "lacquer", "rubber"]}
+{"name": "ups", "levels": 3, "zone": "Interiores", "triangles": [4044, 2460, 408], "vertices": [5191, 3531, 636], "textures": [1024, 512, 0], "lamps": [], "low": [-0.567, 0.0, -0.54], "high": [0.567, 0.581, 0.54], "materials": ["chequer", "chrome", "displays", "galvanised", "labels", "lacquer", "plastic", "rubber"]}

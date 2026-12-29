@@ -1,1 +1,1 @@
-{"name": "antenna", "levels": 3, "zone": "Cubiertas", "triangles": [1172, 672, 488], "vertices": [1608, 1138, 914], "low": [-1.277, 0.0, -1.569], "high": [1.462, 6.2, 0.984], "materials": ["aluminium", "concrete", "galvanised", "plastic", "rubber"]}
+{"name": "antenna", "levels": 3, "zone": "Cubiertas", "triangles": [12716, 6876, 1554], "vertices": [16635, 10195, 2215], "textures": [1024, 512, 0], "lamps": [], "low": [-1.287, -0.01, -1.579], "high": [1.472, 6.26, 0.994], "materials": ["aluminium", "chrome", "concrete", "galvanised", "plastic", "plates", "rubber", "steel"]}

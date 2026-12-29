@@ -1,1 +1,1 @@
-{"name": "bridge_crane", "levels": 3, "zone": "Interiores", "triangles": [2392, 1552, 344], "vertices": [2954, 2436, 632], "low": [-8.52, -1.948, -0.95], "high": [8.52, 1.19, 0.95], "materials": ["labels", "lacquer", "steel"]}
+{"name": "bridge_crane", "levels": 3, "zone": "Interiores", "triangles": [22586, 9564, 2481], "vertices": [26422, 13266, 3450], "textures": [1024, 512, 0], "lamps": [], "low": [-8.533, -1.941, -1.08], "high": [8.533, 1.17, 1.08], "materials": ["aluminium", "cast", "galvanised", "glow", "labels", "lacquer", "plastic", "rubber", "steel"]}

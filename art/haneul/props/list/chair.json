@@ -1,1 +1,1 @@
-{"name": "chair", "levels": 3, "zone": "Interiores", "triangles": [136, 136, 72], "vertices": [224, 224, 144], "low": [-0.201, -0.002, -0.211], "high": [0.201, 0.801, 0.201], "materials": ["lacquer", "oak"]}
+{"name": "chair", "levels": 3, "zone": "Interiores", "triangles": [2309, 660, 264], "vertices": [2220, 689, 350], "textures": [1024, 512, 0], "lamps": [], "low": [-0.218, 0.0, -0.238], "high": [0.218, 0.792, 0.218], "materials": ["galvanised", "lacquer", "oak", "plastic"]}

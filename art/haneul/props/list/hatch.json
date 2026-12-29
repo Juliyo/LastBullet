@@ -1,1 +1,1 @@
-{"name": "hatch", "levels": 3, "zone": "Cubiertas", "triangles": [568, 316, 104], "vertices": [670, 438, 210], "low": [-0.65, 0.0, -0.65], "high": [0.65, 0.572, 0.65], "materials": ["chequer", "chrome", "galvanised", "plaster", "steel"]}
+{"name": "hatch", "levels": 3, "zone": "Cubiertas", "triangles": [2918, 1231, 281], "vertices": [4068, 2131, 507], "textures": [1024, 512, 0], "lamps": [], "low": [-0.64, -0.01, -0.64], "high": [0.64, 0.533, 0.64], "materials": ["chequer", "chrome", "coating", "galvanised", "labels", "plaster", "steel"]}

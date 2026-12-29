@@ -259,6 +259,9 @@ struct MapData
 };
 
 MapData provingGround();
+// An empty floor to look at the pilots on: a roof to stand in the shade of and
+// some steps. Only the viewer uses it.
+MapData emptyStage();
 
 // Looks for the asset folder next to the executable and in parent folders, so
 // the game runs from the build tree, an installed folder or the repository.

@@ -1,1 +1,1 @@
-{"name": "cabinet_low", "levels": 3, "zone": "Interiores", "triangles": [652, 588, 172], "vertices": [896, 840, 344], "low": [-1.05, 0.0, -0.193], "high": [1.05, 1.05, 0.193], "materials": ["chrome", "labels", "lacquer"]}
+{"name": "cabinet_low", "levels": 3, "zone": "Interiores", "triangles": [7872, 4858, 1027], "vertices": [10758, 7160, 1538], "textures": [1024, 512, 0], "lamps": [], "low": [-1.056, 0.0, -0.196], "high": [1.056, 1.05, 0.196], "materials": ["aluminium", "chrome", "galvanised", "glow", "labels", "lacquer", "paper", "plastic", "plates", "rubber"]}

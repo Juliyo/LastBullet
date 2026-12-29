@@ -396,7 +396,7 @@ def skyscraper():
         node(place((8.75, 16, z)))
     objective(vaults, 'vault', (0, 8, 96), (2.6, 2.7, 2.6), (0, 8, 93))
     objective(vaults, 'vault', (0, 40, 88), (2.6, 2.7, 2.6), (0, 40, 85))
-    objective(stations, 'station', (0, 24, 81), (2.2, 2.9, 1.4), (0, 24, 83.6))
+    objective(stations, 'station', (0, 24, 81), (2.1, 4.2, 1.5), (0, 24, 83.6))
     for x, y, z, w, d in ((-8, 0, 88, 2.4, 5), (8, 0, 88, 2.4, 5), (4.4, 16, 91.4, 5, 2.4), (-8.5, 16, 82, 2.4, 4),
                           (8.6, 32, 93, 2.4, 5), (-4.5, 32, 86, 5, 2.4), (7.5, 40, 82, 2.4, 4.6),
                           (-7.5, 40, 84, 4.6, 2.4)):
@@ -496,7 +496,7 @@ def market():
     light((-6, 30.6, 92), (.9, .7, .4))
     objective(vaults, 'vault', (0, 0, 87), (2.6, 2.7, 2.6), (0, 0, 84))
     objective(vaults, 'vault', (-10, 32, 82.6), (2.6, 2.7, 2.6), (-7, 32, 82.6))
-    objective(stations, 'station', (14, 8, 87.4), (2.2, 2.9, 1.4), (14, 8, 84.8))
+    objective(stations, 'station', (14, 8, 87.4), (2.1, 4.2, 1.5), (14, 8, 84.8))
     for x, y, z, w, d in ((-13, 0, 87, 5, 2.4), (17.6, 0, 85, 2.4, 5), (-13, 8, 87.5, 2.4, 5), (-10, 16, 82, 5, 2.4)):
         solid('crate', x, y, z, w, 2.5, d)
     for kind, x, y, z in ((0, -17.6, 0, 79), (1, 17.6, 0, 95), (2, 17, 8, 78), (0, -17, 8, 95), (1, 8.5, 16, 85),
@@ -609,7 +609,7 @@ for sector in range(3):
     solid('crate', -9, 16, 35, 3.6, 2.4, 1.6)
     solid('crate', -4.5, 16, 40.4, 1.6, 2.4, 3.6)
     objective(vaults, 'vault', (3.6, 16, 40.4), (2.6, 2.7, 2.6), (3.6, 16, 37.4))
-    objective(stations, 'station', (-1, 8, 40), (2.2, 2.9, 1.4), (-1, 8, 37.4))
+    objective(stations, 'station', (-1, 8, 40), (2.1, 4.2, 1.5), (-1, 8, 37.4))
     begin(NEUTRAL, 0, 16.4)
     deck(0, 7.98, 16.175, 5, 11.55, 1., 0, 'bridge')   # to the tower
     for z in (12.4, 20.4):
@@ -676,7 +676,7 @@ for sector in range(3):
     canister(1, 8.6, 0, 47.5)
     canister(0, 6, 0, 23.5)
     canister(0, 13, 8, 27.4)
-    objective(stations, 'station', (17.8, 0, 44), (1.4, 2.9, 2.2), (15, 0, 44))
+    objective(stations, 'station', (17.8, 0, 44), (1.5, 4.2, 2.1), (15, 0, 44))
     objective(vaults, 'vault', (-16, 0, 44), (2.6, 2.7, 2.6), (-16, 0, 41))
     solid('crate', -21, 0, 43, 1.6, 2.4, 5)
     solid('crate', -14, 0, 50, 6, 2.4, 1.6)

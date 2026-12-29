@@ -646,6 +646,42 @@ std::optional<Path> PathPlanner::around(Vec3 from, Vec3 centre, float radius, Ra
     return toPosition(from, graph.position(near[size_t(rng.below(int(near.size())))]));
 }
 
+bool PathPlanner::cut(Vec3 from) const
+{
+    const auto costs = graph.costsFrom(graph.closestNode(physics, from));
+    return size_t(std::count_if(costs.begin(), costs.end(), [](float c) { return c < 1e6f; })) <= graph.size() / 8;
+}
+
+std::optional<Vec3> PathPlanner::landing(Vec3 from, int skip) const
+{
+    std::vector<std::pair<float, int>> near;
+    for (int i = 0; i < int(graph.size()); i++)
+    {
+        const Vec3 p = graph.position(i);
+        const float fall = from.y - p.y, away = (p - from).flat().length();
+        if (fall < -2.3f || fall > 75 || away < 1.5f || !graph.standing(i) ||
+            away > std::min(20.f, tuning::runSpeed * .7f * (1 + std::sqrt(2 * std::max(fall, 0.f) / tuning::gravity))))
+        {
+            continue;
+        }
+        const Vec3 chest = from + Vec3{0, 1.6f, 0}, over{p.x, std::max(chest.y, p.y + 1.6f), p.z};
+        if (physics.lineOfSight(chest, over) && physics.lineOfSight(over, p + Vec3{0, .8f, 0}))
+        {
+            near.push_back({away + .3f * std::abs(fall), i});
+        }
+    }
+    std::sort(near.begin(), near.end());
+    for (size_t k = size_t(skip); k < std::min(near.size(), size_t(skip) + 3); k++)
+    {
+        const auto costs = graph.costsFrom(near[k].second);
+        if (size_t(std::count_if(costs.begin(), costs.end(), [](float c) { return c < 1e6f; })) > graph.size() / 8)
+        {
+            return graph.position(near[k].second);
+        }
+    }
+    return std::nullopt;
+}
+
 float PathPlanner::cost(Vec3 from, int node) const
 {
     return graph.costsFrom(graph.closestNode(physics, from))[size_t(node)];

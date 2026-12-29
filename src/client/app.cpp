@@ -1,10 +1,19 @@
 #include "core/profile.hpp"
 #include "client/app.hpp"
+#include "client/pace.hpp"
+#include "client/pointer.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <raymath.h>
 #include <rlgl.h>
 #include <stdexcept>
+#include <utility>
+
+#ifdef _WIN32
+// windows.h and raylib share names.
+extern "C" __declspec(dllimport) void *__stdcall GetCurrentThread();
+extern "C" __declspec(dllimport) int __stdcall SetThreadPriority(void *thread, int priority);
+#endif
 
 namespace lb::client
 {
@@ -55,7 +64,10 @@ gfx::Cue reloadCue(Weapon w)
 
 Application::Application(Options o) : options(std::move(o))
 {
-    const bool automated = options.smoke || !options.shots.empty() || !options.provingShots.empty();
+    // LASTBULLET_REAL: with --watch, on the screen as the player has it, with
+    // their settings, their sound and in step with the display.
+    const bool real = options.watch > 0 && std::getenv("LASTBULLET_REAL");
+    const bool automated = !real && (options.smoke || !options.shots.empty() || !options.provingShots.empty());
     if (!automated)
     {
         settings.load();
@@ -99,6 +111,16 @@ Application::Application(Options o) : options(std::move(o))
     {
         throw std::runtime_error("No se pudo crear la ventana OpenGL 3.3");
     }
+    // Plain vertical sync, and not the kind that shows a late frame at once: that
+    // one held an empty window for 45 ms every six seconds (see RENDIMIENTO.md).
+    // raylib writes all that it draws on the fly in the same buffer, and to write
+    // it again waits for the graphics card to be done with the frame before. With
+    // a good many in turns there is always one free.
+    static rlRenderBatch batches = rlLoadRenderBatch(96, 2048);
+    rlSetRenderBatchActive(&batches);
+#ifdef _WIN32
+    SetThreadPriority(GetCurrentThread(), 1); // above normal: the helpers must not take its place
+#endif
     SetWindowMinSize(960, 540);
     SetExitKey(KEY_NULL);
 #ifndef _WIN32
@@ -109,6 +131,11 @@ Application::Application(Options o) : options(std::move(o))
         UnloadImage(icon);
     }
 #endif
+    if (!automated)
+    {
+        pointer::start();
+    }
+    meterShown = std::getenv("LASTBULLET_FPS") != nullptr;
     ui = std::make_unique<Interface>(assets);
     settings.arena = options.arena.value_or(settings.arena);
     if (settings.arena == Arena::Alameda)
@@ -124,7 +151,7 @@ Application::Application(Options o) : options(std::move(o))
     selectArena(settings.arena);
     renderer = std::make_unique<gfx::Renderer>(assets);
     effects = std::make_unique<gfx::Effects>();
-    audio = std::make_unique<gfx::Audio>(assets, options.mute || options.smoke || !options.shots.empty() || !options.provingShots.empty());
+    audio = std::make_unique<gfx::Audio>(assets, options.mute || (options.smoke && !real) || !options.shots.empty() || !options.provingShots.empty());
     applySettings();
 }
 
@@ -182,9 +209,24 @@ void Application::applySettings()
 
 void Application::renderFrame(gfx::Frame frame)
 {
-    matchPresentation.prepare(frame, viewFits);
+    matchPresentation.prepare(frame, viewFits, [this](int slot) { return renderer->fallenBody(slot); });
 
     renderer->render(frame, *effects);
+    // Pieces of the weapon in hand, each when the hands get to it. A light
+    // weapon is worked with a higher voice than a heavy one.
+    static constexpr float voices[] = {1.16f, .98f, .92f, .74f, .94f, .80f, 1.10f, 1.f};
+    static_assert(std::size(voices) == kWeaponCount);
+    // Out, In, Click, Back, Home, Shell, Cover, Belt, Spin: all are stored as loud.
+    static constexpr float volumes[] = {.40f, .62f, .20f, .44f, .62f, .42f, .58f, .32f, .30f};
+    static_assert(std::size(volumes) == size_t(gfx::Foley::Count));
+    for (const gfx::Foley what : matchPresentation.weapon.foley())
+    {
+        if (frame.state && frame.local >= 0)
+        {
+            const Weapon w = frame.state->fighters[size_t(frame.local)].arsenal.current;
+            audio->play2D(gfx::Cue(int(gfx::Cue::FoleyOut) + int(what)), volumes[size_t(what)], voices[size_t(w)]);
+        }
+    }
 }
 
 void Application::resetPresentation()
@@ -214,7 +256,7 @@ void Application::leave()
     stepTimers.fill(0);
     if (!options.smoke && options.shots.empty())
     {
-        EnableCursor();
+        pointer::release();
     }
     audio->setMusic(true);
     ui->show(Screen::Home);
@@ -228,7 +270,7 @@ void Application::startSolo()
     ui->show(Screen::Match);
     if (!options.smoke)
     {
-        DisableCursor();
+        pointer::capture();
     }
     audio->setMusic(false);
 }
@@ -282,6 +324,10 @@ void Application::latchInput(bool active)
     zipLatch |= IsKeyPressed(KEY_E);
     zipReach = IsKeyPressed(KEY_E) ? .4f : IsKeyDown(KEY_E) ? std::max(0.f, zipReach - GetFrameTime()) : 0.f;
     reloadLatch |= IsKeyPressed(KEY_R);
+    if (IsKeyPressed(KEY_F))
+    {
+        matchPresentation.weapon.inspect();
+    }
     const auto &s=session->state();
     int slot=session->localSlot();
     const bool heist=s.match.mode==GameMode::Heist;
@@ -341,7 +387,7 @@ void Application::latchInput(bool active)
         }
     }
     // Mouse look happens every frame for responsiveness.
-    Vector2 d = GetMouseDelta();
+    Vector2 d = pointer::delta();
     float zoom = 1;
     if (session && session->localSlot() >= 0)
     {
@@ -449,14 +495,48 @@ Command Application::sampleInput(bool active)
     return c;
 }
 
+// Somebody who plays with nobody at the keys, for the tests with two clients:
+// walks, sprints, strafes, turns, jumps, aims, fires and reloads, away from
+// walls and drops. Everything goes through ordinary commands.
+Command Application::stroll()
+{
+    Command c = sampleInput(false);
+    const auto &me = session->state().fighters[size_t(session->localSlot())];
+    if (!me.alive())
+    {
+        return c;
+    }
+    const uint32_t beat = c.sequence % 960, turn = c.sequence / 960;
+    const Vec3 eye = me.motor.position + Vec3{0, 2, 0};
+    auto blocked = [&](float way) {
+        const Vec3 ahead = eye + forwardFrom(way) * 9.f;
+        return session->physics().raycast(eye, ahead).hit || !session->physics().raycast(ahead, ahead - Vec3{0, 7, 0}).hit;
+    };
+    const float side = turn % 2 ? 1.f : -1.f;
+    yaw = std::remainder(yaw + side * (blocked(yaw) ? .075f : beat > 600 && beat < 680 ? .035f : .004f), 2 * kPi);
+    pitch = .12f * std::sin(float(c.sequence) * .013f);
+    c.yaw = yaw;
+    c.pitch = pitch;
+    const bool clear = !blocked(yaw);
+    c.forward = int8_t(clear && (beat < 700 || beat > 780));
+    c.sprint = c.forward && beat < 240;
+    c.strafe = int8_t(!clear ? 0 : beat > 360 && beat < 460 ? 1 : beat > 460 && beat < 560 ? -1 : 0);
+    c.jump = clear && (beat == 150 || beat == 420);
+    c.aim = beat > 690 && beat < 800;
+    c.fire = beat > 710 && beat < 770;
+    c.reload = beat == 810;
+    return c;
+}
+
 void Application::step(bool active, ai::Bot *pilot)
 {
-    auto *world = pilot ? &static_cast<HostSession &>(*session).simulation() : nullptr;
+    auto *host = pilot ? dynamic_cast<HostSession *>(session.get()) : nullptr;
     if (range.on)
     {
         rangeDrive();
     }
-    session->tick(proving.script ? *proving.script : pilot ? pilot->think(*world) : sampleInput(active));
+    session->tick(proving.script ? *proving.script : host ? std::exchange(pilotSays, {}) : pilot ? stroll() : sampleInput(active));
+    pilotAsks = true;
     if (range.on)
     {
         rangeKeep();
@@ -498,9 +578,9 @@ void Application::step(bool active, ai::Bot *pilot)
     }
     for (const auto &e : session->takeEvents())
     {
-        if (pilot)
+        if (host)
         {
-            pilot->onEvent(*world, e);
+            pilot->onEvent(host->simulation(), e);
         }
         present(e);
     }
@@ -670,6 +750,10 @@ void Application::present(const GameEvent &e)
         Vec3 fwd = forwardFrom(f->yaw, f->pitch), right = rightFrom(f->yaw), upv = right.cross(fwd);
         bool local = e.actor == me;
         Vec3 muzzle = local ? e.a + fwd * .75f + right * .17f - upv * .16f : e.a + fwd * .9f + right * .3f - upv * .4f;
+        if (const auto tip = local && !spectator ? matchPresentation.weapon.muzzle() : std::nullopt)
+        {
+            muzzle = e.a + *tip;
+        }
         effects->muzzle(muzzle, fwd, w == Weapon::Rocket || w == Weapon::Sniper);
         if (w == Weapon::Shotgun)
         {
@@ -714,8 +798,7 @@ void Application::present(const GameEvent &e)
         audio->play(shootCue(w), e.a, local ? .7f : 1.f);
         if (local)
         {
-            const bool automatic = w == Weapon::Assault || w == Weapon::Machine || w == Weapon::Smg;
-            matchPresentation.weapon.kick(automatic ? .35f : w == Weapon::Carbine ? .45f : 1.f);
+            matchPresentation.weapon.fired(w);
             viewKick += spec(w).recoil;
             if (w == Weapon::Rocket || w == Weapon::Shotgun)
             {
@@ -871,7 +954,9 @@ void Application::present(const GameEvent &e)
     case EventType::Reload:
         if (e.value == 0)
         {
-            if (const Fighter *f = fighter(e.actor))
+            // One's own is heard from the pieces as they move: renderFrame.
+            const bool own = e.actor == me && !spectator && gfx::movesOf(e.detail);
+            if (const Fighter *f = own ? nullptr : fighter(e.actor))
             {
                 audio->play(reloadCue(Weapon(e.detail)), f->eye(), e.actor == me ? .8f : 1.f);
             }
@@ -1546,6 +1631,11 @@ int Application::run()
         playDemo();
         return 0;
     }
+    if (options.viewer)
+    {
+        runViewer();
+        return 0;
+    }
     if (!options.shots.empty())
     {
         renderShots();
@@ -1584,13 +1674,69 @@ int Application::run()
     // --watch: a bot plays for the local pilot and the frame times are kept.
     std::unique_ptr<ai::NavGraph> watchGraph;
     std::unique_ptr<ai::Bot> watchPilot;
+    std::unique_ptr<Worker> pilotHand; // last: it uses the other two
     float watchWorst = 0, watchReport = 30, watchSpan = 0;
     int watchFrames = 0, watchSlow = 0;
+    // LASTBULLET_FOLLOW: with --watch, this client does not play: it looks at
+    // the other person's pilot, and says how evenly it moves. LASTBULLET_FILM:
+    // a video encoder that takes raw RGBA frames, thirty a second.
+    const bool following = std::getenv("LASTBULLET_FOLLOW") != nullptr;
+    const char *encoder = std::getenv("LASTBULLET_FILM");
+    FILE *film = nullptr;
+    float filmTime = 0;
+    Vec3 followed, followedSpeed;
+    std::vector<float> jolts;
+    int followSlot = -1, backwards = 0;
+    float walked = 0, followSide = .55f;
     profile::Frames bench;
     Phase watchPhase = Phase::Playing;
+    // LASTBULLET_RAZE: with --watch, in Haneul, a building after another comes
+    // down in the middle of the match, before the camera.
+    struct Raze
+    {
+        float at;
+        Vec3 from, look;
+        std::vector<Vec3> charges;
+        float next = 0;
+    };
+    std::vector<Raze> razes;
+    if (const char *which = std::getenv("LASTBULLET_RAZE"))
+    {
+        auto both = [](std::initializer_list<Vec3> at, float off) {
+            std::vector<Vec3> all;
+            for (Vec3 p : at)
+            {
+                all.push_back(p + Vec3{off, 0, 0});
+                all.push_back(p - Vec3{off, 0, 0});
+            }
+            return all;
+        };
+        razes = {{13, {-14, 20, 122}, {30, 13, 68}, both({{34.5f, 3, 75}, {56.5f, 3, 75}, {34.5f, 3, 55.7f}, {56.5f, 3, 55.7f}, {10.5f, 3, 75}, {10.5f, 3, 55.7f}}, 1.7f)},
+                 {33, {74, 24, 226}, {8, 12, 178}, both({{18.75f, 3, 169.25f}, {-5.5f, 3, 169.25f}, {18.75f, 3, 190}, {-5.5f, 3, 190}}, 1.6f)},
+                 {55, {106, 90, 40}, {62, 80, -14}, {{76.3f, 74, 1.7f}, {59.5f, 74, 1.7f}, {76.3f, 74, -15.2f}, {51, 74, -28.5f}}}};
+        if (const int only = std::atoi(which); only >= 2 && only <= 4) // that one alone, and soon
+        {
+            razes = {razes[size_t(only - 2)]};
+            razes[0].at = 6;
+        }
+        for (Raze &r : razes)
+        {
+            r.next = r.at + 1;
+        }
+    }
+    Pace pace;
     while (!WindowShouldClose())
     {
         float dt = std::min(GetFrameTime(), .1f);
+        pace.step(dt);
+        if (meterSkip > 0) // the first ones still load what the match needs
+        {
+            meterSkip--;
+        }
+        else
+        {
+            meter.add(GetFrameTime() * 1000);
+        }
         time += dt;
         if (IsKeyPressed(KEY_F11))
         {
@@ -1600,6 +1746,10 @@ int Application::run()
         if (IsKeyPressed(KEY_F3))
         {
             debug = !debug;
+        }
+        if (IsKeyPressed(KEY_F10))
+        {
+            meterShown = !meterShown;
         }
         updatePresentation(dt);
 
@@ -1641,11 +1791,11 @@ int Application::run()
                 const bool captureMouse = playing && IsWindowFocused() && !options.smoke && options.rangeShots.empty();
                 if (captureMouse && !IsCursorHidden())
                 {
-                    DisableCursor();
+                    pointer::capture();
                 }
                 else if (!captureMouse && IsCursorHidden())
                 {
-                    EnableCursor();
+                    pointer::release();
                 }
                 bool active = captureMouse;
                 latchInput(active);
@@ -1662,18 +1812,29 @@ int Application::run()
                 {
                     accumulator += proving.on && proving.slow ? dt * .25f : dt;
                     int steps = 0;
-                    if (options.watch > 0 && !watchPilot && session->localSlot() >= 0)
+                    if (options.watch > 0 && !following && !watchPilot && session->localSlot() >= 0)
                     {
                         watchGraph = std::make_unique<ai::NavGraph>(session->map());
                         watchPilot = std::make_unique<ai::Bot>(session->localSlot(), ai::Difficulty::Hard,
                                                                *watchGraph, 77);
                     }
+                    // LASTBULLET_HOLD: the same weapon all along, to compare runs.
+                    static const char *held = std::getenv("LASTBULLET_HOLD");
+                    if (auto *host = watchPilot && held && heistArena(map->arena) ? dynamic_cast<HostSession *>(session.get()) : nullptr)
+                    {
+                        auto &f = host->simulation().state().fighters[size_t(session->localSlot())];
+                        const int wanted = std::clamp(std::atoi(held), 0, 5);
+                        const auto &b = spec(Build(wanted / 2));
+                        const Weapon arm = wanted % 2 ? b.secondary : b.primary;
+                        if (f.alive() && (f.build != Build(wanted / 2) || f.arsenal.current != arm))
+                        {
+                            f.build = f.wanted = Build(wanted / 2);
+                            f.arm = uint8_t(wanted % 2);
+                            f.arsenal.loadout(arm);
+                        }
+                    }
                     while (accumulator >= kTickDt && steps < 5)
                     {
-                        if (watchGraph)
-                        {
-                            watchGraph->follow(session->physics());
-                        }
                         const profile::Scope watched(profile::Tick);
                         step(active, watchPilot.get());
                         if (watchPilot)
@@ -1705,6 +1866,63 @@ int Application::run()
                     heard = vv(camera.position);
                     inMatch = true;
                 }
+                for (auto &r : razes)
+                {
+                    if (!inMatch || smokeTime < r.at)
+                    {
+                        continue;
+                    }
+                    spectator = true;
+                    camera = {rv(r.from), rv(r.look), {0, 1, 0}, 62, CAMERA_PERSPECTIVE};
+                    for (; !r.charges.empty() && smokeTime > r.next; r.next += .45f)
+                    {
+                        detonate(r.charges.front());
+                        r.charges.erase(r.charges.begin());
+                    }
+                }
+                if (options.watch > 0 && inMatch && session->online() && s.match.phase == Phase::Playing)
+                {
+                    followSlot = following ? followSlot : me;
+                    for (int i = 0; following && i < kMaxPlayers; i++)
+                    {
+                        const auto &f = s.fighters[size_t(i)];
+                        followSlot = f.active && !f.bot && i != me ? i : followSlot;
+                    }
+                    if (followSlot >= 0)
+                    {
+                        const auto &f = drawn().fighters[size_t(followSlot)];
+                        const Vec3 at = f.motor.position, from = at + Vec3{0, 3, 0};
+                        // From behind and to one side; from another if a wall is in the way.
+                        auto room = [&](float side) {
+                            const Vec3 back = Mat3::rotationY(-f.yaw + side) * Vec3{0, .22f, 1};
+                            const auto wall = session->physics().raycast(from, from + back * 8.5f);
+                            return wall.hit ? wall.distance : 9.f;
+                        };
+                        if (room(followSide) < 4)
+                        {
+                            for (float side : {.55f, -.55f, 1.3f, -1.3f, 2.2f, -2.2f, 3.1f})
+                            {
+                                followSide = room(side) > room(followSide) + 1 ? side : followSide;
+                            }
+                        }
+                        const Vec3 back = Mat3::rotationY(-f.yaw + followSide) * Vec3{0, .22f, 1};
+                        spectator = following;
+                        camera = !following ? camera : Camera3D{rv(from + back * std::max(1.2f, room(followSide) - .5f)),
+                                          rv(at + Vec3{0, 2.1f, 0}), {0, 1, 0}, 58, CAMERA_PERSPECTIVE};
+                        // A change of speed that no push explains is a jolt.
+                        const Vec3 speed = dt > 1e-4f ? (at - followed) / dt : followedSpeed;
+                        if (f.alive() && smokeTime > 4 && distance(at, followed) < 8)
+                        {
+                            jolts.push_back((speed - followedSpeed).flat().length());
+                            walked += distance(at, followed);
+                            // Going back against the way it was going, for a frame.
+                            backwards += speed.flat().length() > .5f && followedSpeed.flat().length() > .5f &&
+                                         speed.flat().dot(followedSpeed.flat()) < 0;
+                        }
+                        followed = at;
+                        followedSpeed = speed;
+                    }
+                }
             }
         }
         if (IsKeyPressed(KEY_F12))
@@ -1718,21 +1936,40 @@ int Application::run()
                 std::fclose(log);
             }
         }
-        BeginDrawing();
-        ClearBackground(BLACK);
+        if (inMatch != meterMatch) // neither the loading nor the menu count for the match
+        {
+            meterMatch = inMatch;
+            meter.clear();
+            meterSkip = 30;
+        }
+        BeginDrawing(); // the picture covers all of it: nothing to clear, and touching the screen so soon would wait for it
         HudInfo info;
         if (inMatch)
         {
             info = hudFor(camera);
         }
         gfx::Frame frame = frameFor(camera, dt);
-        if (heistArena(frame.map->arena) && frame.map->arena != Arena::Alameda)
+        if (frame.map->arena == Arena::Distrito) // the only one with giant screens
         {
             frame.screen = ui->billboard(inMatch ? &info : nullptr, time);
         }
         if (inMatch && heistArena(frame.map->arena))
         {
             frame.terminal = ui->deviceScreen(info);
+        }
+        if (session && inMatch)
+        {
+            session->idle(); // the bots decide while the picture is drawn
+            // And the one that stands for the player, that nobody else has.
+            auto *host = watchPilot ? dynamic_cast<HostSession *>(session.get()) : nullptr;
+            if (host && std::exchange(pilotAsks, false))
+            {
+                pilotHand = pilotHand ? std::move(pilotHand) : std::make_unique<Worker>();
+                pilotHand->start([this, host, &watchGraph, &watchPilot] {
+                    watchGraph->follow(host->simulation().physics());
+                    pilotSays = watchPilot->think(host->simulation());
+                });
+            }
         }
         {
             const profile::Scope watched(profile::Draw);
@@ -1741,7 +1978,30 @@ int Application::run()
         Action action;
         {
             const profile::Scope watched(profile::Hud);
-            action = ui->draw(settings, inMatch ? &info : nullptr);
+            action = following ? Action{} : ui->draw(settings, inMatch ? &info : nullptr);
+            if (meterShown)
+            {
+                ui->performance(meter);
+            }
+        }
+        if (encoder && inMatch && session->state().match.phase == Phase::Playing && smokeTime > 4)
+        {
+#ifdef _WIN32
+            film = film ? film : _popen(encoder, "wb");
+#else
+            film = film ? film : popen(encoder, "w");
+#endif
+            filmTime += dt;
+            if (film && filmTime >= 1 / 30.f)
+            {
+                rlDrawRenderBatchActive();
+                Image image = LoadImageFromScreen();
+                for (; filmTime >= 1 / 30.f; filmTime -= 1 / 30.f)
+                {
+                    std::fwrite(image.data, 1, size_t(image.width) * size_t(image.height) * 4, film);
+                }
+                UnloadImage(image);
+            }
         }
         if (proving.on && inMatch && ui->page == Screen::Match)
         {
@@ -1767,6 +2027,7 @@ int Application::run()
                     return 0;
                 }
                 range.show = range.shot % 12;
+                session->wake();
                 placeActors();
             }
         }
@@ -1775,18 +2036,20 @@ int Application::run()
             DrawFPS(10, GetScreenHeight() - 24);
         }
         {
-            if (session)
-            {
-                session->idle();
-            }
             {
                 const profile::Scope watched(profile::Swap);
+                pace.before();
                 EndDrawing();
+                pace.after();
             }
             if (session)
             {
                 const profile::Scope watched(profile::Wait);
                 session->wake();
+                if (pilotHand)
+                {
+                    pilotHand->wait();
+                }
             }
         }
         if (!session)
@@ -1852,6 +2115,10 @@ int Application::run()
                 {
                     const float raw = GetFrameTime();
                     bench.take(smokeTime > 12);
+                    if (smokeTime <= 12)
+                    {
+                        pace.watch();
+                    }
                     watchWorst = std::max(watchWorst, raw);
                     watchSlow += raw > 1 / 45.f;
                     watchFrames++;
@@ -1881,6 +2148,30 @@ int Application::run()
                 {
                     double luminance = renderer->sceneLuminance();
                     bench.report();
+                    pace.report();
+                    if (profile::on)
+                    {
+                        const auto interval = reinterpret_cast<int (*)()>(glfwGetProcAddress("wglGetSwapIntervalEXT"));
+                        std::printf("bench: focused %d, hidden %d, %dx%d at %d Hz, swap interval %d\n", IsWindowFocused(), IsWindowHidden(), GetRenderWidth(),
+                                    GetRenderHeight(), GetMonitorRefreshRate(GetCurrentMonitor()), interval ? interval() : 99);
+                    }
+                    if (film)
+                    {
+#ifdef _WIN32
+                        _pclose(film);
+#else
+                        pclose(film);
+#endif
+                    }
+                    if (!jolts.empty())
+                    {
+                        std::sort(jolts.begin(), jolts.end());
+                        auto at = [&](double share) { return double(jolts[size_t(share * double(jolts.size() - 1))]); };
+                        std::printf("%s: slot %d walked %.0f in %zu frames, change of speed per frame: median %.2f, 95%% %.2f, "
+                                    "99%% %.2f, 99.9%% %.2f, most %.2f; %d frames backwards\n",
+                                    following ? "follow" : "own", followSlot, double(walked), jolts.size(), at(.5), at(.95), at(.99),
+                                    at(.999), at(1), backwards);
+                    }
                     std::printf("smoke: %d frames, %.2f ms per frame, luminance %.3f\n", smokeFrames,
                                 1000.0 * smokeTime / smokeFrames, luminance);
                     std::printf("playing %s, slot %d, humans %d, round %u, map %s\n",
@@ -2012,8 +2303,107 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
             effects->update(kTickDt);
         }
     };
+    // What the match is played with, from close and from a little further.
+    auto pieces = [&](size_t safe, size_t till) {
+        const auto was = w.fighters;
+        const auto round = heist;
+        for (auto &l : heist.loot)
+        {
+            l.status = LootStatus::Waiting;
+            l.carrier = l.owner = -1;
+            l.timer = 300;
+            l.vault = uint8_t(safe);
+        }
+        heist.loot[1].vault = uint8_t(safe + 1);
+        const auto &vault = map->vaults[safe], &station = map->stations[till];
+        // The two in it stand far away; the fallen, in front of the vault.
+        for (auto &p : w.fighters)
+        {
+            p.motor = {};
+            p.motor.grounded = true;
+            p.motor.position = map->spawns.back().position;
+        }
+        auto around = [&](const std::string &name, const Machine &m, float away, float high, float aim, float fov) {
+            const Vec3 front = (m.stand - m.position).flat().normalized(), side = front.cross({0, 1, 0});
+            overlook(name.c_str(), rv(m.position + front * away + side * (away * .55f) + Vec3{0, high, 0}), rv(m.position + Vec3{0, aim, 0}), fov);
+        };
+        resetPresentation();
+        loot.status = LootStatus::Locked;
+        around("vault-shut.png", vault, 4.6f, 3.4f, 1.3f, 50);
+        loot.status = LootStatus::Loose;
+        loot.position = vault.stand + Vec3{0, .5f, 0};
+        for (int k = 0; k < 60; k++)
+        {
+            around(k == 10 ? "vault-burst.png" : k == 59 ? "vault-open.png" : "vault-settle.png", vault, 5.6f, 4.2f, 1.f, 58);
+        }
+        const Vec3 front = (vault.stand - vault.position).flat().normalized(), side = front.cross({0, 1, 0});
+        overlook("box.png", rv(loot.position + front * 1.7f + side * 1.3f + Vec3{0, 1.1f, 0}), rv(loot.position), 45);
+        loot.station = {uint8_t(till), uint8_t(till)};
+        around("station-awaiting.png", station, 5.4f, 3.6f, 2.f, 55);
+        loot.status = LootStatus::Transfer;
+        loot.owner = 2;
+        loot.used = 0;
+        loot.timer = 600;
+        around("station-paying.png", station, 5.4f, 3.6f, 2.f, 55);
+        around("station-far.png", station, 14, 5.f, 2.f, 55);
+        loot.status = LootStatus::Waiting;
+        loot.owner = -1;
+        around("station-idle.png", station, 3.4f, 3.4f, 2.6f, 55);
+        // A row of statuettes, one per squad, and the three builds.
+        const int squads = squadCount(map->arena);
+        for (int i = 0, n = 0; i < kMaxPlayers && n < 4; i++)
+        {
+            if (i == me)
+            {
+                continue;
+            }
+            auto &p = w.fighters[size_t(i)];
+            become(p, Build(n % 3));
+            p.squad = uint8_t(n % squads);
+            p.skin = heist::skins[p.squad];
+            p.motor.position = vault.stand + front * 1.f + side * (float(n) * 1.7f - 2.55f);
+            p.yaw = yawTowards(front);
+            p.health = 0;
+            p.respawn = 5;
+            n++;
+        }
+        for (int k = 0; k < 160; k++)
+        {
+            overlook(k == 159 ? "fallen.png" : k == 12 ? "fallen-hit.png" : "fallen-settle.png", rv(vault.stand + front * 4.9f + side * .8f + Vec3{0, 2.1f, 0}), rv(vault.stand + front * 1.f + Vec3{0, .7f, 0}), 66);
+        }
+        // In the hand, and over somebody else's.
+        become(self, Build::Medium);
+        self.holding = me == 0 ? 1 : 0;
+        const Vec3 here = station.stand + (station.stand - station.position).flat().normalized() * 3.f;
+        first("hold-figure.png", here, station.position + Vec3{0, 2, 0});
+        self.holding = -1;
+        loot.status = LootStatus::Carried;
+        loot.carrier = int8_t(me);
+        first("hold-box.png", here, station.position + Vec3{0, 2, 0});
+        auto &other = w.fighters[size_t(me == 5 ? 6 : 5)];
+        become(other, Build::Heavy);
+        other.motor = {};
+        other.motor.grounded = true;
+        other.motor.position = station.stand;
+        other.yaw = yawTowards((station.stand - station.position).flat());
+        loot.carrier = int8_t(&other - w.fighters.data());
+        resetPresentation();
+        for (int k = 0; k < 12; k++)
+        {
+            around(k == 11 ? "carried.png" : "carried-settle.png", station, 9.f, 3.2f, 2.4f, 48);
+        }
+        w.fighters = was;
+        heist = round;
+        effects->clear();
+        resetPresentation();
+    };
     if (map->arena == Arena::Haneul)
     {
+        pieces(0, 0);
+        if (std::getenv("LB_PIECES"))
+        {
+            return;
+        }
         overlook("roofs.png", {-230, 150, 210}, {0, 0, -10}, 54);
         overlook("north.png", {-72, 5, -204}, {-20, 12, -170}, 74);
         overlook("yard.png", {48, 4, -150}, {10, 14, -166}, 74);
@@ -2041,6 +2431,11 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
             }
             overlook(k == 13 ? "coins.png" : "coins-start.png", {-122, 4, -18}, {-129.5f, 2.2f, -22.2f}, 42);
         }
+        return;
+    }
+    pieces(3, 1);
+    if (std::getenv("LB_PIECES"))
+    {
         return;
     }
     overlook("district.png", {-150, 92, 150}, {0, 8, 0}, 54);
@@ -2194,9 +2589,9 @@ void Application::shootHeist(HostSession &host, const Capture &capture)
                 }
                 arsenal.cooldown = 0;
                 // The blast itself, a moment after the trigger.
-                matchPresentation.weapon.kick(.8f);
+                matchPresentation.weapon.fired(Weapon::Shotgun);
                 first("fp-blast.png", street, street + ahead * 20.f + Vec3{0, 3, 0});
-                matchPresentation.weapon.kick(-1.f);
+                matchPresentation.weapon = {}; // at rest again
             }
         }
     }
@@ -3169,6 +3564,19 @@ void Application::renderShots()
             time = start + .05f + .45f * float(k);
             capture(names[k], cam, false);
         }
+        // Back in play somewhere else: the body stays, and in the end it sinks.
+        f.health = 100;
+        f.respawn = 0;
+        f.motor.position = f.motor.position + forwardFrom(self.yaw) * 60.f;
+        capture("body-left.png", cam, false);
+        for (int k = 0; k < 220; k++)
+        {
+            time += .05f;
+            BeginDrawing();
+            renderFrame(frameFor(cam, .05f));
+            EndDrawing();
+        }
+        capture("body-sinks.png", cam, false);
         time = start;
         world.fighters = live;
         resetPresentation();

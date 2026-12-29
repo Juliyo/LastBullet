@@ -18,7 +18,7 @@ STEP = 6.4             # between one point and the next, in the open
 LEAP = 2.3             # what the bots climb with a jump (kLeap in src/ai/ruins.cpp)
 REACH = 10.4
 HEAD = 4.05            # what a pilot needs over the floor
-SIZE = {'vault': (2.6, 2.7, 2.6), 'station': (2.2, 2.9, 1.4)}
+SIZE = {'vault': (2.6, 2.7, 2.6), 'station': (2.1, 4.2, 1.5)}
 
 # In units of the plan: x, y, height. Two or three ways lead to each of them.
 VAULTS = ((500, 430, 0), (640, 585, 38), (650, 310, 76), (850, 610, 0), (960, 300, 38), (560, 300, 114),

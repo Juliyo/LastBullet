@@ -5,6 +5,7 @@
 #include "client/radiance.hpp"
 #include <chrono>
 #include <future>
+#include <map>
 #include <memory>
 #include <raylib.h>
 #include <string>
@@ -12,6 +13,7 @@
 namespace lb
 {
 class PhysicsWorld;
+class Structure;
 }
 
 namespace lb::gfx
@@ -32,7 +34,10 @@ class DayScene
         DepthUnit,
         PictureUnit,
         PictureReliefUnit,
-        GradeUnit
+        GradeUnit,
+        OwnReliefUnit,
+        OwnMasksUnit,
+        ScanUnit
     };
     static constexpr int kMaterials = 64, kLooks = 16, kFinishes = 11;
     static constexpr float kSun[3] = {10.8f, 9.35f, 7.5f}; // what a surface facing it gets
@@ -55,17 +60,32 @@ class DayScene
     // The uniforms that never change, for each program that uses all this.
     void describe(Shader shader) const;
     void bind() const;
+    // A panel of light in a ceiling: the shader draws them in a grid, and here
+    // is where each one hangs, and from which chunk.
+    struct Fixture
+    {
+        Vec3 at, colour;
+        float range;
+        int chunk;
+    };
+    std::vector<Fixture> fixtures(const MapData &map, const Structure &structure) const;
     Texture sky() const
     {
         return seen;
     }
     int material(const std::string &name) const;
+    // Where the maps that a prop has of its own are: corner, size and layer,
+    // which is negative when it has none. `scan`: those of its photographs.
+    Vector4 own(const std::string &name, bool scan = false) const;
 
   private:
     struct Material
     {
         std::string name;
         float layer, scale, metal, rough, bias, relief, loose, strength;
+        Vec3 bare;       // what is under it, where the edges wear
+        float bareMetal;
+        Vector4 age;     // how much it wears, takes dirt, dust and rust
     };
     struct Look
     {
@@ -78,6 +98,8 @@ class DayScene
     unsigned colour = 0, relief = 0, depth = 0;            // arrays: surfaces
     unsigned pictures = 0, pictureRelief = 0; // and what has its own
     std::vector<Vector2> worn;                // of each picture: roughness, metal
+    unsigned ownRelief = 0, ownMasks = 0, scans = 0; // what each prop has of its own
+    std::map<std::string, Vector4> places, scanned;
     unsigned environment = 0, cube = 0, links = 0, grade = 0;
     Texture seen{};
     std::vector<Material> materials;
@@ -100,6 +122,7 @@ class DayScene
 
     void loadSurfaces();
     void loadPictures();
+    void loadOwn();
     void loadSky();
     void loadGrade();
     void upload(Radiance::Cells cells);

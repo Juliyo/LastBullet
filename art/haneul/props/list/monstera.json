@@ -1,1 +1,1 @@
-{"name": "monstera", "levels": 3, "zone": "Exterior", "triangles": [1410, 690, 20], "vertices": [1692, 936, 40], "low": [-0.667, -0.003, -0.592], "high": [0.736, 0.971, 0.656], "materials": ["oval", "plastic"]}
+{"name": "monstera", "levels": 3, "zone": "Exterior", "triangles": [4626, 1924, 572], "vertices": [4433, 2124, 756], "textures": [1024, 512, 0], "lamps": [], "low": [-0.772, -0.023, -0.729], "high": [0.806, 0.928, 0.785], "materials": ["foliage", "leaf"]}

@@ -43,6 +43,7 @@ def inventory():
         size = ' × '.join(f'{b-a:.2f}'.replace('.', ',') for a, b in zip(p['low'], p['high']))
         rows.append((p.get('zone') or 'General', p['name'], size, p['triangles'], p['materials'], count[p['name']]))
     rows.sort()
+    absent = lambda r: 'lo coloca la partida' if r[0] == 'Atraco' else 'sin colocar'
     lines = ['# Inventario de props', '',
              f'{len(rows)} modelos hechos en Blender con `tools/haneul/`, {sum(1 for r in rows if r[5])} de ellos en el mapa, y {sum(count.values())} copias.',
              'Medidas en metros: ancho × alto × fondo. Triángulos por nivel de detalle, de cerca a lejos.', '',
@@ -52,9 +53,9 @@ def inventory():
         if r[0] != zone:
             zone = r[0]
             lines += ['', f'## {zone}', '', '| Prop | Medidas | Triángulos | Materiales | Copias |', '|---|---|---|---|---|']
-        lines.append(f"| `{r[1]}` | {r[2]} | {' / '.join(map(str, r[3]))} | {', '.join(r[4])} | {r[5] or 'sin colocar'} |")
+        lines.append(f"| `{r[1]}` | {r[2]} | {' / '.join(map(str, r[3]))} | {', '.join(r[4])} | {r[5] or absent(r)} |")
     (ROOT/'docs/haneul/INVENTARIO.md').write_text('\n'.join(lines)+'\n', encoding='utf8')
-    print(len(rows), 'props,', sum(count.values()), 'copies; not placed:', *(r[1] for r in rows if not r[5]))
+    print(len(rows), 'props,', sum(count.values()), 'copies; not placed:', *(r[1] for r in rows if not r[5] and r[0] != 'Atraco'))
 
 
 sheets(Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 else None)

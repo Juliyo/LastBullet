@@ -22,10 +22,9 @@ struct OutfitPose
     std::array<SkinTransform,kSkinJoints> joint; // the bones, then the two gloves
     SkinTransform weapon;
 };
-// The clothes on their skeleton: the body from the clips (legs turned by
-// legYaw, spine bent by pitch), weapon and gloves where the gameplay pose
-// holds them, the arms reaching for the gloves.
-OutfitPose dress(const AnimationLibrary &lib, Build build, const LocalPose &locals, float legYaw, float pitch,
-                 Vec3 feet, Mat3 facing, const rig::Pose &pose, Mat3 carry, const WeaponFit *gun, float reload = 0,
-                 float follow = 0, float lowered = 0);
+// The clothes on their skeleton: the body from the clips, standing as its
+// stance says and bent to where it looks; weapon and gloves where the clips
+// or the gameplay pose hold them, the arms reaching for the gloves.
+OutfitPose dress(const AnimationLibrary &lib, Build build, const LocalPose &locals, const Stance &stance, const Gait &gait,
+                 Vec3 feet, Mat3 facing, const rig::Pose &pose, Mat3 carry, const WeaponFit *gun, float reload = 0);
 } // namespace lb::gfx
