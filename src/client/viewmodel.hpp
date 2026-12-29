@@ -21,14 +21,6 @@ enum class GunPart : uint8_t
     Frame, Magazine, Bolt, Slide, Lever, Hammer, Rocket, Shell, Vent, Handle, Trigger, Selector, Release, Cover, Belt, Pin
 };
 
-// A value that follows another as a weight on a spring does. Exact for any
-// frame time, so that it feels the same at 60 and at 300 frames.
-struct Spring
-{
-    float value = 0, speed = 0;
-    // `beats` a second; `damping` 1 comes back without passing over.
-    void follow(float target, float beats, float damping, float dt);
-};
 struct Spring3
 {
     Spring x, y, z;
@@ -72,11 +64,17 @@ struct Hold
     float arrive = 0, leave = 0;
     std::string grip;
 };
+// What a piece of the weapon says as it is worked; Cue::FoleyOut and on, in order.
+enum class Foley : uint8_t
+{
+    Out, In, Click, Back, Home, Shell, Cover, Belt, Spin, Count
+};
 struct GunClip
 {
     Track<6> gun;                     // left, up, ahead; pitch up, yaw left, roll to the left (degrees)
     std::map<int, Track<7>> parts;    // the same for a piece, in the weapon, and whether it is there
     std::array<std::vector<Hold>, 2> hands;
+    std::vector<std::pair<float, Foley>> sounds; // of a reload, in order
 };
 struct GunMoves
 {
@@ -88,9 +86,23 @@ struct GunMoves
     Vec3 muzzle{0, .1f, .6f};
     std::optional<Vec3> port; // empty cases fly out of here
     bool holdsOpen = true;    // the bolt stays back on an empty magazine
+    Vec3 further;             // from where its table holds it at the hip: left, up, ahead
+    float aimAhead = 0;       // held further from the eye when aiming
+    std::optional<Vec3> size; // scale and optical centre (left, up) when its model is not the one others see
+    WeaponFit fitted(WeaponFit fit) const;
+    Vec3 vent;                // a point of the axis its emitter turns about
+    struct Panel
+    {
+        Vec3 at;              // its middle
+        float width = 0, height = 0, lean = 0; // back, in degrees
+    };
+    std::optional<Panel> screen; // a live one
 };
 std::optional<GunMoves> loadMoves(const std::filesystem::path &file);
-// Hands that hold nothing of a weapon: art/fp/Hands.json.
+// What is held, as an index of guns[]: the weapon, or past them all the healing
+// beam. Read once from art/fp; null when it is not there.
+const GunMoves *movesOf(int held);
+std::string viewModelPath(int held);
 
 struct ViewInput
 {
@@ -107,6 +119,7 @@ struct ViewInput
     Vec3 velocity;          // left, up, ahead, in units a second
     float yaw = 0, pitch = 0; // of the look, radians
     float gear = 0, work = 0, dash = 0; // 0 to 1: something else in hand
+    float spin = 0, pull = 0; // of an emitter, in radians; and how far its trigger is held
     bool calm = false;      // reduced motion
     bool still = false;     // a scripted capture: every spring at rest
 };
@@ -129,6 +142,31 @@ struct ViewPose
     std::array<ArmPose, 2> arm{};
 };
 
+// All that has to be known to draw the local weapon in one frame. It is worked
+// out once (WeaponPresentation) and Renderer only reads it.
+struct WeaponPose
+{
+    int held = 0;
+    ViewPose pose;
+    Vec3 eye;
+    Mat3 camera;       // left, up, ahead
+    float work = 0;    // 0 to 1: hands on a job, the weapon put away
+    struct Device      // in the left hand
+    {
+        const DeviceFit *fit;
+        Vec3 at;
+        Mat3 turn;
+    };
+    std::optional<Device> device;
+    Vec3 palm, palmWay; // of the hand that works
+    std::optional<GunMoves::Panel> screen;
+    Vec3 muzzle;        // from the eye, seen where the weapon shows it
+    bool visible() const
+    {
+        return work < .88f;
+    }
+};
+
 class ViewModel
 {
   public:
@@ -141,6 +179,7 @@ class ViewModel
     }
     void reset();
     ViewPose update(const ViewInput &in, const GunMoves &moves);
+    std::vector<Foley> heard; // since whoever plays them last emptied it
 
   private:
     Spring3 place, turn;       // what follows the look and the feet
@@ -153,6 +192,7 @@ class ViewModel
     float lastYaw = 0, lastPitch = 0;
     Vec3 lastVelocity;
     bool started = false, flying = false, wasReloading = false;
+    float heardTo = -1;        // how far of the reload has sounded
     float dropped = 0, lastSwitch = 0;
     uint32_t dice = 1;
     Weapon shown = Weapon::Pistol;

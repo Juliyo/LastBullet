@@ -99,9 +99,13 @@ struct Canvas
     ~Canvas()
     {
         EndMode2D();
-        if (!IsCursorHidden())
+        // Only when it changes: each time asks the system what lies under it,
+        // that may take long to answer, and leaves one more cursor made.
+        static int shown = MOUSE_CURSOR_DEFAULT;
+        const int now = hand ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_DEFAULT;
+        if (!IsCursorHidden() && now != shown)
         {
-            SetMouseCursor(hand ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_DEFAULT);
+            SetMouseCursor(shown = now);
         }
     }
     Vector2 project(Vector2 screen) const
@@ -2656,7 +2660,7 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
         constexpr const char *keys[] = {
             "W A S D",         "Espacio", "Clic izquierdo", "Clic derecho", "R",
             "1 - 3  /  Rueda", "Mantener E", "Q",           "X",            "E",
-            "Clic central",    "1 - 3 al reaparecer",       "Tabulador  /  M  /  F3  /  Esc"};
+            "Clic central",    "1 - 3 al reaparecer",       "Tabulador / M / F3 / F10 / Esc"};
         constexpr const char *descriptions[] = {"Moverse",
                                                 "Saltar / doble salto",
                                                 "Disparar / lanzar lo que lleves",
@@ -2669,7 +2673,7 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
                                                 "Tirolina / coger bidón, botín o compañero",
                                                 "Atraco: marcar",
                                                 "Atraco: elegir clase",
-                                                "Marcador / mapa / depuración / menú"};
+                                                "Marcador / mapa / depuración / FPS / menú"};
         for (int i = 0; i < 13; i++)
         {
             c.text(keys[i], 80, 257 + float(i) * 22, 17, cyan);
@@ -2683,6 +2687,38 @@ Action Interface::draw(Settings &settings, const HudInfo *h)
         return Action::ApplySettings;
     }
     return Action::None;
+}
+void Interface::performance(const FrameMeter &meter)
+{
+    Canvas c(title, body);
+    const auto &f = meter.figures();
+    constexpr float w = 268, h = 128, plot = 62, top = 50; // ms at the top of the graph; below the kills
+    const float x = 1264 + c.dx - w, y = 290, base = y + h - 8;
+    const Color good{110, 225, 160, 255}, slow{255, 205, 90, 255}, bad{255, 85, 85, 255};
+    auto number = [](float value, const char *format) {
+        char text[32];
+        std::snprintf(text, sizeof text, format, double(value));
+        return string(text);
+    };
+    c.rect(x, y, w, h, Fade(BLACK, .68f));
+    c.text(number(f.fps, "%.0f") + " FPS", x + 10, y + 17, 24, WHITE);
+    c.text(f.low > 0 ? "1% low  " + number(f.low, "%.0f") : "1% low  --", x + w - 10, y + 17, 19, cyan, 1);
+    c.text(number(f.median, "%.1f") + " ms   peor " + number(f.worst, "%.0f"), x + 10, y + 41, 16, muted);
+    c.text("tirones " + std::to_string(f.stutters), x + w - 10, y + 41, 16, f.stutters ? bad : muted, 1);
+
+    // One bar for each frame, the last at the right; stutters in red.
+    constexpr size_t bars = 248;
+    for (size_t i = 0; i < std::min(bars, meter.size()); i++)
+    {
+        const float ms = meter.ago(i), tall = std::max(1.f, std::min(ms, top) / top * plot);
+        c.rect(x + w - 11 - float(i), base - tall, 1, tall, meter.stutter(ms) ? bad : ms > 34 ? slow : good);
+    }
+    for (float ms : {1000 / 60.f, 1000 / 30.f})
+    {
+        const float at = base - ms / top * plot;
+        c.rect(x + 10, at, w - 20, 1, Fade(WHITE, .35f));
+        c.text(number(ms, "%.0f"), x + 12, at - 6, 12, Fade(WHITE, .75f));
+    }
 }
 void Interface::notes(const std::vector<std::string> &lines, float x, float y)
 {

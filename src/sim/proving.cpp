@@ -221,4 +221,32 @@ MapData provingGround()
     map.building = provingBuilding();
     return map;
 }
+
+MapData emptyStage()
+{
+    MapData map = provingGround();
+    map.name = "plató";
+    // The floor is drawn with what is built on it: a block, out of the way.
+    Builder b;
+    b.box({-130, 0, 120}, {4, 2, 4}, Stuff::Concrete, Finish::Accent, 2);
+    map.building = b.plan;
+    map.props.clear();
+    auto box = [&](const char *zone, Vec3 low, Vec3 high) {
+        Prop p;
+        p.zone = zone;
+        p.colliderCenter = p.position = (low + high) * .5f;
+        p.colliderHalf = (high - low) * .5f;
+        map.props.push_back(p);
+    };
+    constexpr float yard = 140;
+    box("ground", {-yard, -6, -yard}, {yard, 0, yard});
+    box("roof", {40, 16, -100}, {110, 17, 60});
+    for (int i = 0; i < 12; i++)
+    {
+        box("step", {-50, 0, -8.f - 1.1f * float(i + 1)}, {-40, .42f * float(i + 1), -8.f - 1.1f * float(i)});
+    }
+    box("landing", {-50, 0, -60}, {-40, .42f * 12, -8.f - 1.1f * 12});
+    map.bounds = {{-yard, -6, -yard}, {yard, 46, yard}};
+    return map;
+}
 } // namespace lb
