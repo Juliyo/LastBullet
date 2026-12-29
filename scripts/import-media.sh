@@ -26,8 +26,17 @@ if [[ ! $max_size =~ ^[1-9][0-9]*$ ]]; then
 fi
 
 cd "$(dirname "$0")/.."
+source scripts/linux-env.sh
+python=python3
+if [[ $(uname -s) == Linux && -x $lb_cache/python/bin/python ]]; then
+    python="$lb_cache/python/bin/python"
+fi
 if [[ -z $media ]]; then
     cache="$HOME/Library/Caches/LastBullet/original"
+    if [[ $(uname -s) == Linux ]]; then
+        cache="$lb_cache/original"
+    fi
+    mkdir -p "$(dirname "$cache")"
     if [[ -e $cache && ! -f $cache/.git/HEAD ]]; then
         cache=$(mktemp -d "$cache.XXXXXXXX")
     fi
@@ -56,4 +65,4 @@ elif [[ ! -x $baker ]]; then
     echo "Cannot execute $baker" >&2
     exit 1
 fi
-python3 tools/import_media.py "$media" "$max_size" "$baker"
+"$python" tools/import_media.py "$media" "$max_size" "$baker"

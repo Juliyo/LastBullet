@@ -152,6 +152,11 @@ class Worker
         std::unique_lock lock(door);
         bell.wait(lock, [&] { return !job; });
     }
+    bool idle()
+    {
+        std::unique_lock lock(door);
+        return !job;
+    }
 
   private:
     std::mutex door;

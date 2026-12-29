@@ -2,6 +2,7 @@
 // tried on targets that stand up again, the first-person weapon can be moved
 // by hand, and the three builds show each of their animations side by side.
 #include "client/app.hpp"
+#include "client/pointer.hpp"
 #include <cmath>
 #include <cstdio>
 #include <raylib.h>
@@ -137,7 +138,7 @@ void Application::startRange()
     ui->show(Screen::Match);
     if (!options.smoke && options.rangeShots.empty())
     {
-        DisableCursor();
+        pointer::capture();
     }
     audio->setMusic(false);
 }
@@ -197,10 +198,10 @@ void Application::rangeInput()
     // Moving the weapon in first person, a step per press (held, it repeats).
     const bool healer = self.gear == Gear::Beam;
     const auto &base = gfx::weaponFit(self.arsenal.current, healer);
-    auto &fit = renderer->viewFits[size_t(&base - gfx::guns)];
+    auto &fit = viewFits[size_t(&base - gfx::guns)];
     if (!fit)
     {
-        fit = gfx::Renderer::ViewFit{base.hip, base.toe, base.cant};
+        fit = base;
     }
     auto pressed = [](int key) { return IsKeyPressed(key) || IsKeyPressedRepeat(key); };
     const float big = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT) ? 4.f : 1.f;
@@ -399,7 +400,7 @@ void Application::drawRange()
     if (range.tuning)
     {
         const auto &base = gfx::weaponFit(self.arsenal.current, healer);
-        const auto &fit = renderer->viewFits[size_t(&base - gfx::guns)];
+        const auto &fit = viewFits[size_t(&base - gfx::guns)];
         const Vec3 hip = fit ? fit->hip : base.hip;
         const float toe = fit ? fit->toe : base.toe, cant = fit ? fit->cant : base.cant;
         lines.push_back("Flechas  mover     Inicio / Fin  acercar / alejar");
